@@ -456,6 +456,9 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
 - Salary dumps as a share of trades (§1.6).
 - Contract status of traded players (§1.6).
 - Lifetime UDFA start rate (§2.8).
+- **Forty-three of the 46 `tails` threshold rates.** Audited 2026-09-13;
+  see §5.2a. They remain measured and printed, but ungated. The prior inline
+  rates had no primary dataset/computation in this file.
 - **Specialist in-game injury frequency.** Added 2026-08-02 with the K/P path
   (`kickExposure`, `sim/game.ts`). Nothing here measures how often a kicker or
   punter is hurt on a kick; the snap-count and injury-report sources of §6 both
@@ -654,6 +657,54 @@ used and the era mix is not load-bearing.
 | passers >= 4500 yds | 4.29 | 3-6 |
 | passers >= 4800 yds | 1.86 | 0-5 |
 | passers >= 5000 yds | 0.86 | 0-2 |
+
+### 5.2a `tails` provenance audit and panel verdict — lead decision, 2026-09-13
+
+`scripts/tails.ts` carried **46** independent threshold verdicts (27
+single-game and 19 full-season), not 49 as the earlier HANDOFF / AGENTS note
+said. The executable catalog is the authority for that count; no categories
+were invented to preserve the stale 49. At a nominal 5% false-miss rate, the
+old 46-category aggregate expects **2.30 false misses** even when every null is
+true. It therefore could not honestly target zero.
+
+Only three selectors have an exact primary-source computation already in this
+document, all in §5.2:
+
+| selector | old inline rate | canonical rate / season | source |
+|---|---:|---:|---|
+| passers >= 4,500 yds | 5.00 | **4.29** | §5.2, nflverse weekly `player_stats`, REG, 2018–2024 |
+| passers >= 5,000 yds | 0.35 | **0.86** | same |
+| rushers >= 1,500 yds | 2.50 | **1.43** | same |
+
+Those three are now the entire gated set. The other 43 categories are not
+deleted: each emits its observed count and an explicit `UNGATED` evidence-gap
+row. A catalog validator rejects an ungated category with no evidence-gap text,
+an unrecognized target, and duplicate selectors carrying conflicting targets.
+This is invariant 7 applied to the harness rather than a claim that the other
+axes do not matter.
+
+Panel evaluation now pools the additive observed counts and expected counts
+(`rate × total seasons`) before applying each Poisson interval. It no longer
+averages opaque per-seed miss counts. The distinction is real: with the sourced
+4,500-yard rate, one-season panel entries of 0 and 3 yield per-entry miss counts
+1 and 0, but the pooled count 3 against expected 8.58 is inside the pooled 95%
+interval. The full gate consumes the emitted per-category counts and performs
+that same pooling across its seed panel.
+
+The baseline transition is **`tails.milestonesOff max 16 → max 1`**, not a fit
+to current simulation output. With three nominal 95% verdicts the sum of the
+marginal false-miss probabilities is **0.15**. The nested 4,500/5,000-yard
+selectors are dependent, so no independence-based familywise probability is
+claimed. Max 1 is the lead acceptance policy: tolerate one marginal false
+verdict, but require a majority of the sourced axes to be in bounds.
+`gate:lock` was not run.
+
+Four diagnostics stay named and visible even though their old rates are not
+allowed to gate: sack temporal concentration, 60+ yard field-goal frequency,
+tackle-stat semantics, and season-star persistence. The last is a scope limit:
+`tails` intentionally samples fresh one-season leagues, so it is not evidence
+about whether stars persist or progress across careers. No engine behavior was
+changed in this packet.
 
 ### 5.3 Workload concentration — why the tail is fat
 

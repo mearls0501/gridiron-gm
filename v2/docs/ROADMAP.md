@@ -53,7 +53,7 @@ That is a regression, not a leftover to record.
 | `careers.survivalMae` | 5.94 | < 4 | open | R1–R3 over-survive. Cannot close from a late-round hold. Careers **ok** on this panel (16527 s ×5); no new MAE claimed. |
 | `careers.careerLenMae` | 0.57 | < 0.5 | open | Residue is R1/R2/R4 one–two-season careers; must not be shortened. |
 | `conditions.coldPointsDelta` | −0.5 | −2.4 | unconfirmed | Single seed, 6 seasons. Check on a matched-seed baseline first. |
-| `tails.milestonesOff` | **19.60** | 0 | panel-worse | Mac Studio panel vs max 16 (KNOWN-HIGH already in `baselines.json`). Prior lock 16.0 (14/15/15/18/18). Known-open got worse. One of the nine FAIL ticks. Do not tune against the aggregate. |
+| `tails.milestonesOff` | **3** | ≤1 | measurement green; engine red | 80-season pooled panel: 4,500+ pass 154 vs 343.2 expected, 5,000+ pass 9 vs 68.8, 1,500+ rush 63 vs 114.4 — all TOO RARE. Three sourced categories gate; 43 evidence-gap categories stay explicit (`nfl-reference.md` §5.2a). No engine tuning in this packet. |
 | `drift.passRecordSeasons` | 0/20 | 1–3/20 | accepted | Leader averages 4,742 vs 5,477 record. Reopen only with a pass-volume mechanism that leaves the mix alone. |
 | QB availability 2nd moment | 41% at 16+ | 46% | accepted | Needs a per-position duration table — design change. |
 

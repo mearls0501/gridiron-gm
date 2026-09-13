@@ -35,6 +35,7 @@
 import { spawn } from "node:child_process";
 import { cpus } from "node:os";
 import { readFileSync, writeFileSync } from "node:fs";
+import { TAIL_CATEGORIES, aggregateTailGateMetrics } from "./tailsMeasurement";
 
 interface Bound {
   target?: number;
@@ -84,6 +85,7 @@ const FAST: Step[] = [
   { name: "ownercheck",  cmd: "npx", args: ["tsx", "lib/core/owner.test.ts"],   exitGates: true },
   { name: "psychology",  cmd: "npx", args: ["tsx", "lib/core/psychology.test.ts"], exitGates: true },
   { name: "housekeeping", cmd: "npx", args: ["tsx", "lib/core/housekeeping.test.ts"], exitGates: true },
+  { name: "tailsmeasurement", cmd: "npx", args: ["tsx", "scripts/tailsMeasurement.test.ts"], exitGates: true },
   { name: "determinism", cmd: "npx", args: ["tsx", "scripts/determinism.ts", "2"], exitGates: true },
   { name: "verify",      cmd: "npx", args: ["tsx", "scripts/verify.ts", "3"],      exitGates: true },
   { name: "sweep",       cmd: "npx", args: ["tsx", "scripts/sweep.ts", "5", "2"],  exitGates: true },
@@ -120,13 +122,14 @@ const FULL: Step[] = [
   { name: "ownercheck",  cmd: "npx", args: ["tsx", "lib/core/owner.test.ts"],   exitGates: true },
   { name: "psychology",  cmd: "npx", args: ["tsx", "lib/core/psychology.test.ts"], exitGates: true },
   { name: "housekeeping", cmd: "npx", args: ["tsx", "lib/core/housekeeping.test.ts"], exitGates: true },
+  { name: "tailsmeasurement", cmd: "npx", args: ["tsx", "scripts/tailsMeasurement.test.ts"], exitGates: true },
   { name: "determinism", cmd: "npx", args: ["tsx", "scripts/determinism.ts", "3"], exitGates: true },
   { name: "verify",      cmd: "npx", args: ["tsx", "scripts/verify.ts", "10"],     exitGates: true },
   { name: "sweep",       cmd: "npx", args: ["tsx", "scripts/sweep.ts", "25", "2"], exitGates: true },
   { name: "calibrate",   cmd: "npx", args: ["tsx", "scripts/calibrate.ts", "300"], exitGates: false },
   { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts"],        exitGates: false },
   { name: "leverage",    cmd: "npx", args: ["tsx", "scripts/leverage.ts", "150"],  exitGates: false },
-  { name: "tails",       cmd: "npx", args: ["tsx", "scripts/tails.ts", "16"],      exitGates: false },
+  { name: "tails",       cmd: "npx", args: ["tsx", "scripts/tails.ts", "16"],      exitGates: true },
   { name: "conditions",  cmd: "npx", args: ["tsx", "scripts/conditions.ts", "6"],  exitGates: true },
   { name: "coherence",   cmd: "npx", args: ["tsx", "scripts/coherence.ts", "5"],   exitGates: true },
   { name: "drift",       cmd: "npx", args: ["tsx", "scripts/drift.ts", "20"],      exitGates: true },
@@ -224,8 +227,7 @@ function once(step: Step, seed: number): Promise<{ code: number; metrics: Record
  * machine at once. Steps still run in parallel with each other unless
  * `--serial` / `GATE_SERIAL=1` is set.
  */
-function run(step: Step): Promise<Result> {
-  return new Promise(async (resolve) => {
+async function run(step: Step): Promise<Result> {
     const started = Date.now();
     const panel = seeds.length ? seeds : [0];
     const runs: Record<string, number>[] = [];
@@ -256,8 +258,16 @@ function run(step: Step): Promise<Result> {
       spread[n] = vals.length > 1 ? Math.sqrt(varr) : 0;
     }
 
-    resolve({ step, code: worstCode, metrics, spread, seeds: panel.length, ms: Date.now() - started, tail });
-  });
+    if (step.name === "tails") {
+      const pooled = aggregateTailGateMetrics(TAIL_CATEGORIES, runs);
+      Object.assign(metrics, pooled.metrics);
+      if (!pooled.ok) {
+        if (worstCode === 0) worstCode = 1;
+        tail = `[tails panel metrics] ${pooled.error}${tail ? `\n${tail}` : ""}`;
+      }
+    }
+
+    return { step, code: worstCode, metrics, spread, seeds: panel.length, ms: Date.now() - started, tail };
 }
 
 /** Returns a failure string, or null if the metric is within bounds. */

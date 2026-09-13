@@ -5,6 +5,59 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-09-13 — tails measurement integrity (lead, no engine tuning)
+
+Strict TDD packet in `scripts/tailsMeasurement.test.ts`. RED proved missing
+provenance/selection and pooled-panel machinery; GREEN covers exact canonical
+selection, explicit evidence gaps, conflicting duplicate rejection,
+per-category observed/expected diagnostics, and pooled rather than mean-of-miss
+panel evaluation. Registered in `package.json` and both gate tiers.
+
+Audit found **46 executable verdict categories, not the stale documented 49**.
+Only three have exact existing computations in `nfl-reference.md` §5.2:
+4,500+ passers **4.29**, 5,000+ passers **0.86**, 1,500+ rushers **1.43**.
+The conflicting inline 5.0 / 0.35 / 2.5 values were removed. The remaining
+43 categories still emit observed counts plus explicit `UNGATED` evidence-gap
+rows. No replacement rates were invented or web-sourced.
+
+Full-gate aggregation now pools raw category counts and total seasons before
+Poisson verdicts. `tails.milestonesOff` transitions max 16 → **max 1** from the
+revised measurement semantics: the three marginal 95% verdicts sum to 0.15
+expected false misses, but the nested passing selectors are dependent. Max 1
+is therefore an explicit lead acceptance policy—require a majority in bounds—
+not a fitted or independence-derived confidence claim. `gate:lock` was not
+run. Sack temporal concentration, 60+ FG frequency, tackle semantics, and the
+fresh-league harness's inability to test season-star persistence remain named
+open diagnostics. Engine files untouched.
+
+**Verification.** RED 1: `npx tsx scripts/tailsMeasurement.test.ts` failed
+`Cannot find module './tailsMeasurement'`. RED 2, after adding the model but
+before metric-panel aggregation: `evaluateMetricPanel is not a function`. An
+independent review then caught a malformed-child failure that could throw from
+an async Promise executor. RED 3 required a structured gate failure; GREEN
+moved the runner to a normal async function and added non-throwing aggregation.
+A second independent review caught that `tails` still had `exitGates: false`,
+which could hide that structured failure. The final path sets `exitGates: true`
+and emits `tails.panelIntegrity` (baseline min 1), so malformed child metrics
+fail both the step and the metric gate.
+The targeted test and full `npm test` both exit 0; `npm exec tsc -- --noEmit`
+exits 0. Revised targeted panel:
+
+```
+npm run tails -- --panel 5     # 5 × 16 = 80 pooled fresh seasons
+4,500+ pass yds   observed 154   expected 343.20   TOO RARE [307,380]
+5,000+ pass yds   observed   9   expected  68.80   TOO RARE [53,86]
+1,500+ rush yds   observed  63   expected 114.40   TOO RARE [94,136]
+##M tails.milestonesOff 3
+```
+
+The revised guard therefore fails its principled max 1. That is the remaining
+engine finding, not a reason to loosen the guard: sourced 4,500-yard passing is
+at 1.925/season vs 4.29, 5,000-yard passing 0.1125 vs 0.86, and 1,500-yard
+rushing 0.7875 vs 1.43. Engine tuning remains deferred.
+
+---
+
 ## 2026-09-12 — Wave 3.6 fix: trade-death was a log trim, not a dead market
 
 Worker. `lib/core/housekeeping.ts` `trimLog` + `housekeeping.test.ts`.

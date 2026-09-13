@@ -255,8 +255,12 @@
       "note": "currently LB.awr \u2014 task P1.3"
     },
     "tails.milestonesOff": {
-      "max": 16,
-      "note": "KNOWN-HIGH, target 0. Count of categories outside the central 95% Poisson interval (\u03bb = NFL rate \u00d7 seasons). Panel 16.0 (14/15/15/18/18) after the 2026-08-28 verdict change; the old ratio-band lock of 12 does not apply to this metric."
+      "max": 1,
+      "note": "PROVENANCE-SAFE 2026-09-13 (nfl-reference.md S5.2a). Count of the 3 categories with exact canonical computations, pooled across panel seeds before central-95% Poisson verdicts. The other 43 legacy categories remain explicit UNGATED diagnostics. Semantic transition from old 46-category max 16, not fit to current output: max 1 is the lead acceptance policy requiring a majority of sourced axes in bounds; no independence claim is made for nested passing selectors."
+    },
+    "tails.panelIntegrity": {
+      "min": 1,
+      "note": "Fail closed if any tails panel child omits seasons or a required per-category observed count."
     },
     "tails.bestSeasonPassYds": {
       "target": 5392.4,
