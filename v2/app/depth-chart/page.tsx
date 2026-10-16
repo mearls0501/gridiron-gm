@@ -102,8 +102,8 @@ export default function DepthChartPage() {
       const j = index + delta;
       if (index < 0 || index >= order.length || j < 0 || j >= order.length) return;
       const moved = order[index];
-      order[index] = order[j];
-      order[j] = moved;
+      order.splice(index, 1);
+      order.splice(j, 0, moved);
       t.depthChart[pos] = order;
       t.depthChartManual = true;
       const p = s.players.find((x) => x.id === moved);
@@ -199,6 +199,10 @@ export default function DepthChartPage() {
                         </Cell>
                         <Cell>
                           <div className="flex items-center justify-end gap-1">
+                            {i >= starters && p.injuryWeeks === 0 && !p.status && <Button
+                              size="sm" variant="ghost" title="Promote to the top of this position; preserve the remaining order"
+                              onClick={() => move(pos, i, -i)}
+                            >Promote to starter</Button>}
                             <Button
                               size="sm"
                               variant="ghost"

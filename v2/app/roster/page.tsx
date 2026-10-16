@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
@@ -7,20 +9,18 @@ import {
   capSavingsFromCut,
   deadMoney,
   formatMoney,
-  rosterCount,
   rosterIssues,
   teamCap,
   teamRoster,
 } from "@/lib/core/select";
-import { cutPlayer, reconcileRoster } from "@/lib/core/offseason/contracts";
+import { cutPlayer } from "@/lib/core/offseason/contracts";
 import {
-  submitWaiverClaim, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
+  resolvePreseasonClaims, submitWaiverClaim, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
 } from "@/lib/core/waivers";
 import {
   visibleWaiverRows, waiverDesk, waiverDeskHiddenCopy,
 } from "@/lib/view/waiverDesk";
 import { autoSortDepthChart } from "@/lib/core/generate";
-import { Rng } from "@/lib/core/rng";
 import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
 import {
   GameState,
@@ -30,7 +30,7 @@ import {
 } from "@/lib/core/types";
 import { isActiveRoster } from "@/lib/core/select";
 import {
-  activateFromIr, canActivateFromIr, canDesignateIr, canElevateFromPs, canPlaceOnPs,
+  activateFromIr, irActivationBlock, canDesignateIr, canElevateFromPs, canPlaceOnPs,
   designateIr, elevateFromPs,
 } from "@/lib/core/rosterStatus";
 import { rosterCapView } from "@/lib/view/rosterCap";
@@ -99,6 +99,7 @@ export default function RosterPage() {
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [wireQuery, setWireQuery] = useState("");
   const [showEntireWire, setShowEntireWire] = useState(false);
+  const [claimOutcomes, setClaimOutcomes] = useState<string[]>([]);
 
   const roster = useMemo<Player[]>(
     () => (state ? teamRoster(state, state.userTeamId) : []),
@@ -168,25 +169,6 @@ export default function RosterPage() {
     });
   }
 
-  function autoFill() {
-    apply((s) => {
-      const before = rosterCount(s, s.userTeamId);
-      const rng = new Rng(s.rngState);
-      // reconcileRoster, not fillRoster: filling alone signs players without
-      // checking the cap and can leave the team over it. reconcile solves the
-      // roster count and the cap together.
-      reconcileRoster(s, s.userTeamId, rng);
-      s.rngState = rng.state;
-      const t = s.teams[s.userTeamId];
-      if (!t.depthChartManual) autoSortDepthChart(s, t);
-      const after = rosterCount(s, s.userTeamId);
-      const capNow = rosterCapView(s, s.userTeamId);
-      if (after === before) return `Roster already at ${after}/${capNow.cap}`;
-      return `Roster filled: ${before} → ${after}/${capNow.cap}`;
-    });
-    setConfirmId(null);
-  }
-
   const head = [
     <SortHead key="name" label="Player" k="name" active={sortKey} dir={sortDir} onSort={toggleSort} />,
     <SortHead key="pos" label="Pos" k="pos" active={sortKey} dir={sortDir} onSort={toggleSort} />,
@@ -224,6 +206,16 @@ export default function RosterPage() {
         />
       </div>
 
+      <Card title="Roster decisions">
+        <p className="text-sm">{irList.filter((p) => p.injuryWeeks === 0).length} healthy players on IR. Review their return restrictions below before filling open slots.</p>
+        <Link href="/depth-chart" className="text-sm underline">Review depth chart and promote new arrivals</Link>
+        {(["K", "P"] as const).map((pos) => active.filter((p) => p.pos === pos).length > 1 &&
+          <p key={pos} className="text-sm">{active.filter((p) => p.pos === pos).length} active {pos}s — review whether these extra specialists deserve roster spots.</p>)}
+      </Card>
+      {claimOutcomes.length > 0 && <Card title="Waiver claim results">
+        <ul className="text-sm space-y-2">{claimOutcomes.map((line, i) => <li key={i}>{line}</li>)}</ul>
+        <p className="text-xs mt-2">Review your roster and cap before starting the season. Open slots can be filled from free agency or a roster repair proposal.</p>
+      </Card>}
       {wire.length > 0 && desk && (
         <Card
           title="Waivers"
@@ -235,6 +227,12 @@ export default function RosterPage() {
           padded={false}
         >
           <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
+            {state.phase === "preseason" && wire.some(({ entry }) => entry.claims?.includes(teamId)) &&
+              <Button size="sm" variant="primary" onClick={() => apply((s) => {
+                const result = resolvePreseasonClaims(s);
+                setClaimOutcomes(result.outcomes);
+                return result.ok ? "Preseason claims resolved; calendar unchanged. Review your roster." : result.reason;
+              })}>Resolve preseason claims</Button>}
             <input
               value={wireQuery}
               onChange={(e) => setWireQuery(e.target.value)}
@@ -367,9 +365,7 @@ export default function RosterPage() {
         title={`${team.city} ${team.name} Active Roster`}
         subtitle={`${rows.length} of ${active.length} active shown · ${clip.label}`}
         actions={
-          <Button variant="primary" size="sm" onClick={autoFill} title="Sign the best available free agents until the roster is legal">
-            Auto-fill roster
-          </Button>
+          <RosterRepairButton />
         }
         padded={false}
       >
@@ -403,7 +399,7 @@ export default function RosterPage() {
           <Empty
             title="No players on the roster"
             hint={`Every player has been released or the franchise has not been stocked yet. Auto-fill signs the best available free agents up to the ${clip.cap}-man limit.`}
-            action={<Button variant="primary" onClick={autoFill}>Auto-fill roster</Button>}
+            action={<RosterRepairButton />}
           />
         ) : rows.length === 0 ? (
           <Empty
@@ -543,15 +539,18 @@ export default function RosterPage() {
                 </Cell>
                 <Cell>{p.irGames ?? 0}</Cell>
                 <Cell>
-                  {canActivateFromIr(state, p) && (
+                  <div>
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={irActivationBlock(state, p) !== null}
+                      title={irActivationBlock(state, p) ?? "Return to the active roster"}
                       onClick={() => move((s) => activateFromIr(s, p.id), `Activated ${playerName(p)} from IR`)}
                     >
                       Activate from IR
                     </Button>
-                  )}
+                    {irActivationBlock(state, p) && <p className="text-xs mt-1">{irActivationBlock(state, p)}</p>}
+                  </div>
                 </Cell>
               </Row>
             ))}

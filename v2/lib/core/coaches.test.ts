@@ -19,6 +19,7 @@ import {
   coordinatorPlayYards,
   emptyCoordinatorFlags,
   ensureCoaches,
+  ensureCoachMarket,
   setPlayedShadow,
   zeroPlayedShadow,
   fireCoach,
@@ -422,3 +423,29 @@ function stripPeople(st: GameState): GameState {
 }
 
 console.log("ok    coaches people layer");
+
+// A nonempty market without OCs must recover, and reopening must not reroll it.
+{
+  const st = newGame({ seed: 161026 });
+  ensureCoaches(st);
+  delete st.teams[st.userTeamId].coaches!.oc;
+  st.coachMarket = st.coachMarket!.filter((c) => c.role !== "oc");
+  assert.ok(st.coachMarket.length > 0);
+  const parent = st.rngState;
+  ensureCoachMarket(st);
+  assert.ok(st.coachMarket.filter((c) => c.role === "oc").length >= 2);
+  const market = JSON.stringify(st.coachMarket);
+  const nextId = st.nextCoachId;
+  ensureCoachMarket(st);
+  assert.equal(JSON.stringify(st.coachMarket), market);
+  assert.equal(st.nextCoachId, nextId);
+  const trip = decodeSave(JSON.parse(JSON.stringify(encodeSave(st))));
+  ensureCoachMarket(trip);
+  assert.equal(JSON.stringify(trip.coachMarket), market);
+  assert.equal(st.rngState, parent);
+  const candidate = trip.coachMarket!.find((c) => c.role === "oc")!;
+  assert.equal(hireCoach(trip, trip.userTeamId, candidate.id, "oc").ok, true);
+  runCoachCarousel(st);
+  for (const role of COACH_ROLES) assert.ok(st.coachMarket.some((c) => c.role === role));
+  ok("empty role repaired; repeated opening and save reload keep candidates and parent RNG stable");
+}

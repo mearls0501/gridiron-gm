@@ -1,5 +1,5 @@
 import { GameState, Player, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
-import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, rosterCount, startSeason } from "./select";
+import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, rosterCount, startSeason, teamCap } from "./select";
 import { placeOnPs, clearRosterSlot } from "./rosterStatus";
 import { compareTeamsCore, leagueStandings } from "./season/standings";
 import { evaluate, teamOutlook, TeamOutlook } from "./frontOffice";
@@ -37,7 +37,7 @@ export function waiverPriority(state: GameState): number[] {
 
 export function waiverWindowLabel(state: GameState): string {
   if (state.phase === "offseason-final") return "Resolves when you Start the Season.";
-  if (state.phase === "preseason") return "Resolves when the season starts.";
+  if (state.phase === "preseason") return "Resolve pending claims here before finalizing your 53, or when the season starts.";
   if (state.phase === "regular" || state.phase === "playoffs") {
     return "Resolves at the next Play Week.";
   }
@@ -207,7 +207,7 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
     if (spaceOf(state, bag, teamId) + capHit(worse.contract) < incoming) return false;
     cutPlayer(state, worse.id);
     removeMember(idx, teamId, worse.id);
-  } else if (teamId !== state.userTeamId && spaceOf(state, bag, teamId) < incoming) {
+  } else if ((teamId === state.userTeamId ? teamCap(state, teamId).space : spaceOf(state, bag, teamId)) < incoming) {
     return false;
   }
   if (rosterN(idx.bags[teamId]) >= hold) return false;
@@ -322,4 +322,22 @@ export function settleWaivers(state: GameState): void {
     resolveWaivers(state);
   }
   if (TIME) console.timeEnd("settleWaivers");
+}
+
+/** Close the existing preseason window without starting the calendar or filling the roster. */
+export function resolvePreseasonClaims(state: GameState): { ok: boolean; reason?: string; outcomes: string[] } {
+  const pending = (state.waivers ?? []).filter((w) => userHasClaim(w, state.userTeamId));
+  if (state.phase !== "preseason" || pending.length === 0) {
+    return { ok: false, reason: "No pending preseason claims to resolve.", outcomes: [] };
+  }
+  const claims = pending.map((w) => ({ id: w.playerId, player: getPlayer(state, w.playerId) }));
+  settleWaivers(state);
+  const outcomes = claims.map(({ id, player: p }) => {
+    const name = p ? `${p.firstName} ${p.lastName}` : `Player ${id}`;
+    if (p?.teamId === state.userTeamId) return `${name}: awarded to your active roster.`;
+    if (p?.teamId != null && p.status !== "ps") return `${name}: awarded to ${state.teams[p.teamId].abbr}.`;
+    if (rosterCount(state, state.userTeamId) >= rosterLimit(state.phase)) return `${name}: not awarded — no open roster slot.`;
+    return `${name}: not awarded — the contract did not fit under your cap.`;
+  });
+  return { ok: true, outcomes };
 }

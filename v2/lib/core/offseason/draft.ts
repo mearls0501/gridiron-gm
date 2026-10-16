@@ -750,7 +750,10 @@ export function cpuPick(state: GameState, rng: Rng): void {
   }
 
   const { posture } = teamOutlook(state, pick.teamId);
-  const scored = pool
+  const delegatedPool = pick.teamId === state.userTeamId
+    ? pool.filter((p) => (p.pos !== "K" && p.pos !== "P") || positionCount(state, pick.teamId, p.pos) === 0)
+    : pool;
+  const scored = (delegatedPool.length > 0 ? delegatedPool : pool)
     .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture) }))
     .sort((a, b) => b.v - a.v);
 

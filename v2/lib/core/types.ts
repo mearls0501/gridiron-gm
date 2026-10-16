@@ -278,6 +278,8 @@ export interface Player {
   status?: "ir" | "ps";
   /** Games spent on the current IR stint. Missing = 0. */
   irGames?: number;
+  /** Placement year; missing legacy stints may return during preseason without a new-season designation. */
+  irSeason?: number;
   /** Practice-squad elevations used this season (max 3). Missing = 0. */
   psElevations?: number;
 

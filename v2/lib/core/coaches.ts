@@ -341,7 +341,15 @@ export function ensureCoaches(state: GameState): void {
 /** Restock the unemployed pool. Child stream only. */
 export function ensureCoachMarket(state: GameState): void {
   if (state.nextCoachId == null) state.nextCoachId = FIRST_COACH_ID;
-  restockMarket(state, coachesChildRng(state));
+  const rng = coachesChildRng(state);
+  restockMarket(state, rng);
+  // A full pool can still have no candidates for a coordinator chair.
+  // Two choices per role is a market availability rule, not a ratings target.
+  for (const role of COACH_ROLES) {
+    while (state.coachMarket!.filter((c) => c.role === role).length < 2) {
+      state.coachMarket!.push(makeMarketCoach(state, role, rng));
+    }
+  }
   dedupeOwnerAndCoachNames(state);
 }
 
@@ -578,6 +586,7 @@ export function runCoachCarousel(state: GameState): CarouselEvent[] {
     }
   }
 
+  ensureCoachMarket(state);
   return events;
 }
 

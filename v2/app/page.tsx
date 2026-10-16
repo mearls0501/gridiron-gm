@@ -17,9 +17,10 @@ import { divisionStandings, seasonHasResults } from "@/lib/core/season/standings
 import {
   applyFifthYearOption, applyFranchiseTag, applyTagExtension, clubFranchiseTaggedPlayer,
   declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary,
-  franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS, reconcileRoster,
+  franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, submitOfficeOffer, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
+import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { Rng } from "@/lib/core/rng";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, TRADE_DEADLINE_WEEK, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
@@ -634,24 +635,7 @@ export default function Hub() {
           title="Needs attention"
           actions={
             issues.length > 0 ? (
-              <Button
-                size="sm"
-                onClick={() =>
-                  apply((s) => {
-                    const rng = new Rng(s.rngState);
-                    reconcileRoster(s, s.userTeamId, rng);
-                    s.rngState = rng.state;
-                    return "Roster and cap brought back into compliance";
-                  })
-                }
-                title={
-                  clip.camp
-                    ? `Signs, releases and renegotiates until you are at ${ROSTER_LIMIT}–${clip.cap} players and under the cap`
-                    : "Signs, releases and renegotiates until you are at 53 players and under the cap"
-                }
-              >
-                Auto-fix
-              </Button>
+              <RosterRepairButton label="Auto-fix" />
             ) : undefined
           }
         >

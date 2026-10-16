@@ -25,7 +25,7 @@ import {
 import { rosterCapView } from "../view/rosterCap";
 import { injuredStarterDetail } from "./season/briefing";
 import {
-  activateFromIr, autoActivateFromIr, autoDesignateIr, canDesignateIr, designateIr,
+  activateFromIr, irActivationBlock, autoActivateFromIr, autoDesignateIr, canDesignateIr, designateIr,
   elevateFromPs, foldPracticeSquad, placeOnPs, resetSeasonRosterFlags, tickIrGames,
 } from "./rosterStatus";
 
@@ -222,6 +222,8 @@ function starterIds(st: ReturnType<typeof newGame>, teamId: number): number[] {
 {
   const st = newGame({ seed: 11 });
   st.phase = "offseason-final";
+  // Keep this fixture about unclaimed stashing, not specialist cutdown choices.
+  clubPlayers(st, st.userTeamId).filter((p) => p.pos === "P").slice(1).forEach((p) => { p.pos = "WR"; });
   const fas = st.players.filter((p) => p.teamId === null && !p.retired && !p.prospect);
   const rng = new Rng(st.rngState);
   for (let i = 0; i < 7; i++) {
@@ -516,4 +518,35 @@ console.log("irps: ok");
   assert.match(long, /Designate IR/);
   assert.match(long, new RegExp(`${IR_MIN_GAMES}`));
   console.log("ok    injured starter — IR when the absence is long enough");
+}
+
+// Old IR stints can return in the offseason without spending the new year's designations.
+{
+  const st = newGame({ seed: 161026 });
+  const p = clubPlayers(st, st.userTeamId)[0];
+  p.status = "ir";
+  p.injuryWeeks = 0;
+  p.irGames = 0;
+  p.irSeason = st.season - 1;
+  st.teams[st.userTeamId].irReturnsUsed = IR_RETURN_DESIGNATIONS;
+  assert.equal(irActivationBlock(st, p), null);
+  assert.equal(activateFromIr(st, p.id).ok, true);
+  assert.equal(st.teams[st.userTeamId].irReturnsUsed, IR_RETURN_DESIGNATIONS);
+  assert.equal(p.irSeason, undefined);
+  p.status = "ir";
+  p.injuryWeeks = 2;
+  assert.match(irActivationBlock(st, p)!, /Still injured/);
+  p.injuryWeeks = 0;
+  const replacement = cheapestFa(st);
+  replacement.teamId = st.userTeamId;
+  assert.match(irActivationBlock(st, p)!, /No open 53-man roster slot/);
+  assert.equal(activateFromIr(st, p.id).ok, false);
+  replacement.teamId = null;
+  st.phase = "regular";
+  assert.match(irActivationBlock(st, p)!, /4 games/);
+  st.phase = "offseason-final";
+  assert.equal(irActivationBlock(st, p), null);
+  const legacy = JSON.parse(JSON.stringify(st));
+  delete legacy.players.find((x: typeof p) => x.id === p.id).irSeason;
+  assert.equal(activateFromIr(legacy, p.id).ok, true);
 }

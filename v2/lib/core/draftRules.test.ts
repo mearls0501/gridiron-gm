@@ -19,6 +19,8 @@ import {
   COMP_PICK_ORIGIN,
   computeCompensatoryAwards,
   initDraft,
+  cpuPick,
+  makePick,
   qualifyingUfaMoves,
   rookieContract,
   rookieSlotApy,
@@ -162,3 +164,22 @@ function plantUfa(
 }
 
 console.log("ok    draftRules — slot scale + compensatory picks");
+
+// Delegated user picks avoid redundant specialists; explicit drafting remains available.
+for (const manual of [false, true]) {
+  const st = newGame({ seed: 161026 });
+  st.phase = "offseason-draft";
+  st.draft = initDraft(st, new Rng(st.rngState));
+  const slot = st.draft.picks[0];
+  slot.teamId = st.userTeamId;
+  const prospects = st.players.filter((p) => p.prospect && p.draftClassSeason === st.season);
+  const punter = prospects[0];
+  const receiver = prospects[1];
+  for (const p of prospects.slice(2)) p.retired = true;
+  punter.pos = "P";
+  receiver.pos = "WR";
+  if (manual) assert.equal(makePick(st, punter.id, new Rng(st.rngState)), true);
+  else cpuPick(st, new Rng(st.rngState));
+  assert.equal((manual ? punter : receiver).teamId, st.userTeamId);
+  assert.equal((manual ? receiver : punter).teamId, null);
+}

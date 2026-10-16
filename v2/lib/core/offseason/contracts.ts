@@ -1163,6 +1163,7 @@ function bestAffordable(
   for (const p of state.players) {
     if (p.teamId !== null || p.retired || p.prospect || isOnWaivers(state, p.id)) continue;
     if (pos !== null && p.pos !== pos) continue;
+    if (pos === null && teamId === state.userTeamId && (p.pos === "K" || p.pos === "P") && positionCount(state, teamId, p.pos) >= 1) continue;
     if (exclude !== null && p.pos === exclude) continue;
     if (best && p.ovr <= best.ovr) continue;
     if (trueAskingPrice(state, p) > budget) continue;
@@ -1208,7 +1209,9 @@ export function fillRoster(
   while (rosterCount(state, teamId) < ROSTER_LIMIT && guard++ < 120) {
     let pick = bestAffordable(state, teamId, null);
     if (!pick) {
-      const pos = (Object.keys(POSITION_MIN) as Position[])[guard % 14];
+      const positions = (Object.keys(POSITION_MIN) as Position[])
+        .filter((pos) => teamId !== state.userTeamId || (pos !== "K" && pos !== "P"));
+      const pos = positions[guard % positions.length];
       pick = generateReplacement(state, pos, rng);
     }
     signAtMarket(state, teamId, pick, rng);
@@ -1229,6 +1232,13 @@ export function fillRoster(
   // Cutdown extras go to waivers; unclaimed may stash to the 16-man PS.
   guard = 0;
   while (rosterCount(state, teamId) > limit && guard++ < 120) {
+    if (teamId === state.userTeamId && limit === ROSTER_LIMIT) {
+      const redundant = state.players
+        .filter((p) => p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p) &&
+          (p.pos === "K" || p.pos === "P") && positionCount(state, teamId, p.pos) > 1)
+        .sort((a, b) => a.ovr - b.ovr || a.id - b.id)[0];
+      if (redundant && cutPlayer(state, redundant.id).ok) continue;
+    }
     if (stashPs && practiceSquadCount(state, teamId) < PRACTICE_SQUAD_LIMIT) {
       if (moveWorstSurplus(state, teamId, null, "ps")) continue;
     }

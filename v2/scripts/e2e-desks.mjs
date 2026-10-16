@@ -344,6 +344,7 @@ export async function pressFaRosterAutoFix(page) {
   const fix = page.getByRole("button", { name: /^Auto-fix$/ }).first();
   if (!(await fix.count())) return false;
   await fix.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Apply roster repair", exact: true }).click();
   await page.waitForTimeout(800);
   return true;
 }

@@ -8,6 +8,7 @@
  * Run: npx tsx lib/view/rosterCap.test.ts
  */
 import assert from "node:assert/strict";
+import { planRosterRepair } from "./rosterRepair";
 import { newGame } from "../core/newGame";
 import {
   enterDraft, enterCampAfterDraft, finalizeOffseason, simEntireDraft,
@@ -240,3 +241,58 @@ function assertHoldingIsPhaseCap(copy: string, cap: number, label: string): void
 }
 
 console.log("rosterCap: ok");
+
+// Repair proposals use the real mutation on a private copy and preserve manual depth order.
+{
+  const st = newGame({ seed: 161026 });
+  const team = st.teams[st.userTeamId];
+  team.depthChartManual = true;
+  team.depthChart.OG = team.depthChart.OG.slice().reverse();
+  const chart = JSON.stringify(team.depthChart);
+  const slot = st.players.find((p) => p.teamId === st.userTeamId && p.pos === "WR")!;
+  slot.status = "ir";
+  const before = JSON.stringify(st);
+  const a = planRosterRepair(st);
+  const b = planRosterRepair(st);
+  assert.equal(JSON.stringify(st), before, "preview/cancel must not mutate live state or RNG");
+  assert.equal(JSON.stringify(a), JSON.stringify(b), "repeated preview is the same proposal");
+  assert.equal(rosterCount(a.state, st.userTeamId), ROSTER_LIMIT);
+  assert.equal(JSON.stringify(a.state.teams[st.userTeamId].depthChart), chart);
+  assert.ok(a.changes.some((c) => /^Sign /.test(c)));
+  const specialists = (pos: string) => a.state.players.filter((p) => p.teamId === st.userTeamId && !p.status && p.pos === pos).length;
+  assert.equal(specialists("P"), st.players.filter((p) => p.teamId === st.userTeamId && p.pos === "P").length);
+}
+
+// Delegated cutdown sheds surplus specialists first; a manually legal roster may keep two.
+{
+  const st = newGame({ seed: 161027 });
+  st.phase = "offseason-final";
+  attachExtras(st, 8);
+  const extras = st.players.filter((p) => p.teamId === st.userTeamId && p.pos === "WR").slice(-3);
+  extras.forEach((p) => { p.pos = "P"; });
+  assert.ok(st.players.filter((p) => p.teamId === st.userTeamId && p.pos === "P").length >= 4);
+  reconcileRoster(st, st.userTeamId, new Rng(st.rngState), ROSTER_LIMIT, true);
+  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
+  assert.equal(st.players.filter((p) => p.teamId === st.userTeamId && !p.status && p.pos === "P").length, 1);
+  const keep = st.players.find((p) => p.teamId === st.userTeamId && !p.status && p.pos === "WR")!;
+  keep.pos = "P";
+  fillRoster(st, st.userTeamId, new Rng(st.rngState), ROSTER_LIMIT);
+  assert.equal(st.players.filter((p) => p.teamId === st.userTeamId && !p.status && p.pos === "P").length, 2);
+}
+
+// A high-rated spare punter must not win a generic delegated fill over needed depth.
+{
+  const st = newGame({ seed: 161026 });
+  const receiver = st.players.find((p) => p.teamId === st.userTeamId && p.pos === "WR")!;
+  receiver.status = "ir";
+  const pool = st.players.filter((p) => p.teamId === null && !p.prospect && !p.retired);
+  pool.forEach((p) => { p.ovr = 20; });
+  const tempting = pool.find((p) => p.pos === "P")!;
+  assert.ok(tempting);
+  tempting.ovr = tempting.pot = tempting.ceiling = 99;
+  const puntersBefore = st.players.filter((p) => p.teamId === st.userTeamId && p.pos === "P").length;
+  fillRoster(st, st.userTeamId, new Rng(st.rngState));
+  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
+  assert.equal(tempting.teamId, null);
+  assert.equal(st.players.filter((p) => p.teamId === st.userTeamId && p.pos === "P").length, puntersBefore);
+}

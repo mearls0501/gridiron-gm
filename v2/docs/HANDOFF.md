@@ -5,6 +5,98 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-16 — Franchise management playtest fixes (first three packets)
+
+User-authorized implementation on `codex/franchise-management`, isolated at
+`/Users/mearls/Projects/gridiron-gm-franchise-management`, from `d4b4cd2`.
+Feedback and playoff packets are deferred. No simulation-rate tuning, dependency,
+`docs/baselines.json`, or gate-measurement edits.
+
+### Behavior
+
+- Coaching market: `ensureCoachMarket` guarantees two candidates per role, rather
+  than relying on the total pool size. This is a product availability rule, not
+  an NFL target. Carousel completion restocks; opening Hire repairs depleted
+  existing saves. Reopening an unchanged market preserves its candidates and IDs.
+  All generation stays on the coaching child stream.
+- Preseason waivers: an explicit **Resolve preseason claims** action closes the
+  existing claim chain before the 53-player start gate. It reports awards and
+  rejections, leaves phase/week/games/RNG alone, and never auto-fills a losing
+  claim. Award checks now enforce the user's cap, including carryover. No pending
+  user claims means no additional resolution action.
+- Delegated user roster work: generic filling and automatic drafting avoid
+  redundant kickers/punters. An over-limit delegated cutdown releases surplus
+  specialists before trimming other depth. CPU board policy and POSITION_TARGET
+  are unchanged; a manually legal roster may retain extra specialists and an
+  explicit draft pick may still select one.
+- IR: activation stays visible with its blocking reason. Optional `irSeason`
+  records new placements; healthy prior-year/legacy stints can return during
+  offseason/preseason without consuming new-season designations. Current-season
+  preseason placements and regular/postseason returns retain the four-game and
+  designation checks. Injury and roster-space checks always apply. No automatic
+  user cuts or activations.
+- Roster repair: Hub Auto-fix and roster Auto-fill now preview actual signings,
+  waivers, and contract changes on a private state copy. Cancel/Escape does not
+  mutate the franchise or RNG. Apply commits exactly that proposal, guarded by
+  store revision. Manual depth order stays intact. The roster links to depth
+  review, and an explicit **Promote to starter** action moves a reserve to the
+  top while retaining everyone else's relative order.
+
+### Verification
+
+- Production build and final TypeScript check pass. Next reports the existing
+  missing ESLint package; build exits 0. No ESLint pass is claimed.
+- Fast: **GATE PASS (72 metrics within baseline)**; all 64 harness steps succeed.
+- Standard browser smoke: **E2E PASSED**, including a full season, playoffs,
+  five offseason steps, the next preseason, and save/reload.
+- Standard interaction suite: **INTERACTION TEST PASSED**, zero console errors.
+- Focused management browser suite: all four groups pass at 414px on the rebuilt
+  production server: coaching repair/hire/reload; 51/53 waiver resolution then
+  legal season start; blocked IR return then release/activate and explicit
+  starter promotion; cancel/apply/reload of roster repair with manual order kept.
+- Original Boston 2028 playtest export: zero OCs in a nine-person market becomes
+  two choices; Frank Garcia hires successfully and persists after reload. The
+  injured IR tight end correctly shows the visible injury restriction.
+- Identical-input filler proof: prior code adds a third punter; fixed code
+  preserves the two already kept and fills another position. The registered
+  regression test forces that tempting surplus-specialist case.
+- Full (`npm run gate:full -- --seeds 1`): **GATE FAIL — 1 problem**.
+  All 70 harness steps complete. The sole failing guard is
+  `careers.path2BurnInTop10PrPct`: **16.6667%**, above the signed **16%** ceiling.
+  The 20-season drift, roster sweep, staff, conditions, tails, determinism,
+  verification and all other gate checks pass. The career harness covers 24
+  seasons, default seed 12345; this is one sample, not the five-seed population
+  panel. The parallel runner does not retain the raw numerator/denominator in
+  its output, so neither counts nor a noise/regression verdict are asserted.
+  Next diagnostic is a captured multi-seed career panel using the signed pooled
+  k-of-n rule. No QB behavior, guard, or baseline was changed to clear this red.
+  Feedback/playoff implementation has not started.
+
+Existing registered tests were extended in `coaches.test.ts`, `waivers.test.ts`,
+`rosterStatus.test.ts`, `draftRules.test.ts`, and `view/rosterCap.test.ts`.
+Waiver-stashing fixtures normalize the starting spare punter to WR so those
+assertions keep testing unclaimed stashing independently of the new delegated
+cutdown preference. Separate tests cover specialist cutdown/filling and manual
+retention. No assertion was removed or relaxed.
+
+Focused browser regression (built server required):
+`PW_CHROMIUM=/path/to/chromium node scripts/e2e-management.mjs http://127.0.0.1:3017`.
+Its seeded fixtures are generated in a temporary directory and imported through
+Saves. It checks persisted IndexedDB state after actual UI actions at 414px.
+The existing browser helper now confirms the product's roster-repair proposal.
+
+Changed files: `lib/core/coaches.ts`, `lib/core/waivers.ts`,
+`lib/core/rosterStatus.ts`, `lib/core/types.ts`,
+`lib/core/offseason/contracts.ts`, `lib/core/offseason/draft.ts`,
+`lib/view/rosterRepair.ts`, `components/RosterRepairButton.tsx`,
+`app/page.tsx`, `app/roster/page.tsx`, `app/depth-chart/page.tsx`, the five test
+files above, `scripts/e2e-desks.mjs`, `scripts/e2e-management.mjs`,
+`scripts/e2e-management-fixtures.ts`, and this handoff.
+
+Artifacts: `/Users/mearls/Documents/Gridiron GM/franchise-management-validation-2026-10-16/`.
+
+---
+
 ## 2026-10-16 — Conditions, RB and milestone guard repairs
 
 User-authorized follow-up on `codex/save-season-fixes` / draft PR #182, after

@@ -18,7 +18,7 @@ import { LEAGUE_MINIMUM, Player, PRACTICE_SQUAD_LIMIT, ROSTER_LIMIT } from "./ty
 import { startRegularSeason } from "./season/engine";
 import { enterCampAfterDraft, enterDraft, finalizeOffseason, simEntireDraft } from "./offseason";
 import {
-  resolveWaivers, settleWaivers, submitWaiverClaim, waiverPriority, waiverWire, withdrawWaiverClaim,
+  resolvePreseasonClaims, resolveWaivers, settleWaivers, submitWaiverClaim, waiverPriority, waiverWire, withdrawWaiverClaim,
 } from "./waivers";
 
 function clubPlayers(st: ReturnType<typeof newGame>, teamId: number) {
@@ -190,6 +190,8 @@ function makeUnclaimable(p: Player): void {
 {
   const st = newGame({ seed: 8 });
   st.phase = "offseason-final";
+  // Isolate waiver stashing from delegated specialist cutdown policy.
+  clubPlayers(st, st.userTeamId).filter((p) => p.pos === "P").slice(1).forEach((p) => { p.pos = "WR"; });
   const fas = st.players
     .filter((p) => p.teamId === null && !p.retired && !p.prospect)
     .sort((a, b) => a.ovr - b.ovr);
@@ -280,3 +282,75 @@ function makeUnclaimable(p: Player): void {
 }
 
 console.log("waivers: ok");
+
+// Resolve a 51/53 roster's two pending claims before the start gate, without calendar/RNG movement.
+{
+  const st = newGame({ seed: 161026 });
+  const rng = st.rngState;
+  const cpuId = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+  const incoming = clubPlayers(st, cpuId).slice(0, 2);
+  for (const p of incoming) {
+    makeUnclaimable(p);
+    p.contract = makeContract(new Rng(22), LEAGUE_MINIMUM, 1, st.season, 0);
+    assert.equal(cutPlayer(st, p.id).ok, true);
+  }
+  for (const p of clubPlayers(st, st.userTeamId).slice(0, 2)) {
+    p.status = "ir";
+    p.injuryWeeks = 6;
+  }
+  assert.equal(rosterCount(st, st.userTeamId), 51);
+  for (const p of incoming) assert.equal(submitWaiverClaim(st, p.id).ok, true);
+  const trip = JSON.parse(JSON.stringify(st)) as typeof st;
+  const result = resolvePreseasonClaims(trip);
+  assert.equal(result.ok, true);
+  assert.equal(result.outcomes.length, 2);
+  assert.ok(result.outcomes.every((s) => /awarded to your active/.test(s)));
+  assert.equal(rosterCount(trip, trip.userTeamId), 53);
+  assert.equal(trip.phase, "preseason");
+  assert.equal(trip.week, 0);
+  assert.equal(trip.rngState, rng);
+  assert.equal(trip.games.length, 0);
+  const settled = JSON.stringify(trip);
+  assert.equal(resolvePreseasonClaims(trip).ok, false);
+  assert.equal(JSON.stringify(trip), settled);
+  startRegularSeason(trip);
+  assert.equal(trip.phase, "regular");
+  assert.equal(trip.week, 1);
+  assert.ok(trip.games.every((g) => !g.played));
+  // Carried cap room is real spending room for a claim, just as for a signing.
+  const carried = JSON.parse(JSON.stringify(st)) as typeof st;
+  const carryTeam = carried.teams[carried.userTeamId];
+  carryTeam.capCarryover = 0;
+  carryTeam.deadCap = (carryTeam.deadCap ?? 0) + teamCap(carried, carried.userTeamId).space + LEAGUE_MINIMUM;
+  carryTeam.capCarryover = LEAGUE_MINIMUM * 4;
+  assert.ok(teamCap(carried, carried.userTeamId).space > 0);
+  const withRoom = resolvePreseasonClaims(carried);
+  assert.ok(withRoom.outcomes.every((line) => /awarded to your active/.test(line)));
+  assert.ok(teamCap(carried, carried.userTeamId).space >= 0);
+  const mixed = JSON.parse(JSON.stringify(st)) as typeof st;
+  mixed.players.find((p) => p.id === incoming[1].id)!.contract = makeContract(new Rng(23), 1e9, 1, st.season, 0);
+  const partial = resolvePreseasonClaims(mixed);
+  assert.equal(partial.outcomes.filter((line) => /awarded to your active/.test(line)).length, 1);
+  assert.equal(rosterCount(mixed, mixed.userTeamId), 52);
+  assert.equal(mixed.phase, "preseason");
+  assert.equal(mixed.rngState, rng);
+  const oneSlot = JSON.parse(JSON.stringify(st)) as typeof st;
+  const reserved = oneSlot.players.find((p) => p.teamId === oneSlot.userTeamId && p.status === "ir")!;
+  delete reserved.status;
+  const crowded = resolvePreseasonClaims(oneSlot);
+  assert.equal(rosterCount(oneSlot, oneSlot.userTeamId), 53);
+  assert.ok(crowded.outcomes.some((line) => /no open roster slot/.test(line)));
+  // Neither contract fits: do not spend past the user's cap or auto-fill losses.
+  for (const p of incoming) {
+    const q = st.players.find((x) => x.id === p.id)!;
+    q.contract = makeContract(new Rng(23), 1e9, 1, st.season, 0);
+  }
+  const capBefore = teamCap(st, st.userTeamId).space;
+  const rejected = resolvePreseasonClaims(st);
+  assert.equal(rejected.ok, true);
+  assert.ok(rejected.outcomes.every((s) => /did not fit/.test(s)));
+  assert.equal(rosterCount(st, st.userTeamId), 51);
+  assert.ok(teamCap(st, st.userTeamId).space >= capBefore);
+  assert.equal(st.phase, "preseason");
+  assert.equal(st.rngState, rng);
+}

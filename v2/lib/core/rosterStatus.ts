@@ -22,11 +22,19 @@ export function canDesignateIr(p: Player): boolean {
 }
 
 export function canActivateFromIr(state: GameState, p: Player): boolean {
-  if (p.teamId === null || p.status !== "ir") return false;
-  if (p.injuryWeeks > 0) return false;
-  if ((p.irGames ?? 0) < IR_MIN_GAMES) return false;
-  if (irReturnsRemaining(state, p.teamId) <= 0) return false;
-  return rosterCount(state, p.teamId) < rosterLimit(state.phase);
+  return irActivationBlock(state, p) === null;
+}
+
+export function irActivationBlock(state: GameState, p: Player): string | null {
+  if (p.teamId === null || p.status !== "ir" || p.retired || p.prospect) return "Player is not on IR.";
+  if (p.injuryWeeks > 0) return "Still injured — cannot activate yet.";
+  const inSeason = state.phase === "regular" || state.phase === "playoffs" ||
+    (state.phase === "preseason" && p.irSeason === state.season);
+  if (inSeason && (p.irGames ?? 0) < IR_MIN_GAMES) return `Must miss ${IR_MIN_GAMES} games on IR before returning.`;
+  if (inSeason && irReturnsRemaining(state, p.teamId) <= 0) return "No IR return designations left this season.";
+  const hold = rosterLimit(state.phase);
+  if (rosterCount(state, p.teamId) >= hold) return `No open ${hold}-man roster slot — release a player first.`;
+  return null;
 }
 
 export function canPlaceOnPs(state: GameState, p: Player): boolean {
@@ -48,6 +56,7 @@ export function canElevateFromPs(state: GameState, p: Player): boolean {
 export function clearRosterSlot(p: Player): void {
   delete p.status;
   delete p.irGames;
+  delete p.irSeason;
 }
 
 export function designateIr(state: GameState, playerId: number): RosterMoveResult {
@@ -59,6 +68,7 @@ export function designateIr(state: GameState, playerId: number): RosterMoveResul
   const teamId = p.teamId!;
   p.status = "ir";
   p.irGames = 0;
+  p.irSeason = state.season;
   state.log.push({
     season: state.season,
     week: state.week,
@@ -71,21 +81,14 @@ export function designateIr(state: GameState, playerId: number): RosterMoveResul
 export function activateFromIr(state: GameState, playerId: number): RosterMoveResult {
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
-  if (p.status !== "ir" || p.teamId === null) return { ok: false, reason: "Player is not on IR." };
-  if (p.injuryWeeks > 0) return { ok: false, reason: "Still injured — cannot activate yet." };
-  if ((p.irGames ?? 0) < IR_MIN_GAMES) {
-    return { ok: false, reason: `Must miss ${IR_MIN_GAMES} games on IR before returning.` };
-  }
-  if (irReturnsRemaining(state, p.teamId) <= 0) {
-    return { ok: false, reason: "No IR return designations left this season." };
-  }
-  const hold = rosterLimit(state.phase);
-  if (rosterCount(state, p.teamId) >= hold) {
-    return { ok: false, reason: `No open ${hold}-man roster slot.` };
-  }
-  const teamId = p.teamId;
+  const reason = irActivationBlock(state, p);
+  if (reason) return { ok: false, reason };
+  const teamId = p.teamId!;
   const t = state.teams[teamId];
-  t.irReturnsUsed = (t.irReturnsUsed ?? 0) + 1;
+  if (state.phase === "regular" || state.phase === "playoffs" ||
+    (state.phase === "preseason" && p.irSeason === state.season)) {
+    t.irReturnsUsed = (t.irReturnsUsed ?? 0) + 1;
+  }
   clearRosterSlot(p);
   state.log.push({
     season: state.season,
