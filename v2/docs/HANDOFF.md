@@ -5,6 +5,52 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-17 — Captured career panel clears the single-seed concern
+
+Matched frozen `d4b4cd2` (parent) and `fce79b1` (management fixes), 24 seasons
+per run, the gate's standard panel IDs 1–5 on each build, plus a separate
+seed-12345 reproduction on each build. All 12 processes exit 0; captures verify
+24 consecutive seasons and complete finite metrics. The reproduction pair is
+excluded from the primary panel because it was selected after failing.
+
+| Panel ID | Parent events/population | Management events/population |
+|---|---|---|
+| 1 | 2/28 (7.14%) | 0/27 (0.00%) |
+| 2 | 3/18 (16.67%) | 2/24 (8.33%) |
+| 3 | 4/30 (13.33%) | 3/21 (14.29%) |
+| 4 | 1/28 (3.57%) | 3/26 (11.54%) |
+| 5 | 2/22 (9.09%) | 2/24 (8.33%) |
+| **Pooled** | **12/126 (9.52%)** | **10/122 (8.20%)** |
+
+**Career panel PASS: all ten locked career guards pass on both builds.** The
+signed inclusive 7–16% band and pooled k-of-n measurement remain unchanged.
+Management minus parent is -1.33 percentage points; two paired rates rise and
+three fall. Unchanged parent code spans 3.57–16.67% across seeds. The default
+failure reproduces exactly: parent 3/24 (12.50%), management 4/24 (16.67%). One
+additional event produces that single-seed upper-bound miss.
+
+Best supported diagnosis: **single-seed sampling/trajectory variation, with no
+panel evidence of an upward regression**. This is not nondeterministic flakiness.
+Five seed pairs cannot establish equivalence or exclude small effects; paired
+label randomization p=0.75 is supporting context, not proof of no effect.
+Descriptive event-level Wilson intervals: parent 5.53–15.91%, management
+4.51–14.43%; correlated league outcomes limit an independence interpretation.
+
+Raw logs, exit statuses, metrics, actual mixed seeds, runtime versions, source
+snapshots/hashes, analysis, and capture checksums are retained at:
+`/Users/mearls/Documents/Gridiron GM/career-panel-2026-10-17/`.
+Read `assessment.txt`, `panel.csv`, `analysis.json`, and `protocol.json`.
+The baseline SHA-256 is identical on both builds:
+`12bcbcd2cd26d23f1f7e0ac8e598cb8165fe3e85cfb3a8e56fd59b52a987d74e`.
+
+No behavior, baseline, harness, or gate changes were made for this diagnosis.
+The earlier one-seed full gate remains a recorded FAIL; this is a separate
+five-seed career subset, not a five-seed rerun of every full-gate harness.
+The career concern no longer blocks the feedback/playoff packets; those
+implementation packets remain deferred and untouched.
+
+---
+
 ## 2026-10-16 — Franchise management playtest fixes (first three packets)
 
 User-authorized implementation on `codex/franchise-management`, isolated at
