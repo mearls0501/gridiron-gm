@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
 import { Rng } from "../core/rng";
 import { actionableOffer, generateUserOffers } from "../core/trades";
-import { advance } from "../core/season/engine";
+import { advance, startRegularSeason } from "../core/season/engine";
 import { buildActionItems } from "../core/season/briefing";
 import { buildRoundGames } from "../core/season/playoffs";
 import { projectedPlayoffGames, postseasonView } from "./postseason";
@@ -11,6 +11,7 @@ import { encodeSave, decodeSave } from "../store/codec";
 import { TRADE_DEADLINE_WEEK, PlayoffRound } from "../core/types";
 
 const st = newGame({ seed: 161026 });
+startRegularSeason(st);
 st.phase = "regular"; st.week = TRADE_DEADLINE_WEEK - 1;
 const parent = st.rngState;
 generateUserOffers(st, new Rng(2), 2, st.week + 1);
@@ -39,7 +40,7 @@ st.week = 13;
 assert.ok(!buildActionItems(st).review.some((s) => /deadline.*week/.test(s)));
 const holdout = st.players.find((p) => p.teamId === st.userTeamId)!;
 holdout.psychology = { holdout: true, teamId: st.userTeamId, filedSeason: st.season, filedWeek: st.week };
-assert.match(buildActionItems(st).action[0].detail, new RegExp(holdout.firstName));
+assert.match(buildActionItems(st).action.find((a) => /holdout.*inactive/.test(a.label))!.detail, new RegExp(holdout.firstName));
 delete st.teams[st.userTeamId].coaches!.oc;
 assert.ok(buildActionItems(st).action.some((a) => a.href === "/staff"));
 

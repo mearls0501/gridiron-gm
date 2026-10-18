@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { startRegularSeason } from "../lib/core/season/engine";
 import { runRecap } from "../lib/core/offseason";
 import { newGame } from "../lib/core/newGame";
 import { makeContract } from "../lib/core/generate";
@@ -12,7 +13,7 @@ import { blankSeasonLine } from "../lib/core/season/stats";
 import { GameState, PlayoffRound } from "../lib/core/types";
 const dir = process.argv[2];
 function save(name: string, state: GameState) { state.name = `Feedback ${name}`; writeFileSync(join(dir, name + ".json"), JSON.stringify(encodeSave(state))); }
-const desk = newGame({ seed: 161026 }); desk.phase = "regular"; desk.week = 9;
+const desk = newGame({ seed: 161026 }); startRegularSeason(desk); desk.phase = "regular"; desk.week = 9;
 const p = desk.players.find((p) => p.teamId === desk.userTeamId && p.pos === "QB")!;
 p.contract = makeContract(new Rng(p.id), 1000000, 3, desk.season, 0);
 p.psychology = { holdout: true, teamId: desk.userTeamId, filedSeason: desk.season, filedWeek: 9 };

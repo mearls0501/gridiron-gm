@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DecisionHistory } from "@/components/DecisionHistory";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
@@ -99,6 +100,8 @@ export default function HistoryPage() {
           <Stat label="Retired numbers" value={retired.length} />
         </div>
       </div>
+
+      <DecisionHistory state={state} />
 
       <Card
         title="League Hall of Fame"

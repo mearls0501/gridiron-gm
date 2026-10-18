@@ -1,3 +1,4 @@
+import { observeUserAvailability } from "../decisionHistory";
 import { Rng } from "../rng";
 import { simulateGame } from "../sim/game";
 import {
@@ -153,6 +154,7 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
     dressing.add(g.awayId);
   }
   declareGamedayInactives(state, dressing);
+  observeUserAvailability(state, games);
 
   for (const g of games) {
     if (g.played) continue;

@@ -27,6 +27,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import { DEPTH_CHART_HELP, starterCountLabel } from "@/lib/view/depthChartCopy";
+import { availabilityReason, projectedPositionStarters } from "@/lib/core/franchiseContext";
 import { presentedOvr } from "@/lib/core/ratings";
 
 /**
@@ -141,7 +142,7 @@ export default function DepthChartPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Pill tone="accent">Starter</Pill>
             <span className="text-xs text-[var(--color-muted)]">
-              Highlighted rows are on the field for a normal snap.
+              Highlighted rows project the next eligible starters at this position. Injuries, holdouts, IR, practice squad and declared inactives are excluded.
             </span>
             {team.depthChartManual && (
               <>
@@ -167,6 +168,7 @@ export default function DepthChartPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sections.map(({ pos, players }) => {
             const starters = STARTERS[pos];
+            const projected = projectedPositionStarters(state, players, pos);
             return (
               <Card
                 key={pos}
@@ -179,19 +181,15 @@ export default function DepthChartPage() {
                 ) : (
                   <Table head={["Player", "OVR", ""]}>
                     {players.map((p, i) => (
-                      <Row key={p.id} highlight={i < starters}>
+                      <Row key={p.id} highlight={projected.has(p.id)}>
                         <Cell align="left">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="text-[10px] text-[var(--color-faint)] tnum w-4 shrink-0">
                               {i + 1}
                             </span>
                             <PlayerLink p={p} className="font-medium" />
-                            {i < starters && <Pill tone="accent">ST</Pill>}
-                            {p.injuryWeeks > 0 && (
-                              <Pill tone="bad">
-                                {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
-                              </Pill>
-                            )}
+                            {projected.has(p.id) && <Pill tone="accent">ST</Pill>}
+                            {availabilityReason(state, p) && <Pill tone="bad">{availabilityReason(state, p)}</Pill>}
                           </div>
                         </Cell>
                         <Cell>
@@ -199,7 +197,7 @@ export default function DepthChartPage() {
                         </Cell>
                         <Cell>
                           <div className="flex items-center justify-end gap-1">
-                            {i >= starters && p.injuryWeeks === 0 && !p.status && <Button
+                            {!projected.has(p.id) && !availabilityReason(state, p) && <Button
                               size="sm" variant="ghost" title="Promote to the top of this position; preserve the remaining order"
                               onClick={() => move(pos, i, -i)}
                             >Promote to starter</Button>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { decisionSnapshot, recordUserDecision } from "../core/decisionHistory";
 import { create } from "zustand";
 import { GameState } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
@@ -355,7 +356,9 @@ export const useGame = create<Store>((set, get) => ({
     const s = get().state;
     if (!s) return;
     try {
+      const before = decisionSnapshot(s);
       const msg = fn(s);
+      recordUserDecision(s, before, msg);
       ensureJerseyNumbers(s);
       maybeRetireNumbersForHallOfFame(s);
       // Core mutates GameState in place for speed (a league is ~2,000 players,

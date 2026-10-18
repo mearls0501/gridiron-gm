@@ -95,7 +95,14 @@ function stripPsych(st: GameState): GameState {
   const hold = b.actionItems.find((a) => /holdout/i.test(a.label));
   assert.ok(hold, "briefing surfaces a planted holdout");
   assert.equal(hold!.href, "/finances");
-  assert.equal(hold!.urgent, true);
+  assert.equal(hold!.urgent, false, "preseason demand is an optional contract review");
+  assert.match(hold!.label, /holdout demand/);
+  startRegularSeason(st);
+  plantDemand(st, user.id, "holdout", "money");
+  const activeHold = buildBriefing(st).actionItems.find((a) => /holdout.*inactive/.test(a.label));
+  assert.ok(activeHold, "a real regular-season holdout is inactive");
+  assert.equal(activeHold.urgent, true, "live holdout remains urgent before a scheduled game");
+  assert.equal(activeHold.href, "/finances");
   assert.ok(hold!.detail.includes(user.lastName) || hold!.label.includes("holdout"));
 
   const other = st.players.find((p) => p.teamId === st.userTeamId && p.id !== user.id && !p.prospect)!;

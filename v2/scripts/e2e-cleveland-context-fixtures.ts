@@ -1,0 +1,20 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { decodeSave, encodeSave } from "../lib/store/codec";
+import { startRegularSeason } from "../lib/core/season/engine";
+if (!process.env.GM_CLEVELAND_SAVE) throw Error("Set GM_CLEVELAND_SAVE to the captured career export");
+const base = decodeSave(JSON.parse(readFileSync(process.env.GM_CLEVELAND_SAVE, "utf8")));
+function save(label: string, s: typeof base) { s.name = `Context Cleveland ${label}`; writeFileSync(join(process.argv[2], label + ".json"), JSON.stringify(encodeSave(s))); }
+save("original", structuredClone(base));
+const regular = structuredClone(base); regular.season++; regular.phase = "preseason"; startRegularSeason(regular);
+regular.week = regular.games.find(g => g.homeId === regular.userTeamId || g.awayId === regular.userTeamId)!.week;
+const p = regular.players.find(p => p.id === 220)!;
+delete p.status; p.injuryWeeks = 8; p.injuryDesc = "Foot fracture";
+regular.teams[regular.userTeamId].depthChart.WR = [p.id, ...regular.teams[regular.userTeamId].depthChart.WR.filter(id => id !== p.id)];
+regular.players.find(p => p.id === 213)!.psychology = { holdout: true, teamId: regular.userTeamId, filedSeason: regular.season, filedWeek: regular.week };
+save("ir", regular);
+const preseason = structuredClone(regular); preseason.phase = "preseason"; save("preseason", preseason);
+const healthy = structuredClone(regular); const ret = healthy.players.find(p => p.id === 220)!; ret.status = "ir"; ret.injuryWeeks = 0; ret.irGames = 4; save("return", healthy);
+const calendar = structuredClone(base); calendar.phase = "offseason-draft"; calendar.draft = null; calendar.scouting!.window = "filmFocus"; save("calendar", calendar);
+const eliminated = structuredClone(base); eliminated.phase = "playoffs"; eliminated.playoffs!.complete = false; eliminated.playoffs!.round = "CONF"; eliminated.playoffs!.championId = null; eliminated.players.find(p => p.id === 213)!.injuryWeeks = 3; save("eliminated", eliminated);
+console.log("Controlled Cleveland forks prepared; original export unchanged");

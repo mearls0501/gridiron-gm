@@ -1,3 +1,4 @@
+import { OUTCOME_HISTORY_LIMIT } from "../decisionHistory";
 import { capHit } from "../select";
 import { Rng } from "../rng";
 import { refreshDepthCharts } from "../generate";
@@ -96,14 +97,24 @@ export function runRecap(state: GameState): OffseasonReport {
   // Labels use this season's OVR, before aging. Zero RNG.
   tickHofCareerLabels(state);
 
+  const availability = state.availabilityHistory?.find((r) => r.season === state.season && r.teamId === state.userTeamId);
   const observed = state.players.filter((p) => p.teamId === state.userTeamId && !p.retired && !p.prospect)
     .map((p) => ({ playerId: p.id, before: p.ovr, after: p.ovr,
       focus: !!state.teams[state.userTeamId].devFocus?.includes(p.id),
-      injuryWeeks: p.injuryWeeks, capHit: capHit(p.contract), contractYears: p.contract?.years ?? 0 }));
+      injuryWeeks: p.injuryWeeks, capHit: capHit(p.contract), contractYears: p.contract?.yearsRemaining ?? 0,
+      regular: (() => { const l = p.stats.find((l) => l.season === state.season && l.teamId === state.userTeamId); return { games: l?.games ?? 0, starts: l?.gamesStarted ?? 0, snaps: l?.snaps ?? 0 }; })(),
+      postseason: (() => { const lines = state.games.filter((g) => g.season === state.season && g.playoffRound && g.played).flatMap((g) => g.boxScore?.players ?? []).filter((l) => l.playerId === p.id && l.teamId === state.userTeamId); return { games: lines.length, starts: lines.filter((l) => l.started).length, snaps: lines.reduce((n, l) => n + l.snaps, 0) }; })(),
+      availability: availability?.players.find((r) => r.playerId === p.id) ? { ...availability.players.find((r) => r.playerId === p.id)! } : undefined,
+    }));
   const report = runProgression(state, rng);
   const byId = new Map(state.players.map((p) => [p.id, p]));
   for (const row of observed) row.after = byId.get(row.playerId)!.ovr;
-  state.developmentReview = { season: state.season, teamId: state.userTeamId, players: observed };
+  const previous = state.developmentReview;
+  const historyRows = [...(state.developmentHistory ?? [])];
+  if (previous && !historyRows.some((r) => r.season === previous.season && r.teamId === previous.teamId)) historyRows.push(previous);
+  state.developmentReview = { season: state.season, teamId: state.userTeamId, contextVersion: 1,
+    budget: { ...(state.teams[state.userTeamId].staff ?? { development: 25, scouting: 25, training: 25, scheme: 25 }) }, players: observed };
+  state.developmentHistory = [...historyRows.filter((r) => r.season !== state.season || r.teamId !== state.userTeamId), state.developmentReview].slice(-OUTCOME_HISTORY_LIMIT);
 
   for (const r of report.retirements) {
     r.player.retiredSeason = state.season;

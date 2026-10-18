@@ -82,6 +82,8 @@ try {
   await page.goto(base + "/trades", { waitUntil: "networkidle" });
   assert.ok(await page.getByText(/Expired \/ unavailable/).count() > 0);
   for (const button of await page.getByRole("button", { name: "Accept", exact: true }).all()) assert.ok(await button.isDisabled());
+  await page.goto(base + "/", { waitUntil: "networkidle" });
+  assert.doesNotMatch(await section("Needs Your Decision").innerText(), /holdout demand/);
   console.log("ok closed deadline: stale save offers labelled unavailable, absent from action inbox, no late-week deadline prompt");
 
   await load("annual");
@@ -102,7 +104,7 @@ try {
   await page.getByText("Development priority", { exact: true }).waitFor({ state: "visible" });
   assert.ok(await page.getByText(/14 GP · 14 GS · 800 snaps/).isVisible());
   assert.ok(await page.getByText(/3 injury weeks remaining at season close/).isVisible());
-  assert.ok(await page.getByText(/contract years at close/).count() > 0);
+  assert.ok(await page.getByText(/years remaining at close/).count() > 0);
   const outcomes = section("Your decisions: season evidence");
   assert.equal(await outcomes.locator("tbody tr").count(), 10);
   await outcomes.getByRole("button", { name: /Show all \d+ players/ }).click();

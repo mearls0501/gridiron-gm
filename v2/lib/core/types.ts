@@ -1332,6 +1332,25 @@ export interface SeasonCounters {
 
 export const STATE_VERSION = 1;
 
+export interface DecisionRecord {
+  id: number; season: number; week: number; teamId: number; phase: Phase;
+  summary: string; playerIds: number[]; capBefore: number; capAfter: number;
+  changes: { playerId?: number; label: string; before: string; after: string }[];
+}
+export interface AvailabilityObservation {
+  season: number; teamId: number; gameIds: number[];
+  players: { playerId: number; observedGames: number; injuryGames: number; irGames: number; holdoutGames: number }[];
+}
+export interface DevelopmentReview {
+  season: number; teamId: number; contextVersion?: 1; budget?: StaffBudget;
+  players: { playerId: number; before: number; after: number; focus: boolean;
+    injuryWeeks: number; capHit: number; contractYears: number;
+    regular?: { games: number; starts: number; snaps: number };
+    postseason?: { games?: number; starts?: number; snaps: number };
+    availability?: AvailabilityObservation["players"][number];
+  }[];
+}
+
 export interface GameState {
   version: number;
   id: string;
@@ -1347,12 +1366,10 @@ export interface GameState {
   phase: Phase;
   week: number;          // 1..18 during regular season
 
-  developmentReview?: {
-    season: number;
-    teamId: number;
-    players: { playerId: number; before: number; after: number; focus: boolean;
-      injuryWeeks: number; capHit: number; contractYears: number }[];
-  };
+  developmentReview?: DevelopmentReview;
+  developmentHistory?: DevelopmentReview[];
+  decisionHistory?: DecisionRecord[];
+  availabilityHistory?: AvailabilityObservation[];
 
   nextPlayerId: number;
   /**

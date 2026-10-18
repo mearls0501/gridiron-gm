@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DecisionHistory } from "@/components/DecisionHistory";
 import { DevelopmentOutcomes } from "@/components/DevelopmentOutcomes";
 import { GameState } from "@/lib/core/types";
 import {
@@ -242,6 +243,7 @@ export function SeasonReviewPanels({
   return (
     <div className="space-y-4">
       <DevelopmentOutcomes state={state} season={view.season} pending={view.pendingWrite} />
+      <DecisionHistory state={state} />
       <div className="grid lg:grid-cols-2 gap-4">
         <Card
           title="Awards"

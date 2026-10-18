@@ -1,3 +1,4 @@
+import { observeUserAvailability } from "../decisionHistory";
 import { Rng } from "../rng";
 import { simulateGame } from "../sim/game";
 import { refreshDepthCharts } from "../generate";
@@ -73,6 +74,7 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     dressing.add(g.awayId);
   }
   declareGamedayInactives(state, dressing);
+  observeUserAvailability(state, games);
   onKickoff?.(state, games);
 
   // Who was fit at kickoff, so anything that turns serious during the games can

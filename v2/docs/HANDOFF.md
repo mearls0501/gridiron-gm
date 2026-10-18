@@ -5,6 +5,106 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-18 — Inbox consistency and decision memory follow-up
+
+Implemented in the existing franchise-management worktree, following the fresh
+Cleveland 2026–2028 career assessment. Playoff payoff remains the next packet;
+no bracket, score, simulation-rate, baseline, dependency or NFL-reference edits.
+
+### Inbox consistency
+
+- Shared read helpers distinguish physical injury, IR, PS, live holdout and
+  declared inactive status. Depth-chart ST badges project eligible players at
+  the position, preserving manual order and existing simulation substitutions.
+- Injured-depth reminders exclude players already on IR and disappear when the
+  club has no further game. They explain automatic substitution, route eligible
+  IR cases to the roster desk, and are optional review rather than a made-up
+  penalty. Healthy IR returns show actual activation restrictions.
+- Preseason demands are contract-review notices; only the real regular-season
+  holdout rule produces an inactive warning. Gameday declarations explicitly
+  describe the existing automatic completion when advancing.
+- Roster-gap copy includes eligible IR/PS moves instead of prescribing a new
+  signing. Review and tag desk share expiringPlayers/yearsRemaining. New annual
+  observations store yearsRemaining; prior snapshots label their stored field
+  as original term rather than falsely treating it as remaining years.
+- calendarView clamps the stored window to the same phase floor/ceiling as
+  ensureScouting without writing during render. Display, default scout method
+  and action eligibility now agree across phase transitions and old imports.
+
+### Decision memory and outcomes
+
+- Store apply captures successful changes in a bounded 600-entry decision
+  history: player IDs, before/after contract and cap context, roster status,
+  draft capital, budgets, priorities, scheme identity, coaching and FA bids.
+  Failed/no-op actions do not manufacture decision records. Automatic weekly
+  roster churn is not represented as a user decision.
+- Retain ten compact annual observations keyed by season/team, preserving the
+  existing latest snapshot on first new progression. Freeze regular-season
+  usage, postseason usage from actual boxes, budget, contract context and OVR.
+- Kickoff observations count injury, IR and holdout status only at actual user
+  games, deduplicate game IDs, exclude PS and byes, and consume no RNG. Counts
+  may overlap, and partial/absent observation history is labelled explicitly.
+- History and review expose year filters. Focus and recorded decisions lead
+  compact outcome rows. Compound repairs and long retained-note lists expand
+  deliberately. Old usage, postseason snaps and original transaction notes
+  remain accessible without inventing earlier rating/absence history or
+  assigning unstructured CPU logs to the human GM. Unknown draft origin is
+  labelled unrecorded. Historical retirement labels use the recorded season.
+
+### Validation and evidence
+
+Final captured results are recorded in
+`/Users/mearls/Documents/Gridiron GM/decision-context-validation-2026-10-18`.
+The original Cleveland export remains unchanged. Its exact import reconciles
+14 expiring contracts, shows Campbell's 2 regular-season games alongside 156
+postseason snaps in 2026, and exposes the retained Rivera trade. The browser
+suite makes real budget, depth, coaching and extension changes, continues that
+career through 2029, and verifies new/legacy observations and decisions after
+reload. Separate controlled Cleveland copies cover IR, healthy return,
+preseason/live holdout, mid-postseason elimination and stale calendar cases.
+
+Two-seed paired replay (1344531619 and 12345), two full seasons/56 transitions
+per seed, compares all simulation state including games, contracts, injuries,
+draft, offseason and RNG, excluding clock metadata and observation fields.
+No numeric tuning or baseline adjustment was used.
+
+A final display-only preseason-holdout correction in briefing and roster-gap
+copy in select landed after the long full gate launched. Numeric sources
+remain identical to that launch; final targeted tests, fast gate and browser
+runs cover the final display logic. Source hashes preserve that distinction.
+
+Final result: fast gate PASS (72 metrics, 66 steps); build and TypeScript PASS;
+all five browser suites PASS. Cleveland finished the actual 2029 continuation
+12–5 with nine decision records and 21 reconciled kickoff observations. The
+full one-seed gate remains FAIL solely on careers.path2BurnInTop10PrPct = 0%
+against the unchanged 7% floor; all 72 harness steps exit zero and every other
+full-tier guard passes. This matches the previously captured default-seed red.
+
+See the captured assessment for logs, source hashes and remaining limits.
+New tests are registered in package test and both gate tiers. The existing
+rosterStatus copy assertions now require automatic substitution and still
+require the sourced four-game IR boundary. The older feedback fixture now has
+an actual scheduled season, rather than claiming a future user game in a
+regular-season save with no games. The psychology briefing scenario now checks
+optional preseason demand review and preserves the urgent inactive assertion
+after starting a real regular season; frequency and RNG checks are unchanged.
+
+### Files changed
+
+- `app/depth-chart/page.tsx`, `app/history/page.tsx`
+- `components/DecisionHistory.tsx`, `DevelopmentOutcomes.tsx`,
+  `RetainedSeasonContext.tsx`, `SeasonReview.tsx`
+- `lib/core/decisionHistory.ts`, `franchiseContext.ts`, `types.ts`, `select.ts`,
+  `scouting.ts`, `offseason/index.ts`, `season/briefing.ts`, `season/engine.ts`,
+  `season/playoffs.ts`
+- `lib/store/game.ts`, `lib/view/decisionHistory.ts`, `depthChartCopy.ts`
+- `lib/view/decisionContext.test.ts`, `franchiseFeedback.test.ts`,
+  `lib/core/rosterStatus.test.ts`, `lib/core/psychology.test.ts`, `package.json`, `scripts/gate.ts`
+- `scripts/e2e-cleveland-context.mjs`, `e2e-cleveland-context-fixtures.ts`,
+  `e2e-feedback.mjs`, `e2e-feedback-fixtures.ts`, this handoff
+
+---
+
 ## 2026-10-18 — Decision feedback and playoff presentation
 
 Implemented the two requested bundles (original plan items 4–7) in the existing
