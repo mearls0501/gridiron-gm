@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DevelopmentOutcomes } from "@/components/DevelopmentOutcomes";
 import { GameState } from "@/lib/core/types";
 import {
   AwardRow,
@@ -64,7 +65,7 @@ function RetirementBlock({
         title="No retirements recorded this year."
         hint={
           pendingWrite
-            ? "Retirements are written when you continue to free agency. They are not previewed."
+            ? "Retirements are written when you continue from Season Review. They are not previewed."
             : "Nobody hung it up this offseason."
         }
       />
@@ -240,6 +241,7 @@ export function SeasonReviewPanels({
 
   return (
     <div className="space-y-4">
+      <DevelopmentOutcomes state={state} season={view.season} pending={view.pendingWrite} />
       <div className="grid lg:grid-cols-2 gap-4">
         <Card
           title="Awards"
@@ -294,8 +296,8 @@ export function SeasonReviewPanels({
       </Card>
 
       <Card
-        title="Player development"
-        subtitle="Year-over-year production — derived from season lines, not recorded rating changes"
+        title="Production changes"
+        subtitle="Weighted production index; role, games and snaps affect this comparison. Ability changes are shown separately above."
         padded={view.development.length === 0}
       >
         <DevelopmentBlock state={state} rows={view.development} pendingWrite={view.pendingWrite} />

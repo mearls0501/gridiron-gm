@@ -7,7 +7,7 @@ import { applyGameStats } from "./stats";
 import { recordGame } from "./records";
 import { initPlayoffs, simulatePlayoffRound } from "./playoffs";
 import { applyGameWear, healWeek, healthySet, rollWeeklyInjuries } from "./injuries";
-import { generateUserOffers, pruneStaleTradeInbox, runCpuTrades } from "../trades";
+import { actionableOffer, generateUserOffers, pruneStaleTradeInbox, runCpuTrades } from "../trades";
 import { fillCpuIrReplacements } from "../irFill";
 import { freeActiveSlot } from "../offseason/contracts";
 import { autoActivateFromIr, autoDesignateIr, tickIrGames } from "../rosterStatus";
@@ -145,7 +145,7 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     // A GM's phone follows the same calendar: an offer most weeks was noise.
     // Two can sit. The gate above is what keeps Plan Now from stopping every week.
     if (tradeRng.next() < Math.min(1, 3.6 * weight)) {
-      generateUserOffers(state, tradeRng, 2);
+      generateUserOffers(state, tradeRng, 2, state.week + 1);
     }
   } else if (state.week === TRADE_DEADLINE_WEEK + 1) {
     state.log.push({
@@ -184,6 +184,7 @@ export function advance(state: GameState, onRegularKickoff?: RegularKickoffObser
         return "Regular season complete — playoff field set";
       }
       state.week += 1;
+      state.tradeOffers = (state.tradeOffers ?? []).filter((o) => actionableOffer(state, o));
       runPsychology(state);
       return `Week ${state.week - 1} complete`;
     }

@@ -198,7 +198,7 @@ function tradeOnlyPause(st: ReturnType<typeof newGame>): void {
 }
 
 // Week 10 leftover + simTo seasonEnd: do not stop for that leftover, and
-// do not wipe the inbox. Accept stays dead; Reject still clears.
+// expire the inbox at the next transition. Accept stays dead; Reject is safe.
 {
   const st = newGame({ seed: 1 });
   startRegularSeason(st);
@@ -216,8 +216,8 @@ function tradeOnlyPause(st: ReturnType<typeof newGame>): void {
   assert.equal(st.phase, "playoffs", "seasonEnd lands on the playoff field");
   assert.equal(
     st.tradeOffers?.some((o) => o.id === offer.id),
-    true,
-    "bulk sim must leave the leftover on the table",
+    false,
+    "bulk sim must expire the closed-window leftover",
   );
   const accept = incomingOfferAccept(tradeWindowOpen(st));
   assert.equal(accept.enabled, false, "Accept stays dead after the deadline");

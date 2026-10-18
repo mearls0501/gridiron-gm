@@ -1,3 +1,4 @@
+import { capHit } from "../select";
 import { Rng } from "../rng";
 import { refreshDepthCharts } from "../generate";
 import { applyCapCarryover, captureCapCarryover, clearDeadCap, teamCap } from "../select";
@@ -95,7 +96,14 @@ export function runRecap(state: GameState): OffseasonReport {
   // Labels use this season's OVR, before aging. Zero RNG.
   tickHofCareerLabels(state);
 
+  const observed = state.players.filter((p) => p.teamId === state.userTeamId && !p.retired && !p.prospect)
+    .map((p) => ({ playerId: p.id, before: p.ovr, after: p.ovr,
+      focus: !!state.teams[state.userTeamId].devFocus?.includes(p.id),
+      injuryWeeks: p.injuryWeeks, capHit: capHit(p.contract), contractYears: p.contract?.years ?? 0 }));
   const report = runProgression(state, rng);
+  const byId = new Map(state.players.map((p) => [p.id, p]));
+  for (const row of observed) row.after = byId.get(row.playerId)!.ovr;
+  state.developmentReview = { season: state.season, teamId: state.userTeamId, players: observed };
 
   for (const r of report.retirements) {
     r.player.retiredSeason = state.season;

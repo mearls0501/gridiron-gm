@@ -1347,6 +1347,13 @@ export interface GameState {
   phase: Phase;
   week: number;          // 1..18 during regular season
 
+  developmentReview?: {
+    season: number;
+    teamId: number;
+    players: { playerId: number; before: number; after: number; focus: boolean;
+      injuryWeeks: number; capHit: number; contractYears: number }[];
+  };
+
   nextPlayerId: number;
   /**
    * Ids for future-class prospects. Missing = start at 1_000_000.

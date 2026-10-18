@@ -1,4 +1,5 @@
 "use client";
+import { actionableOffer } from "@/lib/core/trades";
 
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -253,6 +254,7 @@ export default function TradesPage() {
             {offers.map((offer) => {
               const from = state.teams[offer.fromTeamId];
               const err = offerError?.id === offer.id ? offerError.reason : null;
+              const live = actionableOffer(state, offer);
               return (
                 <div key={offer.id} className="p-4">
                   <div className="flex items-center gap-2.5 mb-3">
@@ -262,16 +264,16 @@ export default function TradesPage() {
                         {from.city} {from.name}
                       </div>
                       <div className="text-[11px] text-[var(--color-muted)] tnum">
-                        {offer.season}
+                        {live ? "Available" : "Expired / unavailable"} · {offer.season}
                         {offer.week > 0 ? ` · Week ${offer.week}` : ""}
                       </div>
                     </div>
                     <div className="ml-auto flex items-center gap-2 shrink-0">
                       <Button
                         size="sm"
-                        variant={acceptBtn.variant}
+                        variant={live ? acceptBtn.variant : "default"}
                         onClick={() => accept(offer)}
-                        disabled={!acceptBtn.enabled}
+                        disabled={!acceptBtn.enabled || !live}
                         className={!acceptBtn.enabled ? "opacity-40 cursor-not-allowed" : undefined}
                         title={acceptBtn.enabled ? undefined : "The trade window is closed"}
                       >

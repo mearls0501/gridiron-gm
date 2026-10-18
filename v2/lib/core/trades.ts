@@ -1449,18 +1449,25 @@ function placeInquiries(
  * wants a player at a position of need and it is willing to pay. Kept to at
  * most a couple of live offers so the hub does not become a spam inbox.
  */
-export function generateUserOffers(state: GameState, rng: Rng, max = 2): TradeOffer[] {
+export function actionableOffer(state: GameState, offer: TradeOffer): boolean {
+  return offer.season === state.season &&
+    !(state.phase === "regular" && (offer.week > state.week || offer.week < state.week - 2)) &&
+    checkTrade(state, offer).ok;
+}
+
+export function generateUserOffers(state: GameState, rng: Rng, max = 2, arrivalWeek = state.week): TradeOffer[] {
   pruneStaleTradeInbox(state);
-  if (!tradeWindowOpen(state)) return [];
+  if (!tradeWindowOpen(state) || (state.phase === "regular" && arrivalWeek > TRADE_DEADLINE_WEEK)) return [];
   ensurePickInventory(state);
   if (!state.tradeOffers) state.tradeOffers = [];
 
   // Drop anything stale before topping up. An offer lives the week it
   // arrives and two more, then the inbox can fill again.
   state.tradeOffers = state.tradeOffers.filter(
-    (o) => o.season === state.season && !(o.week < state.week - 2) && checkTrade(state, o).ok
+    (o) => o.season === state.season && !(o.week < arrivalWeek - 2) && checkTrade(state, o).ok
   );
 
+  const existing = new Set(state.tradeOffers.map((o) => o.id));
   const ids = state.teams.map((t) => t.id).filter((id) => id !== state.userTeamId);
   const shapeRng = userOfferShapeRng(state);
   const seen = new Set<string>();
@@ -1478,12 +1485,16 @@ export function generateUserOffers(state: GameState, rng: Rng, max = 2): TradeOf
     state.tradeOffers.push(offer);
   }
   if (state.tradeOffers.length < max) fillUserInquiries(state, max, shapeRng, seen);
+  for (const offer of state.tradeOffers) if (!existing.has(offer.id)) offer.week = arrivalWeek;
   return state.tradeOffers;
 }
 
 export function acceptOffer(state: GameState, offerId: number): TradeCheck {
   const offer = (state.tradeOffers ?? []).find((o) => o.id === offerId);
   if (!offer) return { ok: false, reason: "That offer is no longer on the table." };
+  const validity = checkTrade(state, offer);
+  if (!validity.ok) return validity;
+  if (!actionableOffer(state, offer)) return { ok: false, reason: "That offer has expired." };
   const result = executeTrade(state, offer);
   if (result.ok) {
     state.tradeOffers = (state.tradeOffers ?? []).filter((o) => o.id !== offerId);

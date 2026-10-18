@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { DecisionInbox } from "@/components/DecisionInbox";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { postseasonView } from "@/lib/view/postseason";
+import { actionableOffer } from "@/lib/core/trades";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { shouldDismissSimMenu } from "@/lib/view/simMenu";
@@ -34,7 +38,6 @@ import { presentedOvr } from "@/lib/core/ratings";
 import { presentNewsText } from "@/lib/view/draftYear";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
-import { emptyCoordinatorFlags } from "@/lib/core/coaches";
 
 /** Live label while Hub simTo yields between weeks. */
 function hubSimLabel(state: GameState): string {
@@ -120,7 +123,6 @@ export default function Hub() {
     const injured = injuredPlayers(state, team.id);
     const onIr = irCount(state, team.id);
     const issues = rosterIssues(state, team.id);
-    const chairFlags = emptyCoordinatorFlags(team);
     const clip = rosterCapView(state, team.id);
     const div = divisionStandings(state, team.division);
     const divRank = seasonHasResults(state)
@@ -131,13 +133,14 @@ export default function Hub() {
     );
     const topPerformers = teamLeaders(state, team.id);
     const lastResults = weekGames(state, Math.max(1, state.week - 1)).filter((g) => g.played);
-    return { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, div, divRank, roster, topPerformers, lastResults };
+    return { team, rec, cap, next, bye, injured, onIr, issues, clip, div, divRank, roster, topPerformers, lastResults };
   }, [state]);
 
   if (!state || !derived) return null;
-  const { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, divRank, roster, topPerformers } = derived;
+  const { team, rec, cap, next, bye, injured, onIr, issues, clip, divRank, roster, topPerformers } = derived;
   const cal = calendarView(state);
-  const offers = state.tradeOffers ?? [];
+  const offers = (state.tradeOffers ?? []).filter((o) => actionableOffer(state, o));
+  const postseason = postseasonView(state);
   const filmNews = focusFilmLines(state);
 
   const isOffseason = state.phase.startsWith("offseason");
@@ -152,7 +155,7 @@ export default function Hub() {
     if (state.phase === "preseason") return "Start the Season";
     if (state.phase === "regular") return bye ? `Advance Week ${state.week} (Bye)` : `Play Week ${state.week}`;
     if (state.phase === "playoffs") {
-      return state.playoffs?.complete ? "Continue to the Offseason" : `Sim ${state.playoffs?.round ?? ""} Round`;
+      return state.playoffs?.complete ? "Continue to the Offseason" : postseason?.status === "eliminated" || postseason?.status === "missed" ? `Continue league: ${roundLabel(state.playoffs!.round)}` : postseason?.status === "bye" ? "Sim Wild Card (your bye)" : `Sim ${state.playoffs?.round ?? ""} Round`;
     }
     return step?.action ?? "Continue";
   })();
@@ -285,6 +288,16 @@ export default function Hub() {
           </div>
         )}
       </Card>
+
+      <PostseasonStatus state={state} />
+      <DecisionInbox state={state} />
+      {state.phase === "offseason-tag" && state.developmentReview?.season === state.season && state.developmentReview.teamId === state.userTeamId && (
+        <Card title="Development outcomes recorded" subtitle="Annual progression is complete">
+          <p className="text-sm text-[var(--color-muted)]">Review actual rating changes, development priorities, season usage and contract commitments.</p>
+          <Link href="/recap"><Button size="sm">Review development outcomes</Button></Link>
+        </Card>
+      )}
+
 
       {state.phase === "offseason-tag" && (() => {
         const moves = coachingCarouselMoves(state) ?? [];
@@ -629,46 +642,10 @@ export default function Hub() {
         );
       })()}
 
-      {/* ---- Alerts -------------------------------------------------------- */}
-      {(issues.length > 0 || chairFlags.length > 0) && (
-        <Card
-          title="Needs attention"
-          actions={
-            issues.length > 0 ? (
-              <RosterRepairButton label="Auto-fix" />
-            ) : undefined
-          }
-        >
-          <div className="space-y-2">
-            {issues.map((i, n) => (
-              <div key={n} className="flex items-start gap-2.5 text-sm">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--color-warn)] shrink-0" />
-                <div>
-                  <div>{i.message}</div>
-                  <div className="text-xs text-[var(--color-muted)]">
-                    {i.detail}
-                  </div>
-                </div>
-                <Link href={i.kind === "overCap" ? "/finances" : "/roster"} className="ml-auto shrink-0">
-                  <Button size="sm" variant="ghost">Fix</Button>
-                </Link>
-              </div>
-            ))}
-            {chairFlags.map((f) => (
-              <div key={f.role} className="flex items-start gap-2.5 text-sm">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--color-warn)] shrink-0" />
-                <div>
-                  <div>{f.message}</div>
-                  <div className="text-xs text-[var(--color-muted)]">
-                    {f.detail}
-                  </div>
-                </div>
-                <Link href={f.href} className="ml-auto shrink-0">
-                  <Button size="sm" variant="ghost">Staff</Button>
-                </Link>
-              </div>
-            ))}
-          </div>
+      {issues.length > 0 && (
+        <Card title="Roster repair" actions={<RosterRepairButton label="Auto-fix" />}>
+          <p className="text-sm text-[var(--color-muted)]">Preview signings, waivers and contract changes before applying a repair. Your starter order stays intact.</p>
+          <Link href="/roster" className="text-xs text-[var(--color-accent)]">Review roster requirements →</Link>
         </Card>
       )}
 
@@ -758,7 +735,7 @@ export default function Hub() {
       <div className="grid lg:grid-cols-3 gap-4">
         {/* ---- Next game / last results ----------------------------------- */}
         <Card
-          title={next ? "Next Game" : userSeasonGames.length > 0 ? "Season Recap" : "Season"}
+          title={postseason ? "Postseason schedule" : next ? "Next Game" : userSeasonGames.length > 0 ? "Season Recap" : "Season"}
           className="lg:col-span-1"
           padded={!( !next && userSeasonGames.length > 0 )}
           actions={
@@ -769,7 +746,12 @@ export default function Hub() {
             ) : undefined
           }
         >
-          {next ? (
+          {postseason ? (
+            <div className="p-4 text-sm text-[var(--color-muted)]">
+              {postseason.next ? "Your next matchup is shown above." : postseason.detail}
+              <Link href="/playoffs" className="block mt-2 text-[var(--color-accent)]">Follow the bracket →</Link>
+            </div>
+          ) : next ? (
             (() => {
               const home = next.homeId === team.id;
               const opp = state.teams[home ? next.awayId : next.homeId];

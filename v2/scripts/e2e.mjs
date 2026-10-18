@@ -34,6 +34,7 @@ import {
   noteTagResignStep,
   pressFaRosterAutoFix,
   waitForHubPhaseChange,
+  takeOfferedGmChair,
 } from "./e2e-desks.mjs";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
@@ -325,7 +326,7 @@ async function main() {
     // only exists on the hub.
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(300);
-    const btn = page.getByRole("button", { name: /Sim .* Round/i });
+    const btn = page.getByRole("button", { name: /Sim .* Round|Continue league:|Sim Wild Card \(your bye\)/i });
     if (!(await btn.count())) break;
     await btn.click();
     await page.waitForTimeout(1200);
@@ -370,6 +371,7 @@ async function main() {
   for (let i = 0; i < 15; i++) {
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
+    await takeOfferedGmChair(page, report);
     if (!reviewChecked && (await hubPhase(page)) === "Season Review") {
       reviewChecked = true;
       await checkSeasonReviewOnce(page, report);

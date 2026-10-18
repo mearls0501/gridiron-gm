@@ -20,6 +20,7 @@ import {
   noteTagResignStep,
   pressFaRosterAutoFix,
   waitForHubPhaseChange,
+  takeOfferedGmChair,
 } from "./e2e-desks.mjs";
 const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
 let failures = 0;
@@ -193,7 +194,7 @@ for (let i = 0; i < 20; i++) {
 await checkPhase1BoxScores(page, BASE, report);
 for (let i = 0; i < 5; i++) {
   await page.goto(BASE + "/", { waitUntil: "networkidle" }); await page.waitForTimeout(300);
-  const b = page.getByRole("button", { name: /Sim .* Round/i });
+  const b = page.getByRole("button", { name: /Sim .* Round|Continue league:|Sim Wild Card \(your bye\)/i });
   if (!(await b.count())) break;
   await b.click(); await page.waitForTimeout(1100);
 }
@@ -204,6 +205,7 @@ let resignNoted = false;
 let reviewChecked = false;
 for (let i = 0; i < 15; i++) {
   await page.goto(BASE + "/", { waitUntil: "networkidle" }); await page.waitForTimeout(400);
+  await takeOfferedGmChair(page, report);
   if (!reviewChecked && (await hubPhase(page)) === "Season Review") {
     reviewChecked = true;
     await checkSeasonReviewOnce(page, report);

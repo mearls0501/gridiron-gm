@@ -240,8 +240,8 @@ function deriveDevelopment(state: GameState, season: number, userTeamId: number)
       player: p,
       teamId: now.teamId ?? p.teamId,
       delta,
-      thisLine: summarizeLine(now),
-      priorLine: summarizeLine(prior),
+      thisLine: `${now.games} GP · ${now.gamesStarted} GS · ${now.snaps} snaps · ${summarizeLine(now)}`,
+      priorLine: `${prior.games} GP · ${prior.gamesStarted} GS · ${prior.snaps} snaps · ${summarizeLine(prior)}`,
     });
   }
   rows.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));

@@ -769,3 +769,20 @@ export async function checkDraftBoard(page, base, { fail, ok }) {
   if (/\bComp\b/i.test(t)) ok("/draft shows a compensatory slot");
   else console.log("  note  no Comp label on the draft desk this seed");
 }
+
+/** A losing test franchise may be fired; continue through the actual career UI. */
+export async function takeOfferedGmChair(page, { fail, ok }) {
+  const fired = page.getByRole("heading", { name: "You've been fired", exact: true });
+  if (!(await fired.count())) return false;
+  const chair = page.getByRole("button", { name: "Take chair", exact: true }).first();
+  if (!(await chair.count())) {
+    fail("fired GM has no offered chair to continue the career");
+    return false;
+  }
+  await chair.click();
+  await fired.waitFor({ state: "hidden" });
+  await page.waitForURL(new URL("/", page.url()).href);
+  await page.locator("main h1").waitFor();
+  ok("fired GM takes an offered chair; career continues through the real UI");
+  return true;
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { projectedPlayoffGames } from "@/lib/view/postseason";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { useGame } from "@/lib/store/game";
 import { Conference, Game, PlayoffRound } from "@/lib/core/types";
 import {
@@ -64,7 +66,8 @@ export default function PlayoffsPage() {
   for (const s of ps.seeds) seedByTeam.set(s.teamId, s.seed);
 
   const alive = new Set<number>([...survivors(state, "AFC"), ...survivors(state, "NFC")]);
-  const rounds = bracketRounds(state);
+  const projected = projectedPlayoffGames(state);
+  const rounds = bracketRounds(state).map((r) => r.round === ps.round && r.games.length === 0 ? { ...r, games: projected } : r);
   const champion = ps.complete && ps.championId !== null ? state.teams[ps.championId] : null;
   const userTeam = state.teams[userTeamId];
 
@@ -123,7 +126,7 @@ export default function PlayoffsPage() {
               : `${state!.teams[g.homeId].abbr} hosts`}
           </span>
           <span className="text-[10px] text-[var(--color-accent)]">
-            {g.played ? "Box score →" : "Not played"}
+            {g.played ? "Box score →" : "Upcoming matchup"}
           </span>
         </div>
       </div>
@@ -158,7 +161,7 @@ export default function PlayoffsPage() {
                   <span className={cx("truncate", s.teamId === userTeamId && "font-semibold")}>
                     {t.city} {t.name}
                   </span>
-                  {s.seed === 1 && <Pill tone="accent">Bye</Pill>}
+                  {s.seed === 1 && <Pill tone="accent">WC bye</Pill>}
                 </span>
               </Cell>
               <Cell>{r ? recordString(r) : "—"}</Cell>
@@ -197,6 +200,8 @@ export default function PlayoffsPage() {
           Full schedule
         </Link>
       </div>
+
+      <PostseasonStatus state={state} />
 
       {champion && (
         <Card>

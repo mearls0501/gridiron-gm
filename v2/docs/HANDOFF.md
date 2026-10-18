@@ -5,6 +5,112 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-18 — Decision feedback and playoff presentation
+
+Implemented the two requested bundles (original plan items 4–7) in the existing
+`codex/franchise-management` worktree. No baseline, NFL reference, simulation-rate
+coefficient, dependency, backend or runtime narration changes.
+
+### Behavior
+
+- Hub and This Week render the same prioritized decision inbox: holdouts,
+  coaching vacancies, roster requirements and executable incoming offers.
+  Removed the duplicate legacy Hub alert list; kept deliberate roster repair
+  and its preview/apply control in a separate card.
+- Regular-season offers arrive in the week the user can act. The generation
+  filter expires old calls against that arrival week before filling slots;
+  no new call arrives beyond the cutoff. Week transitions drop expired or
+  unexecutable offers. Hub, briefing, trade desk and acceptance share validity;
+  legacy unavailable offers remain clearly labelled and cannot execute.
+- Annual progression writes one bounded, optional user-team observation:
+  before/after OVR, development focus, injury weeks and contract cap/term at
+  close. The review separates actual ability changes from production and adds
+  regular-season team evidence, GP/GS/snaps, draft/recorded-move context and
+  retention links. Priorities and biggest movers lead a compact ten-row view,
+  expandable without save writes. Pending and unavailable history are explicit;
+  no growth history or causal attribution is invented. Tag Hub links back to
+  the newly recorded outcomes.
+- Pure playoff projection supplies the current round before materialization,
+  sharing pairings between Hub and bracket without IDs/weather/RNG writes.
+  Bye, alive, missed field, elimination and title states are explicit. An
+  eliminated club's primary control says **Continue league**, with real loss
+  score, box/review links and supported former-coordinator connections.
+  The original Boston save now foregrounds the 13–20 Nashville conference loss
+  and Lou Tillman's departure after the 2027 season.
+
+### Verification
+
+- Production build and final TypeScript pass. Existing missing ESLint-package
+  warning remains; no lint pass is claimed.
+- **Fast GATE PASS (72 metrics within baseline)**; all **65** steps succeed.
+- Focused feedback/playoff browser suite passes at 414px, including immutable
+  reads/reloads, real progression, compact/all rows, old-history fallback,
+  actual owner firing and new-chair continuation, bye, Divisional simulation
+  and reseeding, neutral final, elimination/title and the original Boston save.
+- Standard **E2E PASSED**: 18 regular weeks, four playoff rounds, offseason to
+  next preseason and reload. **INTERACTION TEST PASSED**, zero console errors:
+  drafting, roster actions, scouting, budgets, focus and schemes persist.
+  Earlier management browser regressions also pass after Hub consolidation.
+- Registered `franchiseFeedback.test.ts` in package test and both gate tiers.
+  The old closed-offer retention assertion now requires expiry at transition;
+  refusal of closed/invalid deals and safe dismissal remain asserted. Browser
+  helpers recognize the new postseason controls and take an actually offered
+  GM chair after firing, rather than assuming job retention or skipping draft
+  and front-office checks. No owner rules are disabled in those career flows.
+- Two-seed observation proof: on identical input, annual capture changes only
+  `developmentReview`; first-season game results and RNG match pre-packet code.
+  Offer timing is a real calendar correction: it can change later offseason
+  RNG consumption through the existing shared offer stream. Multi-year
+  cross-version bitwise equality is not claimed; a fresh population panel ran.
+- **Full one-seed GATE FAIL — 1 problem**, all **71** steps succeed. Sole red:
+  `careers.path2BurnInTop10PrPct` **0%**, below **7%**. Every other full-tier guard
+  passes. The full runner does not preserve raw default-seed k/n; none is
+  inferred. This remains a literal recorded FAIL, not a green full suite.
+
+Fresh 24-season career panel, standard IDs 1–5; matched pre-packet `fce79b1`
+captures reuse identical harness, seed mixer and baseline bytes:
+
+| Panel | Before events/population | After events/population |
+|---|---|---|
+| 1 | 0/27 (0.00%) | 1/25 (4.00%) |
+| 2 | 2/24 (8.33%) | 1/29 (3.45%) |
+| 3 | 3/21 (14.29%) | 6/29 (20.69%) |
+| 4 | 3/26 (11.54%) | 0/17 (0.00%) |
+| 5 | 2/24 (8.33%) | 2/16 (12.50%) |
+| **Pooled** | **10/122 (8.20%)** | **10/116 (8.62%)** |
+
+**Career panel PASS: all ten locked career guards on both builds.** Signed
+inclusive **7–16%** band and pooled k-of-n aggregation unchanged. Difference
++0.424 percentage points; three paired rates rise, two fall. Current seed
+spread is 0–20.69%; a zero also occurs on unchanged pre-packet code. The
+single-seed red is consistent with measured seed sensitivity; the panel gives
+no evidence of a broad rate shift. Five pairs cannot establish equivalence or
+exclude small effects. Descriptive Wilson intervals: before 4.51–14.43%, after
+4.75–15.14%; correlated league outcomes limit their interpretation. Paired-label
+randomization p=0.9375 is context, not proof of no effect.
+
+Captures, source hashes, matched raw logs, CSV/JSON analysis, screenshots and
+full gate output:
+`/Users/mearls/Documents/Gridiron GM/feedback-playoff-validation-2026-10-18/`.
+Read `assessment.txt`, `validation.json`, `career-panel-analysis.json` and
+`career-panel-protocol.json`. Superseded arrival-boundary runs were stopped
+before career metrics completed because a functional test exposed expiring
+calls occupying arrival slots; they are retained separately and excluded from
+this panel. No code was tuned to the numeric outcome.
+
+Changed files: `app/page.tsx`, `app/week/page.tsx`, `app/recap/page.tsx`,
+`app/playoffs/page.tsx`, `app/trades/page.tsx`; shared `DecisionInbox`,
+`DevelopmentOutcomes`, `PostseasonStatus`, `SeasonReview` components;
+`lib/core/{types,trades}.ts`, `lib/core/offseason/index.ts`,
+`lib/core/season/{engine,briefing,playoffs}.ts`;
+`lib/view/{postseason,seasonReview,franchiseFeedback.test,tradeWindow.test}.ts`;
+`package.json`, the two test registrations in `scripts/gate.ts`,
+`scripts/e2e-feedback.mjs`, `scripts/e2e-feedback-fixtures.ts`,
+`scripts/e2e-desks.mjs`, `scripts/e2e.mjs`, `scripts/e2e-interact.mjs`.
+Preview uses port **3017**; the other worktree and server on **3016** are untouched.
+
+---
+
 ## 2026-10-17 — Captured career panel clears the single-seed concern
 
 Matched frozen `d4b4cd2` (parent) and `fce79b1` (management fixes), 24 seasons

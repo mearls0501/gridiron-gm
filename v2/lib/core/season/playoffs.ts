@@ -265,3 +265,26 @@ export function seedsFor(state: GameState, conf: Conference): PlayoffSeed[] {
     .filter((s) => s.conference === conf)
     .sort((a, b) => a.seed - b.seed);
 }
+
+/** Preview only. Never call buildRoundGames: it allocates IDs and weather draws. */
+export function projectedPlayoffGames(state: GameState): Game[] {
+  const ps = state.playoffs;
+  if (!ps || ps.complete) return [];
+  const actual = state.games.filter((g) => g.season === state.season && g.playoffRound === ps.round);
+  if (actual.length) return actual;
+  const pairs: [number, number][] = [];
+  const seed = (id: number) => ps.seeds.find((s) => s.teamId === id)!.seed;
+  if (ps.round === "SB") {
+    const a = survivors(state, "AFC")[0], n = survivors(state, "NFC")[0];
+    if (a !== undefined && n !== undefined) pairs.push(seed(a) <= seed(n) ? [a, n] : [n, a]);
+  } else {
+    for (const conf of ["AFC", "NFC"] as const) {
+      const alive = survivors(state, conf).slice(ps.round === "WC" ? 1 : 0);
+      for (let lo = 0, hi = alive.length - 1; lo < hi; lo++, hi--) pairs.push([alive[lo], alive[hi]]);
+    }
+  }
+  return pairs.map(([homeId, awayId], i) => ({
+    id: -i - 1, season: state.season, week: playoffWeekFor(ps.round), homeId, awayId,
+    played: false, homeScore: 0, awayScore: 0, playoffRound: ps.round, boxScore: null,
+  }));
+}

@@ -8,9 +8,12 @@ import { divisionStandings, seasonHasResults } from "./standings";
 import { passerRating } from "./stats";
 import { playerName, presentedOvr } from "../ratings";
 import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "../scouting";
+import { actionableOffer, tradeWindowOpen } from "../trades";
+import { COACH_ROLES, roleLabel } from "../coaches";
+import { projectedPlayoffGames } from "./playoffs";
 import { gamedayInactiveView } from "../inactives";
 import {
-  demandNearDeadline, holdoutDetail, psychologyView, tradeRequestDetail,
+  demandNearDeadline, holdoutDetail, holdoutElapsedWeeks, HOLDOUT_AUTO_REPORT_WEEKS, psychologyView, tradeRequestDetail,
 } from "../psychology";
 
 /**
@@ -194,7 +197,7 @@ export function injuredStarterDetail(hurt: Player[]): string {
   return `${names} — ${who} can go on IR (${IR_MIN_GAMES}+ weeks). Promote the backup or eat the snaps.`;
 }
 
-function buildActionItems(state: GameState): { action: ActionItem[]; review: string[] } {
+export function buildActionItems(state: GameState): { action: ActionItem[]; review: string[] } {
   const action: ActionItem[] = [];
   const review: string[] = [];
   const team = state.teams[state.userTeamId];
@@ -204,7 +207,7 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
     const names = psych.holdouts.slice(0, 3).map((p) => playerName(p));
     action.push({
       label: `${psych.holdouts.length} holdout${psych.holdouts.length > 1 ? "s" : ""} — inactive`,
-      detail: `${names.join(", ")} — inactive until extended, traded, or the 4-week report. ${psych.holdouts.length === 1 ? holdoutDetail(state, psych.holdouts[0]) : ""}`.trim(),
+      detail: `${names.join(", ")} — inactive until extended${tradeWindowOpen(state) ? ", traded" : ""}, or automatic return after ${HOLDOUT_AUTO_REPORT_WEEKS} holdout weeks.${psych.holdouts.length === 1 ? ` Holdout week ${holdoutElapsedWeeks(state, psych.holdouts[0])} of ${HOLDOUT_AUTO_REPORT_WEEKS}.` : ""} ${psych.holdouts.length === 1 ? holdoutDetail(state, psych.holdouts[0]) : ""}`.trim(),
       href: "/finances",
       urgent: true,
     });
@@ -214,8 +217,8 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
     action.push({
       label: `${psych.tradeRequests.length} trade request${psych.tradeRequests.length > 1 ? "s" : ""}`,
       detail: `${names.join(", ")} — ${psych.tradeRequests.length === 1 ? tradeRequestDetail(state, psych.tradeRequests[0]) : "the locker room wants a change of scene."}`,
-      href: "/trades",
-      urgent: demandNearDeadline(state),
+      href: tradeWindowOpen(state) ? "/trades" : "/finances",
+      urgent: demandNearDeadline(state) && tradeWindowOpen(state),
     });
   }
   if (psych.contractYear.length > 0) {
@@ -225,12 +228,19 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
     );
   }
 
-  const offers = state.tradeOffers ?? [];
+  for (const role of COACH_ROLES) {
+    if (!team.coaches?.[role]) action.push({
+      label: `Vacant ${roleLabel(role)}`,
+      detail: "Your staff is short-handed. Review replacement candidates before the next game.",
+      href: "/staff", urgent: true,
+    });
+  }
+  const offers = (state.tradeOffers ?? []).filter((o) => actionableOffer(state, o));
   if (offers.length > 0) {
     const nearDeadline = state.phase === "regular" && state.week >= TRADE_DEADLINE_WEEK - 1;
     action.push({
       label: `${offers.length} trade offer${offers.length > 1 ? "s" : ""} on the table`,
-      detail: nearDeadline ? "The deadline is this week — decide now or lose the window." : "A club is waiting on your answer.",
+      detail: state.phase === "regular" ? `Review before playing Week ${Math.min(TRADE_DEADLINE_WEEK, ...offers.map((o) => o.week + 2))}; the trade window closes after Week ${TRADE_DEADLINE_WEEK}.` : "Review terms and roster/cap requirements on the trade desk.",
       href: "/trades",
       urgent: nearDeadline,
     });
@@ -265,7 +275,8 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
 
   if (
     (state.phase === "regular" || state.phase === "playoffs") &&
-    !isOnBye(state, state.userTeamId)
+    !isOnBye(state, state.userTeamId) &&
+    (state.phase !== "playoffs" || projectedPlayoffGames(state).some((g) => g.homeId === state.userTeamId || g.awayId === state.userTeamId))
   ) {
     const gameday = gamedayInactiveView(state, state.userTeamId);
     if (gameday.stillNeed > 0) {
@@ -299,7 +310,7 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
   if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK && TRADE_DEADLINE_WEEK - state.week <= 1) {
     review.push(`The trade deadline is ${state.week === TRADE_DEADLINE_WEEK ? "THIS week" : "next week"}.`);
   }
-  return { action, review };
+  return { action: [...action.filter((a) => a.urgent), ...action.filter((a) => !a.urgent)], review };
 }
 
 /**
