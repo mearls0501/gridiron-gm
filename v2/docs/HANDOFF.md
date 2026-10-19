@@ -5,6 +5,69 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Playoff payoff
+
+Implemented the next Cleveland-assessment packet on `codex/franchise-management`.
+All production `lib/core` and `lib/store` files remain byte-identical to 5275954;
+no simulation, storage/schema, dependency, baseline or NFL-reference changes.
+
+- The latest user playoff result now precedes the Hub simulation control.
+  Round wins retain their score and recognition before the next matchup.
+- Elimination/title cards show regular record, seed, postseason record, road
+  wins, full clickable path, #1 byes and neutral final context. They persist
+  through league continuation and the following offseason. Titles have a
+  dedicated team treatment and a route to franchise history.
+- Period facts require quarter totals to reconcile with final scores. A
+  halftime deficit and second-half comeback appear only when the box supports
+  them. Contributions use that game's passing/rushing/receiving lines.
+- Related prior user commitments are expandable without causal attribution;
+  later offseason decisions cannot be shown as pregame commitments. Existing
+  verified former-coordinator links remain. Availability is explicitly current
+  status, not an invented historical absence or explanation of the result.
+- Missing detailed boxes retain the score/path with an explicit evidence gap.
+  Old pruned boxes and historical highlight narration are not reconstructed.
+
+### Cleveland validation
+
+Captured evidence lives in
+`/Users/mearls/Documents/Gridiron GM/playoff-payoff-validation-2026-10-19`.
+The original Cleveland exports/IAB franchise are preserved. Exact 2028 input
+shows the #1 bye and 13–20 Boston exit. Exact 2029 input shows three road wins
+as #6 and the 31–34 neutral final loss. Controlled checkpoints cover result
+ordering, actual UI Divisional simulation and Continue league after elimination.
+A fixed-RNG championship fork of the 2029 finalists plays the actual normal UI
+final, compares the entire encoded game and RNG to the core writer, then checks
+recap persistence and exactly one Cleveland-champion archive row after progression.
+This fork uses the captured post-progression roster and is not a fair-play
+career or the historical 2026 title. No scores or boxes are edited. Its current-
+year archive row is removed before replay so the new result archives once.
+The 2026 title box was already pruned; the 31–26 / 23–3 comeback unit scenario
+is explicitly synthetic coverage, not reconstructed historical evidence.
+
+Final verification: production build and TypeScript PASS; fast gate PASS
+(72 metrics, 66 successful steps); all four browser suites PASS, including
+Cleveland at 414px and desktop, immutable reads/disclosures and zero page errors.
+The full one-seed gate remains GATE FAIL (1 problem):
+`careers.path2BurnInTop10PrPct = 0%`, below the unchanged 7% floor. All 72
+harness steps exit zero and every other guard passes. This is the same
+pre-packet default-seed failure. No baseline changed. The controlled UI final
+matches the core's complete encoded box and RNG: Cleveland 35–19 Tampa Bay;
+its title archives exactly once after progression. Original career input hashes
+match their existing manifests. Full logs, source hashes and limits are in the
+captured assessment.
+
+### Files changed
+
+- `app/page.tsx`, `components/PostseasonStatus.tsx`
+- `lib/view/postseason.ts`, `lib/view/playoffPayoff.ts`
+- Existing registered `lib/view/franchiseFeedback.test.ts`: period evidence,
+  inconsistent/missing boxes, contributor lines, sorted path, neutral-site
+  exclusion from road wins, immutable reads and offseason/new-year boundaries.
+- `scripts/e2e-cleveland-payoff-fixtures.ts`, `e2e-cleveland-payoff.mjs`
+- This handoff. No gate runner or package/test registration changes required.
+
+---
+
 ## 2026-10-18 — Inbox consistency and decision memory follow-up
 
 Implemented in the existing franchise-management worktree, following the fresh

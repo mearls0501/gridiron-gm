@@ -4,13 +4,13 @@ import { projectedPlayoffGames, roundLabel } from "../core/season/playoffs";
 
 export function postseasonView(state: GameState) {
   const ps = state.playoffs;
-  if (!ps || (state.phase !== "playoffs" && state.phase !== "offseason-recap")) return null;
+  if (!ps || (state.phase !== "playoffs" && !state.phase.startsWith("offseason-"))) return null;
   const id = state.userTeamId;
   const seed = ps.seeds.find((s) => s.teamId === id)?.seed;
-  const games = state.games.filter((g) => g.season === state.season && g.playoffRound && g.played && (g.homeId === id || g.awayId === id));
+  const games = state.games.filter((g) => g.season === state.season && g.playoffRound && g.played && (g.homeId === id || g.awayId === id)).sort((a, b) => a.week - b.week || a.id - b.id);
   const loss = games.find((g) => (g.homeId === id ? g.homeScore < g.awayScore : g.awayScore < g.homeScore));
   const next = projectedPlayoffGames(state).find((g) => g.homeId === id || g.awayId === id);
-  const status = ps.championId === id ? "champion" : loss ? "eliminated" : seed === undefined ? "missed" : ps.round === "WC" && seed === 1 ? "bye" : "alive";
+  const status = ps.complete && ps.championId === id ? "champion" : loss ? "eliminated" : seed === undefined ? "missed" : ps.round === "WC" && seed === 1 ? "bye" : "alive";
   const opponentId = loss ? (loss.homeId === id ? loss.awayId : loss.homeId) : null;
   const opponent = opponentId === null ? null : state.teams[opponentId];
   const title = status === "champion" ? `${state.season} champions` : status === "eliminated" ? `Eliminated in the ${roundLabel(loss!.playoffRound!)}` : status === "missed" ? "Your season is complete" : status === "bye" ? "First-round bye" : `${roundLabel(ps.round)} up next`;

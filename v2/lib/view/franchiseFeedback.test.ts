@@ -83,3 +83,30 @@ assert.equal(row.focus, true);
 assert.ok(annual.developmentReview!.players.length <= 90);
 assert.deepEqual(decodeSave(encodeSave(annual)).developmentReview, annual.developmentReview);
 console.log("FRANCHISE FEEDBACK PASSED: deadlines, holdout, coaching, pure reseeding, outcomes, persistence");
+
+// Payoff reads: sorted round memory, final score/period evidence, no inferred causes.
+import { playoffGameFacts, playoffContributions, playoffRunContext } from "./playoffPayoff";
+import { blankPlayerGameStat, blankTeamGameStats } from "../core/season/stats";
+const payoff = newGame({ seed: 1344531619 });
+payoff.userTeamId = 4; payoff.phase = "playoffs";
+payoff.playoffs = { round: "DIV", complete: false, championId: null, seeds: [{ teamId: 4, seed: 6, conference: "AFC" }, { teamId: 0, seed: 1, conference: "AFC" }] };
+const contributor = payoff.players.find((p) => p.teamId === 4 && p.pos === "QB")!;
+const final = { id: 9999, season: payoff.season, week: 22, homeId: 4, awayId: 0, homeScore: 31, awayScore: 26, played: true, playoffRound: "SB" as const,
+ boxScore: { home: blankTeamGameStats(), away: blankTeamGameStats(), quarters: { home: [0, 3, 14, 14, 0], away: [10, 13, 0, 3, 0] }, scoringPlays: [], players: [{ ...blankPlayerGameStat(contributor.id, 4, true), passCmp: 20, passAtt: 30, passYds: 280, passTd: 3 }] } };
+assert.deepEqual(playoffGameFacts(final, 4), ["Trailed 23–3 at halftime.", "Outscored the opponent 28–3 after halftime to win."]);
+assert.deepEqual(playoffGameFacts({ ...final, boxScore: null }, 4), []);
+const inconsistent = structuredClone(final); inconsistent.boxScore.quarters.home[0] = 99;
+assert.deepEqual(playoffGameFacts(inconsistent, 4), [], "inconsistent periods cannot manufacture a comeback");
+assert.equal(playoffContributions(payoff, final)[0].text, "20/30 · 280 passing yards · 3 TD · 0 INT");
+const road = { ...final, id: 9998, week: 19, playoffRound: "WC" as const, homeId: 0, awayId: 4, homeScore: 17, awayScore: 30, boxScore: null };
+payoff.games = [final, road]; payoff.playoffs.complete = true; payoff.playoffs.championId = 4;
+payoff.phase = "offseason-tag";
+const payoffBefore = JSON.stringify(payoff);
+assert.deepEqual(postseasonView(payoff)!.games.map((g) => g.id), [9998, 9999]);
+assert.equal(postseasonView(payoff)!.status, "champion");
+assert.equal(playoffRunContext(payoff, [road, final]).roadWins, 1, "neutral championship is not a road win");
+assert.equal(postseasonView(payoff)!.games.at(-1)!.homeScore, 31);
+assert.equal(JSON.stringify(payoff), payoffBefore, "offseason payoff reads preserve entire state");
+payoff.phase = "preseason";
+assert.equal(postseasonView(payoff), null, "old postseason does not leak into a new season");
+console.log("PLAYOFF PAYOFF PASSED: score, comeback evidence, contributions, road path, offseason retention, immutable reads");

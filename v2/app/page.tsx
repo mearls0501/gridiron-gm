@@ -171,6 +171,7 @@ export default function Hub() {
 
   return (
     <div className="space-y-4">
+      <PostseasonStatus state={state} />
       {/* ---- Action bar ---------------------------------------------------- */}
       <Card padded={false} className="overflow-visible">
         <div className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -289,7 +290,6 @@ export default function Hub() {
         )}
       </Card>
 
-      <PostseasonStatus state={state} />
       <DecisionInbox state={state} />
       {state.phase === "offseason-tag" && state.developmentReview?.season === state.season && state.developmentReview.teamId === state.userTeamId && (
         <Card title="Development outcomes recorded" subtitle="Annual progression is complete">
