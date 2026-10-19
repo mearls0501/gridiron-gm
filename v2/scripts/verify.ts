@@ -101,6 +101,9 @@ function checkSchedule(st: GameState): void {
   check([...played.values()].every((v) => v === GAMES_PER_TEAM), "every team plays 17 games");
   check([...home.values()].every((v) => v >= 8 && v <= 9), "every team has 8-9 home games");
   check([...perWeek.values()].every((v) => v === 1), "no team plays twice in a week");
+  for (const week of [1, REGULAR_SEASON_WEEKS]) {
+    check(reg.filter(g => g.week === week).length === st.teams.length / 2, `Week ${week} has no byes`);
+  }
 
   for (const t of st.teams) {
     let byes = 0;

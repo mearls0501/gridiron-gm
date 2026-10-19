@@ -100,7 +100,8 @@ interface Store {
   remove: (id: string) => Promise<void>;
   saves: () => Promise<GameState[]>;
 
-  apply: (fn: (s: GameState) => string | void) => void;
+  /** False if the callback was blocked or failed; callers must retain unsaved edits. */
+  apply: (fn: (s: GameState) => string | void) => boolean;
   advance: () => void;
   simTo: (target: SimTarget) => Promise<void>;
   simDraft: (mode: DraftNightMode, pace: DraftPace) => Promise<void>;
@@ -352,9 +353,9 @@ export const useGame = create<Store>((set, get) => ({
   saves: () => listSaves(),
 
   apply(fn) {
-    if (simActive) return;
+    if (simActive) return false;
     const s = get().state;
-    if (!s) return;
+    if (!s) return false;
     try {
       const before = decisionSnapshot(s);
       const msg = fn(s);
@@ -375,8 +376,10 @@ export const useGame = create<Store>((set, get) => ({
       void saveGame(s).catch((e) =>
         set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
       );
+      return true;
     } catch (e) {
       set({ error: e instanceof Error ? e.message : "Something went wrong." });
+      return false;
     }
   },
 

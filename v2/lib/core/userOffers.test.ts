@@ -4,8 +4,9 @@
  * nothing. The inquiry walks the league on a child stream.
  *
  * Seed 42, tag → FA. The FA rng lock is the proof the inquiry did not add a
- * parent draw beyond the offseason trade step. The specialist ask cap moved
- * opening contracts, so the absolute moved: tag 823515333, FA 1063212815.
+ * parent draw beyond the offseason trade step. Full boundary-week schedules
+ * changed the simulated season: tag 3018415519, FA 2754159725. Before that,
+ * the specialist ask cap left tag 823515333, FA 1063212815.
  * Coordinator ratings had left it at tag 865642336, FA 2177187567.
  * Before that, tag was 4285417656 and FA was 485912630.
  *
@@ -74,11 +75,11 @@ function assertLivePicks(st: ReturnType<typeof newGame>, offer: TradeOffer): voi
     }
   }
   assert.equal(st.phase, "offseason-tag");
-  assert.equal(st.rngState, 823515333);
+  assert.equal(st.rngState, 3018415519);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 1063212815, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 2754159725, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);

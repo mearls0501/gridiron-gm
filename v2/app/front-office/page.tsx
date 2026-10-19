@@ -109,6 +109,7 @@ function fitWord(fit: number): { label: string; tone: "good" | "bad" | "warn" | 
 export default function FrontOfficePage() {
   const state = useGame((s) => s.state);
   const apply = useGame((s) => s.apply);
+  const busy = useGame((s) => s.busy || s.simming);
   const [draft, setDraft] = useState<StaffBudget | null>(null);
 
   const team = state ? state.teams[state.userTeamId] : null;
@@ -191,11 +192,11 @@ export default function FrontOfficePage() {
 
   const commit = () => {
     const final = normaliseBudget(budget);
-    apply((s) => {
+    const accepted = apply((s) => {
       s.teams[s.userTeamId].staff = final;
       return "Staff budget set";
     });
-    setDraft(null);
+    if (accepted) setDraft(null);
   };
 
   const toggleFocus = (p: Player) => {
@@ -249,13 +250,14 @@ export default function FrontOfficePage() {
           dirty ? (
             <>
               <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>Discard</Button>
-              <Button size="sm" onClick={commit}>Commit budget</Button>
+              <Button size="sm" disabled={busy} onClick={commit}>Commit budget</Button>
             </>
           ) : (
             <Pill>Committed</Pill>
           )
         }
       >
+        {busy && <p role="status" className="mb-3 text-xs text-[var(--color-muted)]">Simulation in progress. Budget edits stay on this page; commit them when it finishes.</p>}
         <div className="space-y-5">
           {STAFF_BUCKETS.map((bucket) => {
             const points = budget[bucket];
@@ -340,6 +342,7 @@ export default function FrontOfficePage() {
                     <Cell align="left">
                       <Button
                         size="sm"
+                        disabled={busy}
                         variant={on ? "default" : "ghost"}
                         onClick={() => toggleFocus(p)}
                         title={on ? "Stop building around him" : "Build around him"}
@@ -382,6 +385,7 @@ export default function FrontOfficePage() {
                   return (
                     <button
                       key={s.id}
+                      disabled={busy}
                       onClick={() => pickScheme(s)}
                       className={cx(
                         "w-full text-left px-3 py-2.5 rounded-lg border transition-colors",

@@ -5,6 +5,117 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Reproduced Week 1 byes and delegated-draft budget loss
+
+Continues `codex/franchise-management` from `15f1ee9`. Both failures were
+reproduced on that unchanged build **before** production edits. Evidence:
+`/Users/mearls/Documents/Gridiron GM/bye-budget-validation-2026-10-19`.
+
+### Findings and fixes
+
+- Four of five fresh seeds had opening-week byes (12345: PIT/DEN;
+  54321: BUF/HOU/DET/CAR; 98765: BAL/SF; 42: HAR/SEA). Those four also
+  had final-week byes. Both week-assignment paths omitted the full-boundary
+  invariant despite the old comment claiming preassigned byes. The shared
+  validator now deterministically swaps alternating paths between a deficient
+  boundary week and a full interior week. Every home/away opponent pairing,
+  17 games per team and one game per team per week are preserved. With 32
+  byes in even-sized groups across 18 weeks, at least two weeks must be full,
+  so a non-full boundary always has a full interior repair source. Existing
+  stored calendars are not rewritten; generate a new season to receive the fix.
+- Matched five-seed placement checkpoints retain exactly the prior assignment
+  RNG and opponent inventory. Already-legal seed 1344531619 is byte-identical;
+  the other four move 58/23/32/58 games. Corrected game weeks can change weather,
+  rest and subsequent results. No play-model coefficients, staff effects,
+  budget normalization, random-number implementation or baselines were tuned.
+- On the unchanged browser build, a normal offseason continuation from the
+  original Cleveland export produced a 263-pick draft. During “Sim entire
+  draft”, SPA navigation to Front Office allowed an 85-point slider edit and
+  enabled Commit. Clicking it reset development to the saved 12 and displayed
+  “Committed”; the draft finished with the old allocation. This is a silently
+  **rejected commit**, not evidence of an accepted persisted budget being
+  overwritten. Store `apply` returned early under `simActive`, while the page
+  unconditionally discarded its local edit.
+- `apply` now returns whether it accepted the callback. Front Office clears
+  pending edits only on acceptance, disables commits during simulation, keeps
+  sliders editable and explains the waiting state. Development priorities and
+  schemes use the same disabled state. Pending edits remain on the page until
+  the user commits or discards them; they are not automatically queued.
+- The same slider request after completion persists as **78/5/12/5**, the
+  unchanged normalizer's result from the original asymmetric **12/5/78/5**
+  allocation. The first reproduction oracle expected raw 85 incorrectly;
+  the corrected oracle uses the existing normalizer. No normalization change.
+
+### Validation
+
+- Typecheck, production snapshot build, standalone schedule/store regressions,
+  standard browser smoke, standard browser interactions and the focused
+  desktop/414px browser suite **PASS**. The focused suite proves pending edits
+  survive draft updates, commit after completion persists with a decision
+  record/reload, and a budget committed before delegation survives completion
+  and reload. With a rejected/pending edit, draft picks and ending RNG match
+  the unchanged baseline exactly. Existing imported calendars stay unchanged.
+- New tests are registered in `package.json` and **both** gate tiers. Schedule
+  coverage: 60 seed/year combinations, pairing/home counts, weekly uniqueness,
+  one interior bye, deterministic replay and correct generated rest days.
+  Store coverage: blocked callbacks, exact draft picks/RNG, accepted persistence.
+  The strengthened `verify` requires full Weeks 1 and 18.
+- Initial fast run: 67/68 executable checks pass; old `userOffers` RNG fixture
+  and `statcheck.wr10RecYds` fail. The calendar changes the fully simulated
+  seed-42 season, so exact tag/FA checkpoints change from
+  **823515333/1063212815** to **3018415519/2754159725**. Both equality assertions
+  remain; only fixture values/comment were refreshed. The standalone test and
+  **final fast run pass all 68 executable checks**, including that fixture.
+- Final fast gate: **FAIL, one metric**, `statcheck.wr10RecYds = 976` against
+  **1105.8 +/-97**. Matched unchanged-parent/fixed default values are
+  **1136/976**. Matched standard panel IDs 1–5 read before
+  **1175/1007/1073/1050/1236 (mean 1108.2)** and after
+  **1082/1137/1073/1078/1113 (mean 1096.6)**, both panel means inside the
+  unchanged band. This comparison does not turn the one-seed gate green.
+- Full **one-seed** gate: **FAIL, three raw problems**. It began before the
+  test-only RNG fixture refresh and captured the old assertion; 73/74
+  executable checks pass. `conditions.byeWinPct = 62.92` exceeds
+  **53.37 +/-9**, and the same default-seed receiver metric fails. All other
+  emitted full-tier metrics are within bounds, including drift, staff and
+  career metrics. The parent's career burn-in failure does not recur in this
+  sample; that is not evidence its underlying problem was fixed. Full tier was
+  not rerun after the fixture refresh; that exact test passes standalone and
+  in the final fast gate. No production source changed during either gate.
+- The new post-bye band failure is a calendar-sensitive finding left **open**;
+  no multi-seed conditions diagnosis was run. Three gate invocations are now
+  recorded (initial fast, full one-seed, final fast). Stop here under the
+  three-strikes rule; do not tune the play engine or alter either baseline to
+  make this packet green. Logs retain every failure.
+- Original Cleveland export SHA-256 remains
+  `cda73ed688f9c982e09c4602ab96a042e9df33ef5b3864caee2990bddc164478`.
+  Baselines, NFL reference, RNG/staff implementation, lockfile and package
+  dependencies are unchanged. Only the package test command changed.
+  Snapshot runtime matches the final workspace. Isolated test servers
+  3021/3022 were stopped after verification; original 3017 stays untouched.
+
+Reproduction scripts are deliberately **pre-fix diagnostics**. To replay,
+copy both `reproduce-bye-budget` scripts into `scripts/` in a checkout of
+parent `15f1ee9` (the diagnostics themselves were added in this packet), run
+the TypeScript script there with `GM_CLEVELAND_SAVE` and an output directory,
+then run `reproduce-bye-budget.mjs BASE_URL DIR` against that unchanged build.
+They assert the old failures and are not gate tests.
+`e2e-bye-budget.mjs BASE_URL DIR` runs against the fixed build using the
+preserved before fixtures plus `preseason-after.json`; its browser contexts
+are isolated from the user's save. The initial fixed-browser harness omitted
+the Start Season confirmation; this was corrected before validation. Its
+cancelled run shared a logfile with the next run; use `browser-after-final.log`
+for the clean final result.
+
+Files changed: `lib/core/schedule.ts`, `lib/core/schedule.test.ts`,
+`lib/core/userOffers.test.ts` (exact RNG fixture refresh only),
+`lib/store/game.ts`, `lib/store/budgetCommit.test.ts`,
+`app/front-office/page.tsx`, `scripts/verify.ts`, `scripts/gate.ts`,
+`package.json`, `scripts/reproduce-bye-budget.ts`,
+`scripts/reproduce-bye-budget.mjs`, `scripts/e2e-bye-budget.mjs`,
+`docs/HANDOFF.md`. No dependency or lockfile edits.
+
+---
+
 ## 2026-10-19 — Psychology measurement and weekly attention
 
 Continues `codex/franchise-management` from `fd563d4`. No psychology tuning,
