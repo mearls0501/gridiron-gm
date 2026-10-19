@@ -5,6 +5,90 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Standard post-bye panel (user-authorized measurement change)
+
+Continues `codex/franchise-management` from `274b4df`, retaining its schedule
+and budget fixes. Matt explicitly authorized the standard five-seed post-bye
+guard after the matched diagnosis; no simulation, rest-effect or baseline
+change. Investigation and per-game evidence:
+`/Users/mearls/Documents/Gridiron GM/bye-rate-investigation-2026-10-19`.
+Implementation validation:
+`/Users/mearls/Documents/Gridiron GM/bye-panel-validation-2026-10-19`.
+
+### Measurement
+
+- `scripts/byePanel.ts` owns standard panel IDs 1–5, six fresh leagues each,
+  using exactly `panelSeed(5150, panel) + index * 977` for indices 0–5.
+  Count the existing population: completed REG games with exactly one team
+  at 13+ rest days. Ties count as non-wins. Each panel's win rate is computed
+  from its six leagues, then the five percentages are averaged. Pooled
+  wins/games stay diagnostic; this preserves the prior gate's averaging rule.
+- Both FAST and FULL register the harness once with `ownsPanel: true`, so
+  outer `--seeds` and `GG_SEED` cannot shrink or nest this panel. An explicit
+  required-metric declaration gates `conditions.byeWinPct` in FAST without
+  dragging the other conditions metrics into that tier; missing output fails.
+- The original conditions harness retains its single-sample bye rate/count
+  under `conditions.byeWinPctSample` / `conditions.byeGamesSample`, clearly
+  labelled report-only. Home field/weather metrics keep their old sampling,
+  emitted names, self-checks and locked bounds. `conditions.byeWinPct` has
+  exactly one canonical producer, the new panel harness.
+- Shared observers require complete current REG boxes before any played
+  playoff, recorded finite rest, each panel exactly once and six distinct
+  league indices per panel. Incomplete, duplicate, invalid or empty-panel
+  observations fail, rather than quietly averaging a smaller sample.
+- The prior matched diagnosis reads standard-panel means **52.625% before /
+  53.4016% after**, inside the unchanged **53.37 +/-9** band. The default
+  sample's **112/178 = 62.9213%** remains visibly outside that same band;
+  the guard now measures the authorized panel rather than that one sample.
+  This does not tune or establish an NFL fit for the unchanged rest effect.
+
+### Validation
+
+- Measurement unit tests and standalone typecheck **PASS**. The existing
+  `guardMeasurements.test.ts` is already registered in the package and both
+  gate tiers; coverage now includes missing/duplicate panel membership,
+  missing/duplicate league indices, invalid counts, exact panel mean versus
+  distinct pooled rate, unchanged-band failure of the default sample, ties,
+  both-rested exclusion, incomplete evidence and state/RNG purity.
+- Standalone live replay with `GG_SEED=999` **PASS**: all 30 league seed/count
+  records exactly match the prior investigation. Canonical mean
+  **53.40159943856818%**; **490/918** pooled (**53.37690631808279%**), five ties,
+  five panels and 30 leagues. The outer environment cannot select a different
+  or smaller panel.
+- Standalone default conditions diagnostic **PASS**: all 12 emitted values
+  exactly match the prior fixed-schedule default, with only the two bye names
+  changed to `Sample`. It retains **112/178 = 62.92134831460674%**; weather
+  and home-field readings are identical, and it emits no canonical override.
+- Synthetic routing probes **PASS**, separately labelled from real gates:
+  FAST rejects an out-of-band canonical result and missing canonical output;
+  FAST and FULL each invoke the owned harness once under two outer seeds.
+  No simulation observations came from these fixtures. The initial synthetic
+  full-pass fixture omitted the existing career pooled-count fields and was
+  correctly rejected; the corrected fixture includes them and passes.
+- Real fast gate, **one outer seed**: **69/69 executable steps PASS**,
+  including `byepanel`; **GATE FAIL, one existing metric**:
+  `statcheck.wr10RecYds = 976`, expected **1105.80 +/-97**. Post-bye guard
+  passes its unchanged band. No receiver measurement or baseline changes.
+- Real full gate, **one outer seed**: **75/75 executable steps PASS**,
+  including `byepanel`, conditions, drift, careers and staff. **GATE FAIL,
+  one existing metric**, the same `statcheck.wr10RecYds = 976` against
+  **1105.80 +/-97**. Both real tiers gate the fixed five-seed post-bye mean;
+  neither reports a post-bye violation. No full five-outer-seed run was made.
+- Final raw verdict in **both** real gate logs:
+  `FAIL statcheck.wr10RecYds 976 expected 1105.80 +/-97`;
+  `GATE FAIL 1 problem`. This packet makes no change to that receiver guard,
+  its sampling, or its baseline. Two real gate invocations are retained.
+- Simulation, retained schedule, store/UI, baselines, package and lockfile are
+  byte-identical to `274b4df`. No live app or career saves were opened.
+  No UI or runtime changes require a new browser build/smoke run in this packet.
+
+Files changed: `scripts/byePanel.ts`, `scripts/guardMeasurements.ts`,
+`scripts/guardMeasurements.test.ts`, `scripts/conditions.ts`,
+`scripts/gate.ts`, `docs/nfl-reference.md` §5.11, `docs/HANDOFF.md`.
+No runtime, baseline, package/dependency or lockfile changes.
+
+---
+
 ## 2026-10-19 — Reproduced Week 1 byes and delegated-draft budget loss
 
 Continues `codex/franchise-management` from `15f1ee9`. Both failures were

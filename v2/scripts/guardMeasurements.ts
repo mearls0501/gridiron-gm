@@ -53,3 +53,48 @@ export function captureRushingRank5(state: GameState): number {
   if (ranked.length < 5) throw new Error("RB panel has fewer than five rushing observations");
   return ranked[4];
 }
+
+
+export const BYE_PANEL = Object.freeze([1, 2, 3, 4, 5]);
+export const BYE_SEASONS_PER_PANEL = 6;
+export interface ByeRecord { wins: number; games: number; ties: number }
+export interface ByeSeasonSample extends ByeRecord { index: number }
+
+/** Same REG population as conditions.ts; a tie remains a non-win. */
+export function captureByeRecord(state: GameState): ByeRecord {
+  const current = state.games.filter(g => g.season === state.season);
+  const regular = current.filter(g => g.playoffRound === null);
+  if (state.phase !== "playoffs" || !regular.length || regular.some(g => !g.played || !g.boxScore) ||
+      current.some(g => g.playoffRound !== null && g.played)) throw new Error("bye panel requires complete REG boxes before playoffs");
+  let wins = 0, games = 0, ties = 0;
+  for (const g of regular) {
+    const c = g.conditions;
+    if (!c || !Number.isFinite(c.homeRest) || !Number.isFinite(c.awayRest)) throw new Error("bye panel requires recorded rest");
+    const home = c.homeRest >= 13, away = c.awayRest >= 13;
+    if (home === away) continue;
+    games++;
+    if (g.homeScore === g.awayScore) ties++;
+    if (home ? g.homeScore > g.awayScore : g.awayScore > g.homeScore) wins++;
+  }
+  return Object.freeze({ wins, games, ties });
+}
+
+/** Arithmetic mean of five six-league rates, matching the standard gate panel. */
+export function byePanelSummary(samples: readonly { panel: number; seasons: readonly ByeSeasonSample[] }[]) {
+  if (samples.length !== BYE_PANEL.length || new Set(samples.map(s => s.panel)).size !== BYE_PANEL.length ||
+      samples.some(s => !BYE_PANEL.includes(s.panel))) throw new Error("bye guard requires each standard panel seed exactly once");
+  const rates = samples.map(s => {
+    if (s.seasons.length !== BYE_SEASONS_PER_PANEL || new Set(s.seasons.map(r => r.index)).size !== BYE_SEASONS_PER_PANEL ||
+        s.seasons.some(r => !Number.isInteger(r.index) || r.index < 0 || r.index >= BYE_SEASONS_PER_PANEL ||
+          [r.wins, r.games, r.ties].some(n => !Number.isInteger(n) || n < 0) || r.wins + r.ties > r.games)) {
+      throw new Error("bye guard requires six complete fresh-league observations per panel");
+    }
+    const wins = s.seasons.reduce((n, r) => n + r.wins, 0), games = s.seasons.reduce((n, r) => n + r.games, 0);
+    const ties = s.seasons.reduce((n, r) => n + r.ties, 0);
+    if (!games) throw new Error("bye guard requires eligible games in every panel");
+    return Object.freeze({ panel: s.panel, wins, games, ties, pct: 100 * wins / games });
+  });
+  const wins = rates.reduce((n, r) => n + r.wins, 0), games = rates.reduce((n, r) => n + r.games, 0);
+  return Object.freeze({ mean: rates.reduce((n, r) => n + r.pct, 0) / BYE_PANEL.length, rates,
+    wins, games, ties: rates.reduce((n, r) => n + r.ties, 0), pooledPct: 100 * wins / games });
+}

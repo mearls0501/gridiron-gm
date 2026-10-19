@@ -1622,6 +1622,37 @@ gate: 54.439 +/-3, or 51.439–57.439%. A second hardcoded 52–58% range incorr
 failed a default 51.702786% sample that the locked band accepts. All weather and
 rest measurements retain their existing sampling and guards.
 
+**Post-bye update, 2026-10-19 (user-authorized after matched diagnosis).**
+`conditions.byeWinPct` now owns standard panel IDs 1–5 in both gate tiers,
+including `--seeds 1`. Each panel uses the original conditions harness's six
+fresh leagues: `panelSeed(5150, panel) + index * 977`, index 0–5. Count a
+regular-season game only when exactly one team has 13+ rest days; a tie stays
+in the denominator as a non-win. Compute each panel's wins/games percentage,
+then take the arithmetic mean of the five percentages, matching the existing
+gate aggregation. Pooled wins/games are report-only. Require complete REG
+boxes, recorded rest, every panel exactly once and six league records per
+panel. The dedicated harness runs once under the gate's `ownsPanel` fence;
+its canonical metric is explicitly required even in fast mode, where the
+other conditions harness does not run. Other weather/home-field metrics keep
+their existing sampling and guards. The ordinary conditions harness retains
+its individual bye result under `conditions.byeWinPctSample` and its count
+under `conditions.byeGamesSample`, both diagnostic.
+
+Matched unchanged `15f1ee9` / schedule-fix `274b4df` evidence: standard panel
+rates before **58.125 / 50 / 56.25 / 43.75 / 55%** (mean **52.625%**), after
+**52.7473 / 58.1522 / 55.0562 / 52.1277 / 48.9247%** (mean **53.4016%**).
+The default sample is **89/156 = 57.0513%** before and **112/178 = 62.9213%**
+after. Moving boundary byes inward changes eligibility: the standard panel
+counts **806 → 918** games. All five fixed-panel samples are inside the
+unchanged **53.37 +/-9** band; one unchanged panel sample falls below it.
+The thirty paired fresh-league bootstrap interval for the pooled difference
+is **−3.96 to +5.39 percentage points**, so the default miss does not establish
+a consistent increase. These observations motivate the authorized sampling
+change; they are not new NFL calibration targets or proof of the rest
+multiplier's fit. Investigation and per-game evidence:
+`/Users/mearls/Documents/Gridiron GM/bye-rate-investigation-2026-10-19`.
+No simulation, schedule, rest multiplier, or baseline-value change.
+
 **RB #5.** The canonical `statcheck.rb5RushYds` is the arithmetic mean of five
 complete REG rank-five observations on standard gate panel seeds 1–5, using
 the existing `seedFor(8675309)` mixing formula. A dedicated harness owns that

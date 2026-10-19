@@ -60,6 +60,8 @@ interface Step {
   exitGates: boolean;
   /** This harness owns a fixed internal panel; do not repeat/nest it per gate seed. */
   ownsPanel?: boolean;
+  /** Additional baseline metrics required even when their original harness is absent. */
+  requiredMetrics?: readonly string[];
 }
 
 const FAST: Step[] = [
@@ -129,6 +131,7 @@ const FAST: Step[] = [
   { name: "calibrate",   cmd: "npx", args: ["tsx", "scripts/calibrate.ts", "300"], exitGates: false },
   { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts"],        exitGates: false },
   { name: "rbpanel", cmd: "npx", args: ["tsx", "scripts/rbPanel.ts"], exitGates: true, ownsPanel: true },
+  { name: "byepanel", cmd: "npx", args: ["tsx", "scripts/byePanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["conditions.byeWinPct"] },
   { name: "leverage",    cmd: "npx", args: ["tsx", "scripts/leverage.ts", "150"],  exitGates: false },
   // Cheap (one generated league + one headless draft) and it guards the four
   // claims the scouting system makes — including that no rendered surface can
@@ -203,6 +206,7 @@ const FULL: Step[] = [
   { name: "calibrate",   cmd: "npx", args: ["tsx", "scripts/calibrate.ts", "300"], exitGates: false },
   { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts"],        exitGates: false },
   { name: "rbpanel", cmd: "npx", args: ["tsx", "scripts/rbPanel.ts"], exitGates: true, ownsPanel: true },
+  { name: "byepanel", cmd: "npx", args: ["tsx", "scripts/byePanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["conditions.byeWinPct"] },
   { name: "leverage",    cmd: "npx", args: ["tsx", "scripts/leverage.ts", "150"],  exitGates: false },
   { name: "tails",       cmd: "npx", args: ["tsx", "scripts/tails.ts", "16"],      exitGates: false },
   { name: "conditions",  cmd: "npx", args: ["tsx", "scripts/conditions.ts", "6"],  exitGates: true },
@@ -452,11 +456,12 @@ function printStepRow(r: Result, failures: string[]): void {
     process.exit(0);
   }
 
-  // Every baseline whose harness ran in this tier must have been emitted.
+  // Every baseline whose harness ran, or whose owned-panel metric is required, must be emitted.
   const ranHarnesses = new Set(steps.map((s) => s.name));
+  const requiredMetrics = new Set(steps.flatMap(s => s.requiredMetrics ?? []));
   for (const [name, b] of Object.entries(baselines.metrics)) {
     const harness = name.split(".")[0];
-    if (!ranHarnesses.has(harness)) continue;
+    if (!ranHarnesses.has(harness) && !requiredMetrics.has(name)) continue;
     if (seen[name] === undefined) {
       failures.push(`FAIL  ${name}  MISSING  the harness stopped emitting this metric`);
       continue;
