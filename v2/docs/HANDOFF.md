@@ -5,6 +5,82 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Standard WR10 receiving panel (user-authorized)
+
+Continues `codex/franchise-management` from `b037ad1`. The user explicitly
+authorized standard-panel WR10 measurement after the prior matched diagnosis.
+Retains the schedule, budget and post-bye fixes, with no simulation tuning,
+baseline, package or dependency change. Validation:
+`/Users/mearls/Documents/Gridiron GM/wr10-panel-validation-2026-10-19`.
+Prior before/after evidence:
+`/Users/mearls/Documents/Gridiron GM/bye-budget-validation-2026-10-19/receiver-panel.json`.
+
+### Measurement
+
+- `scripts/wrPanel.ts` owns standard panel IDs 1–5 in FAST and FULL, including
+  `--seeds 1` and independently of outer `GG_SEED`. One fresh league per panel
+  uses `panelSeed(8675309, panel)`, preserving the statcheck seed mix. The
+  guard averages the five REG rank-ten observations; it never averages an
+  already-owned panel again inside the gate's outer seed loop.
+- Preserve the original leaderboard definition: tenth-highest receiving
+  total across **all players**, including TEs/RBs, with no WR-only filter.
+  Accumulate current REG box-score yards by player, require complete boxes
+  before any played playoff, reject invalid/duplicate rows and require at
+  least ten positive receiving totals. The observer does not mutate state/RNG.
+- The canonical producer is the owned panel, explicitly requiring
+  `statcheck.wr10RecYds` output in both tiers. Ordinary statcheck retains the
+  individual result as `statcheck.wr10RecYdsSample`; every other statcheck
+  value, sampling rule and bound stays unchanged. Existing RB and post-bye
+  panel harnesses are byte-identical to `b037ad1`.
+- Prior matched standard panels: before **1175/1007/1073/1050/1236**, mean
+  **1108.2**; after **1082/1137/1073/1078/1113**, mean **1096.6**. Both means
+  fit the unchanged **1105.8 +/-97** band. The default **976** remains outside
+  the band and is retained as a diagnostic, not used as the five-seed guard.
+  No NFL reference or target has been replaced by these sim observations.
+
+### Validation
+
+- Measurement unit tests and standalone typecheck **PASS**. The existing
+  `guardMeasurements.test.ts` is already registered in the package and both
+  gate tiers. New cases cover missing/duplicate/out-of-range panel membership,
+  invalid values, exact recorded mean, unchanged-band rejection of the default,
+  accumulation across REG boxes, season-line contamination, incomplete or
+  played-playoff evidence, insufficient ranks, invalid/duplicate rows and
+  state/RNG purity.
+- Live replay with `GG_SEED=999` **PASS**: panel values
+  **1082/1137/1073/1078/1113**, mean **1096.6**, exactly matching the prior
+  investigation. Every standard panel is observed once despite the outer seed.
+- Standalone default statcheck diagnostic **PASS**: all 23 metric values
+  exactly match the prior fixed-schedule default, with only the WR10 metric
+  name changed to `Sample`. Default **976** remains visible, all other 22
+  values are identical, and statcheck emits no canonical WR10 override.
+- Four synthetic routing probes **PASS**, separately labelled from real
+  validation: FAST rejects missing or out-of-band canonical output; FAST and
+  FULL each invoke the owned WR harness once with two outer seeds. No real
+  simulation results came from these fixtures. The initial copied negative
+  probe still expected 100 while the gate correctly rejected its 976 fixture;
+  only that external probe expectation was corrected.
+- Real FAST gate, **one outer seed**: **70/70 executable steps PASS**;
+  `GATE PASS (85 metrics within baseline)`. WR10, RB and post-bye guards each
+  own their complete fixed five-seed panel, independent of that outer count.
+- Real FULL gate, **one outer seed**: **76/76 executable steps PASS**;
+  `GATE PASS (192 metrics within baseline)`, including WR10, RB, post-bye,
+  conditions, drift, careers and staff. WR10/RB/post-bye retain all five owned
+  panel seeds in both tiers. No full five-outer-seed run was made.
+- Both real gates are green; two real invocations are retained. Verification
+  source hashes match their gate-start snapshots, with no verification code
+  changed during either run. The unchanged default 976 remains diagnostic.
+- Simulation, retained schedule, RB/post-bye harnesses, baselines, package and
+  lockfile are byte-identical to `b037ad1`. No live app or career saves opened.
+  No application/UI code changed, so no new browser build/smoke run is needed.
+
+Files changed: `scripts/wrPanel.ts`, `scripts/guardMeasurements.ts`,
+`scripts/guardMeasurements.test.ts`, `scripts/statcheck.ts`, `scripts/gate.ts`,
+`docs/nfl-reference.md` §5.11, `docs/HANDOFF.md`.
+No application/simulation, schedule, baseline, package or lockfile changes.
+
+---
+
 ## 2026-10-19 — Standard post-bye panel (user-authorized measurement change)
 
 Continues `codex/franchise-management` from `274b4df`, retaining its schedule

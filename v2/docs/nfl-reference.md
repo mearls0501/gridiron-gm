@@ -1661,6 +1661,30 @@ statcheck's individual reading is report-only. All other statcheck metrics
 retain their original sampling. This avoids averaging already-averaged panels
 or quietly applying a panel-mean band to one season. The lock stays 1191 +/-95.
 
+**Receiving #10 update, 2026-10-19 (user-authorized).** The canonical
+`statcheck.wr10RecYds` now owns the same complete standard panel IDs 1–5
+in FAST and FULL, including `--seeds 1`. Each panel observes one fresh league
+on `panelSeed(8675309, panel)`, exactly the existing statcheck seed mix.
+Accumulate current REG box-score receiving yards by player and take the
+tenth-highest positive total across **all players**, preserving the prior
+leaderboard definition (no new WR-only filter). Require complete REG boxes
+before any played playoff, finite rows, no duplicate player within a box,
+and at least ten receiving observations. Average the five rank-ten values;
+missing, duplicate, invalid or incomplete samples fail. The owned harness
+runs once rather than nesting inside the gate's outer panel. The individual
+statcheck reading remains diagnostic as `statcheck.wr10RecYdsSample`; all
+other statcheck measurements keep their existing sampling and guards.
+
+Prior matched unchanged `15f1ee9` / schedule-fixed `274b4df` panels read
+**1175/1007/1073/1050/1236** (mean **1108.2**) before and
+**1082/1137/1073/1078/1113** (mean **1096.6**) after. Both means are inside
+the unchanged **1105.8 +/-97** band; the fixed default **976** remains
+outside it and visible as a diagnostic. This is the authorized measurement
+change, not receiving-model tuning or a new NFL target; the sourced NFL
+reference remains **1208**. Raw matched evidence:
+`/Users/mearls/Documents/Gridiron GM/bye-budget-validation-2026-10-19/receiver-panel.json`.
+Simulation, retained schedule, post-bye measurement and baselines are unchanged.
+
 **Milestone reference.** `docs/milestone-reference.json` preserves integer
 counts for all 27 game and 19 season thresholds, separately for 2021–2024 REG.
 Sources: nflverse `stats_player_week_YEAR.csv.gz` from

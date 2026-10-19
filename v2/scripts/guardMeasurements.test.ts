@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { newGame } from "../lib/core/newGame";
 import { startRegularSeason } from "../lib/core/season/engine";
 import { blankPlayerGameStat, blankSeasonLine, blankTeamGameStats } from "../lib/core/season/stats";
-import { bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean, BYE_PANEL, BYE_SEASONS_PER_PANEL, byePanelSummary, captureByeRecord } from "./guardMeasurements";
+import { bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean, BYE_PANEL, BYE_SEASONS_PER_PANEL, byePanelSummary, captureByeRecord, WR_PANEL, receivingPanelMean, captureReceivingRank10 } from "./guardMeasurements";
 import { compareCounts, GAME_THRESHOLDS, SEASON_THRESHOLDS, REFERENCE_GAMES } from "./milestoneComparisons";
 import { panelSeed, seedFor } from "./metrics";
 
@@ -46,6 +46,44 @@ const p = st.players[0]; p.stats = [{ ...blankSeasonLine(st.season, 0), rushYds:
 assert.equal(captureRushingRank5(st), 1200, "the measurement uses REG boxes, not contaminated season lines");
 first.played = false; assert.throws(() => captureRushingRank5(st), /complete REG/); first.played = true;
 first.boxScore!.players.push(first.boxScore!.players[0]); assert.throws(() => captureRushingRank5(st), /duplicate/); first.boxScore!.players.pop();
+
+// Fixed schedule, standard panel IDs 1–5 from the prior matched investigation.
+const receivingSamples = [1082,1137,1073,1078,1113].map((yards, i) => Object.freeze({ panel: i + 1, yards }));
+assert.equal(receivingPanelMean(receivingSamples), 1096.6);
+assert.ok(insideBand(receivingPanelMean(receivingSamples), lockedBand("statcheck.wr10RecYds")));
+assert.ok(!insideBand(976, lockedBand("statcheck.wr10RecYds")), "the default miss stays visible under the unchanged bound");
+assert.throws(() => receivingPanelMean(receivingSamples.slice(0, 4)), /each standard panel/);
+assert.throws(() => receivingPanelMean([...receivingSamples.slice(0, 4), receivingSamples[0]]), /each standard panel/);
+assert.throws(() => receivingPanelMean([...receivingSamples.slice(0, 4), { panel: 6, yards: 1113 }]), /each standard panel/);
+for (const yards of [NaN, Infinity, -1]) assert.throws(() => receivingPanelMean([...receivingSamples.slice(0, 4), { panel: 5, yards }]), /each standard panel/);
+const previousReceivingSeed = process.env.GG_SEED;
+try {
+  process.env.GG_SEED = "999";
+  assert.deepEqual(WR_PANEL, [1,2,3,4,5]);
+  assert.equal(receivingPanelMean(receivingSamples), 1096.6, "outer seed cannot shrink or replace the owned WR panel");
+  for (const panel of WR_PANEL) { process.env.GG_SEED = String(panel); assert.equal(panelSeed(8675309, panel), seedFor(8675309)); }
+} finally { if (previousReceivingSeed === undefined) delete process.env.GG_SEED; else process.env.GG_SEED = previousReceivingSeed; }
+const receivingState = structuredClone(before);
+receivingState.games[0].boxScore!.players = [];
+assert.throws(() => captureReceivingRank10(receivingState), /fewer than ten/);
+// Split over two boxes to catch per-game ranking instead of REG accumulation.
+for (let i = 0; i < 11; i++) {
+  const row = { ...blankPlayerGameStat(i + 1, first.homeId, true), recYds: 800 - i * 50 };
+  receivingState.games[0].boxScore!.players.push({ ...row });
+  receivingState.games[1].boxScore!.players.push({ ...row });
+}
+const receivingBefore = structuredClone(receivingState);
+assert.equal(captureReceivingRank10(receivingState), 700, "rank all receiving players, summed across REG boxes");
+assert.deepEqual(receivingState, receivingBefore, "receiving observation cannot mutate state or RNG");
+receivingState.players[0].stats = [{ ...blankSeasonLine(receivingState.season, 0), recYds: 99999 }];
+assert.equal(captureReceivingRank10(receivingState), 700, "season-line contamination cannot enter the REG box measurement");
+receivingState.games[0].played = false; assert.throws(() => captureReceivingRank10(receivingState), /complete REG/); receivingState.games[0].played = true;
+receivingState.games[0].boxScore!.players.push(receivingState.games[0].boxScore!.players[0]);
+assert.throws(() => captureReceivingRank10(receivingState), /duplicate/); receivingState.games[0].boxScore!.players.pop();
+receivingState.games[0].boxScore!.players[0].recYds = NaN;
+assert.throws(() => captureReceivingRank10(receivingState), /invalid/); receivingState.games[0].boxScore!.players[0].recYds = 800;
+receivingState.games.push({ ...receivingState.games[0], playoffRound: "WC" });
+assert.throws(() => captureReceivingRank10(receivingState), /complete REG/);
 
 // Frozen observations from the matched schedule-fix investigation, panel IDs 1–5.
 const byeCounts = [
@@ -115,4 +153,4 @@ assert.ok(Math.abs(compareCounts(0, 1, 4, 1).pValue - 0.125) < 1e-12, "independe
 assert.equal(compareCounts(4000, 80, 200, 4).pValue, 1, "large equal-rate counts avoid PMF underflow");
 assert.ok(Math.abs(compareCounts(11, 16, 16, 4).pValue - compareCounts(16, 4, 11, 16).pValue) < 1e-12);
 for (const args of [[-1,16,0,4], [1.5,16,0,4], [1,0,0,4], [1,16,0,NaN]]) assert.throws(() => compareCounts(...args as [number,number,number,number]));
-console.log("ok    guard measurements — locked home band, complete RB/bye panels, REG evidence, finite NFL reference, exact comparisons, unmatched tackle diagnostics");
+console.log("ok    guard measurements — locked home band, complete RB/WR/bye panels, REG evidence, finite NFL reference, exact comparisons, unmatched tackle diagnostics");
