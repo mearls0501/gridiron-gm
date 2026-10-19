@@ -57,11 +57,13 @@ try {
   await oc.getByRole("button", { name: "Hire", exact: true }).click();
   const market = page.locator("section").filter({ has: page.getByRole("heading", { name: "Hire a Offensive Coordinator", exact: true }) });
   await market.getByRole("button", { name: "Hire", exact: true }).first().waitFor();
-  const first = await until((s) => s.coachMarket.some((c) => c.role === "oc"));
+  const first = await saved();
+  assert.ok(await market.getByRole("button", { name: "Hire", exact: true }).count() >= 2);
   await market.getByRole("button", { name: "Close", exact: true }).click();
   await oc.getByRole("button", { name: "Hire", exact: true }).click();
   assert.deepEqual((await saved()).coachMarket, first.coachMarket);
   await market.getByRole("button", { name: "Hire", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm hire", exact: true }).click();
   await until((s) => !!s.teams[s.userTeamId].coaches.oc);
   await page.reload({ waitUntil: "networkidle" });
   assert.ok((await saved()).teams[first.userTeamId].coaches.oc);

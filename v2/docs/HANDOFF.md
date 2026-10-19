@@ -5,6 +5,89 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Contract proposal and coaching comparison
+
+Implemented the next Cleveland-assessment packet in the existing
+`codex/franchise-management` worktree. Production `lib/core` and `lib/store`,
+baselines, NFL reference, package versions and lockfiles are unchanged.
+
+### Contract review
+
+- Finance Offer/Meet asking and Hub re-sign actions open a shared native dialog.
+  Office APY is editable; current extension rules still set term and guarantees.
+  Asking-price prefill preserves exact dollars. Under-ask and over-cap proposals
+  are blocked visibly before a commitment.
+- Reviews show scheduled total cash, bonus, guaranteed base, current club room,
+  old/new release costs and multi-year player cap/base/dead charges. Years label
+  contract periods/next salaries, including offseason quotes for the coming
+  season. Future whole-club room is not forecast.
+- Tagged extensions, restructures and void additions also require review.
+  Charge deferral and expiry acceleration are explicit. Cancel/Escape are inert;
+  stale revisions and active simulation block outdated confirmations.
+- FA retains editable years/APY in a review dialog with the same financials,
+  actual league-minimum normalization, pending-bid reservation and explicit
+  bid-versus-signing language. A refusal appears inside the dialog; the draft
+  stays editable and can be resubmitted without cancelling/reopening.
+
+### Coaching comparison
+
+- Compare incumbent and two candidates before firing anybody. Show all six
+  profile dials, actual remaining term, scheduled cash, scheme/identity match
+  and resolved pass lean/aggression/shadow including call-sheet overrides.
+- Effects are described by actual role. Scheme matching has no separate hiring
+  bonus. Filled OC/DC grades add no second yards bonus; live preferences and
+  vacancy effects are explained. Named development grades are profiles; annual
+  progression currently reads the unchanged baseline club coach.
+- Salary is informational cash, outside player cap, with no enforced coaching
+  payroll limit, severance charge or dismissal lock. No new resource constraint
+  or performance coefficient was invented to make comparison matter.
+- Browsing restocks only a private copy. Confirming a replacement preflights the
+  real fire/hire operations and commits both together. Cancelling retains the
+  incumbent. Vacant hires and dismissals are reviewable too. Staff-card terms
+  now match the remaining term actually kept on hire, including offseason hires.
+
+### Validation and evidence
+
+Captured in
+`/Users/mearls/Documents/Gridiron GM/proposal-comparison-validation-2026-10-19`.
+Exact managed Cleveland input, seed 1344531619, firing enabled, remains unchanged.
+New browser coverage checks exact quoted/core contracts, APY edits and cap/ask
+blocks, Cancel/Escape with whole-save equality, re-signing, restructure, voids,
+July 15 extension, two-candidate/ incumbent comparison, atomic replacement,
+vacant hire, dismissal cancellation, pending FA reservation, refusal/revision,
+ledger and reload. Tag/FA states are labelled controlled copies of the career.
+The prior Cleveland suite also continues actual normal UI management through
+2029, full regular season/postseason/progression with the new confirmations.
+
+The original restructure fixture was decoded without the import migration that
+adds missing `voidYears: 0`. Expected results now use that same migration before
+core writes; no writer or baseline changed. Debug evidence is retained. The
+existing registered tests verify exact writers, annual contract-roll math,
+immutable previews, bid reserves, actual hire terms, replacements, overrides,
+identity and parent RNG. No gate runner or test-registration edits were needed.
+Final verification: build and TypeScript PASS; six browser suites PASS,
+including the new Cleveland review flow and actual full 2029 continuation
+(12–5, firing enabled). Fast gate PASS: 72 metrics, 66 steps. Full one-seed
+gate remains GATE FAIL (1 problem), solely careers.path2BurnInTop10PrPct = 0%
+against the unchanged 7% floor. All 72 harness steps exit zero and every other
+guard passes. This matches the pre-packet default-seed failure; no baseline
+changed. Original input manifest hash still matches. See the captured assessment
+for logs, source hashes, screenshots, exact quoted/confirmed contracts and limits.
+
+### Files changed
+
+- `app/finances/page.tsx`, `app/free-agency/page.tsx`, `app/page.tsx`,
+  `app/staff/page.tsx`
+- `components/ContractProposalButton.tsx`, `ContractFinancials.tsx`,
+  `CoachComparison.tsx`
+- `lib/view/contractProposal.ts`, `coachComparison.ts`, `staffDesk.ts`
+- Existing `lib/view/resignStep.test.ts`, `coachingCarousel.test.ts`
+- `scripts/e2e-cleveland-proposals.mjs`, `e2e-cleveland-proposals-fixtures.ts`,
+  `e2e-cleveland-context.mjs`, `e2e-management.mjs`, `e2e-desks.mjs`
+- This handoff.
+
+---
+
 ## 2026-10-19 — Playoff payoff
 
 Implemented the next Cleveland-assessment packet on `codex/franchise-management`.

@@ -183,8 +183,8 @@ function blankYear(st: GameState, season: number, winsFor: (teamId: number) => n
     { role: "oc", years: 4, yearsRemaining: 2, hiredSeason: 2027 },
     2026,
   );
-  assert.equal(hired.value, "4 yr");
-  assert.equal(hired.sub, "4 year deal · full term");
+  assert.equal(hired.value, "2 yr left");
+  assert.equal(hired.sub, "4 year deal · starts 2027");
   const head = coachTermLabel(
     { role: "hc", years: 4, yearsRemaining: 2, hiredSeason: 2027 },
     2026,
@@ -199,7 +199,29 @@ function blankYear(st: GameState, season: number, winsFor: (teamId: number) => n
   const staff = readFileSync(new URL("../../app/staff/page.tsx", import.meta.url), "utf8");
   assert.match(staff, /staffCardFields/);
   assert.match(staff, /coachTermLabel/);
-  ok("STC hides scheme and a new coordinator shows the full term");
+  ok("STC hides scheme and a new coordinator shows the actual remaining term");
 }
 
 console.log("ok    coaching carousel");
+
+import { coachHireTerm, coachMarketForReview, coachSchemeContext, planCoachChange, resolvedCoach } from "./coachComparison";
+import { ensureCoachMarket } from "../core/coaches";
+{
+  const st = newGame({ seed: 1344531619 }); st.phase = "offseason-tag";
+  const before = JSON.stringify(st), roster = JSON.stringify(st.players), team = st.teams[st.userTeamId];
+  const candidates = coachMarketForReview(st, "oc"); assert.ok(candidates.length >= 2);
+  assert.equal(JSON.stringify(st), before, "browsing restock and comparison is read-only");
+  const chosen = candidates[0], plan = planCoachChange(st, "oc", chosen.id); assert.ok(plan.ok);
+  const control = structuredClone(st); ensureCoachMarket(control); fireCoach(control, st.userTeamId, "oc"); hireCoach(control, st.userTeamId, chosen.id, "oc");
+  assert.deepEqual(plan.state, control, "replacement equals the actual two core operations, atomically planned");
+  assert.equal(plan.candidate!.yearsRemaining, coachHireTerm(chosen, "oc")); assert.equal(plan.candidate!.hiredSeason, st.season + 1);
+  assert.equal(JSON.stringify(st.players), roster); assert.equal(JSON.stringify(st), before);
+  assert.equal(planCoachChange(st, "dc", chosen.id).ok, false, "wrong-role candidates are rejected");
+  assert.equal(JSON.stringify(st), before);
+  team.callSheet = { passLean: 0.7, aggression: 80 };
+  assert.equal(resolvedCoach(team, "oc", chosen).passBias, 0.7, "comparison respects the actual call-sheet override");
+  const identity = team.offScheme; assert.match(coachSchemeContext(team, chosen, "oc"), /profile only; no hiring fit bonus/);
+  assert.equal(plan.state.teams[st.userTeamId].offScheme, identity, "hiring does not silently change identity");
+  assert.equal(plan.state.rngState, st.rngState);
+  console.log("COACH COMPARISON PASSED: immutable restock, actual terms, atomic replacement, overrides, identity and parent RNG");
+}

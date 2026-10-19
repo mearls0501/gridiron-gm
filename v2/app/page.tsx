@@ -1,5 +1,7 @@
 "use client";
 
+import { ContractProposalButton } from "@/components/ContractProposalButton";
+
 import Link from "next/link";
 import { DecisionInbox } from "@/components/DecisionInbox";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
@@ -19,10 +21,10 @@ import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/sea
 import { roundLabel } from "@/lib/core/season/playoffs";
 import { divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
-  applyFifthYearOption, applyFranchiseTag, applyTagExtension, clubFranchiseTaggedPlayer,
+  applyFifthYearOption, applyFranchiseTag, clubFranchiseTaggedPlayer,
   declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary,
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
-  skipTagExtension, submitOfficeOffer, tagExtensionPlayers, tagExtensionTerms,
+  skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { Rng } from "@/lib/core/rng";
@@ -72,6 +74,7 @@ function SimOption({ label, hint, onClick }: { label: string; hint: string; onCl
  */
 export default function Hub() {
   const state = useGame((s) => s.state);
+  const rev = useGame((s) => s.rev);
   const advance = useGame((s) => s.advance);
   const apply = useGame((s) => s.apply);
   const simTo = useGame((s) => s.simTo);
@@ -452,34 +455,8 @@ export default function Hub() {
                       <Cell>{formatMoney(row.asking)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
-                            size="sm"
-                            disabled={!row.offerable}
-                            title={
-                              terms
-                                ? `Club offer ${terms.years}yr / ${formatMoney(terms.apy)} — they want ${formatMoney(row.asking)}`
-                                : "A tagged tender is extended on the Hub."
-                            }
-                            onClick={() =>
-                              apply((s) => submitOfficeOffer(s, s.userTeamId, p.id, false).message)
-                            }
-                          >
-                            Offer
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={!row.offerable}
-                            title={
-                              row.offerable
-                                ? `Meet the ${formatMoney(row.asking)} ask`
-                                : "A tagged tender is extended on the Hub."
-                            }
-                            onClick={() =>
-                              apply((s) => submitOfficeOffer(s, s.userTeamId, p.id, true).message)
-                            }
-                          >
-                            Meet asking
-                          </Button>
+                          <ContractProposalButton state={state} rev={rev} player={p} label="Offer" disabled={!row.offerable} title={terms ? `Review ${terms.years}yr proposal` : "A tagged tender is extended on the Hub."} />
+                          <ContractProposalButton state={state} rev={rev} player={p} label="Meet asking" disabled={!row.offerable} meetAsk />
                         </div>
                       </Cell>
                     </Row>
@@ -527,21 +504,7 @@ export default function Hub() {
                       <Cell>{terms.years}yr / {formatMoney(terms.apy)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              apply((s) => {
-                                const rng = new Rng(s.rngState);
-                                const r = applyTagExtension(s, s.userTeamId, p.id, rng);
-                                s.rngState = rng.state;
-                                return r.ok
-                                  ? `${p.firstName} ${p.lastName} extended — ${terms.years}yr`
-                                  : r.reason;
-                              })
-                            }
-                          >
-                            Extend
-                          </Button>
+                          <ContractProposalButton state={state} rev={rev} player={p} kind="tag-extension" label="Extend" />
                           <Button
                             size="sm"
                             variant="ghost"

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ContractFinancials } from "@/components/ContractFinancials";
+import { freeAgentFinancials } from "@/lib/view/contractProposal";
 import { useGame } from "@/lib/store/game";
 import { Rng } from "@/lib/core/rng";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
@@ -11,7 +13,7 @@ import {
 } from "@/lib/core/offseason/freeAgency";
 import { openFaBidding, runFaWave } from "@/lib/core/offseason";
 import { formatMoney, rosterCount, teamCap } from "@/lib/core/select";
-import { FaBid, POSITIONS, Player, Position, ROSTER_LIMIT } from "@/lib/core/types";
+import { FaBid, LEAGUE_MINIMUM, POSITIONS, Player, Position, ROSTER_LIMIT } from "@/lib/core/types";
 import {
   Button,
   Card,
@@ -52,6 +54,8 @@ const POS_OPTIONS: { value: Position | "ALL"; label: string }[] = [
 ];
 
 interface Offer {
+  error?: string;
+  rev: number;
   playerId: number;
   years: string;
   apyM: string;
@@ -70,6 +74,7 @@ interface WaveSigning {
 export default function FreeAgencyPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
+  const busy = useGame((s) => s.busy || s.simming);
   const apply = useGame((s) => s.apply);
   const setToast = useGame((s) => s.setToast);
 
@@ -78,6 +83,8 @@ export default function FreeAgencyPage() {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [offer, setOffer] = useState<Offer | null>(null);
+  const offerDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (offer && !offerDialog.current?.open) offerDialog.current?.showModal(); }, [offer]);
   const [lastWave, setLastWave] = useState<
     { round: number; signings: WaveSigning[]; won: WaveSigning[]; lost: WaveSigning[] } | null
   >(null);
@@ -150,7 +157,7 @@ export default function FreeAgencyPage() {
   function startOffer(p: Player, asking: number) {
     if (!state) return;
     setOffer({
-      playerId: p.id,
+      rev, playerId: p.id,
       years: String(deskSuggestedYears(state, p)),
       apyM: (asking / 1_000_000).toFixed(2),
     });
@@ -158,6 +165,7 @@ export default function FreeAgencyPage() {
 
   function submitOffer(p: Player) {
     if (!offer) return;
+    if (useGame.getState().rev !== offer.rev) { setToast("The franchise changed. Reopen the proposal."); return; }
     const years = Math.round(Number(offer.years));
     const apyM = Number(offer.apyM);
     if (!Number.isFinite(years) || years < 1 || years > 6) {
@@ -168,9 +176,10 @@ export default function FreeAgencyPage() {
       setToast("Enter a salary greater than zero.");
       return;
     }
-    const apy = Math.round(apyM * 1_000_000);
+    const apy = Math.max(LEAGUE_MINIMUM, Math.round(apyM * 1_000_000));
     const name = playerName(p);
     let ok = false;
+    let rejection: string | null = null;
     apply((s) => {
       // While the market is open an offer is a BID, not a signing. Rival clubs
       // get to answer it when the wave resolves. Outside the market — a midseason
@@ -178,17 +187,18 @@ export default function FreeAgencyPage() {
       if (s.fa && !s.fa.complete && s.phase === "offseason-fa") {
         const res = placeUserBid(s, p.id, years, apy);
         ok = res.ok;
-        if (!res.ok) return res.reason ?? "That bid was rejected.";
+        if (!res.ok) { rejection = res.reason ?? "That bid was rejected."; return rejection; }
         return `Bid submitted for ${name} — ${years}yr at ${formatMoney(apy)}. Advance the market to see if it holds.`;
       }
       const rng = new Rng(s.rngState);
       const res = signPlayer(s, p.id, s.userTeamId, years, apy, rng);
       s.rngState = rng.state;
       ok = res.ok;
-      if (!res.ok) return res.reason ?? "That offer was turned down.";
+      if (!res.ok) { rejection = res.reason ?? "That offer was turned down."; return rejection; }
       return `Signed ${name} — ${years} year${years === 1 ? "" : "s"} at ${formatMoney(apy)} per year`;
     });
     if (ok) setOffer(null);
+    else setOffer((current) => current ? { ...current, rev: useGame.getState().rev, error: rejection ?? "The proposal could not be submitted. Try again after the simulation finishes." } : null);
   }
 
   function cancelBid(playerId: number, name: string) {
@@ -538,9 +548,8 @@ export default function FreeAgencyPage() {
                 .sort((a, b) => b.apy - a.apy || a.teamId - b.teamId)[0];
               const mine = myBids.find((b) => b.playerId === p.id);
               const editing = offer?.playerId === p.id;
-              const total = editing
-                ? Math.round(Number(offer.apyM) * 1_000_000) * Math.round(Number(offer.years))
-                : 0;
+              const financials = editing ? freeAgentFinancials(state, p.id, Math.round(Number(offer.years)), Math.round(Number(offer.apyM) * 1e6)) : null;
+              const total = financials ? financials.contract.signingBonus + financials.contract.baseSalary.reduce((n, v) => n + v, 0) : 0;
               return (
                 <Row key={p.id} highlight={editing}>
                   <Cell align="left">
@@ -564,18 +573,21 @@ export default function FreeAgencyPage() {
                   <Cell className="text-[var(--color-muted)]">{deskSuggestedYears(state, p)}</Cell>
                   <Cell>
                     {editing ? (
-                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                      <dialog ref={offerDialog} aria-label="Review free-agent proposal" onCancel={() => setOffer(null)} className="m-auto w-[min(900px,calc(100vw-2rem))] max-h-[85vh] overflow-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-text)] text-left whitespace-normal p-4 backdrop:bg-black/70">
+                      <h2 className="font-semibold mb-3">Review proposal · {playerName(p)}</h2>
+                      <div className="flex flex-wrap items-center gap-2 mb-3">
                         <label className="text-[10px] uppercase tracking-wider text-[var(--color-faint)]">
                           Yrs
                         </label>
                         <input
                           type="number"
+                          aria-label="Proposal years"
                           min={1}
                           max={6}
                           step={1}
                           value={offer.years}
                           onChange={(e) =>
-                            setOffer({ ...offer, years: e.target.value })
+                            setOffer({ ...offer, years: e.target.value, error: undefined })
                           }
                           className="w-14 bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1 text-sm tnum text-right outline-none focus:border-[var(--color-accent)] transition-colors"
                         />
@@ -584,24 +596,24 @@ export default function FreeAgencyPage() {
                         </label>
                         <input
                           type="number"
+                          aria-label="Proposal APY in millions"
                           min={0}
                           step={0.25}
                           value={offer.apyM}
-                          onChange={(e) => setOffer({ ...offer, apyM: e.target.value })}
+                          onChange={(e) => setOffer({ ...offer, apyM: e.target.value, error: undefined })}
                           className="w-24 bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1 text-sm tnum text-right outline-none focus:border-[var(--color-accent)] transition-colors"
                         />
                         <span className="text-[11px] text-[var(--color-muted)] tnum">
-                          {Number.isFinite(total) && total > 0 ? formatMoney(total) : "—"} total
+                          {Number.isFinite(total) && total > 0 ? formatMoney(total) : "—"} scheduled cash
                         </span>
-                        <Button size="sm" variant="primary" onClick={() => submitOffer(p)}>
-                          Offer
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setOffer(null)}>
-                          Cancel
-                        </Button>
                       </div>
+                      {financials && <div className="space-y-3 mb-3 text-sm"><p>{financials.bidding ? "This submits a bid. It is not a signed contract; rivals may counter when the market advances." : "This signs the player immediately after confirmation."}</p><p>Submitted APY: {formatMoney(financials.apy)} (league-minimum floor applies). Signing bonus: {formatMoney(financials.contract.signingBonus)} · guarantees follow the existing contract rules.</p><p>Other outstanding bids reserve {formatMoney(financials.reserved)}. Room if this proposal and those bids are accepted: {formatMoney(financials.roomIfAccepted)}.</p><ContractFinancials current={null} proposed={financials.contract} season={state.season} /></div>}
+                      {offer.error && <p role="status" className="text-sm text-[var(--color-warn)] mb-3">{offer.error}</p>}
+                      {offer.rev !== rev && <p role="status" className="text-sm text-[var(--color-warn)] mb-3">The franchise changed. Cancel and reopen the proposal.</p>}
+                      <div className="flex gap-2"><Button size="sm" variant="primary" disabled={!financials || financials.roomIfAccepted < 0 || offer.rev !== rev || busy} onClick={() => submitOffer(p)}>Offer</Button><Button size="sm" variant="ghost" onClick={() => setOffer(null)}>Cancel</Button></div>
+                      </dialog>
                     ) : (
-                      <Button size="sm" onClick={() => startOffer(p, asking)}>
+                      <Button size="sm" disabled={busy} onClick={() => startOffer(p, asking)}>
                         {faPhase && !marketDone ? (mine ? "Revise" : "Bid") : "Sign"}
                       </Button>
                     )}

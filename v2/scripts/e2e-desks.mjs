@@ -312,6 +312,12 @@ export async function checkFinancesDesk(page, base, { fail, ok }, { click = fals
     console.log("  note  no enabled Offer/Restructure this roster — presence only");
     return;
   }
+  const review = page.getByRole("dialog");
+  if (await review.count()) {
+    const commit = review.getByRole("button", { name: /^Confirm (extension|restructure|void years)$/ });
+    if (await commit.count() && await commit.isEnabled()) await commit.click();
+    else await review.getByRole("button", { name: "Cancel", exact: true }).click();
+  }
   await page.waitForTimeout(700);
   const after = await pageText(page);
   if (/Application error|Unhandled Runtime Error|client-side exception/i.test(after)) {

@@ -184,9 +184,9 @@ function ok(label: string) { console.log("ok   ", label); }
   const finances = readFileSync(new URL("../../app/finances/page.tsx", import.meta.url), "utf8");
   assert.match(hub, /resignStepRows/);
   assert.match(hub, /hubResignWalkWarning/);
-  assert.match(hub, /submitOfficeOffer/);
+  assert.match(hub, /ContractProposalButton/);
   assert.match(hub, /Meet asking/);
-  assert.match(finances, /submitOfficeOffer/);
+  assert.match(finances, /ContractProposalButton/);
   assert.match(finances, /Meet asking/);
   ok("Hub and /finances share the contract-office offer");
 }
@@ -198,4 +198,48 @@ function ok(label: string) { console.log("ok   ", label); }
   young.age = 26;
   assert.equal(resignPot(young), null, "potential stays off the row after 25");
   ok("re-sign potential is only for players 25 and under");
+}
+
+import { contractProposal, contractTimeline, freeAgentFinancials, applyContractProposal } from "./contractProposal";
+import { capHit, deadMoney, teamCap } from "../core/select";
+import { applyOfficeExtension, applyRestructure, applyVoidYears, expireContracts, officeExtensionTerms } from "../core/offseason/contracts";
+import { makeContract } from "../core/generate";
+{
+  const st = newGame({ seed: 1344531619 }), p = plantExpiring(st, st.userTeamId, 60);
+  p.contract = makeContract(new Rng(1), 2e6, 3, st.season, 1);
+  const ask = extensionAskingApy(st, st.userTeamId, p), before = JSON.stringify(st);
+  const preview = contractProposal(st, p, "extension", ask);
+  assert.equal(preview.ok, true, preview.reason ?? "valid proposal"); assert.equal(JSON.stringify(st), before);
+  const accepted = structuredClone(st); assert.equal(applyOfficeExtension(accepted, st.userTeamId, p.id, ask).ok, true);
+  const actual = accepted.players.find((x) => x.id === p.id)!;
+  assert.deepEqual(preview.contract, actual.contract, "proposal matches the existing actual writer exactly");
+  assert.equal(preview.spaceAfter, teamCap(accepted, st.userTeamId).space);
+  const schedule = contractTimeline(actual.contract, st.season);
+  for (const row of schedule) {
+    assert.equal(row.cap, capHit(actual.contract)); assert.equal(row.dead, deadMoney(actual.contract));
+    expireContracts(accepted); accepted.season++;
+  }
+  assert.equal(contractProposal(st, p, "extension", ask - 1).ok, false, "under-ask refusal is visible before submission");
+  assert.equal(contractProposal(st, p, "extension", NaN).contract, null);
+  assert.equal(contractProposal(st, p, "extension", ask + 1e10).ok, false, "over-cap proposal is blocked");
+  for (const kind of ["restructure", "void"] as const) {
+    const quoted = contractProposal(st, p, kind, 0), copy = structuredClone(st);
+    const result = kind === "restructure" ? applyRestructure(copy, st.userTeamId, p.id) : applyVoidYears(copy, st.userTeamId, p.id);
+    assert.equal(quoted.ok, result.ok); assert.deepEqual(quoted.contract, copy.players.find((x) => x.id === p.id)!.contract);
+    assert.equal(JSON.stringify(st), before);
+  }
+  const voided = structuredClone(st); applyVoidYears(voided, st.userTeamId, p.id);
+  const vc = voided.players.find((x) => x.id === p.id)!.contract!;
+  const expiryRow = contractTimeline(vc, st.season).at(-1)!;
+  for (let i = 0; i < vc.yearsRemaining; ) { if (!voided.players.find((x) => x.id === p.id)!.contract) break; expireContracts(voided); voided.season++; }
+  assert.equal(expiryRow.base, 0); assert.ok(expiryRow.cap > 0, "voids show their expiry acceleration");
+  const empty = freeAgentFinancials(st, 99999, 3, 2e6)!;
+  st.phase = "offseason-fa";
+  st.fa = { round: 1, maxRounds: 4, complete: false, bids: [{ teamId: st.userTeamId, playerId: 99998, years: 3, apy: 2e6, totalValue: 6e6, signingBonus: empty.contract.signingBonus }] };
+  const reserved = freeAgentFinancials(st, 99999, 2, 1e6)!;
+  assert.equal(reserved.reserved, capHit(empty.contract));
+  assert.equal(freeAgentFinancials(st, 99998, 2, 1e6)!.reserved, 0, "revising a bid replaces its own reservation");
+  assert.equal(freeAgentFinancials(st, 1, 0, 1e6), null);
+  assert.equal(contractProposal(st, p, "extension", officeExtensionTerms(st, st.userTeamId, p).apy).asking, extensionAskingApy(st, st.userTeamId, p));
+  console.log("CONTRACT PROPOSALS PASSED: exact writer, cap, guarantees, future roll, void expiry, rejection, immutable review and bid reservations");
 }
