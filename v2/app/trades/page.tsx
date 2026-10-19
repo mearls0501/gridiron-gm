@@ -1,7 +1,7 @@
 "use client";
 import { actionableOffer } from "@/lib/core/trades";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { teamOutlook } from "@/lib/core/frontOffice";
 import { playerName } from "@/lib/core/ratings";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/core/trades";
 import { capHit, formatMoney, teamRoster } from "@/lib/core/select";
 import {
+  GameState,
   PickOwnership,
   Player,
   TRADE_DEADLINE_WEEK,
@@ -26,6 +27,7 @@ import {
 import { rosterCapView } from "@/lib/view/rosterCap";
 import { draftYearLabel } from "@/lib/view/draftYear";
 import {
+  incomingTradeReview,
   tradeBoardAssetLabel,
   tradeBoardOvr,
   tradeBoardOvrSort,
@@ -83,6 +85,8 @@ export default function TradesPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
+  const busy = useGame((s) => s.busy || s.simming);
+  const [review, setReview] = useState<{ state: GameState; rev: number; offerId: number } | null>(null);
 
   const [partner, setPartner] = useState<number | null>(null);
   const [give, setGive] = useState<TradeAsset[]>([]);
@@ -136,21 +140,29 @@ export default function TradesPage() {
     setGet([]);
   }
 
-  function accept(offer: TradeOffer) {
-    if (!incomingOfferAccept(open).enabled) {
-      setOfferError({ id: offer.id, reason: "The trade window is closed." });
-      return;
-    }
+  function accept() {
+    if (!review) return;
+    const current = useGame.getState();
+    if (current.busy || current.simming) return;
+    if (current.rev !== review.rev || current.state?.id !== review.state.id) return;
+    let done = false;
     let failed = "";
-    apply((s) => {
+    const applied = apply((s) => {
+      const offer = s.tradeOffers?.find((o) => o.id === review.offerId);
+      if (!offer || offer.toTeamId !== s.userTeamId) {
+        failed = "That offer is no longer on the table.";
+        return failed;
+      }
       const res = acceptOffer(s, offer.id);
       if (!res.ok) {
         failed = res.reason ?? "That trade could not be completed.";
         return failed;
       }
+      done = true;
       return `Trade agreed with ${s.teams[offer.fromTeamId].abbr}`;
     });
-    setOfferError(failed ? { id: offer.id, reason: failed } : null);
+    if (applied && done) setReview(null);
+    setOfferError(failed ? { id: review.offerId, reason: failed } : null);
   }
 
   function reject(offer: TradeOffer) {
@@ -191,6 +203,7 @@ export default function TradesPage() {
 
   return (
     <div className="space-y-4">
+      {review && <IncomingTradeReview state={review.state} offerId={review.offerId} stale={rev !== review.rev || state.id !== review.state.id} busy={busy} error={offerError?.id === review.offerId ? offerError.reason : null} onCancel={() => setReview(null)} onAccept={accept} />}
       {/* ---- Window ---------------------------------------------------------- */}
       {open ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -272,12 +285,15 @@ export default function TradesPage() {
                       <Button
                         size="sm"
                         variant={live ? acceptBtn.variant : "default"}
-                        onClick={() => accept(offer)}
-                        disabled={!acceptBtn.enabled || !live}
+                        onClick={() => {
+                          setOfferError(null);
+                          setReview({ state: structuredClone(state), rev, offerId: offer.id });
+                        }}
+                        disabled={!acceptBtn.enabled || !live || busy}
                         className={!acceptBtn.enabled ? "opacity-40 cursor-not-allowed" : undefined}
                         title={acceptBtn.enabled ? undefined : "The trade window is closed"}
                       >
-                        Accept
+                        Review trade
                       </Button>
                       <Button
                         size="sm"
@@ -630,4 +646,49 @@ function SidePanel({
       </div>
     </Card>
   );
+}
+
+function IncomingTradeReview({ state, offerId, stale, busy, error, onCancel, onAccept }: {
+  state: GameState; offerId: number; stale: boolean; busy: boolean; error: string | null;
+  onCancel: () => void; onAccept: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  const preview = useMemo(() => incomingTradeReview(state, offerId), [state, offerId]);
+  const offer = state.tradeOffers?.find((o) => o.id === offerId);
+  if (!offer) return null;
+  const club = state.teams[state.userTeamId];
+  const other = state.teams[offer.fromTeamId];
+  function assets(items: TradeAsset[], incoming: boolean) {
+    return items.length ? items.map((a) => {
+      const p = a.kind === "player" ? state.players.find((p) => p.id === a.playerId) : null;
+      return <li key={assetKey(a)} className="space-y-1 rounded-lg border border-[var(--color-line-soft)] p-3">
+        <div className="font-medium">{tradeBoardAssetLabel(state, a)}</div>
+        {p && <>
+          <p>{p.injuryWeeks > 0 ? `Injured · ${p.injuryWeeks} week${p.injuryWeeks === 1 ? "" : "s"} remaining` : "Healthy"} · {p.status === "ir" ? "Injured reserve" : p.status === "ps" ? "Practice squad" : "Active roster"}{p.psychology?.holdout ? " · Holding out" : ""}</p>
+          {p.contract ? <>
+            <p>{p.contract.yearsRemaining} contract year{p.contract.yearsRemaining === 1 ? "" : "s"} remaining · {incoming ? "Incoming cap hit" : "Current cap hit"}: {formatMoney(incoming ? p.contract.baseSalary[0] ?? 0 : capHit(p.contract))}</p>
+            <p>Base salary by season: {p.contract.baseSalary.slice(0, p.contract.yearsRemaining).map((salary, i) => `${state.season + i}: ${formatMoney(salary)}`).join(" · ")}</p>
+          </> : <p>No contract</p>}
+        </>}
+      </li>;
+    }) : <li>Nothing</li>;
+  }
+  return <dialog ref={dialog} aria-label={`Review trade with ${other.abbr}`} onCancel={onCancel} className="m-auto w-[min(900px,calc(100vw-2rem))] max-h-[85vh] overflow-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-text)] p-4 backdrop:bg-black/70">
+    <h2 className="font-semibold">Review trade with {other.city} {other.name}</h2>
+    <p className="text-sm my-3">Accept trade transfers these assets immediately. Incoming players retain their injury and roster status. The receiving club inherits base salary; the sending club retains its uncharged signing bonus.</p>
+    <div className="grid sm:grid-cols-2 gap-3 text-sm">
+      <section><h3 className="font-semibold mb-2">{club.abbr} receive</h3><ul className="space-y-2">{assets(offer.give, true)}</ul></section>
+      <section><h3 className="font-semibold mb-2">{club.abbr} send</h3><ul className="space-y-2">{assets(offer.get, false)}</ul></section>
+    </div>
+    <div className="my-4 text-sm space-y-1">
+      <p>{state.season} club cap space: {formatMoney(preview.before.space)} → {formatMoney(preview.after.space)}</p>
+      <p>Dead cap: {formatMoney(preview.before.dead)} → {formatMoney(preview.after.dead)} · Added by this trade: {formatMoney(preview.after.dead - preview.before.dead)}</p>
+      <p>Active roster: {preview.rosterBefore} → {preview.rosterAfter}</p>
+    </div>
+    {(!preview.ok || error) && <p role="status" className="text-sm text-[var(--color-warn)]">{error ?? preview.reason}</p>}
+    {stale && <p role="status" className="text-sm text-[var(--color-warn)]">The franchise changed. Cancel and reopen to review current terms.</p>}
+    {busy && <p role="status" className="text-sm text-[var(--color-warn)]">Wait for the current action to finish.</p>}
+    <div className="flex gap-2 mt-4"><Button onClick={onCancel}>Cancel</Button><Button variant="primary" disabled={stale || busy || !preview.ok} onClick={onAccept}>Accept trade</Button></div>
+  </dialog>;
 }

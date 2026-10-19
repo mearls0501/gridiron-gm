@@ -5,6 +5,46 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Incoming trade review (user-authorized)
+
+Continues `codex/franchise-management` from `c6be6e1`. Matt requested the
+missing injury/cap information reproduced before implementation, then a review
+before incoming Accept commits. Evidence:
+`/Users/mearls/Documents/Gridiron GM/incoming-trade-review-2026-10-19`.
+
+- Unchanged-code production reproduction imported actual Cleveland checkpoint
+  013 into an isolated browser. All 125 production app/component/lib files in
+  the served snapshot match `c6be6e1`. HOU's Cortland/Sinclair offer showed no
+  injury, salary or cap impact; one Accept immediately executed it. Cortland
+  had three injury weeks and four contract years; actual cap room fell from
+  $25,137,500 to $20,127,500, including $250,000 added Cleveland dead cap.
+- Incoming offer cards now open Review trade. A native modal shows both asset
+  packages with existing scouting fog/draft-year labels, injury/IR/PS/holdout
+  status, remaining term, incoming/current cap hit, annual base salaries,
+  current cap room before/after, dead cap and active-roster counts. Final
+  Accept trade is separate; Cancel/Escape make no franchise changes.
+- The read-only preview calls unchanged `acceptOffer` on a structured clone,
+  so its cap/roster accounting follows the engine exactly. Confirmation uses
+  the live action, blocks changed save/revision and busy simulation, rechecks
+  legality/expiry, and closes only on applied success. Failed confirmation
+  retains the review and offer. Outgoing proposals and Reject retain their flow.
+- Existing gated tradeBoard tests cover pure preview, exact action accounting,
+  bonus acceleration/guarantees, injured IR arrivals, picks, expired/missing/
+  foreign offers, ownership and closed windows. Isolated production build,
+  trade-specific desktop/phone browser checks and both repository browser
+  suites PASS. Cancel/Escape preserve players/teams/offers/RNG/log/counters;
+  Accept executes once, keeps injury, and matches the preview's final cap and
+  inherited contract. Stale/busy/deadline-revalidation cases pass; failed final
+  confirmation stays open. Manual depth order and opponent fog are preserved.
+- FAST: **70/70 steps PASS**, **85 metrics within baseline** (one outer seed).
+- FULL: **76/76 steps PASS**, **192 metrics within baseline** (one outer seed).
+- Both gates use one outer seed; WR10/RB/post-bye retain their full owned
+  five-seed panels. No `lib/core`, simulation tuning, CPU/valuation logic,
+  harness/gate, baseline, package or lockfile changes. Baseline SHA and both
+  original three-season career hashes remain unchanged. Runtime and test
+  source hashes stay fixed throughout the completed gates; an external
+  read-only tee captures long-harness progress without changing gate sources.
+
 ## 2026-10-19 — Roster-valid demand roles (user-authorized)
 
 Continues `codex/franchise-management` from `49b3ac6`. Matt requested the

@@ -1,7 +1,8 @@
 import { playerName, presentedOvr } from "../core/ratings";
 import { knowsTrueRatings, userVeteranView, visibleOvr } from "../core/scouting";
-import { describeAsset, isSpentPick, liveDraftSlot } from "../core/trades";
+import { acceptOffer, describeAsset, isSpentPick, liveDraftSlot } from "../core/trades";
 import { GameState, Player, TradeAsset } from "../core/types";
+import { rosterCount, teamCap } from "../core/select";
 import { draftYearLabel } from "./draftYear";
 
 /**
@@ -51,4 +52,17 @@ export function tradeBoardAssetLabel(state: GameState, a: TradeAsset): string {
   const p = state.players.find((x) => x.id === a.playerId);
   if (!p) return describeAsset(state, a);
   return `${playerName(p)} (${p.pos}, ${tradeBoardOvr(state, p)})`;
+}
+
+/** Preview the existing incoming-trade action without touching the live save. */
+export function incomingTradeReview(state: GameState, offerId: number) {
+  const before = teamCap(state, state.userTeamId);
+  const rosterBefore = rosterCount(state, state.userTeamId);
+  const offer = state.tradeOffers?.find((o) => o.id === offerId);
+  if (!offer || offer.toTeamId !== state.userTeamId) {
+    return { ok: false, reason: "That offer is no longer on the table.", before, after: before, rosterBefore, rosterAfter: rosterBefore };
+  }
+  const copy = structuredClone(state);
+  const result = acceptOffer(copy, offerId);
+  return { ...result, before, after: teamCap(copy, state.userTeamId), rosterBefore, rosterAfter: rosterCount(copy, state.userTeamId) };
 }
