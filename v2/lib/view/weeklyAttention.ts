@@ -1,3 +1,4 @@
+import { positionOrders } from "../core/depthChart";
 import { GameState, Player, STARTERS, TRADE_DEADLINE_WEEK } from "../core/types";
 import { hasUpcomingUserGame, availabilityReason } from "../core/franchiseContext";
 import { HOLDOUT_AUTO_REPORT_WEEKS, holdoutElapsedWeeks, isHoldoutInactive, reasonLabel } from "../core/psychology";
@@ -20,6 +21,7 @@ export interface WeeklyDemand {
 
 /** Filing identity, eligibility and clocks are projections of the recorded save. */
 export function weeklyDemands(state: GameState): WeeklyDemand[] {
+  const orders = positionOrders(state);
   return state.players.flatMap((p): WeeklyDemand[] => {
     const psy = p.psychology;
     if (p.teamId !== state.userTeamId || p.retired || p.prospect || !psy ||
@@ -28,7 +30,7 @@ export function weeklyDemands(state: GameState): WeeklyDemand[] {
     if (psy.holdout && !held && (state.phase === "regular" || state.phase === "playoffs")) return [];
     const known = psy.filedSeason !== undefined && psy.filedWeek !== undefined;
     const fresh = known && psy.filedSeason === state.season && psy.filedWeek === state.week;
-    const i = state.teams[state.userTeamId].depthChart[p.pos]?.indexOf(p.id) ?? -1;
+    const i = orders(state.teams[state.userTeamId], p.pos).findIndex(member => member.id === p.id);
     const role = `${i >= 0 ? `${p.pos}${i + 1}` : "Off depth chart"}${i >= 0 && i < STARTERS[p.pos] ? " · starting slot" : ""}`;
     const inactive = held && isActiveRoster(p);
     const gamesAhead = hasUpcomingUserGame(state);
@@ -67,8 +69,9 @@ export function reportedThisWeek(state: GameState): Player[] {
 /** Used by the existing starter-loss pause preference; ongoing demands do not re-pause. */
 export function unavailableDemandStarters(state: GameState): Set<number> {
   if (!hasUpcomingUserGame(state)) return new Set();
+  const orders = positionOrders(state);
   return new Set(state.players.filter(p => p.teamId === state.userTeamId && !p.retired && !p.prospect &&
     isActiveRoster(p) && p.injuryWeeks <= 0 && isHoldoutInactive(state, p) &&
     (p.psychology?.teamId === undefined || p.psychology.teamId === p.teamId) &&
-    (state.teams[state.userTeamId].depthChart[p.pos] ?? []).slice(0, STARTERS[p.pos]).includes(p.id)).map(p => p.id));
+    orders(state.teams[state.userTeamId], p.pos).slice(0, STARTERS[p.pos]).some(member => member.id === p.id)).map(p => p.id));
 }

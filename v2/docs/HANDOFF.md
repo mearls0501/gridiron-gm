@@ -5,6 +5,61 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Roster-valid demand roles (user-authorized)
+
+Continues `codex/franchise-management` from `49b3ac6`. Matt requested the
+stale-depth role correction after the fresh Cleveland reassessment, with both
+starter and newly signed cases reproduced first. Evidence:
+`/Users/mearls/Documents/Gridiron GM/stale-role-validation-2026-10-19`.
+
+- Before production edits, both probes failed: retained Lambert was S4 / not a
+  starter despite three preceding names having left Cleveland; a newly rostered
+  guard filling the second OG role was "Off depth chart" / not a starter. A
+  follow-up invoked the real `signPlayer` action against unchanged `49b3ac6`
+  source and confirmed the same signing failure. Actual save plus controlled
+  fixture evidence are labelled separately; neither original career was edited.
+- Extract the depth desk's read-only roster order into `lib/core/depthChart.ts`.
+  Keep surviving current-club/current-position members in stored order, ignore
+  missing/departed/retired/prospect/duplicate entries, append unlisted roster
+  members in stable roster order. No sorting, normalization or persistence.
+  Nominal roles stay separate from injury/holdout/IR/PS availability. Share that
+  interpretation across psychology, demand labels/details, existing holdout
+  starter pauses and the depth page. Cache only within a single evaluation.
+- Fix starter and last-starter comparison without changing probabilities,
+  OVR/pay/experience thresholds, auto-report clock or money-resolution rules.
+  Queries do not touch RNG or the manual flag/arrays. A highly rated signing
+  behind two valid manually ordered incumbents stays a bench player. Existing
+  requests resolve at the next evaluation under the existing role/pay rule;
+  stored filing dates/reasons and remaining monetary complaints are retained.
+- Focused regressions cover retained starter, real signing, genuine bench role,
+  false last-starter comparison, bad/duplicate members, lifecycle, 18 evaluations
+  without re-filing, injury-vs-nominal role, starter pause and read purity. Five
+  fresh seeds match legacy behavior on **2,240 valid position lists / 8,480
+  player-role checks**. Existing tag/FA seed-42 RNG locks pass unchanged.
+- Isolated production build and three browser cases **PASS** (actual Lambert,
+  signed OG2, genuine OG3). Hub/depth agree; exported manual order/flag and parent
+  RNG unchanged; no page errors. Original career export hashes unchanged.
+- Final FAST, one outer seed: **70/70 steps PASS**, **85 metrics within baseline**.
+- Final FULL: **76/76 steps PASS**, **192 metrics within baseline** (one outer seed).
+- WR10/RB/post-bye retain their complete owned five-seed panels in both tiers.
+  WR10 now **1080.4**, post-bye **52.5413%**; both within unchanged bounds.
+  Correcting demand eligibility can change downstream seeded season outcomes;
+  no simulation tuning was used to recover the old observations. All **13
+  psychology constant declarations** are unchanged, along with simulation,
+  schedule, guard/harness, baseline, package and lockfile sources.
+- Initial incomplete gate attempts were intentionally interrupted to make the
+  fixture's retired and foreign members distinct; no results claimed from those.
+  Final source hashes stayed fixed throughout both completed invocations. An
+  external read-only tee records long full-tier progress, without changing the
+  official gate/harness output or implementation.
+
+Files: `lib/core/depthChart.ts`, `lib/core/psychology.ts`, its existing test,
+`lib/view/weeklyAttention.ts`, `app/depth-chart/page.tsx`, `docs/HANDOFF.md`.
+Incoming-trade review, availability-aware matchup advice and attention clutter
+remain separate findings. No further fresh career was played in this packet.
+
+---
+
 ## 2026-10-19 — Standard WR10 receiving panel (user-authorized)
 
 Continues `codex/franchise-management` from `b037ad1`. The user explicitly

@@ -2,17 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
+import { orderedFor, positionOrders } from "@/lib/core/depthChart";
 import { autoSortDepthChart } from "@/lib/core/generate";
 import {
   DEFENSE,
-  GameState,
   OFFENSE,
   POSITIONS,
   Player,
   Position,
   SPECIALISTS,
   STARTERS,
-  Team,
 } from "@/lib/core/types";
 import {
   Button,
@@ -47,33 +46,6 @@ const SIDE_OPTIONS: { value: Side; label: string }[] = [
   { value: "st", label: "Special Teams" },
 ];
 
-/**
- * The chart as it should be read: stored order first (skipping ids for players
- * who are no longer on the roster), then any rostered player the chart has not
- * heard about yet. Pure and deterministic, so the index a button sees on screen
- * is the same index the mutation resolves.
- */
-function orderedFor(state: GameState, team: Team, pos: Position): Player[] {
-  const roster = state.players.filter(
-    (p) => p.teamId === team.id && !p.retired && !p.prospect && p.pos === pos
-  );
-  const byId = new Map(roster.map((p) => [p.id, p]));
-  const seen = new Set<number>();
-  const out: Player[] = [];
-
-  for (const id of team.depthChart[pos] ?? []) {
-    const p = byId.get(id);
-    if (p && !seen.has(id)) {
-      out.push(p);
-      seen.add(id);
-    }
-  }
-  for (const p of roster) {
-    if (!seen.has(p.id)) out.push(p);
-  }
-  return out;
-}
-
 export default function DepthChartPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
@@ -84,7 +56,8 @@ export default function DepthChartPage() {
   const chart = useMemo<{ pos: Position; players: Player[] }[]>(() => {
     if (!state) return [];
     const team = state.teams[state.userTeamId];
-    return POSITIONS.map((pos) => ({ pos, players: orderedFor(state, team, pos) }));
+    const orders = positionOrders(state);
+    return POSITIONS.map((pos) => ({ pos, players: orders(team, pos) }));
     // rev changes on every mutation; the state object itself is mutated in place.
   }, [state, rev]);
 
