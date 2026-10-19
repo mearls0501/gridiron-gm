@@ -14,7 +14,7 @@ import { deskSuggestedYears, negotiatedApy, suggestedYears } from "../core/offse
 import { playerName, presentedOvr } from "../core/ratings";
 import { teamRoster } from "../core/select";
 import { userVeteranView, visibleOvr } from "../core/scouting";
-import { briefingGroupOvr, buildBriefing } from "../core/season/briefing";
+import { briefingGroupOvr, briefingStarters, buildBriefing } from "../core/season/briefing";
 import { describeAsset } from "../core/trades";
 import { Player, Position, STARTERS, TradeAsset } from "../core/types";
 import { DEPTH_CHART_HELP, starterCountLabel } from "./depthChartCopy";
@@ -102,6 +102,14 @@ const GROUPS: { name: string; positions: Position[] }[] = [
   const qbBelief = briefingGroupOvr(st, rivalId, ["QB"]);
   assert.notEqual(qbBelief.toFixed(1), qbTruth.toFixed(1), "rival quarterback gap must not be the true tenth");
 
+  const roster = st.players.filter((p) => p.teamId === rivalId && !p.prospect);
+  const hurt = roster.slice().sort((a, b) => b.ovr - a.ovr);
+  hurt[0].injuryWeeks = 4;
+  hurt[1].injuryWeeks = 2;
+  hurt[0].injuryDesc = "ankle";
+  const ranked = briefingStarters(st, rivalId, Object.keys(STARTERS) as Position[])
+    .sort((a, b) => presentedOvr(b.pos, userVeteranView(st, b).ovr) - presentedOvr(a.pos, userVeteranView(st, a).ovr) || a.id - b.id)
+    .slice(0, 3);
   const diffs = GROUPS.map((grp) => ({
     grp,
     diff: briefingGroupOvr(st, st.userTeamId, grp.positions) - briefingGroupOvr(st, rivalId, grp.positions),
@@ -111,7 +119,7 @@ const GROUPS: { name: string; positions: Position[] }[] = [
   const best = diffs[0];
   const worst = diffs[diffs.length - 1];
   const expected: string[] = [];
-  if (best.diff >= 2) expected.push(`You hold the edge in ${best.grp.name} (+${best.diff.toFixed(1)} OVR across the starters).`);
+  if (best.diff >= 2) expected.push(`You hold the edge in ${best.grp.name} (+${best.diff.toFixed(1)} OVR across available starters).`);
   if (worst.diff <= -2) expected.push(`They are stronger in ${worst.grp.name} (${worst.diff.toFixed(1)} OVR) — game-plan around it.`);
   if (expected.length === 0) expected.push("Evenly matched across every position group — this one comes down to execution.");
   assert.ok(
@@ -119,18 +127,6 @@ const GROUPS: { name: string; positions: Position[] }[] = [
     "at least one matchup line must move off the true starter-group gap",
   );
 
-  const roster = st.players.filter((p) => p.teamId === rivalId && !p.prospect);
-  const ranked = roster
-    .slice()
-    .sort((a, b) =>
-      presentedOvr(b.pos, userVeteranView(st, b).ovr)
-      - presentedOvr(a.pos, userVeteranView(st, a).ovr)
-      || a.id - b.id)
-    .slice(0, 3);
-  const hurt = roster.slice().sort((a, b) => b.ovr - a.ovr);
-  hurt[0].injuryWeeks = 4;
-  hurt[1].injuryWeeks = 2;
-  hurt[0].injuryDesc = "ankle";
 
   const b = buildBriefing(st);
   assert.ok(b.opponent);
@@ -230,3 +226,67 @@ const GROUPS: { name: string; positions: Position[] }[] = [
 }
 
 console.log("ok    invite display — depth copy, week fog, clock offers, FA years");
+
+{
+  for (const teamId of [0, 1]) for (const kind of ["injured", "ir", "ps", "holdout", "inactive", "departed", "retired", "prospect"] as const) {
+    const st = newGame({ seed: 42, userTeamId: 0 });
+    st.phase = "regular"; st.week = 1;
+    st.games = [{ id: 1, season: st.season, week: 1, homeId: 0, awayId: 1, played: false, homeScore: 0, awayScore: 0, playoffRound: null, boxScore: null }];
+    const team = st.teams[teamId]; team.depthChartManual = true;
+    const [first, second, third] = team.depthChart.QB.map((id) => st.players.find((p) => p.id === id)!);
+    first.ovr = 99; second.ovr = 40; third.ovr = 95;
+    if (kind === "injured") first.injuryWeeks = 3;
+    if (kind === "ir" || kind === "ps") first.status = kind;
+    if (kind === "holdout") first.psychology = { holdout: true, filedSeason: st.season, filedWeek: 1, teamId };
+    if (kind === "inactive") team.inactives = [first.id];
+    if (kind === "departed") first.teamId = 2;
+    if (kind === "retired") first.retired = true;
+    if (kind === "prospect") first.prospect = true;
+    const before = JSON.stringify(st);
+    assert.deepEqual(briefingStarters(st, teamId, ["QB"]).map((p) => p.id), [second.id], `${teamId}/${kind}: next manually ordered eligible player, not highest OVR`);
+    assert.equal(briefingGroupOvr(st, teamId, ["QB"]), teamId === 0 ? second.ovr : userVeteranView(st, second).ovr);
+    const preview = buildBriefing(st).opponent!;
+    if (teamId === 1) {
+      assert.ok(preview.stars.every((p) => p.name !== playerName(first) && p.name !== playerName(third)), "unavailable starter and higher-rated manual backup cannot become advertised starters");
+      const reasons = { injured: "out 3 wks", ir: "on IR", ps: "practice squad", holdout: "holding out", inactive: "gameday inactive" };
+      if (kind in reasons) assert.equal(preview.out.find((p) => p.name === playerName(first))?.reason, reasons[kind as keyof typeof reasons]);
+    }
+    assert.equal(JSON.stringify(st), before, "advice must preserve state, RNG and manual order");
+  }
+}
+{
+  const st = newGame({ seed: 42, userTeamId: 0 }); st.phase = "regular"; st.week = 1;
+    st.games = [{ id: 1, season: st.season, week: 1, homeId: 0, awayId: 1, played: false, homeScore: 0, awayScore: 0, playoffRound: null, boxScore: null }];
+  const team = st.teams[0]; team.depthChartManual = true;
+  const wrs = team.depthChart.WR.map((id) => st.players.find((p) => p.id === id)!);
+  wrs[0].injuryWeeks = 3;
+  team.depthChart.WR = [-1, wrs[0].id, wrs[1].id, wrs[1].id, ...wrs.slice(2).map((p) => p.id)];
+  assert.deepEqual(briefingStarters(st, 0, ["WR"]).map((p) => p.id), wrs.slice(1, 4).map((p) => p.id), "filter before filling three slots; no duplicates or missing IDs");
+  const qbs = st.players.filter((p) => p.teamId === 0 && p.pos === "QB");
+  team.depthChart.QB = [qbs[0].id]; qbs[0].injuryWeeks = 2;
+  assert.equal(briefingStarters(st, 0, ["QB"])[0].id, qbs[1].id, "unlisted roster member fills a vacancy without changing chart");
+  for (const p of qbs) p.injuryWeeks = 2;
+  const before = JSON.stringify(st);
+  const preview = buildBriefing(st).opponent!;
+  assert.ok(preview.edges.some((e) => e.includes("Your quarterback play is short of available starters")));
+  assert.ok(preview.edges.every((e) => !e.includes("stronger in quarterback play")), "an empty unit cannot manufacture an OVR edge");
+  assert.equal(JSON.stringify(st), before);
+}
+{
+  const st = newGame({ seed: 42, userTeamId: 0 }); st.phase = "regular"; st.week = 1;
+    st.games = [{ id: 1, season: st.season, week: 1, homeId: 0, awayId: 1, played: false, homeScore: 0, awayScore: 0, playoffRound: null, boxScore: null }];
+  const game = st.games.find((g) => g.week === 1 && (g.homeId === 0 || g.awayId === 0))!;
+  const rival = game.homeId === 0 ? game.awayId : game.homeId;
+  const p = st.players.find((p) => p.id === st.teams[rival].depthChart.QB[0])!;
+  p.ovr = 99; p.psychology = { holdout: true, filedSeason: st.season, filedWeek: 1, teamId: rival };
+  const before = JSON.stringify(st);
+  const preview = buildBriefing(st).opponent!;
+  assert.ok(preview.stars.every((s) => s.name !== playerName(p)));
+  assert.equal(preview.out.find((s) => s.name === playerName(p))?.reason, "holding out");
+  assert.equal(JSON.stringify(st), before);
+  st.week = 5;
+  assert.equal(briefingStarters(st, rival, ["QB"])[0].id, p.id, "auto-returned holdout is available under the existing clock");
+  st.phase = "preseason";
+  assert.equal(briefingStarters(st, rival, ["QB"])[0].id, p.id, "preseason demand is not an inactive holdout");
+}
+console.log("ok    matchup advice — availability, manual order, replacements, empty groups and read purity");

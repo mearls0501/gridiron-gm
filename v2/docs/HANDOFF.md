@@ -5,6 +5,50 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Matchup advice for available starters (user-authorized)
+
+Continues `codex/franchise-management` from `e408cf0`. Matt requested the
+unavailable-starter advice reproduced before fixing it, with manual ordering,
+simulation tuning and baselines preserved. Evidence:
+`/Users/mearls/Documents/Gridiron GM/matchup-advice-validation-2026-10-19`.
+
+- Unchanged-code production reproduction imported actual Cleveland checkpoint
+  004: Voss was a live holdout, but the preview used his 92 OVR and advertised
+  a +7.3 QB advantage; available Pemberton was 68. All 125 served production
+  files match `e408cf0`. Controlled probes also credited injured, IR, PS,
+  declared-inactive, departed, retired and prospect entries before the fix.
+- Add a read-only available-starter projection for this briefing only. Use
+  roster-valid depth order, skip injury/IR/PS/declared inactive/live holdouts
+  before filling STARTERS slots, and retain the existing holdout return clock.
+  Stored manual order survives; unlisted players follow stable roster order.
+  No sorting or normalization of saved depth charts. Simulation selection and
+  emergency out-of-position fallback remain untouched; incomplete advisory
+  groups get a depth-review note instead of a numeric edge against zero.
+- Matchup averages retain own ratings and rival veteran beliefs. Their best
+  now ranks available projected starters with the same scouted bands. Missing
+  players explain injury, IR, PS (nominal starter), holdout or gameday inactive
+  status, rather than presenting a healthy holdout as available.
+- The real career now uses Pemberton/68 and shows a -16.7 QB disadvantage.
+  Reversing the manual backup order selects Jackson/67 and -17.7 instead;
+  a higher-rated backup cannot jump the chosen eligible player. An injured
+  rival QB is replaced and excluded from Their best. Original saves untouched.
+- Existing gated inviteDisplay tests cover both clubs across all eight bad
+  entry/availability cases, manual low-OVR backup priority, multi-slot filling,
+  missing/duplicate IDs, unlisted replacements, no eligible QB, missing reasons,
+  holdout return/preseason semantics, scouting fog and exact read purity.
+  Five fresh seeds match old healthy-group averages in **800 comparisons**.
+- Isolated production build and three targeted browser cases PASS. Exported
+  players/teams/offers/RNG/log/counters stay unchanged across week/depth reads;
+  manual arrays/flags survive. Both repository browser suites PASS.
+- FAST: **70/70 steps PASS**, **85 metrics within baseline** (one outer seed).
+- FULL: **76/76 steps PASS**, **192 metrics within baseline** (one outer seed).
+- Both gates use one outer seed; WR10/RB/post-bye retain their full owned
+  five-seed panels. No simulation, CPU/valuation, psychology thresholds,
+  nominal-role, schedule, harness/gate, baseline, package or lockfile changes.
+  Runtime and test source hashes remain frozen throughout validation. Original
+  career and baseline hashes remain unchanged; an external read-only tee saves
+  long-harness progress without editing the official runners.
+
 ## 2026-10-19 — Incoming trade review (user-authorized)
 
 Continues `codex/franchise-management` from `c6be6e1`. Matt requested the

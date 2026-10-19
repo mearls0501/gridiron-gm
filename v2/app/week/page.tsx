@@ -167,12 +167,12 @@ export default function WeekPage() {
               <div>
                 <div className="text-[10px] uppercase tracking-wider text-[var(--color-faint)] mb-1">They're missing</div>
                 {b.opponent.out.length === 0 ? (
-                  <div className="text-sm text-[var(--color-muted)]">Fully healthy</div>
+                  <div className="text-sm text-[var(--color-muted)]">No unavailable players listed</div>
                 ) : (
                   b.opponent.out.map((s) => (
                     <div key={s.name} className="text-sm">
                       <span className="font-medium">{s.name}</span>
-                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · out {s.weeks} wk{s.weeks > 1 ? "s" : ""}</span>
+                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.reason}</span>
                     </div>
                   ))
                 )}
