@@ -48,6 +48,7 @@ export interface ActionItem {
   detail: string;
   href: string;
   urgent: boolean;
+  category?: "demand" | "automatic";
 }
 
 export interface OpponentPreview {
@@ -214,13 +215,14 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
       detail: `${names.join(", ")} — inactive until extended${tradeWindowOpen(state) ? ", traded" : ""}, or automatic return after ${HOLDOUT_AUTO_REPORT_WEEKS} holdout weeks.${inactiveHoldouts.length === 1 ? ` Holdout week ${holdoutElapsedWeeks(state, inactiveHoldouts[0])} of ${HOLDOUT_AUTO_REPORT_WEEKS}.` : ""} ${inactiveHoldouts.length === 1 ? holdoutDetail(state, inactiveHoldouts[0]) : ""}`.trim(),
       href: "/finances",
       urgent: true,
+      category: "demand",
     });
   }
   const pendingHoldouts = psych.holdouts.filter((p) => !isHoldoutInactive(state, p));
   if (state.phase === "preseason" && pendingHoldouts.length) action.push({
     label: `${pendingHoldouts.length} holdout demand${pendingHoldouts.length === 1 ? "" : "s"} to review`,
     detail: `${pendingHoldouts.map(playerName).join(", ")} — review these contracts before the season. Inactive status is determined at regular-season kickoff.`,
-    href: "/finances", urgent: false,
+    href: "/finances", urgent: false, category: "demand",
   });
   if (psych.tradeRequests.length > 0) {
     const names = psych.tradeRequests.slice(0, 3).map((p) => `${p.firstName} ${p.lastName} (${p.pos})`);
@@ -229,6 +231,7 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
       detail: `${names.join(", ")} — ${psych.tradeRequests.length === 1 ? tradeRequestDetail(state, psych.tradeRequests[0]) : "the locker room wants a change of scene."}`,
       href: tradeWindowOpen(state) ? "/trades" : "/finances",
       urgent: demandNearDeadline(state) && tradeWindowOpen(state),
+      category: "demand",
     });
   }
   if (psych.contractYear.length > 0) {
@@ -301,6 +304,7 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
         detail: `${gameday.cap} actives this week${gameday.eightOl ? " (8 OL)" : ""}. Injured on the 53 already count. Play Week fills any remaining declarations automatically.`,
         href: "/week",
         urgent: false,
+        category: "automatic",
       });
     }
   }

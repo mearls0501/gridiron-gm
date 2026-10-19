@@ -13,6 +13,9 @@ import { decodeSave, encodeSave } from "../store/codec";
 import { generateUserOffers, executeTrade } from "../core/trades";
 import { Rng } from "../core/rng";
 import { GameState, Phase } from "../core/types";
+import { weeklyDemands, reportedThisWeek, unavailableDemandStarters } from "./weeklyAttention";
+import { runPsychology, resolveDemand } from "../core/psychology";
+import { fillGamedayInactives, stillNeedToSit } from "../core/inactives";
 
 const s = newGame({ seed: 1344531619, userTeamId: 4 });
 startRegularSeason(s);
@@ -102,3 +105,70 @@ for (const asset of [...offer.give, ...offer.get]) if (asset.kind === "player") 
 if ([...offer.give, ...offer.get].some((a) => a.kind === "pick")) assert.ok(tradeRecord.changes.some((c) => c.label === "Draft capital"));
 assert.equal(tradeRecord.capBefore, tradeBefore.cap);
 console.log("DECISION CONTEXT PASSED: calendar, IR, elimination, eligibility, retention, immutable decisions, bounded annual history, codec");
+
+// Independent demand clocks, actual return lifecycle, undated saves and pure views.
+{
+  const desk = newGame({ seed: 54321, userTeamId: 4 }); startRegularSeason(desk);
+  for (const p of desk.players) delete p.psychology;
+  const own = desk.players.filter(p => p.teamId === 4 && !p.retired && !p.prospect);
+  const [a,b,c] = own;
+  desk.week = 3;
+  a.injuryWeeks = 0; delete a.status;
+  desk.teams[4].depthChart[a.pos] = [a.id, ...(desk.teams[4].depthChart[a.pos] ?? []).filter(id => id !== a.id)];
+  a.psychology = { holdout: true, filedSeason: desk.season, filedWeek: 1, teamId: 4, reason: "money" };
+  b.psychology = { holdout: true, filedSeason: desk.season, filedWeek: 3, teamId: 4, reason: "money" };
+  c.psychology = { tradeRequest: true, filedSeason: desk.season - 1, filedWeek: 2, teamId: 4, reason: "role" };
+  const before = JSON.stringify(desk), rows = weeklyDemands(desk);
+  assert.match(rows.find(d => d.player.id === a.id)!.clock, /Week 5.*2 weekly advances/);
+  assert.match(rows.find(d => d.player.id === b.id)!.clock, /Week 7.*4 weekly advances/);
+  assert.equal(rows.find(d => d.player.id === a.id)!.fresh, false);
+  assert.equal(rows.find(d => d.player.id === b.id)!.fresh, true);
+  assert.match(rows.find(d => d.player.id === c.id)!.cost, /alone does not sideline/);
+  assert.equal(rows.find(d => d.player.id === c.id)!.fresh, false);
+  assert.ok(unavailableDemandStarters(desk).has(a.id));
+  reportedThisWeek(desk); assert.equal(JSON.stringify(desk), before);
+  a.status = "ir";
+  assert.match(weeklyDemands(desk).find(d => d.player.id === a.id)!.cost, /outside the active roster.*On IR/);
+  assert.ok(!unavailableDemandStarters(desk).has(a.id));
+  delete a.status;
+  desk.week = 4;
+  desk.games = desk.games.filter(g => !(g.week === 4 && (g.homeId === 4 || g.awayId === 4)));
+  assert.match(weeklyDemands(desk).find(d => d.player.id === a.id)!.cost, /No game this week/);
+  assert.match(weeklyDemands(desk).find(d => d.player.id === a.id)!.clock, /1 weekly advance remaining/);
+  desk.week = 5; delete desk.psychTick; runPsychology(desk);
+  assert.equal(a.psychology!.holdout, false);
+  assert.ok(!weeklyDemands(desk).some(d => d.player.id === a.id && d.kind === "holdout"));
+  assert.ok(reportedThisWeek(desk).some(p => p.id === a.id));
+  assert.ok(weeklyDemands(desk).some(d => d.player.id === b.id && d.kind === "holdout"));
+  resolveDemand(desk, b.id);
+  assert.ok(!weeklyDemands(desk).some(d => d.player.id === b.id));
+  c.psychology = { tradeRequest: true, teamId: 4 };
+  assert.equal(weeklyDemands(desk).find(d => d.player.id === c.id)!.filed, "Filing date unrecorded");
+  desk.week = 10;
+  assert.match(weeklyDemands(desk).find(d => d.player.id === c.id)!.clock, /Trade window closed/);
+  c.psychology.teamId = 3;
+  assert.ok(!weeklyDemands(desk).some(d => d.player.id === c.id), "a former club's stale flag is not a current demand");
+  desk.phase = "playoffs"; desk.playoffs = { complete: true, round: "SB", championId: 0, seeds: [] };
+  assert.equal(unavailableDemandStarters(desk).size, 0);
+  desk.phase = "preseason"; desk.week = 0;
+  b.psychology = { holdout: true, filedSeason: desk.season, filedWeek: 0, teamId: 4 };
+  assert.match(weeklyDemands(desk).find(d => d.player.id === b.id)!.cost, /no holdout game absence/);
+  assert.equal(unavailableDemandStarters(desk).size, 0);
+  desk.phase = "offseason-recap"; desk.week = 22;
+  b.psychology.filedWeek = 21;
+  assert.match(weeklyDemands(desk).find(d => d.player.id === b.id)!.clock, /calendar advances/);
+  assert.ok(!weeklyDemands(desk).find(d => d.player.id === b.id)!.clock.includes("starts in the regular season"), "a late-season demand is not presented as a new four-week absence next season");
+}
+{
+  const desk = newGame({ seed: 42, userTeamId: 4 }); startRegularSeason(desk);
+  for (const p of desk.players) if (p.teamId === 4) { delete p.psychology; p.injuryWeeks = 0; }
+  assert.ok(buildActionItems(desk).action.some(a => a.category === "automatic"));
+  const rng = desk.rngState, chart = structuredClone(desk.teams[4].depthChart);
+  fillGamedayInactives(desk, 4);
+  const declared = [...desk.teams[4].inactives!];
+  assert.equal(stillNeedToSit(desk, 4), 0);
+  assert.equal(desk.rngState, rng); assert.deepEqual(desk.teams[4].depthChart, chart);
+  fillGamedayInactives(desk, 4); assert.deepEqual(desk.teams[4].inactives, declared);
+  assert.ok(!buildActionItems(desk).action.some(a => a.category === "automatic"));
+}
+console.log("WEEKLY ATTENTION PASSED: independent clocks, real auto-report, byes, persistence, closed deadline, legacy dates, stale club, elimination, pure views and idempotent delegation");

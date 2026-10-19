@@ -5,6 +5,105 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Psychology measurement and weekly attention
+
+Continues `codex/franchise-management` from `fd563d4`. No psychology tuning,
+simulation-rule change, dependency, schema, RNG or baseline change. The only
+core edit adds presentation categories to briefing items; the store change
+adds a pause decision after the same normal weekly advance.
+
+### Measured first
+
+`npx tsx scripts/psychologyAttention.ts 3 12345 54321 98765` observes ordinary
+passive Cleveland franchises through three seasons/postseasons each, stopping
+at the third recap before another offseason. CPU behavior stays normal; the
+user makes no discretionary remedies. Nine league-seasons / 288 club-seasons:
+
+- 483 holdout episodes; 123 later same-player/club/kind filings, including five
+  same-season repeats. 1,738 REG active-roster player-games holdout-inactive,
+  zero actual snaps, 22 overlapping injuries; 1,683 occupied stored starting
+  depth slots. These are availability/role observations, not counterfactual
+  lost production.
+- 545 trade-request episodes; 74 repeats, including 29 same-season repeats.
+  Requesting players took 138,373 actual snaps across 4,052 REG player-games.
+  76 request episodes persisted across seasons. A persistent flag counts as
+  one episode. 114 requests and one holdout are still open at the endpoint.
+- The passive user's holdout episodes differ sharply: 1 / 19 / 20 by seed,
+  costing 4 / 72 / 79 player-games. No claim about typical active-play burden,
+  NFL rates, or a new acceptable frequency band.
+- Every same-season repeated holdout followed an intervening trade request.
+  Existing `fileDemand` replaces the psychology object and thereby drops
+  `autoReportedSeason`; after that request resolves, another holdout can be
+  eligible. This finding is documented, deliberately not repaired in this
+  no-simulation-change packet.
+
+Full episode chains and report method are under
+`/Users/mearls/Documents/Gridiron GM/psychology-attention-validation-2026-10-19`.
+The first census included the final offseason/next preseason and is explicitly
+labelled as such; `census.json` is the corrected fixed endpoint. REG costs
+agree between the runs. The report has no guard or gate registration.
+
+### Weekly choices
+
+- Hub and This Week share individual holdout clocks, recorded reason/date,
+  depth role, availability and known annual holdout observations. Original
+  missing dates/reasons stay unrecorded. Each holdout links to cover, finances,
+  available trades, and the existing reviewed extension dialog.
+- Trade requests distinguish filings this week from ongoing demands. Ongoing
+  requests collapse together, automatically expand in the deadline week, and
+  explain that the request itself does not make a player inactive. Closed
+  windows remove the trade action while retaining role/pay review.
+- Recorded automatic returns appear in the actual reporting week. Resolved
+  demands disappear; the view does not create a new event or reconstruct an
+  erased filing history. Injury/IR overlap stays explicit.
+- Automatic scratches sit in their own disclosure. This Week can explicitly
+  delegate the remainder through unchanged `fillGamedayInactives`, retaining
+  existing choices. Call-sheet/gameday preparation is absent on byes and after
+  elimination. Sim-ahead pauses for a newly holding-out healthy starter under
+  the existing starter-loss preference; ongoing flags do not re-pause. The
+  setting label now describes injuries and holdouts, with no new saved field.
+
+### Validation
+
+Final fast gate: **PASS**, 72 metrics / 66 steps. Full default one-seed gate:
+**FAIL (1 problem)**, solely the inherited `careers.path2BurnInTop10PrPct = 0%`
+against the unchanged 7% floor. All 72 full-tier steps exit zero; every other
+guard passes. No baseline tuning or new multi-seed gate claim. Production
+build and TypeScript pass; no lint pass claimed. Focused attention, full-season
+smoke, interaction and feedback/playoff browser suites pass. The long full run
+began before the last display-only corrections; numeric sources are identical
+to its launch, and final build/fast/focused browser cover the final projection.
+See the evidence folder's `validation.json`, source hashes and complete logs.
+
+Existing registered decision-context tests
+cover independent clocks, actual auto-report, byes, legacy dates, stale club
+flags, IR overlap, elimination and pure views. Existing simTo tests use a
+natural new starter holdout on seed 54321, compare the complete save against
+one ordinary advance, test the disabled preference and an idempotent pause.
+
+The focused browser suite imports controlled copies of the unchanged managed
+Cleveland export. Two existing veterans receive clearly controlled cheap
+contracts and different filing dates; it verifies immutable review/cancel,
+an exact core extension clearing only one demand, four actual UI weekly
+advances returning the other, reload persistence, exact delegated scratches,
+closed/deadline/legacy/bye/elimination states and mobile/desktop presentation.
+The final read-through also corrected a late-season holdout's offseason copy:
+it no longer implies that another four-week absence starts next season. A
+focused unit and browser fixture cover that display-only distinction.
+Those controlled results are not a new fair-play career. Initial migration
+fixture corrections and the browser-discovered eliminated-club preparation
+panel are retained in setup-debug.
+
+### Files
+
+`components/DecisionInbox.tsx`, `app/week/page.tsx`, `app/settings/page.tsx`,
+`lib/view/weeklyAttention.ts`, `lib/core/season/briefing.ts`,
+`lib/store/simTo.ts`, existing `lib/view/decisionContext.test.ts` and
+`lib/store/simTo.test.ts`, report-only `scripts/psychologyAttention.ts`,
+`scripts/e2e-attention.mjs`, `scripts/e2e-attention-fixtures.ts`, this handoff.
+
+---
+
 ## 2026-10-19 — Contract proposal and coaching comparison
 
 Implemented the next Cleveland-assessment packet in the existing

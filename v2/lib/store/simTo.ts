@@ -2,6 +2,8 @@ import { GameState, Position, STARTERS, TRADE_DEADLINE_WEEK, defaultSettings } f
 import { advance as advanceSeason } from "../core/season/engine";
 import { incomingOfferPausesSim } from "../view/tradeWindow";
 import { formatSimPauseToast } from "./simToast";
+import { unavailableDemandStarters } from "../view/weeklyAttention";
+import { isHoldoutInactive } from "../core/psychology";
 
 export type SimTarget = "deadline" | "seasonEnd" | "champion";
 
@@ -66,6 +68,7 @@ export function simToStepper(s: GameState, target: SimTarget): () => SimToStep {
 
     const offersBefore = (s.tradeOffers ?? []).length;
     const hurtBefore = new Set(hurt());
+    const heldBefore = new Set(s.players.filter(p => isHoldoutInactive(s, p)).map(p => p.id));
     const logBefore = s.log.length;
 
     last = advanceSeason(s);
@@ -76,7 +79,8 @@ export function simToStepper(s: GameState, target: SimTarget): () => SimToStep {
     } else if (pauseOn.injuredStarter) {
       const starters = starterSet();
       const newlyHurt = hurt().filter((id) => !hurtBefore.has(id) && starters.has(id));
-      if (newlyHurt.length > 0) paused = "a starter went down";
+      if ([...unavailableDemandStarters(s)].some(id => !heldBefore.has(id))) paused = "a starter began holding out";
+      else if (newlyHurt.length > 0) paused = "a starter went down";
     }
     if (!paused && pauseOn.milestone && s.log.slice(logBefore).some((e) => e.kind === "milestone")) {
       paused = "a milestone fell";

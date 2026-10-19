@@ -8,6 +8,7 @@ import { newGame } from "../core/newGame";
 import { advance } from "../core/season/engine";
 import { defaultSettings, type GameState } from "../core/types";
 import { runSimTo, simToStepper, type SimTarget } from "./simTo";
+import { unavailableDemandStarters } from "../view/weeklyAttention";
 
 function strip(s: GameState): string {
   const copy = { ...s } as Record<string, unknown>;
@@ -69,7 +70,24 @@ async function main(): Promise<void> {
     assert.ok(syncMsg.length > 0);
   }
 
-  console.log("ok    simTo — yielded steps match a synchronous drain");
+  {
+    const s = newGame({ seed: 54321, userTeamId: 4 }); advance(s);
+    s.settings!.pauseOn = { tradeOffer: false, injuredStarter: true, milestone: false };
+    const expected = clone(s), old = unavailableDemandStarters(s);
+    advance(expected);
+    assert.ok([...unavailableDemandStarters(expected)].some(id => !old.has(id)), "fixed seed naturally files a new starter holdout");
+    const step = simToStepper(s, "seasonEnd");
+    const result = step(); assert.equal(result.done, true);
+    assert.match(result.done ? result.message : "", /starter began holding out/);
+    assert.equal(strip(s), strip(expected), "pause does not change that week's simulation or save");
+    assert.deepEqual(step(), result, "finished pause is idempotent");
+    const disabled = newGame({ seed: 54321, userTeamId: 4 }); advance(disabled);
+    disabled.settings!.pauseOn = { tradeOffer: false, injuredStarter: false, milestone: false };
+    const unchecked = clone(disabled); advance(unchecked);
+    assert.equal(simToStepper(disabled, "seasonEnd")().done, false, "existing starter-loss preference disables holdout interruptions too");
+    assert.equal(strip(disabled), strip(unchecked));
+  }
+  console.log("ok    simTo — yielded steps match a synchronous drain; new holdout pause respects preference and preserves exact simulation");
 }
 
 main().catch((err) => {

@@ -127,7 +127,7 @@ export default function SettingsPage() {
               {(
                 [
                   ["tradeOffer", "A club calls with a trade offer"],
-                  ["injuredStarter", "One of your starters goes down"],
+                  ["injuredStarter", "A starter is injured or begins holding out"],
                   ["milestone", "A league milestone falls"],
                 ] as const
               ).map(([key, label]) => (
