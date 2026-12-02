@@ -220,6 +220,7 @@ function fileDemand(
   reason: PsychReason,
 ): void {
   p.psychology = {
+    ...p.psychology,
     holdout: kind === "holdout",
     tradeRequest: kind === "tradeRequest",
     reason,
