@@ -5,6 +5,38 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-10-19 — Repeat-holdout marker retention; full staff gate red
+
+Isolated worktree `codex/repeat-holdout-marker` starts from assessed fixes
+`8d5fe9b`. Matt requested the trade-request/injury sequence reproduced first,
+with demand thresholds, CPU rules, simulation tuning and baselines preserved.
+Evidence: `/Users/mearls/Documents/Gridiron GM/repeat-holdout-marker-validation-2026-10-19`.
+
+- Before production editing, a controlled seed-42 fixture auto-reported in
+  Week 5, naturally filed a trade request in Week 19, cleared it on IR in
+  Week 20, and naturally held out again after activation in Week 21. Filing
+  the trade request discarded `autoReportedSeason`. The final typed test
+  independently fails against the unchanged production source at that marker.
+- One production line retains the previous psychology fields before writing
+  fresh demand flags/reason/filing metadata. Existing user/CPU tests now cover
+  the full lifecycle, codec retention, same-season trade eligibility,
+  next-season holdout eligibility and a positive control without the marker.
+  Parent RNG, contract and manual chart survive. All demand constants remain
+  unchanged; no CPU decision, simulation, staff, progression or harness edits.
+- FAST: **70/70 steps PASS**, **85 metrics within baseline**.
+- FULL: **75/76 steps PASS; staff FAIL**. Its allocation OVR delta is
+  **1.26810440660077**, above the unchanged **1.2** ceiling. Three failure
+  lines (step exit, `staff.problems=1`, delta) reflect that one failed check.
+  Both gates use one outer seed and retain all owned five-seed panels.
+- A fresh exact-starting-source control, eight seasons / seed 4242, exits 0:
+  delta **1.0787225446089366**, problems 0, matching the prior validated run.
+  This is a matched regression at this seed after the marker fix, not evidence
+  that the guard is noisy or that a tuning change is justified. Investigate
+  allocation/roster composition across seeds before proposing another change.
+- The patch remains isolated and uncommitted with the full gate red. No
+  recovery edits, guard changes or baseline changes were made. Original career
+  exports remain byte-identical. Already-lost markers are not reconstructed.
+
 ## 2026-10-19 — Matchup advice for available starters (user-authorized)
 
 Continues `codex/franchise-management` from `e408cf0`. Matt requested the
