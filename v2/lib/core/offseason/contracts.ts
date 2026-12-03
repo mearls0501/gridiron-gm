@@ -1338,12 +1338,22 @@ function atActiveMax(state: GameState, teamId: number, pos: Position): boolean {
   return positionCount(state, teamId, pos) >= POSITION_ACTIVE_MAX[pos];
 }
 
+/**
+ * A second kicker or punter for the user's seat. Delegated fills, the
+ * delegated draft, and the delegated cutdown do not spend a 53 slot on one.
+ * The user can still sign or draft him by hand, and keep him.
+ */
+export function userSpareSpecialist(state: GameState, teamId: number, pos: Position): boolean {
+  return teamId === state.userTeamId && (pos === "K" || pos === "P") && positionCount(state, teamId, pos) >= 1;
+}
+
 /** Position with the most room under the sanity ceiling, or null when every spot is capped. */
 function positionUnderMax(state: GameState, teamId: number, exclude: Position | null = null): Position | null {
   let best: Position | null = null;
   let room = 0;
   for (const pos of POSITIONS) {
     if (pos === exclude) continue;
+    if (userSpareSpecialist(state, teamId, pos)) continue;
     const gap = POSITION_ACTIVE_MAX[pos] - positionCount(state, teamId, pos);
     if (gap > room) {
       room = gap;
@@ -1368,6 +1378,7 @@ function bestAffordable(
     if (pos !== null && p.pos !== pos) continue;
     if (exclude !== null && p.pos === exclude) continue;
     if (respectMax && atActiveMax(state, teamId, p.pos)) continue;
+    if (respectMax && pos === null && userSpareSpecialist(state, teamId, p.pos)) continue;
     if (best && p.ovr <= best.ovr) continue;
     if (trueAskingPrice(state, p) > budget) continue;
     best = p;
@@ -1484,6 +1495,7 @@ function bestUserAffordable(
     if (pos !== null && p.pos !== pos) continue;
     if (exclude !== null && p.pos === exclude) continue;
     if (respectMax && atActiveMax(state, teamId, p.pos)) continue;
+    if (respectMax && pos === null && userSpareSpecialist(state, teamId, p.pos)) continue;
     if (best && p.ovr <= best.ovr) continue;
     if (projectedMarketHit(state, teamId, p, rng) > ceiling) continue;
     best = p;
@@ -1633,6 +1645,7 @@ export function fillRoster(
   // Cutdown extras go to waivers; unclaimed may stash to the 16-man PS.
   guard = 0;
   while (rosterCount(state, teamId) > limit && guard++ < 120) {
+    if (limit === ROSTER_LIMIT && cutSpareUserSpecialist(state, teamId)) continue;
     if (stashPs && practiceSquadCount(state, teamId) < PRACTICE_SQUAD_LIMIT) {
       if (moveWorstSurplus(state, teamId, null, "ps")) continue;
     }
@@ -1967,6 +1980,25 @@ function cutWorstActiveAt(state: GameState, teamId: number, pos: Position): bool
   const { posture } = teamOutlook(state, teamId);
   roster.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
   return cutPlayer(state, firstAffordable(state, roster)!.id).ok;
+}
+
+/**
+ * User seat, trimming to 53: a second kicker or punter goes before a needed
+ * body. Lowest keep-worth of the pair, same order the surplus cut uses.
+ */
+function cutSpareUserSpecialist(state: GameState, teamId: number): boolean {
+  if (teamId !== state.userTeamId) return false;
+  for (const pos of ["K", "P"] as const) {
+    const roster = state.players.filter(
+      (p) => p.teamId === teamId && p.pos === pos && !p.retired && !p.prospect && isActiveRoster(p),
+    );
+    if (roster.length <= 1) continue;
+    const { posture } = teamOutlook(state, teamId);
+    roster.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
+    const target = firstAffordable(state, roster);
+    if (target && cutPlayer(state, target.id).ok) return true;
+  }
+  return false;
 }
 
 function moveWorstSurplus(

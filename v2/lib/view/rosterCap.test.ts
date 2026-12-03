@@ -16,7 +16,7 @@ import { askingPrice, cutPlayer, fillRoster, reconcileRoster, signPlayer } from 
 import { signUdfa, UDFA_SIGNINGS_MAX } from "../core/offseason/draft";
 import { makeContract } from "../core/generate";
 import { Rng } from "../core/rng";
-import { rosterCount, rosterIssues } from "../core/select";
+import { positionCount, rosterCount, rosterIssues } from "../core/select";
 import {
   CAMP_ROSTER_LIMIT, LEAGUE_MINIMUM, Phase, ROSTER_LIMIT, isCampPhase, rosterLimit,
 } from "../core/types";
@@ -240,3 +240,40 @@ function assertHoldingIsPhaseCap(copy: string, cap: number, label: string): void
 }
 
 console.log("rosterCap: ok");
+
+// Delegated cutdown sheds a spare punter first; a roster the user set to two keeps two.
+{
+  const st = newGame({ seed: 161027 });
+  st.phase = "offseason-final";
+  attachExtras(st, 8);
+  const extras = st.players.filter((p) => p.teamId === st.userTeamId && p.pos === "WR").slice(-3);
+  extras.forEach((p) => { p.pos = "P"; });
+  assert.ok(positionCount(st, st.userTeamId, "P") >= 4);
+  reconcileRoster(st, st.userTeamId, new Rng(st.rngState), ROSTER_LIMIT, true);
+  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
+  assert.equal(positionCount(st, st.userTeamId, "P"), 1);
+  const keep = st.players.find((p) => p.teamId === st.userTeamId && !p.status && p.pos === "WR")!;
+  keep.pos = "P";
+  fillRoster(st, st.userTeamId, new Rng(st.rngState), ROSTER_LIMIT);
+  assert.equal(positionCount(st, st.userTeamId, "P"), 2, "a legal manual roster keeps its second punter");
+  console.log("ok    rosterCap — delegated cutdown sheds spare specialists");
+}
+
+// A high-rated spare punter does not win a delegated fill over needed depth.
+{
+  const st = newGame({ seed: 161026 });
+  const receiver = st.players.find((p) => p.teamId === st.userTeamId && p.pos === "WR" && !p.status)!;
+  receiver.status = "ir";
+  const pool = st.players.filter((p) => p.teamId === null && !p.prospect && !p.retired);
+  pool.forEach((p) => { p.ovr = 20; });
+  const tempting = pool.find((p) => p.pos === "P")!;
+  assert.ok(tempting);
+  tempting.ovr = tempting.pot = 99;
+  const puntersBefore = positionCount(st, st.userTeamId, "P");
+  assert.ok(puntersBefore >= 1);
+  fillRoster(st, st.userTeamId, new Rng(st.rngState));
+  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
+  assert.equal(tempting.teamId, null);
+  assert.equal(positionCount(st, st.userTeamId, "P"), puntersBefore);
+  console.log("ok    rosterCap — delegated fill skips a spare specialist");
+}
