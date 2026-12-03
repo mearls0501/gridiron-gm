@@ -1,5 +1,19 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-03 — Nominal depth roles and available-starter matchup advice (port of c6be6e1 + 8d5fe9b)
+
+Matt approved porting two `codex/franchise-management` commits onto main. Re-implemented, not cherry-picked. No merge.
+
+**Roles.** `lib/core/depthChart.ts` `positionOrders(state)` is the nominal order every role read now uses: valid current-club/current-position ids in stored order, departed/retired/missing/duplicate ids dropped, prospects excluded, unlisted players slotted by health then rating. That slotting is #197's (`reconcileDepthOrder`, now exported from `generate.ts`, the same function `refreshDepthCharts` uses for edited positions), not the old branch's append-at-bottom. Listed players are never re-sorted, so an injury or holdout since the last refresh does not rewrite a role. Psychology (`isStarter`, last-starter comparison, holdout/trade eligibility, request resolution, `tradeRequestDetail`) reads it, one lookup per `runPsychology` pass. Fresh and refreshed charts read exactly as stored (three seeds plus a mid-season league in `psychology.test.ts`).
+
+**Why it moves seeded careers.** In-season CPU trades and claims land after the week's refresh and before psychology, so main called a newly acquired starter "off the depth chart" and let him file a role complaint. Seed `seedFor(8675309)`: 18 stale lists by week 2. Correcting that changes filings (holdouts 38→42, trade requests 54→56 in that season) and the stream after.
+
+**Matchup advice.** `briefingStarters` fills STARTERS slots from that order after skipping injured, IR, PS, declared-inactive and live holdouts. Group averages, "Their best" and edges use it; a short group gets a depth-review note instead of an edge against zero. "They're missing" lists the reason. Hurt-starter action items and the injury list still read the raw chart (out of scope).
+
+**Canaries, measured on Node v22.23.4, not rewritten (awaiting Matt):** `trimIdentity` 1304 cuts / rng 2039138727 → **1417** cuts / rng **2390133993**; `userOffers` tag 1753242794 → **1328969994**, FA 281680557 → **1561091176**.
+
+**Gate.** `npm run gate:serial`: the two canary steps above, plus `statcheck.leadPassYds` 5512 vs 4730 ±700 on gate seed 0 (main: 4669). Not a level shift: twelve seeds (GG_SEED 0–11) average 4700 on main and 4754 here, 4685 without seed 0. Every other metric is within baseline.
+
 ## 2026-11-28 — Canary re-lock signed
 
 Matt signed the re-lock on 2026-11-27, 10:10 PM ET ("do it"). Re-measured on Node v22.23.4 before the literals were written, and the four values reproduced: `trimIdentity` seed 42, opening 2030, **1358** cuts, rng **2445514809**; `userOffers` tag **1753242794**, FA **281680557**. Those four are now the literals in the tests. The cut list in `trimIdentity.test.ts` is the 1358 ids from that walk. `scripts/` and `docs/baselines.json` did not move. `npm run gate:serial` on Node v22.23.4: **GATE PASS**, 71 metrics, exit 0. No merge.

@@ -2,15 +2,16 @@ import {
   Game, GameState, IR_MIN_GAMES, Player, Position, STARTERS, Team, TRADE_DEADLINE_WEEK,
   weatherLabel, isHarsh,
 } from "../types";
-import { computeRecords, recordString, rosterIssues, teamCap, formatMoney, ordinal } from "../select";
+import { computeRecords, isActiveRoster, recordString, rosterIssues, teamCap, formatMoney, ordinal } from "../select";
 import { userNextGame, isOnBye } from "./engine";
 import { divisionStandings, seasonHasResults } from "./standings";
 import { passerRating } from "./stats";
 import { playerName, presentedOvr } from "../ratings";
 import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "../scouting";
-import { gamedayInactiveView } from "../inactives";
+import { gamedayInactiveView, isSat } from "../inactives";
+import { positionOrders } from "../depthChart";
 import {
-  demandNearDeadline, holdoutDetail, psychologyView, tradeRequestDetail,
+  demandNearDeadline, holdoutDetail, isHoldoutInactive, psychologyView, tradeRequestDetail,
 } from "../psychology";
 import { incomingOffersOnTheTable } from "../trades";
 
@@ -55,7 +56,7 @@ export interface OpponentPreview {
   home: boolean;
   weather: string | null;
   stars: { name: string; pos: Position; ovr: string }[];
-  out: { name: string; pos: Position; weeks: number }[];
+  out: { name: string; pos: Position; weeks: number; reason: string }[];
   edges: string[];           // matchup notes, both directions
 }
 
@@ -306,23 +307,27 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
 }
 
 /**
- * Starter-group average for the week preview.
+ * Who would line up this week: nominal depth order (stored order, departed and
+ * stale ids dropped, newcomers slotted as the refresh does), skipping injured,
+ * IR, practice-squad, declared-inactive and live-holdout players before the
+ * STARTERS slots fill. A read-only projection; it never edits the chart.
+ */
+export function briefingStarters(state: GameState, teamId: number, group: readonly Position[]): Player[] {
+  const team = state.teams[teamId];
+  const order = positionOrders(state);
+  return group.flatMap((pos) => order(team, pos)
+    .filter((p) => isActiveRoster(p) && p.injuryWeeks <= 0 && !isSat(team, p.id) && !isHoldoutInactive(state, p))
+    .slice(0, STARTERS[pos]));
+}
+
+/**
+ * Available-starter average for the week preview.
  * The user's club stays on true overall. A rival is this desk's veteran belief.
  */
 export function briefingGroupOvr(state: GameState, teamId: number, group: readonly Position[]): number {
-  const t = state.teams[teamId];
-  const byId = new Map(state.players.map((p) => [p.id, p]));
+  const players = briefingStarters(state, teamId, group);
   const own = teamId === state.userTeamId;
-  let sum = 0, n = 0;
-  for (const pos of group) {
-    for (const id of (t.depthChart[pos] ?? []).slice(0, STARTERS[pos])) {
-      const p = byId.get(id);
-      if (!p) continue;
-      sum += own ? p.ovr : userVeteranView(state, p).ovr;
-      n++;
-    }
-  }
-  return n ? sum / n : 0;
+  return players.length ? players.reduce((sum, p) => sum + (own ? p.ovr : userVeteranView(state, p).ovr), 0) / players.length : 0;
 }
 
 const GROUPS: { name: string; positions: Position[] }[] = [
@@ -348,25 +353,45 @@ function buildOpponent(state: GameState): OpponentPreview | null {
     .slice(-3)
     .map((x) => ((x.homeId === oppId) === (x.homeScore > x.awayScore) && x.homeScore !== x.awayScore ? "W" : x.homeScore === x.awayScore ? "T" : "L"));
 
-  const roster = state.players.filter((p) => p.teamId === oppId && !p.prospect);
-  const stars = [...roster]
+  const roster = state.players.filter((p) => p.teamId === oppId && !p.prospect && !p.retired);
+  const positions = Object.keys(STARTERS) as Position[];
+  const stars = briefingStarters(state, oppId, positions)
     .sort((a, b) =>
       presentedOvr(b.pos, userVeteranView(state, b).ovr)
       - presentedOvr(a.pos, userVeteranView(state, a).ovr)
       || a.id - b.id)
     .slice(0, 3)
     .map((p) => ({ name: playerName(p), pos: p.pos, ovr: visibleOvr(state, p) }));
-  const out = roster.filter((p) => p.injuryWeeks > 0).sort((a, b) => b.ovr - a.ovr).slice(0, 4)
-    .map((p) => ({ name: playerName(p), pos: p.pos, weeks: p.injuryWeeks }));
+  const order = positionOrders(state);
+  const nominal = new Set(positions.flatMap((pos) => order(opp, pos).slice(0, STARTERS[pos]).map((p) => p.id)));
+  const out = roster
+    .filter((p) => p.injuryWeeks > 0 || p.status === "ir" || isHoldoutInactive(state, p) || isSat(opp, p.id)
+      || (p.status === "ps" && nominal.has(p.id)))
+    .sort((a, b) => b.ovr - a.ovr).slice(0, 4)
+    .map((p) => ({
+      name: playerName(p), pos: p.pos, weeks: p.injuryWeeks,
+      reason: p.injuryWeeks > 0 ? `out ${p.injuryWeeks} wk${p.injuryWeeks === 1 ? "" : "s"}${p.status === "ir" ? " · IR" : ""}`
+        : p.status === "ir" ? "on IR" : p.status === "ps" ? "practice squad"
+          : isHoldoutInactive(state, p) ? "holding out" : "gameday inactive",
+    }));
 
   const edges: string[] = [];
-  const diffs = GROUPS.map((grp) => ({
+  const diffs = GROUPS.filter((grp) => {
+    const need = grp.positions.reduce((n, pos) => n + STARTERS[pos], 0);
+    const own = briefingStarters(state, state.userTeamId, grp.positions).length;
+    const rival = briefingStarters(state, oppId, grp.positions).length;
+    if (own < need || rival < need) {
+      edges.push(`${own < need ? "Your" : "Their"} ${grp.name} is short of available starters — review the depth chart.`);
+      return false;
+    }
+    return true;
+  }).map((grp) => ({
     grp,
     diff: briefingGroupOvr(state, state.userTeamId, grp.positions) - briefingGroupOvr(state, oppId, grp.positions),
   })).sort((a, b) => b.diff - a.diff);
   const best = diffs[0], worst = diffs[diffs.length - 1];
-  if (best.diff >= 2) edges.push(`You hold the edge in ${best.grp.name} (+${best.diff.toFixed(1)} OVR across the starters).`);
-  if (worst.diff <= -2) edges.push(`They are stronger in ${worst.grp.name} (${worst.diff.toFixed(1)} OVR) — game-plan around it.`);
+  if (best && best.diff >= 2) edges.push(`You hold the edge in ${best.grp.name} (+${best.diff.toFixed(1)} OVR across available starters).`);
+  if (worst && worst.diff <= -2) edges.push(`They are stronger in ${worst.grp.name} (${worst.diff.toFixed(1)} OVR) — game-plan around it.`);
   if (edges.length === 0) edges.push("Evenly matched across every position group — this one comes down to execution.");
 
   return {
