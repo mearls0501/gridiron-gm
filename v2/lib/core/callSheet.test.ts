@@ -112,23 +112,44 @@ function playUser(st: ReturnType<typeof newGame>) {
 }
 
 // 4th-down aggression override moves fourthDownAtt.
+//
+// One game is not a sample. Both sides share a stream only until the first
+// decision the dial changes (a 4th down, or a two-point try after a TD);
+// after that the two games are separate draws, and one paired game ran
+// aggressive >= conservative only ~92% of the time. The boundary-week bye fix
+// moved seed 14's first game and it read 4 vs 5 with the engine unchanged.
+// So pool paired replays: ten leagues' first user game, twenty streams each,
+// every replay on a fresh copy of the kickoff state (simulateGame can write
+// to the state it is given). A dial the sim ignores gives identical pairs,
+// so the total cannot be strictly higher.
 {
-  const soft = newGame({ seed: 14 });
-  untilKickoff(soft);
-  const loud = cloneState(soft);
-  setCallSheet(soft, { aggression: AGGRESSION_CONSERVATIVE });
-  setCallSheet(loud, { aggression: AGGRESSION_AGGRESSIVE });
-  const rSoft = playUser(soft);
-  const rLoud = playUser(loud);
-  const tid = soft.userTeamId;
-  const gSoft = userGame(soft);
-  const gLoud = userGame(loud);
-  assert.ok(gSoft && gLoud);
-  const soft4 = gSoft.homeId === tid ? rSoft.box.home.fourthDownAtt : rSoft.box.away.fourthDownAtt;
-  const loud4 = gLoud.homeId === tid ? rLoud.box.home.fourthDownAtt : rLoud.box.away.fourthDownAtt;
+  const PAIRS_PER_GAME = 20;
+  let soft4 = 0, loud4 = 0, changed = 0, pairs = 0;
+  for (let seed = 11; seed <= 20; seed++) {
+    const kickoff = newGame({ seed });
+    untilKickoff(kickoff);
+    const snapshot = JSON.stringify(kickoff);
+    const streams = new Rng(kickoff.rngState);
+    const fourthDowns = (aggression: number, stream: number) => {
+      const st = JSON.parse(snapshot) as typeof kickoff;
+      setCallSheet(st, { aggression });
+      const g = userGame(st);
+      assert.ok(g, "user has a game this week");
+      const r = simulateGame(st, g, new Rng(stream), userSimOpts(st, g));
+      return g.homeId === st.userTeamId ? r.box.home.fourthDownAtt : r.box.away.fourthDownAtt;
+    };
+    for (let i = 0; i < PAIRS_PER_GAME; i++) {
+      const stream = Math.floor(streams.next() * 4294967296) >>> 0;
+      const soft = fourthDowns(AGGRESSION_CONSERVATIVE, stream);
+      const loud = fourthDowns(AGGRESSION_AGGRESSIVE, stream);
+      soft4 += soft; loud4 += loud; pairs++;
+      if (soft !== loud) changed++;
+    }
+  }
+  assert.ok(changed > 0, `aggression changed none of ${pairs} paired games`);
   assert.ok(
-    loud4 >= soft4,
-    `aggressive 4th downs ${loud4} should be at least conservative ${soft4}`
+    loud4 > soft4,
+    `aggressive 4th downs ${loud4} should exceed conservative ${soft4} over ${pairs} paired games`
   );
 }
 
