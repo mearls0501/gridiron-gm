@@ -13,6 +13,7 @@ import { advanceOffseason } from "./offseason";
 import { playOutPreseason } from "./preseason";
 import {
   CHARACTER_HOLDOUT,
+  HOLDOUT_AUTO_REPORT_WEEKS,
   HOLDOUT_CAP,
   HOLDOUT_P,
   TRADE_CAP,
@@ -20,6 +21,7 @@ import {
   contractApy,
   holdoutChance,
   isContractYear,
+  isHoldoutInactive,
   plantDemand,
   psychologyCensus,
   psychologyCensusByCharacter,
@@ -37,6 +39,66 @@ function stripPsych(st: GameState): GameState {
   delete raw.psychTick;
   for (const p of raw.players) delete p.psychology;
   return raw;
+}
+
+// A later demand must not erase the auto-report guard when IR clears it.
+for (const userTeamId of [4, 0]) {
+  const st = newGame({ seed: 42, userTeamId: 4 });
+  st.userTeamId = userTeamId; // Exercise the same lifecycle for user and CPU clubs.
+  const p = st.players.find(p => p.teamId === 4 && p.pos === "QB")!;
+  st.players = [p];
+  p.ovr = 90; p.yearsPro = 5; p.draftedRound = null;
+  delete p.status; p.injuryWeeks = 0;
+  p.contract = { years: 3, yearsRemaining: 3, baseSalary: [400_000, 400_000, 400_000],
+    signingBonus: 0, bonusProrationYears: 3, signedSeason: st.season, guaranteedYears: 0 };
+  const team = st.teams[4]; team.depthChart.QB = [p.id]; team.depthChartManual = true;
+  const contract = structuredClone(p.contract), chart = structuredClone(team.depthChart), parent = st.rngState;
+  st.phase = "regular"; st.week = 1;
+  plantDemand(st, p.id, "holdout", "money");
+  for (let week = 1; week <= HOLDOUT_AUTO_REPORT_WEEKS; week++) {
+    st.week = week; runPsychology(st);
+    assert.equal(isHoldoutInactive(st, p), true);
+  }
+  st.week = 5; runPsychology(st);
+  assert.equal(p.psychology?.holdout, false);
+  assert.equal(p.psychology?.autoReportedSeason, st.season);
+  for (let week = 6; week <= 19; week++) {
+    st.week = week; st.phase = week > 18 ? "playoffs" : "regular"; runPsychology(st);
+    assert.equal(!!p.psychology?.holdout, false);
+  }
+  assert.equal(p.psychology?.tradeRequest, true, "unchanged seeded money request files in week 19");
+  assert.equal(p.psychology?.filedWeek, 19, "new demand gets fresh filing metadata");
+  assert.equal(p.psychology?.autoReportedSeason, st.season, "trade request retains the auto-report marker");
+  // Normal codec round-trip must preserve the guard while a request is live.
+  assert.deepEqual(decodeSave(encodeSave(st)).players[0].psychology, p.psychology);
+  p.status = "ir"; p.injuryWeeks = 3; st.week = 20; runPsychology(st);
+  assert.equal(p.psychology?.tradeRequest, false, "IR clears the starter's money request under existing rules");
+  assert.equal(p.psychology?.autoReportedSeason, st.season);
+  delete p.status; p.injuryWeeks = 0;
+  const nextSeason = structuredClone(st);
+  const unguarded = structuredClone(st);
+  delete unguarded.players[0].psychology!.autoReportedSeason;
+  unguarded.week = 21; runPsychology(unguarded);
+  assert.equal(unguarded.players[0].psychology?.holdout, true, "this exact seeded return would re-file without the marker");
+  for (let week = 21; week <= 22; week++) {
+    st.week = week; runPsychology(st);
+    assert.equal(!!p.psychology?.holdout, false, "injury return cannot start another same-season holdout");
+    assert.equal(isHoldoutInactive(st, p), false);
+  }
+  assert.equal(st.seasonCounters?.holdouts, 1);
+  assert.equal(st.seasonCounters?.tradeRequests, 2, "same-season trade requests remain eligible");
+  assert.equal(st.rngState, parent);
+  assert.deepEqual(p.contract, contract);
+  assert.deepEqual(team.depthChart, chart);
+  assert.equal(team.depthChartManual, true);
+  nextSeason.season++;
+  let newSeasonHoldout = false;
+  for (let week = 1; week <= 18; week++) {
+    nextSeason.week = week; nextSeason.phase = "regular"; runPsychology(nextSeason);
+    newSeasonHoldout ||= !!nextSeason.players[0].psychology?.holdout;
+  }
+  assert.equal(newSeasonHoldout, true, "last season's marker does not prevent a new-season holdout");
+  ok(`${userTeamId === 4 ? "user" : "CPU"}: auto-report survives trade request, codec and IR; no same-season repeat`);
 }
 
 {
