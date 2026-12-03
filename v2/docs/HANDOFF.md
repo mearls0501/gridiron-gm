@@ -1,5 +1,9 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-03 — Port: post-bye guard on the standard five-seed panel
+
+Rebuilt `b037ad1` onto the bye fix. `scripts/byePanel.ts` owns panels 1–5 (six leagues each) and emits the canonical `conditions.byeWinPct` once, in both tiers. `gate.ts` gains `requiredMetrics`, so a fast gate fails if that metric goes missing. `conditions.ts` keeps its reading as `byeWinPctSample` / `byeGamesSample`. Measured on Node v22.23.4: main 50.4684% (806 games), this branch 52.5105% (918 games), band 53.37 +/-9. Test fixtures in `guardMeasurements.test.ts` are this branch's 30 league records, not the October ones. The branch's default conditions sample reads 99/178 = 55.62%, inside the band, so the October "default sample stays outside" assertion became a generic out-of-band check. `docs/baselines.json` did not move.
+
 ## 2026-12-03 — Port: boundary-week byes and budget edits during a sim
 
 Rebuilt `274b4df` (codex/franchise-management, 2026-10-19) onto main `32ddfc0`. Matt approved the port. Evidence for the original diagnosis: `/Users/mearls/Documents/Gridiron GM/bye-budget-validation-2026-10-19`.

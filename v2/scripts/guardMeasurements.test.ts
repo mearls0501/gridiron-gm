@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { newGame } from "../lib/core/newGame";
 import { startRegularSeason } from "../lib/core/season/engine";
 import { blankPlayerGameStat, blankSeasonLine, blankTeamGameStats } from "../lib/core/season/stats";
-import { bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean } from "./guardMeasurements";
+import { bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean, BYE_PANEL, BYE_SEASONS_PER_PANEL, byePanelSummary, captureByeRecord } from "./guardMeasurements";
 import { compareCounts, GAME_THRESHOLDS, SEASON_THRESHOLDS, REFERENCE_GAMES } from "./milestoneComparisons";
 import { panelSeed, seedFor } from "./metrics";
 
@@ -57,6 +57,58 @@ assert.equal(captureRushingRank5(st), 1200, "the measurement uses REG boxes, not
 first.played = false; assert.throws(() => captureRushingRank5(st), /complete REG/); first.played = true;
 first.boxScore!.players.push(first.boxScore!.players[0]); assert.throws(() => captureRushingRank5(st), /duplicate/); first.boxScore!.players.pop();
 
+// Frozen observations: byePanel.ts on the ported schedule fix, main 32ddfc0, Node v22.23.4, panel IDs 1–5.
+const byeCounts = [
+  [[14,28,0],[20,32,1],[18,30,0],[14,32,0],[17,28,0],[20,32,0]],
+  [[12,30,1],[14,30,0],[13,30,0],[16,32,1],[18,32,0],[17,30,0]],
+  [[18,30,0],[17,30,0],[13,30,0],[14,28,0],[13,30,0],[18,30,0]],
+  [[20,32,0],[14,32,0],[14,28,0],[17,32,1],[18,32,0],[18,32,0]],
+  [[22,30,0],[15,30,0],[15,32,0],[10,30,0],[18,32,0],[15,32,0]],
+];
+const byeSamples = byeCounts.map((rows, i) => ({ panel: i + 1,
+  seasons: rows.map(([wins, games, ties], index) => ({ index, wins, games, ties })) }));
+const summary = byePanelSummary(byeSamples);
+assert.equal(summary.mean, 52.51046283108538);
+assert.equal(summary.wins, 482); assert.equal(summary.games, 918); assert.equal(summary.ties, 4);
+assert.equal(summary.pooledPct, 100 * 482 / 918);
+assert.notEqual(summary.mean, summary.pooledPct, "gate averages per-panel rates; it does not pool denominators");
+assert.ok(insideBand(summary.mean, lockedBand("conditions.byeWinPct")));
+assert.ok(!insideBand(100 * 7 / 30, lockedBand("conditions.byeWinPct")), "the unchanged band still rejects a real panel miss");
+assert.throws(() => byePanelSummary(byeSamples.slice(0, 4)), /each standard panel/);
+assert.throws(() => byePanelSummary([...byeSamples.slice(0, 4), byeSamples[0]]), /each standard panel/);
+assert.throws(() => byePanelSummary([...byeSamples.slice(0, 4), { ...byeSamples[4], panel: 6 }]), /each standard panel/);
+for (const seasons of [byeSamples[0].seasons.slice(0, 5), [...byeSamples[0].seasons.slice(0, 5), byeSamples[0].seasons[0]],
+  byeSamples[0].seasons.map(r => ({ ...r, wins: NaN })), byeSamples[0].seasons.map(r => ({ ...r, ties: r.games })),
+  byeSamples[0].seasons.map(r => ({ ...r, games: -1 }))]) {
+  assert.throws(() => byePanelSummary([{ panel: 1, seasons }, ...byeSamples.slice(1)]), /six complete/);
+}
+assert.throws(() => byePanelSummary(byeSamples.map(s => ({ ...s, seasons: s.seasons.map(r => ({ ...r, wins: 0, games: 0, ties: 0 })) }))), /eligible games/);
+const previousByeSeed = process.env.GG_SEED;
+try {
+  process.env.GG_SEED = "999";
+  assert.deepEqual(BYE_PANEL, [1,2,3,4,5]); assert.equal(BYE_SEASONS_PER_PANEL, 6);
+  assert.equal(byePanelSummary(byeSamples).mean, summary.mean, "outer panel cannot alter the owned panel");
+  for (const panel of BYE_PANEL) {
+    process.env.GG_SEED = String(panel);
+    assert.equal(panelSeed(5150, panel), seedFor(5150));
+  }
+} finally { if (previousByeSeed === undefined) delete process.env.GG_SEED; else process.env.GG_SEED = previousByeSeed; }
+
+const byeState = structuredClone(before);
+for (const g of byeState.games) { g.conditions!.homeRest = 7; g.conditions!.awayRest = 7; g.homeScore = 10; g.awayScore = 10; }
+byeState.games[0].conditions!.homeRest = 14; byeState.games[0].homeScore = 20;
+byeState.games[1].conditions!.awayRest = 14; // tie counts as one eligible non-win
+byeState.games[2].conditions!.awayRest = 14; byeState.games[2].homeScore = 20; // rested away team loses
+byeState.games[3].conditions!.homeRest = 14; byeState.games[3].conditions!.awayRest = 14; // both rested: excluded
+const byeBefore = structuredClone(byeState);
+assert.deepEqual(captureByeRecord(byeState), { wins: 1, games: 3, ties: 1 });
+assert.deepEqual(byeState, byeBefore, "observing rest and results cannot mutate state or RNG");
+byeState.games[0].played = false; assert.throws(() => captureByeRecord(byeState), /complete REG/); byeState.games[0].played = true;
+const oldConditions = byeState.games[0].conditions; byeState.games[0].conditions = undefined;
+assert.throws(() => captureByeRecord(byeState), /recorded rest/); byeState.games[0].conditions = oldConditions;
+byeState.games.push({ ...byeState.games[0], playoffRound: "WC" });
+assert.throws(() => captureByeRecord(byeState), /complete REG/);
+
 assert.equal(REFERENCE_GAMES, 1087);
 assert.equal(GAME_THRESHOLDS.length + SEASON_THRESHOLDS.length, 46);
 assert.equal([...GAME_THRESHOLDS, ...SEASON_THRESHOLDS].filter(t => !t.comparable).length, 0);
@@ -82,4 +134,4 @@ assert.ok(Math.abs(compareCounts(0, 1, 4, 1).pValue - 0.125) < 1e-12, "independe
 assert.equal(compareCounts(4000, 80, 200, 4).pValue, 1, "large equal-rate counts avoid PMF underflow");
 assert.ok(Math.abs(compareCounts(11, 16, 16, 4).pValue - compareCounts(16, 4, 11, 16).pValue) < 1e-12);
 for (const args of [[-1,16,0,4], [1.5,16,0,4], [1,0,0,4], [1,16,0,NaN]]) assert.throws(() => compareCounts(...args as [number,number,number,number]));
-console.log("ok    guard measurements — locked home band, complete RB panel, REG evidence, finite NFL reference, exact comparisons, primary tackle rows");
+console.log("ok    guard measurements — locked home band, complete RB/bye panels, REG evidence, finite NFL reference, exact comparisons, primary tackle rows");

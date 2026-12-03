@@ -137,7 +137,7 @@ console.log(`\nHome field:`);
 console.log(`  win rate      ${(homeWins / (homeWins + awayWins) * 100).toFixed(1)}%     NFL ~55%`);
 console.log(`  scoring edge  ${((homePts - awayPts) / games).toFixed(2)} pts     NFL ~+2.0`);
 
-console.log(`\nRest:`);
+console.log(`\nRest (individual sample, report-only; byePanel.ts owns the guard):`);
 console.log(
   byeGames > 0
     ? `  off a bye vs a normal week: ${(byeWins / byeGames * 100).toFixed(1)}% win rate (n=${byeGames})   NFL ~55%`
@@ -173,8 +173,8 @@ emitAll({
   "conditions.problems": problems.length,
   "conditions.homeWinPct": (homeWins / (homeWins + awayWins)) * 100,
   "conditions.homeScoringEdge": (homePts - awayPts) / games,
-  "conditions.byeWinPct": byeGames > 0 ? (byeWins / byeGames) * 100 : 0,
-  "conditions.byeGames": byeGames,
+  "conditions.byeWinPctSample": byeGames > 0 ? (byeWins / byeGames) * 100 : 0,
+  "conditions.byeGamesSample": byeGames,
   "conditions.coldPointsDelta": dl(cold), "conditions.windPointsDelta": dl(windy),
   "conditions.snowPointsDelta": dl(snowy),
   "conditions.domePassRatePct": pRate(dome), "conditions.windPassRatePct": pRate(windy),

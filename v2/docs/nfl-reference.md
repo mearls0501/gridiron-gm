@@ -1983,6 +1983,34 @@ gate: 54.439 +/-3, or 51.439–57.439%. A second hardcoded 52–58% range incorr
 failed a default 51.702786% sample that the locked band accepts. All weather and
 rest measurements retain their existing sampling and guards.
 
+**Post-bye update** (designed 2026-10-19 on `b037ad1`; ported to main 2026-12-03, Matt approved).
+`conditions.byeWinPct` now owns standard panel IDs 1–5 in both gate tiers,
+including `--seeds 1`. Each panel uses the conditions harness's six fresh
+leagues: `panelSeed(5150, panel) + index * 977`, index 0–5. A regular-season
+game counts only when exactly one team has 13+ rest days; a tie stays in the
+denominator as a non-win. Each panel's wins/games percentage is computed, then
+the arithmetic mean of the five percentages is taken, matching the gate's
+panel aggregation. Pooled wins/games is report-only. Complete REG boxes,
+recorded rest, every panel exactly once and six league records per panel are
+required. `scripts/byePanel.ts` runs once under the gate's `ownsPanel` fence;
+its canonical metric is listed in `requiredMetrics`, so it is graded in fast
+mode too, where the conditions harness does not run. The conditions harness
+keeps its single reading as `conditions.byeWinPctSample` /
+`conditions.byeGamesSample`, both diagnostic. Other weather and home-field
+metrics keep their sampling and guards.
+
+Measured on Node v22.23.4. Main `32ddfc0`: panels
+**46.875 / 54.2169 / 54.375 / 48.75 / 48.125%**, mean **50.4684%**, 806
+eligible games. With the boundary-week bye fix: **56.5934 / 48.9130 /
+52.2472 / 53.7234 / 51.0753%**, mean **52.5105%**, 918 eligible games (482
+wins, 4 ties). Both are inside the unchanged **53.37 +/-9** band. Moving
+boundary byes inward makes more games eligible (806 → 918, the same counts the
+2026-10-19 investigation found). These are measurements, not new NFL targets.
+Original investigation:
+`/Users/mearls/Documents/Gridiron GM/bye-rate-investigation-2026-10-19`,
+`bye-panel-validation-2026-10-19`. No simulation, rest multiplier or
+baseline-value change.
+
 **RB #5.** Expanded 2026-10-18, user-authorized after a fixed 100-pair
 before/after study. The canonical `statcheck.rb5RushYds` is the arithmetic
 mean of **100** complete REG rank-five observations on panel IDs **1–100**,
