@@ -1,5 +1,31 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-03 — callSheet aggression check: sampling, not a lost effect
+
+The old check played seed 14's first user game once per setting on the state's own stream and asserted aggressive fourthDownAtt >= conservative. The two sides share a stream only until the first decision the dial changes (a 4th down or a two-point try), so one pair is one noisy draw. The bye fix moved seed 14's first game; it read 2/2 on main and 5/4 on this branch. `sim/`, `callSheet.ts`, `season/engine.ts` and `rng.ts` are identical between `32ddfc0` and this branch.
+
+Controlled comparison, Node v22.23.4: seeds 1–40, first user game, 50 paired streams each (2,000 pairs), each replay on a fresh copy of the kickoff state. Conservative → aggressive: main 1.479 → 1.725 4th-down attempts a game (+0.246, P(aggr >= cons) 0.919); this branch 1.492 → 1.744 (+0.251, 0.929). Same effect on both. Note `simulateGame` writes to the state it is given, so replays must not reuse one state.
+
+The test now pools 200 paired replays (seeds 11–20, twenty streams each, fresh copies) and asserts aggressive > conservative and at least one pair differs. It reads +38 on main and +57 here; across six stream sets +37..+65 (main) and +43..+67 (branch). With both sides at 50 it reads exactly 0 and fails. About 4s slower.
+
+## 2026-12-03 — Port: WR10 receiving guard on the standard five-seed panel
+
+Rebuilt `49b3ac6`. `scripts/wrPanel.ts` owns panels 1–5 and emits the canonical `statcheck.wr10RecYds` once in both tiers, listed in `requiredMetrics`. `statcheck.ts` keeps its reading as `wr10RecYdsSample`. Node v22.23.4: main 1077.0 (1076/1038/1136/1078/1057, the same values main's gate reads per seed), this branch 1101.6 (1079/1082/1136/1117/1094), band 1105.8 +/-97. The branch default reading is 1119, inside the band, so the October "976 default miss" note became a generic out-of-band check. Fixtures are this branch's values. `docs/baselines.json` did not move.
+
+## 2026-12-03 — Port: post-bye guard on the standard five-seed panel
+
+Rebuilt `b037ad1` onto the bye fix. `scripts/byePanel.ts` owns panels 1–5 (six leagues each) and emits the canonical `conditions.byeWinPct` once, in both tiers. `gate.ts` gains `requiredMetrics`, so a fast gate fails if that metric goes missing. `conditions.ts` keeps its reading as `byeWinPctSample` / `byeGamesSample`. Measured on Node v22.23.4: main 50.4684% (806 games), this branch 52.5105% (918 games), band 53.37 +/-9. Test fixtures in `guardMeasurements.test.ts` are this branch's 30 league records, not the October ones. The branch's default conditions sample reads 99/178 = 55.62%, inside the band, so the October "default sample stays outside" assertion became a generic out-of-band check. `docs/baselines.json` did not move.
+
+## 2026-12-03 — Port: boundary-week byes and budget edits during a sim
+
+Rebuilt `274b4df` (codex/franchise-management, 2026-10-19) onto main `32ddfc0`. Matt approved the port. Evidence for the original diagnosis: `/Users/mearls/Documents/Gridiron GM/bye-budget-validation-2026-10-19`.
+
+**Byes.** Both week-assignment paths could leave byes in Week 1 and Week 18. The shared validator in `assignWeeks` now swaps an alternating path between a short boundary week and a full interior week, so Weeks 1 and 18 are full. Every home/away pairing, 17 games a team and one game a team a week are kept. The swap draws no RNG. Stored calendars are not rewritten; a new season gets the fix. `lib/core/schedule.test.ts` (60 schedules) and a Week 1/18 check in `verify.ts` guard it.
+
+**Budget.** Store `apply` now returns whether it ran the callback. Front Office clears a pending budget edit only when `apply` accepted it, disables Commit, focus and scheme buttons while a sim runs, and says why. `lib/store/budgetCommit.test.ts` covers it.
+
+**Moved by the new schedule, not re-locked.** `userOffers` tag 1753242794 → 1130484809, FA 281680557 → 475005533; `trimIdentity` 1304 → 1451 cuts, rng 2039138727 → 597692413 (Node v22.23.4). Both wait for Matt. `callSheet.test.ts` seed 14's single-game aggression check read 4 aggressive vs 5 conservative; that was sampling, not a lost effect (see below).
+
 ## 2026-12-03 — Nominal depth roles and available-starter matchup advice (port of c6be6e1 + 8d5fe9b)
 
 Matt approved porting two `codex/franchise-management` commits onto main. Re-implemented, not cherry-picked. No merge.

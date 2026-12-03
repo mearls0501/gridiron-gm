@@ -1983,6 +1983,34 @@ gate: 54.439 +/-3, or 51.439–57.439%. A second hardcoded 52–58% range incorr
 failed a default 51.702786% sample that the locked band accepts. All weather and
 rest measurements retain their existing sampling and guards.
 
+**Post-bye update** (designed 2026-10-19 on `b037ad1`; ported to main 2026-12-03, Matt approved).
+`conditions.byeWinPct` now owns standard panel IDs 1–5 in both gate tiers,
+including `--seeds 1`. Each panel uses the conditions harness's six fresh
+leagues: `panelSeed(5150, panel) + index * 977`, index 0–5. A regular-season
+game counts only when exactly one team has 13+ rest days; a tie stays in the
+denominator as a non-win. Each panel's wins/games percentage is computed, then
+the arithmetic mean of the five percentages is taken, matching the gate's
+panel aggregation. Pooled wins/games is report-only. Complete REG boxes,
+recorded rest, every panel exactly once and six league records per panel are
+required. `scripts/byePanel.ts` runs once under the gate's `ownsPanel` fence;
+its canonical metric is listed in `requiredMetrics`, so it is graded in fast
+mode too, where the conditions harness does not run. The conditions harness
+keeps its single reading as `conditions.byeWinPctSample` /
+`conditions.byeGamesSample`, both diagnostic. Other weather and home-field
+metrics keep their sampling and guards.
+
+Measured on Node v22.23.4. Main `32ddfc0`: panels
+**46.875 / 54.2169 / 54.375 / 48.75 / 48.125%**, mean **50.4684%**, 806
+eligible games. With the boundary-week bye fix: **56.5934 / 48.9130 /
+52.2472 / 53.7234 / 51.0753%**, mean **52.5105%**, 918 eligible games (482
+wins, 4 ties). Both are inside the unchanged **53.37 +/-9** band. Moving
+boundary byes inward makes more games eligible (806 → 918, the same counts the
+2026-10-19 investigation found). These are measurements, not new NFL targets.
+Original investigation:
+`/Users/mearls/Documents/Gridiron GM/bye-rate-investigation-2026-10-19`,
+`bye-panel-validation-2026-10-19`. No simulation, rest multiplier or
+baseline-value change.
+
 **RB #5.** Expanded 2026-10-18, user-authorized after a fixed 100-pair
 before/after study. The canonical `statcheck.rb5RushYds` is the arithmetic
 mean of **100** complete REG rank-five observations on panel IDs **1–100**,
@@ -2003,6 +2031,27 @@ The study ran 200 fresh REG seasons / 54,400 games using exact Git copies of
 Reproducible evidence:
 `/Users/mearls/Documents/Gridiron GM/rb-matched-panel-2026-10-18/`.
 This changes simulation sampling only, not reference data or simulation rates.
+
+**Receiving #10 update** (designed 2026-10-19 on `49b3ac6`; ported to main 2026-12-03, Matt approved).
+The canonical `statcheck.wr10RecYds` now owns standard panel IDs 1–5 in FAST
+and FULL, including `--seeds 1`. Each panel observes one fresh league on
+`panelSeed(8675309, panel)`, the existing statcheck seed mix. Current REG
+box-score receiving yards are summed by player and the tenth-highest positive
+total across **all players** is taken, the prior leaderboard definition (no
+WR-only filter). Complete REG boxes before any played playoff, finite rows, no
+duplicate player within a box and at least ten receiving observations are
+required. The five rank-ten values are averaged; missing, duplicate, invalid
+or incomplete samples fail. `scripts/wrPanel.ts` runs once rather than nesting
+inside the gate's outer panel. The single statcheck reading remains diagnostic
+as `statcheck.wr10RecYdsSample`; other statcheck metrics keep their sampling.
+
+Measured on Node v22.23.4. Main `32ddfc0`: **1076/1038/1136/1078/1057**,
+mean **1077.0** (identical to main's per-seed `statcheck` readings for
+`GG_SEED=1..5`). With the boundary-week bye fix: **1079/1082/1136/1117/1094**,
+mean **1101.6**. Both are inside the unchanged **1105.8 +/-97** band; the NFL
+reference remains **1208**. The branch's default single reading is 1119.
+This is a measurement change, not receiving-model tuning. Original evidence:
+`/Users/mearls/Documents/Gridiron GM/wr10-panel-validation-2026-10-19`.
 
 **Milestone reference.** `docs/milestone-reference.json` preserves integer
 counts for all 27 game and 19 season thresholds, separately for 2021–2024 REG.
