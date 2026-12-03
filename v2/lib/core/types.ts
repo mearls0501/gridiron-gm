@@ -305,6 +305,12 @@ export interface Player {
   status?: "ir" | "ps";
   /** Games spent on the current IR stint. Missing = 0. */
   irGames?: number;
+  /**
+   * League year the current IR stint began. Missing on stints written before
+   * this field: those are treated as last year's and may return in the
+   * offseason without a new-season designation.
+   */
+  irSeason?: number;
   /** Practice-squad elevations used this season (max 3). Missing = 0. */
   psElevations?: number;
 
