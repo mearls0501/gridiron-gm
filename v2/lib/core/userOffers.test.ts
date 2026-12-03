@@ -38,6 +38,7 @@
  * 2026-11-19 coverage tackles on live kick and punt returns (§5.14): tag 4171186477, FA 108340363.
  * 2026-11-27 re-lock, Matt ("do it", 10:10 PM ET), onside kicks: tag 1753242794, FA 281680557.
  * 2026-12-03 re-lock, Matt (approved "1-5"), demand roles read from the reconciled depth order: tag 1328969994, FA 1561091176.
+ * 2026-12-03 re-lock, Matt (approved "1-5"), no byes in Weeks 1 and 18: tag 4250866953, FA 3347199189.
  *
  * Run: npx tsx lib/core/userOffers.test.ts
  */
@@ -143,11 +144,11 @@ console.log("ok    userOffers — successful inquiries add no parent RNG draws (
     }
   }
   assert.equal(st.phase, "offseason-tag");
-  assert.equal(st.rngState, 1328969994);
+  assert.equal(st.rngState, 4250866953);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 1561091176, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 3347199189, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);
