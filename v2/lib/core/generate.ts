@@ -487,11 +487,20 @@ function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
  * order, so a new starter is not glued to the bottom.
  */
 function reconciledAt(state: GameState, team: Team, pos: Position): Player[] {
-  const roster = rosterAt(state, team, pos);
+  return reconcileDepthOrder(rosterAt(state, team, pos), team.depthChart[pos] ?? []);
+}
+
+/**
+ * Pure form of the reconciliation above: `roster` is the club's current
+ * players at one position, `stored` that position's saved chart. Shared with
+ * read-only role projections (`depthChart.ts`) so they place newcomers exactly
+ * as the weekly refresh does.
+ */
+export function reconcileDepthOrder(roster: readonly Player[], stored: readonly number[]): Player[] {
   const byId = new Map(roster.map((p) => [p.id, p]));
   const seen = new Set<number>();
   const kept: Player[] = [];
-  for (const id of team.depthChart[pos] ?? []) {
+  for (const id of stored) {
     const p = byId.get(id);
     if (p && !seen.has(id)) {
       kept.push(p);
