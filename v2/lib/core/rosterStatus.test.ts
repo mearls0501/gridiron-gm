@@ -25,7 +25,7 @@ import {
 import { rosterCapView } from "../view/rosterCap";
 import { injuredStarterDetail } from "./season/briefing";
 import {
-  activateFromIr, autoActivateFromIr, autoDesignateIr, canDesignateIr, designateIr,
+  activateFromIr, autoActivateFromIr, autoDesignateIr, canDesignateIr, designateIr, irActivationBlock,
   elevateFromPs, foldPracticeSquad, placeOnPs, resetSeasonRosterFlags, tickIrGames,
 } from "./rosterStatus";
 
@@ -522,4 +522,55 @@ console.log("irps: ok");
   assert.match(long, /Designate IR/);
   assert.match(long, new RegExp(`${IR_MIN_GAMES}`));
   console.log("ok    injured starter — IR when the absence is long enough");
+}
+
+// A healed stint from a prior league year returns in the offseason or the
+// next preseason without the 4-game minimum or a new-season designation.
+// A stint placed this preseason, and every in-season stint, keeps both rules.
+{
+  const st = newGame({ seed: 161026 });
+  assert.equal(st.phase, "preseason");
+  const p = clubPlayers(st, st.userTeamId)[0];
+  p.status = "ir";
+  p.injuryWeeks = 0;
+  p.irGames = 0;
+  p.irSeason = st.season - 1;
+  st.teams[st.userTeamId].irReturnsUsed = IR_RETURN_DESIGNATIONS;
+  assert.equal(irActivationBlock(st, p), null);
+  assert.equal(activateFromIr(st, p.id).ok, true);
+  assert.equal(st.teams[st.userTeamId].irReturnsUsed, IR_RETURN_DESIGNATIONS, "offseason return spends no designation");
+  assert.equal(p.irSeason, undefined, "activation clears the stint year");
+
+  p.status = "ir";
+  p.irSeason = st.season - 1;
+  p.injuryWeeks = 2;
+  assert.match(irActivationBlock(st, p)!, /Still injured/);
+  p.injuryWeeks = 0;
+  const replacement = cheapestFa(st);
+  replacement.teamId = st.userTeamId;
+  assert.match(irActivationBlock(st, p)!, /No open 53-man roster slot/);
+  assert.equal(activateFromIr(st, p.id).ok, false);
+  replacement.teamId = null;
+
+  st.phase = "regular";
+  assert.match(irActivationBlock(st, p)!, new RegExp(`${IR_MIN_GAMES} games`));
+  st.phase = "offseason-final";
+  assert.equal(irActivationBlock(st, p), null);
+
+  // Placed this preseason: in-season rules.
+  st.phase = "preseason";
+  p.irSeason = st.season;
+  assert.match(irActivationBlock(st, p)!, new RegExp(`${IR_MIN_GAMES} games`));
+
+  // Legacy save: no stint year on the player.
+  const legacy = JSON.parse(JSON.stringify(st)) as typeof st;
+  delete legacy.players.find((x) => x.id === p.id)!.irSeason;
+  assert.equal(activateFromIr(legacy, p.id).ok, true);
+
+  // designateIr stamps the year.
+  const q = clubPlayers(st, st.userTeamId).find((x) => isActiveRoster(x) && x.id !== p.id)!;
+  q.injuryWeeks = IR_MIN_GAMES + 2;
+  assert.equal(designateIr(st, q.id).ok, true);
+  assert.equal(q.irSeason, st.season);
+  console.log("ok    IR — prior-year stint returns in the offseason without a designation");
 }

@@ -16,11 +16,12 @@ import { askingPrice, cutPlayer, fillRoster, reconcileRoster, signPlayer } from 
 import { signUdfa, UDFA_SIGNINGS_MAX } from "../core/offseason/draft";
 import { makeContract } from "../core/generate";
 import { Rng } from "../core/rng";
-import { rosterCount, rosterIssues } from "../core/select";
+import { positionCount, rosterCount, rosterIssues } from "../core/select";
 import {
   CAMP_ROSTER_LIMIT, LEAGUE_MINIMUM, Phase, ROSTER_LIMIT, isCampPhase, rosterLimit,
 } from "../core/types";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "./rosterCap";
+import { adoptPlannedState, planRosterRepair } from "./rosterRepair";
 
 function attachExtras(st: ReturnType<typeof newGame>, n: number): void {
   const fas = st.players.filter((p) => p.teamId === null && !p.retired && !p.prospect);
@@ -240,3 +241,70 @@ function assertHoldingIsPhaseCap(copy: string, cap: number, label: string): void
 }
 
 console.log("rosterCap: ok");
+
+// Delegated cutdown sheds a spare punter first; a roster the user set to two keeps two.
+{
+  const st = newGame({ seed: 161027 });
+  st.phase = "offseason-final";
+  attachExtras(st, 8);
+  const extras = st.players.filter((p) => p.teamId === st.userTeamId && p.pos === "WR").slice(-3);
+  extras.forEach((p) => { p.pos = "P"; });
+  assert.ok(positionCount(st, st.userTeamId, "P") >= 4);
+  reconcileRoster(st, st.userTeamId, new Rng(st.rngState), ROSTER_LIMIT, true);
+  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
+  assert.equal(positionCount(st, st.userTeamId, "P"), 1);
+  const keep = st.players.find((p) => p.teamId === st.userTeamId && !p.status && p.pos === "WR")!;
+  keep.pos = "P";
+  fillRoster(st, st.userTeamId, new Rng(st.rngState), ROSTER_LIMIT);
+  assert.equal(positionCount(st, st.userTeamId, "P"), 2, "a legal manual roster keeps its second punter");
+  console.log("ok    rosterCap — delegated cutdown sheds spare specialists");
+}
+
+// A high-rated spare punter does not win a delegated fill over needed depth.
+{
+  const st = newGame({ seed: 161026 });
+  const receiver = st.players.find((p) => p.teamId === st.userTeamId && p.pos === "WR" && !p.status)!;
+  receiver.status = "ir";
+  const pool = st.players.filter((p) => p.teamId === null && !p.prospect && !p.retired);
+  pool.forEach((p) => { p.ovr = 20; });
+  const tempting = pool.find((p) => p.pos === "P")!;
+  assert.ok(tempting);
+  tempting.ovr = tempting.pot = 99;
+  const puntersBefore = positionCount(st, st.userTeamId, "P");
+  assert.ok(puntersBefore >= 1);
+  fillRoster(st, st.userTeamId, new Rng(st.rngState));
+  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
+  assert.equal(tempting.teamId, null);
+  assert.equal(positionCount(st, st.userTeamId, "P"), puntersBefore);
+  console.log("ok    rosterCap — delegated fill skips a spare specialist");
+}
+
+// Roster repair preview: the real mutation on a private copy. Declining
+// changes nothing; applying gives exactly what was previewed.
+for (const mode of ["fill", "fix"] as const) {
+  const st = newGame({ seed: 161026 });
+  const team = st.teams[st.userTeamId];
+  team.depthChartManual = true;
+  team.depthChartManualAt = ["OG"];
+  team.depthChart.OG = team.depthChart.OG.slice().reverse();
+  const chart = JSON.stringify(team.depthChart.OG);
+  for (const p of st.players.filter((x) => x.teamId === st.userTeamId && x.pos === "WR").slice(0, 2)) p.status = "ir";
+  const before = JSON.stringify(st);
+  const a = planRosterRepair(st, mode);
+  const b = planRosterRepair(st, mode);
+  assert.equal(JSON.stringify(st), before, `${mode}: preview must not mutate live state or RNG`);
+  assert.equal(JSON.stringify(a), JSON.stringify(b), `${mode}: repeated preview is the same proposal`);
+  assert.equal(rosterCount(a.state, st.userTeamId), ROSTER_LIMIT);
+  assert.ok(a.changes.some((c) => /^Sign /.test(c)), `${mode}: ${a.changes.join(" | ")}`);
+  assert.match(a.summary, new RegExp(`^${ROSTER_LIMIT}/${ROSTER_LIMIT} active`));
+  assert.equal(JSON.stringify(a.state.teams[st.userTeamId].depthChart.OG), chart, `${mode}: edited depth order kept`);
+  assert.equal(positionCount(a.state, st.userTeamId, "P"), positionCount(st, st.userTeamId, "P"), `${mode}: no spare punter`);
+  assert.equal(positionCount(a.state, st.userTeamId, "K"), positionCount(st, st.userTeamId, "K"), `${mode}: no spare kicker`);
+
+  // Apply: the live object becomes the proposal, keys the repair dropped included.
+  (st as { waivers?: unknown }).waivers = [];
+  adoptPlannedState(st, a.state);
+  assert.equal(JSON.stringify(st), JSON.stringify(a.state));
+  assert.equal("waivers" in st, "waivers" in a.state);
+}
+console.log("ok    rosterRepair — preview is side-effect free; apply adopts the proposal");

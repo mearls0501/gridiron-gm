@@ -147,6 +147,14 @@ ok("CPU enforceCap sort is unchanged");
   atCutdownDoor(st);
   const { stars } = plantOverCap(st, uid);
   const deals = new Map(stars.map((p) => [p.id, dealSnapshot(p)]));
+  // Keep this fixture about surplus worth. A spare kicker or punter on the
+  // user's seat is shed first at the delegated cutdown (rosterCap.test.ts).
+  for (const pos of ["K", "P"] as const) {
+    st.players
+      .filter((p) => p.teamId === uid && p.pos === pos && !p.retired && !p.prospect && !p.status)
+      .slice(1)
+      .forEach((p) => { p.pos = "WR"; });
+  }
   const fas = st.players.filter((p) => p.teamId === null && !p.retired && !p.prospect);
   const extras: Player[] = [];
   const r = new Rng(3);

@@ -761,7 +761,12 @@ export function cpuPick(state: GameState, rng: Rng): void {
   }
 
   const { posture } = teamOutlook(state, pick.teamId);
-  const scored = pool
+  // A delegated user pick does not take a second kicker or punter. A board
+  // with nothing else on it still picks.
+  const delegated = pick.teamId === state.userTeamId
+    ? pool.filter((p) => (p.pos !== "K" && p.pos !== "P") || positionCount(state, pick.teamId, p.pos) === 0)
+    : pool;
+  const scored = (delegated.length > 0 ? delegated : pool)
     .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture) }))
     .sort((a, b) => b.v - a.v);
 

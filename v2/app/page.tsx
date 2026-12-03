@@ -8,7 +8,7 @@ import { PHASE_LABEL } from "@/components/Shell";
 import {
   Button, Card, Cell, Empty, OvrBadge, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark, cx, NewsText } from "@/components/ui";
 import {
-  capHit, computeRecords, formatMoney, irCount, recordString, rosterIssues, teamCap,
+  capHit, computeRecords, formatMoney, irCount, recordString, rosterIssues,
 } from "@/lib/core/select";
 import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/season/engine";
 import { roundLabel } from "@/lib/core/season/playoffs";
@@ -16,7 +16,7 @@ import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/li
 import {
   applyFifthYearOption, applyFranchiseTag, applyTagExtension, clubFranchiseTaggedPlayer,
   declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary,
-  franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS, reconcileRoster,
+  franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, submitOfficeOffer, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
 import { Rng } from "@/lib/core/rng";
@@ -24,9 +24,10 @@ import { incomingOffersOnTheTable } from "@/lib/core/trades";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, TRADE_DEADLINE_WEEK, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
+import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { presentSeasonReview } from "@/lib/view/seasonReview";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "@/lib/view/rosterCap";
-import { autoFixComplianceToast, hubAdvanceBlock } from "@/lib/view/seasonStartGate";
+import { hubAdvanceBlock } from "@/lib/view/seasonStartGate";
 import { PRESEASON_PLAN_LABEL, preseasonView } from "@/lib/view/preseasonView";
 import { setUserPreseasonPlan } from "@/lib/core/preseason";
 import { PreseasonPlan } from "@/lib/core/types";
@@ -718,24 +719,15 @@ export default function Hub() {
           title="Needs attention"
           actions={
             issues.length > 0 ? (
-              <Button
-                size="sm"
-                onClick={() =>
-                  apply((s) => {
-                    const rng = new Rng(s.rngState);
-                    reconcileRoster(s, s.userTeamId, rng);
-                    s.rngState = rng.state;
-                    return autoFixComplianceToast(teamCap(s, s.userTeamId).space);
-                  })
-                }
+              <RosterRepairButton
+                mode="fix"
+                label="Auto-fix"
                 title={
                   clip.camp
-                    ? `Signs camp bodies whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
-                    : "Signs until you are at 53, after holding back this draft and the camp roster. It does not cut you under the cap."
+                    ? `Review camp signings whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
+                    : "Review signings up to 53, after holding back this draft and the camp roster. It does not cut you under the cap."
                 }
-              >
-                Auto-fix
-              </Button>
+              />
             ) : undefined
           }
         >
