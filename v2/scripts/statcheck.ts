@@ -130,9 +130,9 @@ emitAll({
   "statcheck.qb5PassYds": rankAt("passYds", 5),
   "statcheck.qb10PassYds": rankAt("passYds", 10),
   "statcheck.qb20PassYds": rankAt("passYds", 20),
-  // The canonical guard is emitted by rbPanel.ts, including in the fast tier.
+  // Canonical guards are emitted by rbPanel.ts / wrPanel.ts in both tiers.
   "statcheck.rb5RushYdsSample": rankAt("rushYds", 5),
-  "statcheck.wr10RecYds": rankAt("recYds", 10),
+  "statcheck.wr10RecYdsSample": rankAt("recYds", 10),
   "statcheck.rushers1700": countOver("rushYds", 1700),
   "statcheck.passers4800": countOver("passYds", 4800),
 });

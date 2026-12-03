@@ -1,5 +1,9 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-03 — Port: WR10 receiving guard on the standard five-seed panel
+
+Rebuilt `49b3ac6`. `scripts/wrPanel.ts` owns panels 1–5 and emits the canonical `statcheck.wr10RecYds` once in both tiers, listed in `requiredMetrics`. `statcheck.ts` keeps its reading as `wr10RecYdsSample`. Node v22.23.4: main 1077.0 (1076/1038/1136/1078/1057, the same values main's gate reads per seed), this branch 1101.6 (1079/1082/1136/1117/1094), band 1105.8 +/-97. The branch default reading is 1119, inside the band, so the October "976 default miss" note became a generic out-of-band check. Fixtures are this branch's values. `docs/baselines.json` did not move.
+
 ## 2026-12-03 — Port: post-bye guard on the standard five-seed panel
 
 Rebuilt `b037ad1` onto the bye fix. `scripts/byePanel.ts` owns panels 1–5 (six leagues each) and emits the canonical `conditions.byeWinPct` once, in both tiers. `gate.ts` gains `requiredMetrics`, so a fast gate fails if that metric goes missing. `conditions.ts` keeps its reading as `byeWinPctSample` / `byeGamesSample`. Measured on Node v22.23.4: main 50.4684% (806 games), this branch 52.5105% (918 games), band 53.37 +/-9. Test fixtures in `guardMeasurements.test.ts` are this branch's 30 league records, not the October ones. The branch's default conditions sample reads 99/178 = 55.62%, inside the band, so the October "default sample stays outside" assertion became a generic out-of-band check. `docs/baselines.json` did not move.

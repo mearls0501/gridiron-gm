@@ -2032,6 +2032,27 @@ Reproducible evidence:
 `/Users/mearls/Documents/Gridiron GM/rb-matched-panel-2026-10-18/`.
 This changes simulation sampling only, not reference data or simulation rates.
 
+**Receiving #10 update** (designed 2026-10-19 on `49b3ac6`; ported to main 2026-12-03, Matt approved).
+The canonical `statcheck.wr10RecYds` now owns standard panel IDs 1–5 in FAST
+and FULL, including `--seeds 1`. Each panel observes one fresh league on
+`panelSeed(8675309, panel)`, the existing statcheck seed mix. Current REG
+box-score receiving yards are summed by player and the tenth-highest positive
+total across **all players** is taken, the prior leaderboard definition (no
+WR-only filter). Complete REG boxes before any played playoff, finite rows, no
+duplicate player within a box and at least ten receiving observations are
+required. The five rank-ten values are averaged; missing, duplicate, invalid
+or incomplete samples fail. `scripts/wrPanel.ts` runs once rather than nesting
+inside the gate's outer panel. The single statcheck reading remains diagnostic
+as `statcheck.wr10RecYdsSample`; other statcheck metrics keep their sampling.
+
+Measured on Node v22.23.4. Main `32ddfc0`: **1076/1038/1136/1078/1057**,
+mean **1077.0** (identical to main's per-seed `statcheck` readings for
+`GG_SEED=1..5`). With the boundary-week bye fix: **1079/1082/1136/1117/1094**,
+mean **1101.6**. Both are inside the unchanged **1105.8 +/-97** band; the NFL
+reference remains **1208**. The branch's default single reading is 1119.
+This is a measurement change, not receiving-model tuning. Original evidence:
+`/Users/mearls/Documents/Gridiron GM/wr10-panel-validation-2026-10-19`.
+
 **Milestone reference.** `docs/milestone-reference.json` preserves integer
 counts for all 27 game and 19 season thresholds, separately for 2021–2024 REG.
 Sources: nflverse `stats_player_week_YEAR.csv.gz` from
