@@ -344,6 +344,8 @@ export async function pressFaRosterAutoFix(page) {
   const fix = page.getByRole("button", { name: /^Auto-fix$/ }).first();
   if (!(await fix.count())) return false;
   await fix.click();
+  // Auto-fix opens a preview; nothing changes until Apply.
+  await page.getByRole("dialog").getByRole("button", { name: "Apply", exact: true }).click();
   await page.waitForTimeout(800);
   return true;
 }
