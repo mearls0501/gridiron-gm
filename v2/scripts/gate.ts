@@ -262,6 +262,16 @@ const FULL: Step[] = [
   { name: "scout",       cmd: "npx", args: ["tsx", "scripts/scoutcheck.ts"],       exitGates: true },
 ];
 
+// The seeded canaries and locked baselines were measured on the pinned Node.
+// Another major reorders the same seeded league, so even unchanged main fails
+// on it (Node 24: trimIdentity cut 0 got 1557, recorded 1001149). Refuse to
+// grade rather than report a red that no code change caused.
+const pinnedNode: string = JSON.parse(readFileSync("package.json", "utf8")).engines.node;
+if (process.versions.node !== pinnedNode) {
+  console.error(`gate: Node ${process.versions.node} is not the pinned ${pinnedNode} (.nvmrc). Run \`fnm use\` or \`nvm use\` first.`);
+  process.exit(2);
+}
+
 const BASELINES = "docs/baselines.json";
 const mode = process.argv[2] ?? "fast";
 const lock = process.argv.includes("--lock");
