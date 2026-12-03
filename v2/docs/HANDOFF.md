@@ -1,5 +1,15 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-03 — Port: boundary-week byes and budget edits during a sim
+
+Rebuilt `274b4df` (codex/franchise-management, 2026-10-19) onto main `32ddfc0`. Matt approved the port. Evidence for the original diagnosis: `/Users/mearls/Documents/Gridiron GM/bye-budget-validation-2026-10-19`.
+
+**Byes.** Both week-assignment paths could leave byes in Week 1 and Week 18. The shared validator in `assignWeeks` now swaps an alternating path between a short boundary week and a full interior week, so Weeks 1 and 18 are full. Every home/away pairing, 17 games a team and one game a team a week are kept. The swap draws no RNG. Stored calendars are not rewritten; a new season gets the fix. `lib/core/schedule.test.ts` (60 schedules) and a Week 1/18 check in `verify.ts` guard it.
+
+**Budget.** Store `apply` now returns whether it ran the callback. Front Office clears a pending budget edit only when `apply` accepted it, disables Commit, focus and scheme buttons while a sim runs, and says why. `lib/store/budgetCommit.test.ts` covers it.
+
+**Moved by the new schedule, not re-locked.** `userOffers` tag 1753242794 → 1130484809, FA 281680557 → 475005533; `trimIdentity` 1304 → 1451 cuts, rng 2039138727 → 597692413 (Node v22.23.4). `callSheet.test.ts` seed 14's single-game aggression check now reads 4 aggressive vs 5 conservative. All three wait for Matt.
+
 ## 2026-12-03 — Nominal depth roles and available-starter matchup advice (port of c6be6e1 + 8d5fe9b)
 
 Matt approved porting two `codex/franchise-management` commits onto main. Re-implemented, not cherry-picked. No merge.

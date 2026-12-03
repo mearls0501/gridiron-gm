@@ -64,6 +64,8 @@ interface Step {
 
 const FAST: Step[] = [
   { name: "typecheck",   cmd: "npx", args: ["tsc", "--noEmit"],                    exitGates: true },
+  { name: "schedule", cmd: "npx", args: ["tsx", "lib/core/schedule.test.ts"], exitGates: true },
+  { name: "budgetcommit", cmd: "npx", args: ["tsx", "lib/store/budgetCommit.test.ts"], exitGates: true },
   { name: "simtoast",    cmd: "npx", args: ["tsx", "lib/store/simToast.test.ts"],  exitGates: true },
   { name: "simto",       cmd: "npx", args: ["tsx", "lib/store/simTo.test.ts"],     exitGates: true },
   { name: "divisionrank", cmd: "npx", args: ["tsx", "lib/view/divisionRank.test.ts"], exitGates: true },
@@ -156,6 +158,8 @@ const FAST: Step[] = [
 
 const FULL: Step[] = [
   { name: "typecheck",   cmd: "npx", args: ["tsc", "--noEmit"],                    exitGates: true },
+  { name: "schedule", cmd: "npx", args: ["tsx", "lib/core/schedule.test.ts"], exitGates: true },
+  { name: "budgetcommit", cmd: "npx", args: ["tsx", "lib/store/budgetCommit.test.ts"], exitGates: true },
   { name: "simtoast",    cmd: "npx", args: ["tsx", "lib/store/simToast.test.ts"],  exitGates: true },
   { name: "simto",       cmd: "npx", args: ["tsx", "lib/store/simTo.test.ts"],     exitGates: true },
   { name: "divisionrank", cmd: "npx", args: ["tsx", "lib/view/divisionRank.test.ts"], exitGates: true },
