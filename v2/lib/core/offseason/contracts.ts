@@ -1852,6 +1852,7 @@ function userFillPosition(state: GameState, teamId: number): Position | null {
   let best: Position | null = null;
   let bestScore = 0;
   for (const pos of POSITIONS) {
+    if (userSpareSpecialist(state, teamId, pos)) continue;
     const n = positionCount(state, teamId, pos);
     const room = POSITION_ACTIVE_MAX[pos] - n;
     if (room <= 0) continue;
