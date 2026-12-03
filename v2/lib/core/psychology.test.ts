@@ -9,7 +9,10 @@ import { newGame } from "./newGame";
 import { decodeSave, encodeSave } from "../store/codec";
 import { buildBriefing } from "./season/briefing";
 import { advance, startRegularSeason } from "./season/engine";
-import { advanceOffseason } from "./offseason";
+import { advanceOffseason, signPlayer } from "./offseason";
+import { Rng } from "./rng";
+import { depthList } from "./generate";
+import { nominalOrder, positionOrders } from "./depthChart";
 import { playOutPreseason } from "./preseason";
 import {
   CHARACTER_HOLDOUT,
@@ -22,7 +25,12 @@ import {
   holdoutChance,
   isContractYear,
   isHoldoutInactive,
+  isStarter,
+  moneyDiscontent,
   plantDemand,
+  psychReason,
+  roleDiscontent,
+  tradeRequestDetail,
   psychologyCensus,
   psychologyCensusByCharacter,
   psychologyView,
@@ -30,7 +38,7 @@ import {
   runPsychology,
 } from "./psychology";
 import { rolloverTradeCounter } from "./trades";
-import { GameState, Player, ProspectProfile, RiskGrade } from "./types";
+import { GameState, Player, Position, ProspectProfile, RiskGrade } from "./types";
 
 function ok(label: string) { console.log("ok   ", label); }
 
@@ -40,6 +48,125 @@ function stripPsych(st: GameState): GameState {
   for (const p of raw.players) delete p.psychology;
   return raw;
 }
+
+// Stale manual entries must not create a bench role, nor erase a new signing.
+// Roles read the stored chart the way the weekly refresh reconciles it (#197).
+for (const newlySigned of [false, true]) {
+  const st = newGame({ seed: 1344531619, userTeamId: 4 });
+  const team = st.teams[4]; team.depthChartManual = true;
+  const [departed, incumbent, player, released] = st.players.filter(p => p.teamId === 4 && p.pos === "OG" && !p.retired && !p.prospect);
+  departed.teamId = 5; released.teamId = null;
+  incumbent.ovr = 75; player.ovr = 80; player.yearsPro = 2;
+  // Paid adequately: any filing in this case would be a false role complaint.
+  player.contract!.baseSalary = player.contract!.baseSalary.map(() => 100_000_000);
+  player.injuryWeeks = 0; delete player.status;
+  const wrongPosition = st.players.find(p => p.teamId === 4 && p.pos === "QB")!;
+  const retired = st.players.find(p => p.teamId === 5 && p.pos === "OG" && p.id !== departed.id)!;
+  retired.retired = true;
+  const prospect = st.players.find(p => p.prospect)!;
+  prospect.teamId = 4; prospect.pos = "OG";
+  team.depthChart.OG = [departed.id, released.id, retired.id, -123, wrongPosition.id, prospect.id, incumbent.id, incumbent.id,
+    ...(newlySigned ? [] : [player.id, player.id])];
+  if (newlySigned) {
+    player.teamId = null; player.contract = null;
+    const signing = signPlayer(st, player.id, 4, 3, 20_000_000, new Rng(123));
+    assert.equal(signing.ok, true, signing.reason ?? "normal signing succeeds");
+    assert.ok(!team.depthChart.OG.includes(player.id), "real signing leaves the manual chart untouched");
+  }
+  player.psychology = { tradeRequest: true, reason: "role", teamId: 4, filedSeason: st.season, filedWeek: st.week };
+  const before = JSON.stringify(st);
+  // Listed: stored order. Unlisted signing: slotted by rating, as the next refresh writes it.
+  const expected = newlySigned ? [player.id, incumbent.id] : [incumbent.id, player.id];
+  assert.deepEqual(nominalOrder(st, team, "OG").map(p => p.id), expected);
+  assert.deepEqual(nominalOrder(st, team, "OG").map(p => p.id), depthList(st, team, "OG").filter(p => !p.prospect).map(p => p.id),
+    "roles agree with the depth desk for an edited position");
+  assert.equal(isStarter(st, player), true);
+  assert.equal(roleDiscontent(st, player), false);
+  assert.equal(moneyDiscontent(st, player), false);
+  assert.equal(psychReason(st, player), null);
+  assert.match(tradeRequestDetail(st, player), newlySigned ? /is OG1 / : /is OG2 /);
+  assert.equal(JSON.stringify(st), before, "reading roles preserves the entire manual save and parent RNG");
+  const parent = st.rngState, savedChart = structuredClone(team.depthChart);
+  runPsychology(st);
+  assert.equal(player.psychology!.tradeRequest, false, "adequately paid actual starter's existing role request clears at evaluation");
+  assert.deepEqual(team.depthChart, savedChart);
+  assert.equal(team.depthChartManual, true);
+  assert.equal(st.rngState, parent);
+  // Later ticks must not file a new role complaint for this two-year player.
+  for (let week = 1; week <= 18; week++) {
+    st.week = week; runPsychology(st);
+    assert.ok(!player.psychology?.tradeRequest && !player.psychology?.holdout);
+  }
+  assert.deepEqual(team.depthChart, savedChart);
+  // A holdout or a fresh injury does not erase the nominal role.
+  startRegularSeason(st);
+  player.psychology = { holdout: true, reason: "money", teamId: 4, filedSeason: st.season, filedWeek: 1 };
+  assert.equal(isStarter(st, player), true);
+  player.injuryWeeks = 3;
+  assert.equal(isStarter(st, player), true, "injury does not erase the nominal role");
+  ok(`${newlySigned ? "unlisted signing" : "retained starter"}: stale/duplicate/foreign-position members ignored; role and lifecycle agree; manual order intact`);
+}
+{
+  const st = newGame({ seed: 41, userTeamId: 4 });
+  const team = st.teams[4]; team.depthChartManual = true;
+  const [first, second, signing, last] = st.players.filter(p => p.teamId === 4 && p.pos === "OG" && !p.retired && !p.prospect);
+  for (const p of [first, second, signing, last]) { p.injuryWeeks = 0; delete p.status; }
+  first.ovr = 75; second.ovr = 76; signing.ovr = 74; signing.yearsPro = 2; last.ovr = 60;
+  team.depthChart.OG = [second.id, first.id]; // Deliberate order; new signing is absent.
+  const before = JSON.stringify(st), orders = positionOrders(st);
+  assert.deepEqual(orders(team, "OG").map(p => p.id), [second.id, first.id, signing.id, last.id]);
+  assert.equal(isStarter(st, signing), false, "a lower-rated signing slots behind the GM's incumbents");
+  assert.equal(roleDiscontent(st, signing), true, "a genuinely buried player can still complain");
+  assert.equal(JSON.stringify(st), before, "role reads do not write the save");
+  // A stronger signing slots by rating, the same way the refresh and desk place him.
+  signing.ovr = 90;
+  assert.deepEqual(positionOrders(st)(team, "OG").map(p => p.id), [signing.id, second.id, first.id, last.id]);
+  assert.equal(isStarter(st, signing), true);
+  assert.equal(roleDiscontent(st, signing), false);
+  // The last-starter comparison must also ignore a departed low-rated player.
+  const departed = st.players.find(p => p.teamId === 5 && p.pos === "OG")!;
+  departed.ovr = 50; first.ovr = 92; second.ovr = 91; signing.ovr = 75;
+  team.depthChart.OG = [departed.id, second.id, first.id];
+  assert.equal(roleDiscontent(st, signing), false, "a foreign low rating cannot make a legitimate bench role look unfair");
+  team.depthChart.OG = [second.id, first.id];
+  signing.ovr = 74;
+  // No persistent cache: a new read sees roster changes, not the previous view.
+  second.teamId = null;
+  assert.equal(isStarter(st, signing), true);
+  assert.deepEqual(nominalOrder(st, team, "OG").map(p => p.id), [first.id, signing.id, last.id]);
+  ok("manual order kept; unlisted members slot by rating (#197); reads refresh after roster changes");
+}
+// A valid, complete chart reads exactly as stored: no behaviour change on refreshed charts.
+for (const seed of [1, 7, 42]) {
+  const st = newGame({ seed });
+  const orders = positionOrders(st);
+  let lists = 0;
+  for (const team of st.teams) for (const pos of Object.keys(team.depthChart) as Position[]) {
+    assert.deepEqual(orders(team, pos).map(p => p.id), team.depthChart[pos], `seed ${seed} team ${team.id} ${pos}`);
+    lists++;
+  }
+  assert.ok(lists > 400);
+}
+{
+  // Mid-season: every chart that is a valid, complete list of the club's
+  // current players at that position still reads exactly as stored, including
+  // players hurt since the last refresh.
+  const st = newGame({ seed: 42 });
+  startRegularSeason(st);
+  for (let i = 0; i < 6; i++) advance(st);
+  const orders = positionOrders(st);
+  let valid = 0, hurt = 0;
+  for (const team of st.teams) for (const pos of Object.keys(team.depthChart) as Position[]) {
+    const ids = team.depthChart[pos];
+    const roster = st.players.filter(p => p.teamId === team.id && p.pos === pos && !p.retired && !p.prospect).map(p => p.id);
+    if (ids.length !== roster.length || new Set(ids).size !== ids.length || !ids.every(id => roster.includes(id))) continue;
+    assert.deepEqual(orders(team, pos).map(p => p.id), ids);
+    valid++;
+    hurt += orders(team, pos).filter(p => p.injuryWeeks > 0).length;
+  }
+  assert.ok(valid > 300 && hurt > 0, `valid ${valid}, hurt ${hurt}`);
+}
+ok("refreshed charts: nominal order equals the stored chart (three fresh seeds, one mid-season league)");
 
 // A later demand must not erase the auto-report guard when IR clears it.
 for (const userTeamId of [4, 0]) {

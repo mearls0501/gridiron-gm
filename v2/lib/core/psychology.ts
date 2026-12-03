@@ -1,3 +1,4 @@
+import { positionOrders } from "./depthChart";
 import { marketApy } from "./generate";
 import { playerName } from "./ratings";
 import { Rng } from "./rng";
@@ -138,25 +139,32 @@ export function onRookieScale(p: Player): boolean {
   return p.draftedRound !== null && p.yearsPro <= ROOKIE_SCALE_YEARS;
 }
 
-function chartIndex(state: GameState, p: Player): number {
+type RoleOrders = ReturnType<typeof positionOrders>;
+
+/**
+ * Nominal slot in the club's depth order (`depthChart.ts`): stale, departed
+ * and duplicate ids are ignored and unlisted players slot in as the weekly
+ * refresh would place them, so a chart left stale between refreshes (an
+ * offseason signing, a trade) cannot invent or erase a role.
+ */
+function chartIndex(state: GameState, p: Player, orders: RoleOrders = positionOrders(state)): number {
   if (p.teamId === null) return -1;
-  const ids = state.teams[p.teamId]?.depthChart[p.pos] ?? [];
-  return ids.indexOf(p.id);
+  const team = state.teams[p.teamId];
+  if (!team) return -1;
+  return orders(team, p.pos).findIndex((member) => member.id === p.id);
 }
 
-export function isStarter(state: GameState, p: Player): boolean {
-  const i = chartIndex(state, p);
+export function isStarter(state: GameState, p: Player, orders?: RoleOrders): boolean {
+  const i = chartIndex(state, p, orders);
   return i >= 0 && i < STARTERS[p.pos];
 }
 
-function lastStarterOvr(state: GameState, p: Player): number {
+function lastStarterOvr(state: GameState, p: Player, orders: RoleOrders): number {
   if (p.teamId === null) return 0;
-  const ids = (state.teams[p.teamId]?.depthChart[p.pos] ?? []).slice(0, STARTERS[p.pos]);
-  let worst = 99;
-  for (const id of ids) {
-    const other = state.players.find((x) => x.id === id);
-    if (other && other.ovr < worst) worst = other.ovr;
-  }
+  const team = state.teams[p.teamId];
+  if (!team) return 0;
+  const starters = orders(team, p.pos).slice(0, STARTERS[p.pos]);
+  const worst = Math.min(99, ...starters.map((member) => member.ovr));
   return worst === 99 ? 0 : worst;
 }
 
@@ -170,17 +178,18 @@ export function moneyDiscontent(state: GameState, p: Player): boolean {
   return payRatio(state, p) < HOLDOUT_PAY;
 }
 
-export function roleDiscontent(state: GameState, p: Player): boolean {
+export function roleDiscontent(state: GameState, p: Player, orders?: RoleOrders): boolean {
   if (!rostered(p) || p.yearsPro < 2) return false;
   if (p.ovr < TRADE_OVR) return false;
-  if (isStarter(state, p)) return false;
-  const last = lastStarterOvr(state, p);
+  const roles = orders ?? positionOrders(state);
+  if (isStarter(state, p, roles)) return false;
+  const last = lastStarterOvr(state, p, roles);
   return last > 0 && p.ovr + TRADE_OVR_GAP >= last;
 }
 
-export function psychReason(state: GameState, p: Player): PsychReason | null {
+export function psychReason(state: GameState, p: Player, orders?: RoleOrders): PsychReason | null {
   const money = moneyDiscontent(state, p);
-  const role = roleDiscontent(state, p);
+  const role = roleDiscontent(state, p, orders);
   if (money && role) return "roleAndMoney";
   if (money) return "money";
   if (role) return "role";
@@ -197,13 +206,13 @@ function liveDemand(p: Player): boolean {
   return !!(p.psychology?.holdout || p.psychology?.tradeRequest);
 }
 
-function demandResolved(state: GameState, p: Player): boolean {
+function demandResolved(state: GameState, p: Player, orders: RoleOrders): boolean {
   const psy = p.psychology;
   if (!psy || !liveDemand(p)) return true;
   if (p.teamId === null || p.retired || p.prospect) return true;
   if (psy.teamId !== undefined && psy.teamId !== p.teamId) return true;
   if (psy.holdout && !moneyDiscontent(state, p) && payRatio(state, p) >= HOLDOUT_PAY + 0.08) return true;
-  if (psy.tradeRequest && isStarter(state, p) && !moneyDiscontent(state, p)) return true;
+  if (psy.tradeRequest && isStarter(state, p, orders) && !moneyDiscontent(state, p)) return true;
   return false;
 }
 
@@ -288,15 +297,15 @@ export function isHoldoutInactive(state: GameState, p: Player): boolean {
   return holdoutElapsedWeeks(state, p) <= HOLDOUT_AUTO_REPORT_WEEKS;
 }
 
-function holdoutEligible(state: GameState, p: Player): boolean {
+function holdoutEligible(state: GameState, p: Player, orders: RoleOrders): boolean {
   if (liveDemand(p) || !moneyDiscontent(state, p)) return false;
   if (p.psychology?.autoReportedSeason === state.season) return false;
-  return isStarter(state, p) || p.ovr >= HOLDOUT_OVR + 4;
+  return isStarter(state, p, orders) || p.ovr >= HOLDOUT_OVR + 4;
 }
 
-function tradeEligible(state: GameState, p: Player): boolean {
+function tradeEligible(state: GameState, p: Player, orders: RoleOrders): boolean {
   if (liveDemand(p)) return false;
-  return roleDiscontent(state, p) || (moneyDiscontent(state, p) && p.yearsPro >= 4);
+  return roleDiscontent(state, p, orders) || (moneyDiscontent(state, p) && p.yearsPro >= 4);
 }
 
 /**
@@ -306,6 +315,9 @@ function tradeEligible(state: GameState, p: Player): boolean {
 export function runPsychology(state: GameState): void {
   if (state.psychTick?.season === state.season && state.psychTick?.week === state.week) return;
 
+  // One role lookup per evaluation. Demands change no team, position or chart,
+  // so it stays valid for the whole pass.
+  const orders = positionOrders(state);
   for (const p of state.players) {
     if (p.psychology?.holdout && holdoutElapsedWeeks(state, p) > HOLDOUT_AUTO_REPORT_WEEKS) {
       p.psychology.autoReportedSeason = state.season;
@@ -320,7 +332,7 @@ export function runPsychology(state: GameState): void {
       }
       continue;
     }
-    if (liveDemand(p) && demandResolved(state, p)) clearDemand(p);
+    if (liveDemand(p) && demandResolved(state, p, orders)) clearDemand(p);
   }
 
   const rng = psychologyChildRng(state);
@@ -330,15 +342,15 @@ export function runPsychology(state: GameState): void {
   let newTrades = 0;
   for (const p of ordered) {
     if (liveDemand(p)) continue;
-    const reason = psychReason(state, p);
+    const reason = psychReason(state, p, orders);
     if (!reason) continue;
 
-    if (holdoutEligible(state, p) && newHoldouts < HOLDOUT_CAP && rng.chance(holdoutChance(p))) {
+    if (holdoutEligible(state, p, orders) && newHoldouts < HOLDOUT_CAP && rng.chance(holdoutChance(p))) {
       fileDemand(state, p, "holdout", reason === "role" ? "money" : reason);
       newHoldouts++;
       continue;
     }
-    if (tradeEligible(state, p) && newTrades < TRADE_CAP && rng.chance(tradeChance(p, reason))) {
+    if (tradeEligible(state, p, orders) && newTrades < TRADE_CAP && rng.chance(tradeChance(p, reason))) {
       fileDemand(state, p, "tradeRequest", reason);
       newTrades++;
     }
