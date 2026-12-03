@@ -82,9 +82,10 @@ export default function DepthChartPage() {
       const order = orderedFor(s, t, pos).map((p) => p.id);
       const j = index + delta;
       if (index < 0 || index >= order.length || j < 0 || j >= order.length) return;
-      const moved = order[index];
-      order[index] = order[j];
-      order[j] = moved;
+      // Lift him to slot j and shift everyone between down one. For a
+      // one-slot move this is the same as a swap.
+      const [moved] = order.splice(index, 1);
+      order.splice(j, 0, moved);
       t.depthChart[pos] = order;
       markDepthManual(t, pos);
       const p = s.players.find((x) => x.id === moved);
@@ -188,6 +189,16 @@ export default function DepthChartPage() {
                         </Cell>
                         <Cell>
                           <div className="flex items-center justify-end gap-1">
+                            {i >= starters && p.injuryWeeks === 0 && !p.status && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                title="Move to the top of this position. Everyone else keeps their order."
+                                onClick={() => move(pos, i, -i)}
+                              >
+                                Promote to starter
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="ghost"
