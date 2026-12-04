@@ -7,9 +7,9 @@ import { hasSeasonReview, presentSeasonReview } from "@/lib/view/seasonReview";
 import { Button, Card, Empty } from "@/components/ui";
 
 /**
- * Dedicated Season Review. Linked from the hub phase card. Reads awards,
- * retirements, and year-over-year production from the save — nothing is
- * invented, and the writer is not called.
+ * Dedicated Season Review. Linked from the hub phase card. Reads recorded
+ * development outcomes, awards, retirements, and year-over-year production
+ * from the save — nothing is invented, and the writer is not called.
  */
 export default function RecapPage() {
   const state = useGame((s) => s.state);

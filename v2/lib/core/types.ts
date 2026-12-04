@@ -1463,6 +1463,41 @@ export interface SeasonCounters {
 
 export const STATE_VERSION = 1;
 
+/**
+ * User kickoffs observed in one season, counted once per game id. Counts may
+ * overlap (an injured player can also be on IR). Observation only: no RNG.
+ */
+export interface AvailabilityObservation {
+  season: number;
+  teamId: number;
+  gameIds: number[];
+  players: { playerId: number; observedGames: number; injuryGames: number; irGames: number; holdoutGames: number }[];
+}
+
+/** One user-roster player at annual progression. `before`/`after` are true OVR. */
+export interface DevelopmentReviewRow {
+  playerId: number;
+  before: number;
+  after: number;
+  focus: boolean;
+  /** Injury weeks remaining at season close. */
+  injuryWeeks: number;
+  capHit: number;
+  /** contract.yearsRemaining at season close. */
+  contractYears: number;
+  regular?: { games: number; starts: number; snaps: number };
+  postseason?: { games: number; starts: number; snaps: number };
+  availability?: AvailabilityObservation["players"][number];
+}
+
+/** Annual before/after OVR snapshot of the user's roster, written in runRecap. */
+export interface DevelopmentReview {
+  season: number;
+  teamId: number;
+  budget?: StaffBudget;
+  players: DevelopmentReviewRow[];
+}
+
 export interface GameState {
   version: number;
   id: string;
@@ -1477,6 +1512,13 @@ export interface GameState {
   season: number;
   phase: Phase;
   week: number;          // 1..18 during regular season
+
+  /** Latest annual development snapshot. Missing on older saves. */
+  developmentReview?: DevelopmentReview;
+  /** Last ten annual snapshots, latest included. Missing on older saves. */
+  developmentHistory?: DevelopmentReview[];
+  /** Last ten seasons of user kickoff availability. Missing on older saves. */
+  availabilityHistory?: AvailabilityObservation[];
 
   nextPlayerId: number;
   /**
