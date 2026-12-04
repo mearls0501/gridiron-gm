@@ -1,0 +1,79 @@
+import { Contract, GameState } from "@/lib/core/types";
+import { formatMoney } from "@/lib/core/select";
+import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
+import { Cell, Row, Table } from "./ui";
+
+/**
+ * Before / after for one contract decision: total cash, bonus, guarantees,
+ * cap-room change, dead money, and the charge schedule year by year.
+ * `after` is the deal the real writer produced on a copy.
+ */
+export function ContractFinancials({
+  state, before, after, roomBefore, roomAfter, roomLabel = "Cap room",
+}: {
+  state: Pick<GameState, "season" | "phase">;
+  before: Contract | null;
+  after: Contract | null;
+  roomBefore: number;
+  roomAfter: number;
+  roomLabel?: string;
+}) {
+  const a = contractTotals(before);
+  const b = contractTotals(after);
+  const oldRows = chargeSchedule(before, state);
+  const newRows = chargeSchedule(after, state);
+  const seasons = [...new Set([...oldRows, ...newRows].map((r) => r.season))].sort((x, y) => x - y);
+  const delta = roomAfter - roomBefore;
+  const money = (v: number | undefined) => (v === undefined ? "—" : formatMoney(v));
+  const lines: [string, number | undefined, number | undefined][] = [
+    ["Total cash", a?.totalCash, b?.totalCash],
+    ["Signing bonus", a?.signingBonus, b?.signingBonus],
+    ["Guaranteed", a?.guaranteed, b?.guaranteed],
+    ["Dead money if released now", a?.deadNow, b?.deadNow],
+  ];
+  return (
+    <div className="space-y-3 text-sm">
+      <p>
+        {roomLabel}: {formatMoney(roomBefore)} → <span className="font-semibold">{formatMoney(roomAfter)}</span>{" "}
+        <span className={delta < 0 ? "text-[var(--color-bad)]" : delta > 0 ? "text-[var(--color-good)]" : "text-[var(--color-muted)]"}>
+          ({delta >= 0 ? "+" : "−"}{formatMoney(Math.abs(delta))})
+        </span>
+      </p>
+      <Table head={["", "Current deal", "After"]}>
+        <Row>
+          <Cell align="left">Years left</Cell>
+          <Cell>{a ? a.yearsRemaining : "—"}</Cell>
+          <Cell>{b ? b.yearsRemaining : "—"}</Cell>
+        </Row>
+        {lines.map(([label, x, y]) => (
+          <Row key={label}>
+            <Cell align="left">{label}</Cell>
+            <Cell>{money(x)}</Cell>
+            <Cell>{money(y)}</Cell>
+          </Row>
+        ))}
+      </Table>
+      {seasons.length > 0 && (
+        <Table head={["League year", "Current cap", "After cap", "After base", "Dead if released"]}>
+          {seasons.map((season) => {
+            const o = oldRows.find((r) => r.season === season);
+            const n = newRows.find((r) => r.season === season);
+            return (
+              <Row key={season}>
+                <Cell align="left">{season}{n?.acceleration ? " · void acceleration" : ""}</Cell>
+                <Cell>{o ? formatMoney(o.cap) : "—"}</Cell>
+                <Cell>{n ? formatMoney(n.cap) : "—"}</Cell>
+                <Cell>{n ? `${formatMoney(n.base)}${n.guaranteed ? " · gtd" : ""}` : "—"}</Cell>
+                <Cell>{n ? formatMoney(n.dead) : "—"}</Cell>
+              </Row>
+            );
+          })}
+        </Table>
+      )}
+      <p className="text-xs text-[var(--color-muted)]">
+        Player cap charges only, assuming the deal is kept to term. A void-acceleration row is the
+        leftover bonus that lands as dead cap when the playing years run out.
+      </p>
+    </div>
+  );
+}

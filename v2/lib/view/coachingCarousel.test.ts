@@ -8,7 +8,10 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fireCoach, fireCpuHeadCoaches, hireCoach, roleLabel, runCoachCarousel, tickCoachContracts } from "../core/coaches";
+import { ensureCoachMarket, ensureCoaches, fireCoach, fireCpuHeadCoaches, hireCoach, roleLabel, runCoachCarousel, tickCoachContracts } from "../core/coaches";
+import { effectiveCoach } from "../core/callSheet";
+import { coachCandidates, coachHireYears, planCoachChange, resolvedCoach } from "./coachComparison";
+import { adoptPlannedState } from "./rosterRepair";
 import { newGame } from "../core/newGame";
 import { ensureOwners } from "../core/owner";
 import { blankRecord } from "../core/select";
@@ -203,3 +206,74 @@ function blankYear(st: GameState, season: number, winsFor: (teamId: number) => n
 }
 
 console.log("ok    coaching carousel");
+
+// Compare first, then fire and hire in one confirmed step. The plan runs
+// fire → ensureCoachMarket → hire on a copy; confirm adopts it.
+{
+  const st = newGame({ seed: 1344531619 });
+  ensureCoaches(st);
+  ensureOwners(st);
+  st.phase = "offseason-tag";
+  const uid = st.userTeamId;
+  const before = JSON.stringify(st);
+  const rngBefore = st.rngState;
+  const incumbent = st.teams[uid].coaches!.oc!;
+
+  const candidates = coachCandidates(st, "oc");
+  assert.ok(candidates.length >= 1, "the OC market has candidates");
+  assert.ok(candidates.every((c) => c.role === "oc" && c.id !== incumbent.id));
+  assert.equal(JSON.stringify(st), before, "browsing the market leaves the franchise alone");
+
+  const chosen = candidates[0];
+  const plan = planCoachChange(st, "oc", chosen.id);
+  assert.equal(plan.ok, true, plan.message);
+  assert.equal(JSON.stringify(st), before, "planning leaves live state untouched");
+  assert.equal(st.rngState, rngBefore, "planning leaves the live RNG untouched");
+
+  // Live sequence, as the old desk ran it: fire, restock, hire.
+  const live = structuredClone(st);
+  assert.equal(fireCoach(live, uid, "oc").ok, true);
+  ensureCoachMarket(live);
+  assert.equal(hireCoach(live, uid, chosen.id, "oc").ok, true);
+  const adopted = structuredClone(st);
+  adoptPlannedState(adopted, plan.state!);
+  assert.deepEqual(JSON.parse(JSON.stringify(adopted)), JSON.parse(JSON.stringify(live)),
+    "plan-then-adopt equals the live fire + hire sequence");
+  assert.equal(adopted.teams[uid].coaches!.oc!.id, chosen.id);
+  assert.ok(adopted.coachMarket!.some((c) => c.id === incumbent.id), "the fired incumbent goes to the market");
+  assert.deepEqual(plan.hired, live.teams[uid].coaches!.oc, "the dialog's hire is the real hire");
+  assert.equal(plan.hired!.yearsRemaining, coachHireYears(chosen, "oc"), "comparison term = hired term");
+  assert.deepEqual(
+    resolvedCoach(st.teams[uid], "oc", plan.hired!),
+    effectiveCoach(adopted.teams[uid]),
+    "comparison's resolved tendencies are what the sim reads after the hire",
+  );
+  assert.equal(adopted.rngState, rngBefore, "coach changes draw only from the child stream");
+
+  // Wrong-role candidates are rejected without touching anything.
+  // A DC already on the live market keeps its id on every copy.
+  const dcOnly = (st.coachMarket ?? []).find((c) => c.role === "dc");
+  assert.ok(dcOnly, "need a DC on the market");
+  const wrong = planCoachChange(st, "oc", dcOnly.id);
+  assert.equal(wrong.ok, false, "a DC is not an OC candidate");
+  assert.equal(wrong.state, null);
+  assert.equal(planCoachChange(st, "dc", chosen.id).ok, false, "an OC is not a DC candidate");
+  assert.equal(planCoachChange(st, "oc", 987654).ok, false, "an unknown coach is rejected");
+  assert.equal(JSON.stringify(st), before);
+
+  // Fire without a hire, and a hire into a vacant chair.
+  const fireOnly = planCoachChange(st, "dc", null);
+  assert.equal(fireOnly.ok, true);
+  const fired = structuredClone(st);
+  assert.equal(fireCoach(fired, uid, "dc").ok, true);
+  const firedAdopt = structuredClone(st);
+  adoptPlannedState(firedAdopt, fireOnly.state!);
+  assert.deepEqual(JSON.parse(JSON.stringify(firedAdopt)), JSON.parse(JSON.stringify(fired)));
+  const vacantPick = coachCandidates(firedAdopt, "dc")[0];
+  const fill = planCoachChange(firedAdopt, "dc", vacantPick.id);
+  assert.equal(fill.ok, true, fill.message);
+  assert.equal(fill.incumbent, null);
+  assert.equal(planCoachChange(firedAdopt, "dc", null).ok, false, "an empty chair cannot be fired");
+  assert.equal(JSON.stringify(st), before);
+  ok("compare-then-replace: read-only browsing, atomic plan = live fire + hire, wrong roles refused");
+}
