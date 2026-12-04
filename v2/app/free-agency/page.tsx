@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { Rng } from "@/lib/core/rng";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
-import { askingPrice, deskSuggestedYears, signPlayer } from "@/lib/core/offseason/contracts";
+import { askingPrice, deskSuggestedYears } from "@/lib/core/offseason/contracts";
 import { userVeteranView, visibleOvr } from "@/lib/core/scouting";
 import {
-  FA_ROUNDS, faPool, faPoolFor, liveBids, placeUserBid, userBids, withdrawUserBid,
+  FA_ROUNDS, faPool, faPoolFor, liveBids, userBids, withdrawUserBid,
 } from "@/lib/core/offseason/freeAgency";
 import { openFaBidding, runFaWave } from "@/lib/core/offseason";
 import { formatMoney, rosterCount, teamCap } from "@/lib/core/select";
@@ -27,6 +26,9 @@ import {
   Table,
   Tabs,
 } from "@/components/ui";
+import { ContractFinancials } from "@/components/ContractFinancials";
+import { planFreeAgentOffer, type FreeAgentPlan } from "@/lib/view/contractProposal";
+import { adoptPlannedState } from "@/lib/view/rosterRepair";
 
 /**
  * The free agent market.
@@ -72,12 +74,20 @@ export default function FreeAgencyPage() {
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
   const setToast = useGame((s) => s.setToast);
+  const busy = useGame((s) => s.busy || s.simming);
 
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("ovr");
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [offer, setOffer] = useState<Offer | null>(null);
+  const [review, setReview] = useState<
+    { plan: FreeAgentPlan; rev: number; name: string; years: number; apy: number } | null
+  >(null);
+  const reviewDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (review && !reviewDialog.current?.open) reviewDialog.current?.showModal();
+  }, [review]);
   const [lastWave, setLastWave] = useState<
     { round: number; signings: WaveSigning[]; won: WaveSigning[]; lost: WaveSigning[] } | null
   >(null);
@@ -156,8 +166,12 @@ export default function FreeAgencyPage() {
     });
   }
 
+  /**
+   * Review before a bid or signing. The real writer runs on a copy; the
+   * dialog shows that result and Confirm adopts it.
+   */
   function submitOffer(p: Player) {
-    if (!offer) return;
+    if (!offer || !state) return;
     const years = Math.round(Number(offer.years));
     const apyM = Number(offer.apyM);
     if (!Number.isFinite(years) || years < 1 || years > 6) {
@@ -169,26 +183,27 @@ export default function FreeAgencyPage() {
       return;
     }
     const apy = Math.round(apyM * 1_000_000);
-    const name = playerName(p);
-    let ok = false;
+    setReview({ plan: planFreeAgentOffer(state, p.id, years, apy), rev, name: playerName(p), years, apy });
+  }
+
+  function closeReview() {
+    reviewDialog.current?.close();
+    setReview(null);
+  }
+
+  function confirmReview() {
+    const planned = review;
+    if (!planned) return;
+    closeReview();
+    let adopted = false;
     apply((s) => {
-      // While the market is open an offer is a BID, not a signing. Rival clubs
-      // get to answer it when the wave resolves. Outside the market — a midseason
-      // street free agent, say — it is still an immediate signing.
-      if (s.fa && !s.fa.complete && s.phase === "offseason-fa") {
-        const res = placeUserBid(s, p.id, years, apy);
-        ok = res.ok;
-        if (!res.ok) return res.reason ?? "That bid was rejected.";
-        return `Bid submitted for ${name} — ${years}yr at ${formatMoney(apy)}. Advance the market to see if it holds.`;
-      }
-      const rng = new Rng(s.rngState);
-      const res = signPlayer(s, p.id, s.userTeamId, years, apy, rng);
-      s.rngState = rng.state;
-      ok = res.ok;
-      if (!res.ok) return res.reason ?? "That offer was turned down.";
-      return `Signed ${name} — ${years} year${years === 1 ? "" : "s"} at ${formatMoney(apy)} per year`;
+      if (useGame.getState().rev !== planned.rev) return "The franchise changed. Review the offer again.";
+      if (!planned.plan.ok || !planned.plan.state) return planned.plan.message;
+      adoptPlannedState(s, planned.plan.state);
+      adopted = true;
+      return planned.plan.message;
     });
-    if (ok) setOffer(null);
+    if (adopted) setOffer(null);
   }
 
   function cancelBid(playerId: number, name: string) {
@@ -641,6 +656,54 @@ export default function FreeAgencyPage() {
           <Pill>Regular market</Pill>
         )}
       </p>
+      {review && (
+        <dialog
+          ref={reviewDialog}
+          onCancel={() => setReview(null)}
+          aria-labelledby="fa-review-title"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto space-y-4 text-left whitespace-normal"
+        >
+          <h2 id="fa-review-title" className="font-semibold">
+            Review {review.plan.bidding ? "bid" : "signing"} · {review.name}
+          </h2>
+          <p className="text-sm text-[var(--color-muted)]">
+            {review.plan.bidding
+              ? "A bid is not a signed contract. Rival clubs can answer it when the market advances; the deal below is what you sign if it holds."
+              : "This signs him as soon as you confirm."}
+          </p>
+          {review.plan.ok ? (
+            <>
+              <p className="text-sm">{review.plan.message}</p>
+              {review.plan.bidding && review.plan.reserved > 0 && (
+                <p className="text-sm">Your other outstanding bids hold {formatMoney(review.plan.reserved)} of room.</p>
+              )}
+              <ContractFinancials
+                state={state}
+                before={null}
+                after={review.plan.contract}
+                roomBefore={review.plan.roomBefore}
+                roomAfter={review.plan.roomAfter}
+                roomLabel={review.plan.bidding ? "Cap room if every bid holds" : "Cap room"}
+              />
+            </>
+          ) : (
+            <p role="status" className="text-sm text-[var(--color-bad)]">{review.plan.message}</p>
+          )}
+          {review.rev !== rev && (
+            <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button onClick={closeReview}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={review.rev !== rev || busy || !review.plan.ok}
+              onClick={confirmReview}
+            >
+              {review.plan.bidding ? "Confirm bid" : "Confirm signing"}
+            </Button>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }
