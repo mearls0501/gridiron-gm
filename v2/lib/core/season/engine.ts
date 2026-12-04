@@ -1,4 +1,5 @@
 import { Rng } from "../rng";
+import { observeUserAvailability } from "../developmentOutcomes";
 import { simulateGame } from "../sim/game";
 import { refreshDepthCharts } from "../generate";
 import { generateSchedule } from "../schedule";
@@ -84,6 +85,8 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
   }
   declareGamedayInactives(state, dressing);
   dressEmergencyQuarterbacks(state, dressing);
+  // Read-only kickoff observation of the user's club. Zero RNG.
+  observeUserAvailability(state, games);
   onKickoff?.(state, games);
 
   // Who was fit at kickoff, so anything that turns serious during the games can

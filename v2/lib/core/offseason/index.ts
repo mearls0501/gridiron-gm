@@ -1,4 +1,5 @@
 import { Rng } from "../rng";
+import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
 import { refreshDepthCharts } from "../generate";
 import { applyCapCarryover, captureCapCarryover, clearDeadCap, teamCap } from "../select";
 import { GameState, Phase, ROSTER_LIMIT } from "../types";
@@ -96,7 +97,10 @@ export function runRecap(state: GameState): OffseasonReport {
   // Labels use this season's OVR, before aging. Zero RNG.
   tickHofCareerLabels(state);
 
+  // Read-only before/after OVR snapshot of the user's roster. Zero RNG.
+  const developmentRows = snapshotDevelopmentBefore(state);
   const report = runProgression(state, rng);
+  recordDevelopmentReview(state, developmentRows);
 
   for (const r of report.retirements) {
     r.player.retiredSeason = state.season;
