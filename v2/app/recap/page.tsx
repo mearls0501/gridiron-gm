@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { hasSeasonReview, presentSeasonReview } from "@/lib/view/seasonReview";
 import { Button, Card, Empty } from "@/components/ui";
@@ -61,6 +62,7 @@ export default function RecapPage() {
           <Button size="sm" variant="ghost">Hub</Button>
         </Link>
       </div>
+      <PostseasonStatus state={state} />
       <SeasonReviewPanels state={state} view={view} />
     </div>
   );

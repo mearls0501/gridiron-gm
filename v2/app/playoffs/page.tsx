@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { Conference, Game, PlayoffRound } from "@/lib/core/types";
 import {
   bracketRounds, roundLabel, seedsFor, survivors,
@@ -205,6 +206,8 @@ export default function PlayoffsPage() {
           Full schedule
         </Link>
       </div>
+
+      <PostseasonStatus state={state} />
 
       {champion && (
         <Card>
