@@ -2,7 +2,7 @@ import {
   Game, GameState, IR_MIN_GAMES, Player, Position, STARTERS, Team, TRADE_DEADLINE_WEEK,
   weatherLabel, isHarsh,
 } from "../types";
-import { computeRecords, isActiveRoster, recordString, rosterIssues, teamCap, formatMoney, ordinal } from "../select";
+import { computeRecords, isActiveRoster, recordString, rosterIssues, ordinal } from "../select";
 import { userNextGame, isOnBye } from "./engine";
 import { divisionStandings, seasonHasResults } from "./standings";
 import { passerRating } from "./stats";
@@ -11,9 +11,13 @@ import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "..
 import { gamedayInactiveView, isSat } from "../inactives";
 import { positionOrders } from "../depthChart";
 import {
-  demandNearDeadline, holdoutDetail, isHoldoutInactive, psychologyView, tradeRequestDetail,
+  demandNearDeadline, holdoutDetail, holdoutElapsedWeeks, HOLDOUT_AUTO_REPORT_WEEKS,
+  isHoldoutInactive, psychologyView, tradeRequestDetail,
 } from "../psychology";
-import { incomingOffersOnTheTable } from "../trades";
+import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
+import { staffChairFlags } from "../coaches";
+import { canDesignateIr, irActivationBlock } from "../rosterStatus";
+import { survivors } from "./playoffs";
 
 /**
  * The weekly briefing: one deterministic digest of what just happened and
@@ -40,11 +44,18 @@ export interface GameStory {
   duds: StatLineNote[];
 }
 
+/**
+ * What kind of decision an inbox row is. `demand` is a player's holdout or
+ * trade request; `gameday` is preparation for the next kickoff.
+ */
+export type ActionCategory = "demand" | "trade" | "staff" | "roster" | "gameday" | "cap" | "scouting";
+
 export interface ActionItem {
   label: string;
   detail: string;
   href: string;
   urgent: boolean;
+  category: ActionCategory;
 }
 
 export interface OpponentPreview {
@@ -188,29 +199,85 @@ function buildHeadlines(state: GameState, week: number): string[] {
 export function injuredStarterDetail(hurt: Player[]): string {
   const names = hurt.map((p) => `${playerName(p)} (${p.pos})`).slice(0, 3).join(", ");
   const ir = hurt.filter((p) => p.injuryWeeks >= IR_MIN_GAMES);
-  if (ir.length === 0) return `${names} — promote the backup or eat the snaps.`;
+  if (ir.length === 0) return `${names} — injured players are skipped automatically. Review the next healthy players in your depth chart.`;
   if (ir.length === hurt.length) {
-    return `${names} — out at least ${IR_MIN_GAMES} weeks. Designate IR, or promote the backup.`;
+    return `${names} — out at least ${IR_MIN_GAMES} weeks. Review IR eligibility on the roster desk; the next healthy players fill in automatically.`;
   }
   const who = ir.map((p) => playerName(p)).slice(0, 3).join(", ");
-  return `${names} — ${who} can go on IR (${IR_MIN_GAMES}+ weeks). Promote the backup or eat the snaps.`;
+  return `${names} — ${who} can go on IR (${IR_MIN_GAMES}+ weeks). Injured players are skipped automatically.`;
 }
 
-function buildActionItems(state: GameState): { action: ActionItem[]; review: string[] } {
+export interface UserGameOutlook {
+  /** The club still has a game to play this season (preseason counts). */
+  alive: boolean;
+  /** The club's next kickoff is this week: alive, not on a bye, not on the Wild Card bye. */
+  playsThisWeek: boolean;
+}
+
+/**
+ * Whether there is a game left to prepare for. Pure: reads the schedule and
+ * the bracket, never builds playoff games (that allocates ids and weather draws).
+ */
+export function userGameOutlook(state: GameState): UserGameOutlook {
+  const uid = state.userTeamId;
+  if (state.phase === "preseason") return { alive: true, playsThisWeek: true };
+  if (state.phase === "regular") {
+    const alive = state.games.some((g) =>
+      g.season === state.season && !g.played && !g.playoffRound && (g.homeId === uid || g.awayId === uid));
+    return { alive, playsThisWeek: alive && !isOnBye(state, uid) };
+  }
+  if (state.phase === "playoffs") {
+    const ps = state.playoffs;
+    const seed = ps?.seeds.find((s) => s.teamId === uid);
+    if (!ps || ps.complete || !seed) return { alive: false, playsThisWeek: false };
+    const alive = survivors(state, seed.conference).includes(uid);
+    return { alive, playsThisWeek: alive && !(ps.round === "WC" && seed.seed === 1) };
+  }
+  return { alive: false, playsThisWeek: false };
+}
+
+function namesWithRest(players: Player[], shown = 3): string {
+  const names = players.slice(0, shown).map((p) => playerName(p));
+  const rest = players.length - names.length;
+  return rest > 0 ? `${names.join(", ")} and ${rest} more` : names.join(", ");
+}
+
+/**
+ * The decision inbox: what the user should act on, urgent first. Pure — the
+ * hub, This Week and the briefing all read the same list.
+ */
+export function buildActionItems(state: GameState): { action: ActionItem[]; review: string[] } {
   const action: ActionItem[] = [];
   const review: string[] = [];
   const team = state.teams[state.userTeamId];
+  const outlook = userGameOutlook(state);
+  const windowOpen = tradeWindowOpen(state);
 
   const psych = psychologyView(state, state.userTeamId);
-  if (psych.holdouts.length > 0) {
-    const shown = psych.holdouts.slice(0, 3).map((p) => playerName(p));
-    const rest = psych.holdouts.length - shown.length;
+  // A live holdout sits on gameday. Before kickoff it is only a demand: the
+  // inactive status is decided when the regular season starts.
+  const inactiveHoldouts = psych.holdouts.filter((p) => isHoldoutInactive(state, p));
+  if (outlook.alive && inactiveHoldouts.length > 0) {
+    const shown = inactiveHoldouts.slice(0, 3)
+      .map((p) => `${playerName(p)} (week ${holdoutElapsedWeeks(state, p)} of ${HOLDOUT_AUTO_REPORT_WEEKS})`);
+    const rest = inactiveHoldouts.length - shown.length;
     const names = rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.join(", ");
     action.push({
-      label: `${psych.holdouts.length} holdout${psych.holdouts.length > 1 ? "s" : ""} — inactive`,
-      detail: `${names} — inactive until extended, traded, or the 4-week report. ${psych.holdouts.length === 1 ? holdoutDetail(state, psych.holdouts[0]) : ""}`.trim(),
+      label: `${inactiveHoldouts.length} holdout${inactiveHoldouts.length > 1 ? "s" : ""} — inactive`,
+      detail: `${names} — inactive until extended${windowOpen ? ", traded" : ""}, or the automatic report after ${HOLDOUT_AUTO_REPORT_WEEKS} holdout weeks. ${inactiveHoldouts.length === 1 ? holdoutDetail(state, inactiveHoldouts[0]) : ""}`.trim(),
       href: "/finances",
       urgent: true,
+      category: "demand",
+    });
+  }
+  const pendingHoldouts = psych.holdouts.filter((p) => !isHoldoutInactive(state, p));
+  if (state.phase === "preseason" && pendingHoldouts.length > 0) {
+    action.push({
+      label: `${pendingHoldouts.length} holdout demand${pendingHoldouts.length > 1 ? "s" : ""} to review`,
+      detail: `${namesWithRest(pendingHoldouts)} — review ${pendingHoldouts.length > 1 ? "these contracts" : "this contract"} before the season. Inactive status is decided at regular-season kickoff. ${pendingHoldouts.length === 1 ? holdoutDetail(state, pendingHoldouts[0]) : ""}`.trim(),
+      href: "/finances",
+      urgent: false,
+      category: "demand",
     });
   }
   if (psych.tradeRequests.length > 0) {
@@ -218,8 +285,10 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
     action.push({
       label: `${psych.tradeRequests.length} trade request${psych.tradeRequests.length > 1 ? "s" : ""}`,
       detail: `${names.join(", ")} — ${psych.tradeRequests.length === 1 ? tradeRequestDetail(state, psych.tradeRequests[0]) : "the locker room wants a change of scene."}`,
-      href: "/trades",
-      urgent: demandNearDeadline(state),
+      // With the window shut, pay and role are the only levers left.
+      href: windowOpen ? "/trades" : "/finances",
+      urgent: windowOpen && demandNearDeadline(state),
+      category: "demand",
     });
   }
   if (psych.contractYear.length > 0) {
@@ -227,6 +296,10 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
     review.push(
       `${psych.contractYear.length} contract-year player${psych.contractYear.length > 1 ? "s" : ""}: ${names.join(", ")}.`
     );
+  }
+
+  for (const flag of staffChairFlags(team)) {
+    action.push({ label: flag.message, detail: flag.detail, href: flag.href, urgent: false, category: "staff" });
   }
 
   const offers = incomingOffersOnTheTable(state);
@@ -237,40 +310,57 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
       detail: nearDeadline ? "The deadline is this week — decide now or lose the window." : "A club is waiting on your answer.",
       href: "/trades",
       urgent: nearDeadline,
+      category: "trade",
     });
   }
 
-  // Injured players still slotted as starters.
-  const byId = new Map(state.players.map((p) => [p.id, p]));
-  const hurtStarters: Player[] = [];
-  for (const pos of Object.keys(STARTERS) as Position[]) {
-    for (const id of (team.depthChart[pos] ?? []).slice(0, STARTERS[pos])) {
-      const p = byId.get(id);
-      if (p && p.injuryWeeks > 0) hurtStarters.push(p);
+  // Injured players in starting depth slots: the nominal order the sim reads
+  // (#276), active roster only — IR and practice-squad players hold no slot.
+  if (outlook.playsThisWeek) {
+    const order = positionOrders(state);
+    const hurtStarters: Player[] = [];
+    for (const pos of Object.keys(STARTERS) as Position[]) {
+      for (const p of order(team, pos).filter(isActiveRoster).slice(0, STARTERS[pos])) {
+        if (p.injuryWeeks > 0) hurtStarters.push(p);
+      }
+    }
+    if (hurtStarters.length > 0) {
+      action.push({
+        label: `${hurtStarters.length} injured player${hurtStarters.length > 1 ? "s" : ""} in starting depth slots`,
+        detail: injuredStarterDetail(hurtStarters),
+        href: hurtStarters.some(canDesignateIr) ? "/roster" : "/depth-chart",
+        urgent: false,
+        category: "gameday",
+      });
     }
   }
-  if (hurtStarters.length > 0) {
-    action.push({
-      label: `${hurtStarters.length} injured starter${hurtStarters.length > 1 ? "s" : ""} in the lineup`,
-      detail: injuredStarterDetail(hurtStarters),
-      href: "/depth-chart",
-      urgent: true,
-    });
+
+  if (outlook.alive) {
+    const healed = state.players.filter((p) =>
+      p.teamId === team.id && !p.retired && !p.prospect && p.status === "ir" && p.injuryWeeks <= 0);
+    for (const p of healed) {
+      const block = irActivationBlock(state, p);
+      action.push({
+        label: `${playerName(p)} (${p.pos}) healthy on IR`,
+        detail: block ?? "Eligible to activate. Review the roster slot and return designation before your next game.",
+        href: "/roster",
+        urgent: false,
+        category: "roster",
+      });
+    }
   }
 
   for (const issue of rosterIssues(state, state.userTeamId)) {
     action.push({
       label: issue.message,
       detail: issue.detail ?? "Fix before the next game.",
-      href: "/roster",
+      href: issue.kind === "overCap" ? "/finances" : "/roster",
       urgent: issue.kind !== "underLimit",
+      category: issue.kind === "overCap" ? "cap" : "roster",
     });
   }
 
-  if (
-    (state.phase === "regular" || state.phase === "playoffs") &&
-    !isOnBye(state, state.userTeamId)
-  ) {
+  if ((state.phase === "regular" || state.phase === "playoffs") && outlook.playsThisWeek) {
     const gameday = gamedayInactiveView(state, state.userTeamId);
     if (gameday.stillNeed > 0) {
       action.push({
@@ -278,13 +368,9 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
         detail: `${gameday.cap} actives this week${gameday.eightOl ? " (8 OL)" : ""}. Injured on the 53 already count.`,
         href: "/week",
         urgent: true,
+        category: "gameday",
       });
     }
-  }
-
-  const cap = teamCap(state, state.userTeamId);
-  if (cap.space < 0) {
-    action.push({ label: `Over the cap by ${formatMoney(-cap.space)}`, detail: "Restructure or release to get compliant.", href: "/finances", urgent: true });
   }
 
   const cal = calendarView(state);
@@ -298,12 +384,14 @@ function buildActionItems(state: GameState): { action: ActionItem[]; review: str
       : `Available now: last looks at the board. The 30-visit cap does not reset here.`,
     href: "/draft",
     urgent: cal.window === "privateVisits" && cal.visitsRemaining <= 8,
+    category: "scouting",
   });
 
   if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK && TRADE_DEADLINE_WEEK - state.week <= 1) {
     review.push(`The trade deadline is ${state.week === TRADE_DEADLINE_WEEK ? "THIS week" : "next week"}.`);
   }
-  return { action, review };
+  // Stable within each group: urgent first, otherwise the order above.
+  return { action: [...action.filter((a) => a.urgent), ...action.filter((a) => !a.urgent)], review };
 }
 
 /**
