@@ -2,7 +2,7 @@
 
 ## 2026-12-05 — Path-2 burn-in drift: the QB roster caps moved it, not the measurement
 
-Diagnosis only. No sim change, no `scripts/` edit, no `baselines.json` edit, no band change, no re-lock. Matt decides what to do next.
+Diagnosis only. No sim change, no `scripts/` edit, no `baselines.json` edit, no band change, no re-lock. Matt's decision is recorded below.
 
 ### What the row counts
 
@@ -68,7 +68,11 @@ Whether that is realistic was not checked here. The row (about 15–16%) now sit
 
 A second point: the "about 11% earlier" baseline was partly a Node artefact. On pinned Node, the pre-#164 tree reads 4.1%, under the floor of 7.
 
-### Options for Matt (not chosen)
+### Decision (Matt, 2026-12-05)
+
+Treat this as a realism question, not a band problem. Don't widen or re-sign the band, and carry the row as a known red until a fix lands. Next: compare sim QB club changes against NFL transaction data, then propose a change to the cutdown and weekly QB trims (#164, #197) with panel and canary numbers for sign-off.
+
+### Options considered
 
 1. **Fix the cause.** Limit the QB churn, e.g. let the in-season trim park a fourth QB on the practice squad instead of cutting him, or stop the trim from cutting a QB on a rookie deal. Trade-off: it changes two signed rules and moves the league everywhere. It would need a new panel and new canary re-locks.
 2. **Re-sign the band.** Accept the cap rules as intended and re-lock around the pinned-Node panels, which read about 15–17% on three panels. Trade-off: the band moves further from the NFL's 11.4%, and the row stops being a check on the second-scene dial.
