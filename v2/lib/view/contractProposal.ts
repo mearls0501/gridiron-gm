@@ -1,0 +1,269 @@
+/**
+ * Contract review dialogs: Offer, Meet asking, Restructure, Void years, the
+ * July 15 tag extension, and free-agent bids/signings.
+ *
+ * Every preview runs the real writer on a `structuredClone` of the live
+ * franchise. What the dialog shows is the copy after the write, so the
+ * preview is the outcome: confirming adopts that copy (`adoptPlannedState`)
+ * instead of running the writer a second time. Nothing here touches the live
+ * state or its `rngState`.
+ *
+ * Pricing is the contract office's (#196): Offer sends the club number
+ * `officeExtensionTerms().apy`; Meet asking sends `max(ask, club number)`.
+ * Both go through `submitOfficeOffer`. There is no editable amount.
+ */
+import { Contract, GameState, Player } from "../core/types";
+import { Rng } from "../core/rng";
+import { defaultGuaranteedYears, makeContract } from "../core/generate";
+import { capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
+import {
+  addVoidYearsPreview,
+  applyRestructure,
+  applyTagExtension,
+  applyVoidYears,
+  restructurePreview,
+  signPlayer,
+  submitOfficeOffer,
+} from "../core/offseason/contracts";
+import { placeUserBid } from "../core/offseason/freeAgency";
+import { screenCap } from "./resignStep";
+
+export type ContractProposalKind = "offer" | "meet-asking" | "restructure" | "void" | "tag-extension";
+
+export const CONTRACT_PROPOSAL_ACTION: Record<ContractProposalKind, string> = {
+  offer: "Offer",
+  "meet-asking": "Meet asking",
+  restructure: "Restructure",
+  void: "Add void years",
+  "tag-extension": "Tag extension",
+};
+
+/**
+ * The live writer for each kind, with the toast each desk already showed.
+ * Mutates `s`. The plan below only ever calls this on a copy.
+ */
+export function runContractWriter(
+  s: GameState, kind: ContractProposalKind, playerId: number,
+): { ok: boolean; message: string } {
+  const teamId = s.userTeamId;
+  const p = s.players.find((x) => x.id === playerId);
+  if (!p) return { ok: false, message: "No such player" };
+  const name = `${p.firstName} ${p.lastName}`;
+  if (kind === "offer" || kind === "meet-asking") {
+    return submitOfficeOffer(s, teamId, playerId, kind === "meet-asking");
+  }
+  if (kind === "restructure") {
+    const preview = restructurePreview(s, teamId, p);
+    const r = applyRestructure(s, teamId, playerId);
+    if (!r.ok) return { ok: false, message: r.reason ?? "That deal could not be restructured." };
+    return { ok: true, message: `Restructured ${name} — saved ${formatMoney(preview.savings)} this season` };
+  }
+  if (kind === "void") {
+    const preview = addVoidYearsPreview(s, teamId, p);
+    const r = applyVoidYears(s, teamId, playerId);
+    if (!r.ok) return { ok: false, message: r.reason ?? "Void years could not be added." };
+    return {
+      ok: true,
+      message: `Added ${preview.add} void year${preview.add === 1 ? "" : "s"} to ${name} — saved ${formatMoney(preview.savings)} this season`,
+    };
+  }
+  // Tag extension draws its contract from the parent stream, as the Hub did.
+  const rng = new Rng(s.rngState);
+  const r = applyTagExtension(s, teamId, playerId, rng);
+  s.rngState = rng.state;
+  if (!r.ok) return { ok: false, message: r.reason ?? "That extension could not be completed." };
+  const c = p.contract;
+  return { ok: true, message: `${name} extended — ${c?.years ?? 0}yr` };
+}
+
+export interface ChargeRow {
+  season: number;
+  base: number;
+  /** Cap charge that league year if he is kept. */
+  cap: number;
+  /** Dead cap if released at the start of that league year. */
+  dead: number;
+  guaranteed: boolean;
+  /** Void-year remainder that accelerates when the playing term ends. */
+  acceleration: boolean;
+}
+
+/**
+ * Charges year by year, rolling a copy of the contract the way
+ * `expireContracts` does. In the tag window the season is over, so the
+ * schedule starts at the coming league year (the same meter as the desk).
+ */
+export function chargeSchedule(c: Contract | null, state: Pick<GameState, "season" | "phase">): ChargeRow[] {
+  if (!c) return [];
+  const k: Contract = { ...c, baseSalary: [...c.baseSalary] };
+  let season = state.season;
+  if (k.startsNextLeagueYear) {
+    delete k.startsNextLeagueYear;
+    season++;
+  } else if (state.phase === "offseason-tag") {
+    rollContract(k);
+    season++;
+  }
+  const rows: ChargeRow[] = [];
+  while (k.yearsRemaining > 0 && k.baseSalary.length > 0) {
+    rows.push({
+      season,
+      base: k.baseSalary[0] ?? 0,
+      cap: capHit(k),
+      dead: deadMoney(k),
+      guaranteed: k.guaranteedYears > 0,
+      acceleration: false,
+    });
+    rollContract(k);
+    season++;
+  }
+  const leftover = Math.round(remainingBonusProration(k));
+  if (leftover > 0) {
+    rows.push({ season, base: 0, cap: leftover, dead: leftover, guaranteed: false, acceleration: true });
+  }
+  return rows;
+}
+
+function rollContract(k: Contract): void {
+  k.yearsRemaining -= 1;
+  k.baseSalary = k.baseSalary.slice(1);
+  delete k.weeksBefore;
+  k.guaranteedYears = Math.max(0, k.guaranteedYears - 1);
+}
+
+export interface ContractTotals {
+  yearsRemaining: number;
+  /** Base still to be paid plus the signing bonus. */
+  totalCash: number;
+  signingBonus: number;
+  /** Guaranteed base still owed plus the signing bonus. */
+  guaranteed: number;
+  /** Dead cap if he were released today. */
+  deadNow: number;
+}
+
+export function contractTotals(c: Contract | null): ContractTotals | null {
+  if (!c) return null;
+  const base = c.baseSalary.reduce((a, b) => a + b, 0);
+  const gBase = c.baseSalary.slice(0, c.guaranteedYears).reduce((a, b) => a + b, 0);
+  return {
+    yearsRemaining: c.yearsRemaining,
+    totalCash: Math.round(base + c.signingBonus),
+    signingBonus: c.signingBonus,
+    guaranteed: Math.round(gBase + c.signingBonus),
+    deadNow: deadMoney(c),
+  };
+}
+
+export interface ContractProposalPlan {
+  kind: ContractProposalKind;
+  playerId: number;
+  name: string;
+  ok: boolean;
+  /** The writer's toast on success, or its refusal. */
+  message: string;
+  /** The franchise after the write. Only set when `ok`. */
+  state: GameState | null;
+  before: Contract | null;
+  after: Contract | null;
+  roomBefore: number;
+  roomAfter: number;
+}
+
+/** Run the real writer on a copy. Live state and `rngState` are untouched. */
+export function planContractProposal(
+  state: GameState, kind: ContractProposalKind, playerId: number,
+): ContractProposalPlan {
+  const copy = structuredClone(state);
+  const live = state.players.find((x) => x.id === playerId) ?? null;
+  const result = runContractWriter(copy, kind, playerId);
+  const planned = copy.players.find((x) => x.id === playerId) ?? null;
+  const roomBefore = screenCap(state).space;
+  return {
+    kind,
+    playerId,
+    name: live ? `${live.firstName} ${live.lastName}` : "Unknown player",
+    ok: result.ok,
+    message: result.message,
+    state: result.ok ? copy : null,
+    before: live?.contract ? structuredClone(live.contract) : null,
+    after: result.ok ? planned?.contract ?? null : null,
+    roomBefore,
+    roomAfter: result.ok ? screenCap(copy).space : roomBefore,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Free agency
+// ---------------------------------------------------------------------------
+
+export function faMarketOpen(state: GameState): boolean {
+  return !!state.fa && !state.fa.complete && state.phase === "offseason-fa";
+}
+
+/** Bid while the market is open; immediate signing otherwise. Mutates `s`. */
+export function runFreeAgentWriter(
+  s: GameState, p: Player, years: number, apy: number,
+): { ok: boolean; message: string } {
+  const name = `${p.firstName} ${p.lastName}`;
+  if (faMarketOpen(s)) {
+    const res = placeUserBid(s, p.id, years, apy);
+    if (!res.ok) return { ok: false, message: res.reason ?? "That bid was rejected." };
+    return {
+      ok: true,
+      message: `Bid submitted for ${name} — ${years}yr at ${formatMoney(apy)}. Advance the market to see if it holds.`,
+    };
+  }
+  const rng = new Rng(s.rngState);
+  const res = signPlayer(s, p.id, s.userTeamId, years, apy, rng);
+  s.rngState = rng.state;
+  if (!res.ok) return { ok: false, message: res.reason ?? "That offer was turned down." };
+  return { ok: true, message: `Signed ${name} — ${years} year${years === 1 ? "" : "s"} at ${formatMoney(apy)} per year` };
+}
+
+export interface FreeAgentPlan {
+  ok: boolean;
+  message: string;
+  bidding: boolean;
+  state: GameState | null;
+  /** The signed deal, or for a bid the deal the wave would write if it holds. */
+  contract: Contract | null;
+  roomBefore: number;
+  /** Cap room after this deal and, for a bid, every other outstanding bid. */
+  roomAfter: number;
+  /** Cap held by the user's other outstanding bids. */
+  reserved: number;
+}
+
+/** Same rules the bid/sign writer enforces, because it is that writer, on a copy. */
+export function planFreeAgentOffer(
+  state: GameState, playerId: number, years: number, apy: number,
+): FreeAgentPlan {
+  const bidding = faMarketOpen(state);
+  const roomBefore = screenCap(state).space;
+  const p = state.players.find((x) => x.id === playerId);
+  const empty = { bidding, state: null, contract: null, roomBefore, roomAfter: roomBefore, reserved: 0 };
+  if (!p) return { ok: false, message: "No such player", ...empty };
+  if (!Number.isFinite(years) || years < 1 || years > 6) return { ok: false, message: "Contracts run 1 to 6 years.", ...empty };
+  if (!Number.isFinite(apy) || apy <= 0) return { ok: false, message: "Enter a salary greater than zero.", ...empty };
+  const copy = structuredClone(state);
+  const cp = copy.players.find((x) => x.id === playerId)!;
+  const result = runFreeAgentWriter(copy, cp, years, apy);
+  if (!result.ok) return { ok: false, message: result.message, ...empty };
+  if (!bidding) {
+    return {
+      ok: true, message: result.message, bidding, state: copy, contract: cp.contract,
+      roomBefore, roomAfter: screenCap(copy).space, reserved: 0,
+    };
+  }
+  const mine = copy.fa!.bids.filter((b) => b.teamId === copy.userTeamId);
+  const hit = (b: { apy: number; years: number }) =>
+    capHit(makeContract(new Rng(1), b.apy, b.years, copy.season, defaultGuaranteedYears(b.apy, b.years)));
+  const bid = mine.find((b) => b.playerId === playerId)!;
+  const contract = makeContract(new Rng(1), bid.apy, bid.years, copy.season, defaultGuaranteedYears(bid.apy, bid.years));
+  const reserved = mine.filter((b) => b.playerId !== playerId).reduce((n, b) => n + hit(b), 0);
+  return {
+    ok: true, message: result.message, bidding, state: copy, contract,
+    roomBefore, roomAfter: roomBefore - reserved - capHit(contract), reserved,
+  };
+}
