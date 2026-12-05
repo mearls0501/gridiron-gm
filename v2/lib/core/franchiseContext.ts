@@ -2,31 +2,40 @@ import { GameState, Player } from "./types";
 import { isHoldoutInactive } from "./psychology";
 import { isSat } from "./inactives";
 import { survivors } from "./season/playoffs";
+import { isOnBye } from "./season/engine";
+
+export interface UserGameOutlook {
+  /** The club still has a game to play this season (preseason counts). */
+  alive: boolean;
+  /** The club's next kickoff is this week: alive, not on a bye, not on the Wild Card bye. */
+  playsThisWeek: boolean;
+}
 
 /**
- * Whether the user club still has a game to prepare for this season.
- * Pure: reads the stored schedule and bracket, never draws a round.
+ * Whether there is a game left to prepare for. Pure: reads the schedule and
+ * the bracket, never builds playoff games (that allocates ids and weather draws).
  */
-export function hasUpcomingUserGame(state: GameState): boolean {
-  const id = state.userTeamId;
-  if (state.phase === "preseason") return true;
+export function userGameOutlook(state: GameState): UserGameOutlook {
+  const uid = state.userTeamId;
+  if (state.phase === "preseason") return { alive: true, playsThisWeek: true };
   if (state.phase === "regular") {
-    return state.games.some(
-      (g) => g.season === state.season && !g.played && g.playoffRound === null &&
-        (g.homeId === id || g.awayId === id),
-    );
+    const alive = state.games.some((g) =>
+      g.season === state.season && !g.played && !g.playoffRound && (g.homeId === uid || g.awayId === uid));
+    return { alive, playsThisWeek: alive && !isOnBye(state, uid) };
   }
-  const ps = state.playoffs;
-  if (state.phase !== "playoffs" || !ps || ps.complete) return false;
-  const stored = state.games.some(
-    (g) => g.season === state.season && g.playoffRound === ps.round && !g.played &&
-      (g.homeId === id || g.awayId === id),
-  );
-  if (stored) return true;
-  // A #1 seed on its bye, or a survivor whose round has not been drawn yet
-  // (older saves): still in the field, so there is a game to come.
-  const conf = ps.seeds.find((s) => s.teamId === id)?.conference;
-  return conf !== undefined && survivors(state, conf).includes(id);
+  if (state.phase === "playoffs") {
+    const ps = state.playoffs;
+    const seed = ps?.seeds.find((s) => s.teamId === uid);
+    if (!ps || ps.complete || !seed) return { alive: false, playsThisWeek: false };
+    const alive = survivors(state, seed.conference).includes(uid);
+    return { alive, playsThisWeek: alive && !(ps.round === "WC" && seed.seed === 1) };
+  }
+  return { alive: false, playsThisWeek: false };
+}
+
+/** The club still has a game to prepare for this season. */
+export function hasUpcomingUserGame(state: GameState): boolean {
+  return userGameOutlook(state).alive;
 }
 
 /** Why a player is unavailable right now, or null. Current status only. */

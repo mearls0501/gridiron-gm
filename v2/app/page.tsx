@@ -27,6 +27,8 @@ import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, TRADE_DEADLINE_WEEK, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
+import { DecisionInbox } from "@/components/DecisionInbox";
+import { buildActionItems } from "@/lib/core/season/briefing";
 import { presentSeasonReview } from "@/lib/view/seasonReview";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "@/lib/view/rosterCap";
 import { hubAdvanceBlock } from "@/lib/view/seasonStartGate";
@@ -40,7 +42,6 @@ import { presentedOvr } from "@/lib/core/ratings";
 import { presentNewsText } from "@/lib/view/draftYear";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
-import { staffChairFlags } from "@/lib/core/coaches";
 
 /** Live label while Hub simTo yields between weeks. */
 function hubSimLabel(state: GameState): string {
@@ -148,7 +149,6 @@ export default function Hub() {
     const injured = injuredPlayers(state, team.id);
     const onIr = irCount(state, team.id);
     const issues = rosterIssues(state, team.id);
-    const chairFlags = staffChairFlags(team);
     const clip = rosterCapView(state, team.id);
     const div = divisionStandings(state, team.division);
     const divRankLabel = seasonHasResults(state)
@@ -159,11 +159,11 @@ export default function Hub() {
     );
     const topPerformers = teamLeaders(state, team.id);
     const lastResults = weekGames(state, Math.max(1, state.week - 1)).filter((g) => g.played);
-    return { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, div, divRankLabel, roster, topPerformers, lastResults };
+    return { team, rec, cap, next, bye, injured, onIr, issues, clip, div, divRankLabel, roster, topPerformers, lastResults };
   }, [state]);
 
   if (!state || !derived) return null;
-  const { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, divRankLabel, roster, topPerformers } = derived;
+  const { team, rec, cap, next, bye, injured, onIr, issues, clip, divRankLabel, roster, topPerformers } = derived;
   const cal = calendarView(state);
   const offers = incomingOffersOnTheTable(state);
   const filmNews = focusFilmLines(state);
@@ -723,56 +723,24 @@ export default function Hub() {
         );
       })()}
 
-      {/* ---- Alerts -------------------------------------------------------- */}
-      {(issues.length > 0 || chairFlags.length > 0) && (
-        <Card
-          title="Needs attention"
-          actions={
-            issues.length > 0 ? (
-              <RosterRepairButton
-                mode="fix"
-                label="Auto-fix"
-                title={
-                  clip.camp
-                    ? `Review camp signings whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
-                    : "Review signings up to 53, after holding back this draft and the camp roster. It does not cut you under the cap."
-                }
-              />
-            ) : undefined
-          }
-        >
-          <div className="space-y-2">
-            {issues.map((i, n) => (
-              <div key={n} className="flex items-start gap-2.5 text-sm">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--color-warn)] shrink-0" />
-                <div>
-                  <div>{i.message}</div>
-                  <div className="text-xs text-[var(--color-muted)]">
-                    {i.detail}
-                  </div>
-                </div>
-                <Link href={i.kind === "overCap" ? "/finances" : "/roster"} className="ml-auto shrink-0">
-                  <Button size="sm" variant="ghost">Fix</Button>
-                </Link>
-              </div>
-            ))}
-            {chairFlags.map((f) => (
-              <div key={f.role} className="flex items-start gap-2.5 text-sm">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--color-warn)] shrink-0" />
-                <div>
-                  <div>{f.message}</div>
-                  <div className="text-xs text-[var(--color-muted)]">
-                    {f.detail}
-                  </div>
-                </div>
-                <Link href={f.href} className="ml-auto shrink-0">
-                  <Button size="sm" variant="ghost">{f.role === "hc" ? "Hire" : "Staff"}</Button>
-                </Link>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+      {/* ---- Decision inbox: the same list This Week shows ----------------- */}
+      <DecisionInbox
+        items={buildActionItems(state).action}
+        subtitle="Roster, staff, contract and gameday decisions — urgent first."
+        actions={
+          issues.length > 0 ? (
+            <RosterRepairButton
+              mode="fix"
+              label="Auto-fix"
+              title={
+                clip.camp
+                  ? `Review camp signings whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
+                  : "Review signings up to 53, after holding back this draft and the camp roster. It does not cut you under the cap."
+              }
+            />
+          ) : undefined
+        }
+      />
 
       {(state.waivers?.length ?? 0) > 0 && (
         <Card
