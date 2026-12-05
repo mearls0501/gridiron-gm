@@ -137,6 +137,26 @@ export default function SettingsPage() {
             />
             <span className="text-sm">Stop when your starting quarterback is out 8 or more weeks</span>
           </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.pauseOnStarterHoldout === true}
+              onChange={(e) => {
+                const on = e.target.checked;
+                apply((s) => {
+                  s.settings = { ...(s.settings ?? defaultSettings()), pauseOnStarterHoldout: on };
+                  return on
+                    ? "Sim stops when a starter begins a holdout"
+                    : "Sim runs through new holdouts";
+                });
+              }}
+              className="accent-[var(--color-accent)]"
+            />
+            <span className="text-sm">Stop when one of your starters begins a holdout</span>
+          </label>
+          <p className="text-xs text-[var(--color-muted)]">
+            Off by default. Only a new holdout stops the sim; one already running when you click does not.
+          </p>
           <p className="text-xs text-[var(--color-muted)]">
             Sim on the Hub runs to the stop you pick. A trade call or any other injury does not end it early.
           </p>

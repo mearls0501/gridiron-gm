@@ -11,7 +11,10 @@ import { newGame } from "../core/newGame";
 import { advance } from "../core/season/engine";
 import { defaultSettings, type GameState } from "../core/types";
 import { formatSimPauseToast } from "./simToast";
+import { unavailableDemandStarters } from "../core/psychology";
+import { migrate } from "./save";
 import {
+  pauseOnStarterHoldout,
   pauseOnStartingQb,
   runSimTo,
   simToStepper,
@@ -53,6 +56,13 @@ function startingQb(s: GameState) {
   const p = s.players.find((x) => x.id === id);
   assert.ok(p && p.pos === "QB" && p.teamId === s.userTeamId, "QB1");
   return p;
+}
+
+/** Seed 37 kicks off with no starter holding out; the QB stop is off. */
+function holdoutKickoff(seed: number, holdoutStop: boolean): GameState {
+  const st = kickoff(seed, false);
+  st.settings!.pauseOnStarterHoldout = holdoutStop;
+  return st;
 }
 
 async function drainYielding(s: GameState, target: SimTarget): Promise<{ message: string; steps: number }> {
@@ -169,7 +179,99 @@ async function main(): Promise<void> {
     assert.equal(league(yieldState), league(open));
   }
 
-  console.log("ok    simTo — yielded steps match a synchronous drain");
+  // Starter-holdout stop: opt-in, off by default and on older saves.
+  {
+    assert.equal(defaultSettings().pauseOnStarterHoldout, false);
+    const old = kickoff(1, true);
+    delete (old.settings as Partial<typeof old.settings>)!.pauseOnStarterHoldout;
+    assert.equal(pauseOnStarterHoldout(old), false, "a save without the field reads off");
+    migrate(old);
+    assert.equal(old.settings!.pauseOnStarterHoldout, false, "migration backfills off");
+    assert.equal(old.settings!.pauseOnStartingQb, true, "the QB stop is untouched");
+  }
+
+  // Seed 37: no starter holds out at kickoff. EDGE Baker files after Week 5.
+  // With the stop on, the click ends right there, and the save equals the
+  // same weeks stepped by hand. Off (the default), the click runs through.
+  {
+    const base = holdoutKickoff(37, true);
+    assert.equal(unavailableDemandStarters(base).size, 0, "seed 37 kicks off clean");
+    const stopped = clone(base);
+    const yieldState = clone(base);
+    const msg = runSimTo(stopped, "seasonEnd");
+    const yielded = await drainYielding(yieldState, "seasonEnd");
+    assert.equal(stopped.phase, "regular");
+    assert.equal(stopped.week, 6);
+    const held = [...unavailableDemandStarters(stopped)];
+    assert.equal(held.length, 1);
+    const baker = stopped.players.find((p) => p.id === held[0])!;
+    assert.equal(baker.psychology?.holdout, true);
+    assert.equal(
+      msg,
+      formatSimPauseToast(`your starting ${baker.pos} ${baker.lastName} began a holdout`, "Week 5 complete"),
+    );
+    assert.equal(yielded.message, msg);
+    assert.equal(strip(yieldState), strip(stopped));
+
+    // Same weeks by hand: the stop only reads the save.
+    const manual = clone(base);
+    while (manual.week < stopped.week) advance(manual);
+    assert.equal(strip(manual), strip(stopped), "a paused sim saves what manual steps save");
+    assert.equal(manual.rngState, stopped.rngState);
+
+    // Off is the default and does not stop. The weeks match the stopped run.
+    const off = holdoutKickoff(37, false);
+    const offMsg = runSimTo(off, "seasonEnd");
+    assert.equal(off.phase, "playoffs");
+    assert.equal(/paused/i.test(offMsg), false, offMsg);
+
+    // Resuming with the stop off finishes in the identical league: the parent
+    // RNG never saw the pause.
+    const resumed = clone(stopped);
+    resumed.settings!.pauseOnStarterHoldout = false;
+    const resumeMsg = runSimTo(resumed, "seasonEnd");
+    assert.equal(resumeMsg, offMsg);
+    assert.equal(resumed.rngState, off.rngState);
+    assert.equal(league(resumed), league(off));
+
+    // No repeat: the next click with the stop on runs past Baker's holdout,
+    // still live through Week 6, and stops only for the next new one.
+    const again = clone(stopped);
+    const againMsg = runSimTo(again, "seasonEnd");
+    assert.equal(again.week, 8, againMsg);
+    const next = [...unavailableDemandStarters(again)].filter((id) => id !== baker.id);
+    assert.equal(next.length, 1);
+    const second = again.players.find((p) => p.id === next[0])!;
+    assert.equal(
+      againMsg,
+      formatSimPauseToast(`your starting ${second.pos} ${second.lastName} began a holdout`, "Week 7 complete"),
+    );
+    const manualAgain = clone(stopped);
+    advance(manualAgain);
+    assert.ok(
+      unavailableDemandStarters(manualAgain).has(baker.id),
+      "Baker is still out after Week 6, and that week did not stop the sim",
+    );
+    const thenOff = clone(again);
+    thenOff.settings!.pauseOnStarterHoldout = false;
+    runSimTo(thenOff, "seasonEnd");
+    assert.equal(thenOff.rngState, off.rngState);
+    assert.equal(league(thenOff), league(off));
+  }
+
+  // Seed 1 kicks off with starters already holding out. Those never stop
+  // the click; the first stop is a holdout filed later.
+  {
+    const st = holdoutKickoff(1, true);
+    const already = unavailableDemandStarters(st);
+    assert.ok(already.size > 0, "seed 1 kicks off with starters holding out");
+    runSimTo(st, "seasonEnd");
+    assert.ok(st.week > 2, `ongoing holdouts stopped the click at week ${st.week}`);
+    const fresh = [...unavailableDemandStarters(st)].filter((id) => !already.has(id));
+    assert.ok(fresh.length > 0, "the stop names a holdout that was not there at the click");
+  }
+
+  console.log("ok    simTo — yielded steps match a synchronous drain; opt-in starter-holdout stop");
 }
 
 main().catch((err) => {

@@ -1,5 +1,6 @@
 import { GameState, TRADE_DEADLINE_WEEK } from "../core/types";
 import { advance as advanceSeason } from "../core/season/engine";
+import { unavailableDemandStarters } from "../core/psychology";
 import { formatSimPauseToast } from "./simToast";
 
 export type SimTarget = "deadline" | "seasonEnd" | "champion";
@@ -33,6 +34,29 @@ export function pauseOnStartingQb(s: GameState): boolean {
   return s.settings?.pauseOnStartingQb !== false;
 }
 
+/** Opt-in, off by default. Missing setting (an older save) is off. */
+export function pauseOnStarterHoldout(s: GameState): boolean {
+  return s.settings?.pauseOnStarterHoldout === true;
+}
+
+/**
+ * One holdout episode: the player and when he filed. A later filing by the
+ * same player is a new episode; the same flag carried week to week is not.
+ */
+function holdoutEpisode(s: GameState, id: number): string {
+  const psy = s.players.find((p) => p.id === id)?.psychology;
+  return `${id}:${psy?.filedSeason ?? "?"}:${psy?.filedWeek ?? "?"}`;
+}
+
+/** Every live holdout episode on the user's club, starter or not. */
+function userHoldoutEpisodes(s: GameState): Set<string> {
+  const out = new Set<string>();
+  for (const p of s.players) {
+    if (p.teamId === s.userTeamId && p.psychology?.holdout) out.add(holdoutEpisode(s, p.id));
+  }
+  return out;
+}
+
 /**
  * QB1 after the step. The user's club is not auto-IR'd during a sim, so a
  * long injury stays on this player (injury weeks set, status not IR) and
@@ -56,8 +80,13 @@ function userStartingQb(s: GameState): { id: number; weeks: number } | null {
  *
  * The click's target is the end of the run. A trade call, a milestone, or
  * any injury but one does not stop it. The exception, on by default, is the
- * user's QB1 going out for 8 or more weeks. The guard is only a stuck-phase
- * cap. A regular season plus the playoff rounds is under it.
+ * user's QB1 going out for 8 or more weeks. A second stop, opt-in and off by
+ * default, is a starter newly holding out: a holdout episode that was not on
+ * the club when the click started (or at any earlier step of it) and now
+ * keeps a starter out. Ongoing holdouts never stop the run again. Both stops
+ * only read the save, so the weeks that ran match a run that did not stop.
+ * The guard is only a stuck-phase cap. A regular season plus the playoff
+ * rounds is under it.
  */
 export function simToStepper(s: GameState, target: SimTarget): () => SimToStep {
   const reached = (): boolean => {
@@ -75,6 +104,9 @@ export function simToStepper(s: GameState, target: SimTarget): () => SimToStep {
   let last = "";
   let guard = 0;
   let finished: SimToStep | null = null;
+  // Holdout episodes already seen by this click. Seeded at the start, so a
+  // holdout the GM already knows about never stops the run.
+  const seenHoldouts = userHoldoutEpisodes(s);
 
   const message = (): string => {
     switch (target) {
@@ -114,8 +146,27 @@ export function simToStepper(s: GameState, target: SimTarget): () => SimToStep {
         return finished;
       }
     }
+    if (pauseOnStarterHoldout(s)) {
+      const fresh = [...unavailableDemandStarters(s)].filter(
+        (id) => !seenHoldouts.has(holdoutEpisode(s, id)),
+      );
+      for (const key of userHoldoutEpisodes(s)) seenHoldouts.add(key);
+      if (fresh.length > 0) {
+        finished = {
+          done: true,
+          message: formatSimPauseToast(starterHoldoutReason(s, fresh), last),
+        };
+        return finished;
+      }
+    }
     return { done: false };
   };
+}
+
+function starterHoldoutReason(s: GameState, ids: number[]): string {
+  if (ids.length > 1) return `${ids.length} starters began holding out`;
+  const p = s.players.find((x) => x.id === ids[0]);
+  return p ? `your starting ${p.pos} ${p.lastName} began a holdout` : "a starter began a holdout";
 }
 
 export function runSimTo(s: GameState, target: SimTarget): string {
