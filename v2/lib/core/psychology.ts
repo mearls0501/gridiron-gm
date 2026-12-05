@@ -297,6 +297,29 @@ export function isHoldoutInactive(state: GameState, p: Player): boolean {
   return holdoutElapsedWeeks(state, p) <= HOLDOUT_AUTO_REPORT_WEEKS;
 }
 
+/**
+ * The user's starters who are out right now because of a live holdout.
+ * Starter means a top-`STARTERS` slot in the nominal depth order
+ * (`positionOrders`), so a holdout does not lose his role by sitting out.
+ * A holdout who is also injured is out for the injury and is not listed;
+ * IR, practice squad, a flag filed at another club and a holdout past the
+ * auto-report clock are not listed either. Pure: no RNG, no writes.
+ */
+export function unavailableDemandStarters(state: GameState): Set<number> {
+  const out = new Set<number>();
+  if (!state.teams[state.userTeamId]) return out;
+  const orders = positionOrders(state);
+  for (const p of state.players) {
+    if (p.teamId !== state.userTeamId || p.retired || p.prospect) continue;
+    if (!isActiveRoster(p) || p.injuryWeeks > 0) continue;
+    if (!isHoldoutInactive(state, p)) continue;
+    const filedAt = p.psychology?.teamId;
+    if (filedAt !== undefined && filedAt !== p.teamId) continue;
+    if (isStarter(state, p, orders)) out.add(p.id);
+  }
+  return out;
+}
+
 function holdoutEligible(state: GameState, p: Player, orders: RoleOrders): boolean {
   if (liveDemand(p) || !moneyDiscontent(state, p)) return false;
   if (p.psychology?.autoReportedSeason === state.season) return false;

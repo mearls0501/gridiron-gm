@@ -186,6 +186,8 @@ export function migrate(state: GameState): GameState {
   else {
     const settings = state.settings as GameSettings & { pauseOn?: unknown };
     if (typeof settings.pauseOnStartingQb !== "boolean") settings.pauseOnStartingQb = true;
+    // The starter-holdout stop is opt-in. A save without it reads off.
+    if (typeof settings.pauseOnStarterHoldout !== "boolean") settings.pauseOnStarterHoldout = false;
     delete settings.pauseOn;
   }
   // `ceiling` arrived with the development failure model. An older save has

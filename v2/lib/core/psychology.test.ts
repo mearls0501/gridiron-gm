@@ -36,9 +36,10 @@ import {
   psychologyView,
   resolveDemand,
   runPsychology,
+  unavailableDemandStarters,
 } from "./psychology";
 import { rolloverTradeCounter } from "./trades";
-import { GameState, Player, Position, ProspectProfile, RiskGrade } from "./types";
+import { GameState, Player, Position, ProspectProfile, RiskGrade, STARTERS } from "./types";
 
 function ok(label: string) { console.log("ok   ", label); }
 
@@ -475,6 +476,54 @@ for (const userTeamId of [4, 0]) {
   console.log(`##M psychology.holdoutsByCharacter ${ratio.toFixed(4)}`);
   assert.ok(Number.isFinite(ratio) && ratio >= 0, `holdoutsByCharacter ${ratio} is not a rate`);
   ok(`holdoutsByCharacter major/clean ${ratio.toFixed(2)} (${majorH}/${majorN} vs ${cleanH}/${cleanN})`);
+}
+
+// unavailableDemandStarters: the user's nominal starters out on a live
+// holdout. A backup holding out, a preseason demand and an injured holdout
+// are not listed. Reading it writes nothing and draws nothing.
+{
+  const st = newGame({ seed: 23 });
+  const team = st.teams[st.userTeamId];
+  const qbs = nominalOrder(st, team, "QB");
+  assert.ok(qbs.length > STARTERS.QB, "need a QB starter and a backup");
+  const starter = qbs[0];
+  const backup = qbs[STARTERS.QB];
+  starter.injuryWeeks = 0;
+  backup.injuryWeeks = 0;
+  plantDemand(st, starter.id, "holdout", "money");
+  plantDemand(st, backup.id, "holdout", "money");
+  assert.equal(st.phase, "preseason");
+  assert.equal(unavailableDemandStarters(st).size, 0, "a preseason demand keeps no one out yet");
+
+  startRegularSeason(st);
+  plantDemand(st, starter.id, "holdout", "money");
+  plantDemand(st, backup.id, "holdout", "money");
+  assert.equal(isHoldoutInactive(st, starter), true);
+  assert.equal(isHoldoutInactive(st, backup), true);
+  const before = JSON.stringify(st);
+  const rng = st.rngState;
+  const out = unavailableDemandStarters(st);
+  assert.equal(out.has(starter.id), true, "QB1 holding out is listed");
+  assert.equal(out.has(backup.id), false, "QB2 holding out is not a starter");
+  for (const id of out) {
+    const p = st.players.find((x) => x.id === id)!;
+    assert.equal(p.teamId, st.userTeamId);
+    assert.equal(isStarter(st, p), true);
+  }
+  assert.equal(JSON.stringify(st), before, "the read writes nothing");
+  assert.equal(st.rngState, rng, "the read draws nothing");
+  assert.deepEqual([...unavailableDemandStarters(st)], [...out], "same answer twice");
+
+  starter.injuryWeeks = 3;
+  assert.equal(unavailableDemandStarters(st).has(starter.id), false, "an injured holdout is out for the injury");
+  starter.injuryWeeks = 0;
+  resolveDemand(st, starter.id);
+  assert.equal(unavailableDemandStarters(st).has(starter.id), false, "a resolved holdout plays");
+
+  const cpu = st.players.find((p) => p.teamId !== null && p.teamId !== st.userTeamId && !p.prospect && !p.retired)!;
+  plantDemand(st, cpu.id, "holdout", "money");
+  assert.equal(unavailableDemandStarters(st).has(cpu.id), false, "another club's holdout is not the user's");
+  ok("unavailableDemandStarters: starter vs backup, injured holdout, pure read");
 }
 
 console.log("ok    psychology people layer");

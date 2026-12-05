@@ -861,12 +861,19 @@ export interface GameSettings {
    * on that quarterback. Missing on a save written before the field means on.
    */
   pauseOnStartingQb: boolean;
+  /**
+   * Opt-in, off by default: a Hub sim also stops when one of the user's
+   * starters newly begins a holdout. A holdout already running when the
+   * click started does not stop it. Missing on an older save means off.
+   */
+  pauseOnStarterHoldout: boolean;
 }
 
 export function defaultSettings(): GameSettings {
   return {
     firingEnabled: true,
     pauseOnStartingQb: true,
+    pauseOnStarterHoldout: false,
   };
 }
 
