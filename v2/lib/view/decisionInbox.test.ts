@@ -11,7 +11,8 @@
 import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
 import { startRegularSeason, isOnBye } from "../core/season/engine";
-import { buildActionItems, buildBriefing, userGameOutlook, type ActionItem } from "../core/season/briefing";
+import { buildActionItems, buildBriefing, type ActionItem } from "../core/season/briefing";
+import { hasUpcomingUserGame, userGameOutlook } from "../core/franchiseContext";
 import { buildRoundGames } from "../core/season/playoffs";
 import { plantDemand } from "../core/psychology";
 import { positionOrders } from "../core/depthChart";
@@ -105,6 +106,7 @@ function firstWeek(st: GameState, bye: boolean): number {
   plantDemand(st, userStarter(st, "WR").id, "holdout", "money");
 
   assert.deepEqual(userGameOutlook(st), { alive: true, playsThisWeek: true }, "the 2 seed plays on Wild Card weekend");
+  assert.equal(hasUpcomingUserGame(st), true, "the postseason card and the inbox agree on a game to come");
   const alive = items(st);
   assert.ok(alive.some((a) => /starting depth slots/.test(a.label)), "alive: injured-starter prompt");
   assert.ok(alive.some((a) => /healthy on IR/.test(a.label)), "alive: IR return");

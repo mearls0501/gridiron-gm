@@ -42,7 +42,6 @@ import { presentedOvr } from "@/lib/core/ratings";
 import { presentNewsText } from "@/lib/view/draftYear";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
-import { staffChairFlags } from "@/lib/core/coaches";
 
 /** Live label while Hub simTo yields between weeks. */
 function hubSimLabel(state: GameState): string {
@@ -150,7 +149,6 @@ export default function Hub() {
     const injured = injuredPlayers(state, team.id);
     const onIr = irCount(state, team.id);
     const issues = rosterIssues(state, team.id);
-    const chairFlags = staffChairFlags(team);
     const clip = rosterCapView(state, team.id);
     const div = divisionStandings(state, team.division);
     const divRankLabel = seasonHasResults(state)
@@ -161,11 +159,11 @@ export default function Hub() {
     );
     const topPerformers = teamLeaders(state, team.id);
     const lastResults = weekGames(state, Math.max(1, state.week - 1)).filter((g) => g.played);
-    return { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, div, divRankLabel, roster, topPerformers, lastResults };
+    return { team, rec, cap, next, bye, injured, onIr, issues, clip, div, divRankLabel, roster, topPerformers, lastResults };
   }, [state]);
 
   if (!state || !derived) return null;
-  const { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, divRankLabel, roster, topPerformers } = derived;
+  const { team, rec, cap, next, bye, injured, onIr, issues, clip, divRankLabel, roster, topPerformers } = derived;
   const cal = calendarView(state);
   const offers = incomingOffersOnTheTable(state);
   const filmNews = focusFilmLines(state);

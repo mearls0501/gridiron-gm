@@ -17,7 +17,7 @@ import {
 import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
 import { staffChairFlags } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
-import { survivors } from "./playoffs";
+import { userGameOutlook } from "../franchiseContext";
 
 /**
  * The weekly briefing: one deterministic digest of what just happened and
@@ -205,35 +205,6 @@ export function injuredStarterDetail(hurt: Player[]): string {
   }
   const who = ir.map((p) => playerName(p)).slice(0, 3).join(", ");
   return `${names} — ${who} can go on IR (${IR_MIN_GAMES}+ weeks). Injured players are skipped automatically.`;
-}
-
-export interface UserGameOutlook {
-  /** The club still has a game to play this season (preseason counts). */
-  alive: boolean;
-  /** The club's next kickoff is this week: alive, not on a bye, not on the Wild Card bye. */
-  playsThisWeek: boolean;
-}
-
-/**
- * Whether there is a game left to prepare for. Pure: reads the schedule and
- * the bracket, never builds playoff games (that allocates ids and weather draws).
- */
-export function userGameOutlook(state: GameState): UserGameOutlook {
-  const uid = state.userTeamId;
-  if (state.phase === "preseason") return { alive: true, playsThisWeek: true };
-  if (state.phase === "regular") {
-    const alive = state.games.some((g) =>
-      g.season === state.season && !g.played && !g.playoffRound && (g.homeId === uid || g.awayId === uid));
-    return { alive, playsThisWeek: alive && !isOnBye(state, uid) };
-  }
-  if (state.phase === "playoffs") {
-    const ps = state.playoffs;
-    const seed = ps?.seeds.find((s) => s.teamId === uid);
-    if (!ps || ps.complete || !seed) return { alive: false, playsThisWeek: false };
-    const alive = survivors(state, seed.conference).includes(uid);
-    return { alive, playsThisWeek: alive && !(ps.round === "WC" && seed.seed === 1) };
-  }
-  return { alive: false, playsThisWeek: false };
 }
 
 function namesWithRest(players: Player[], shown = 3): string {
