@@ -1,4 +1,5 @@
 import { Rng } from "../rng";
+import { observeUserAvailability } from "../developmentOutcomes";
 import { simulateGame } from "../sim/game";
 import {
   Conference, Game, GameState, PlayoffRound, PlayoffSeed, PlayoffState,
@@ -192,6 +193,8 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
   }
   declareGamedayInactives(state, dressing);
   dressEmergencyQuarterbacks(state, dressing);
+  // Read-only kickoff observation of the user's club. Zero RNG.
+  observeUserAvailability(state, games);
 
   for (const g of games) {
     if (g.played) continue;
