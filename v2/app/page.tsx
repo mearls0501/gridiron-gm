@@ -707,6 +707,7 @@ export default function Hub() {
       {/* ---- Decision inbox: the same list This Week shows ----------------- */}
       <DecisionInbox
         items={buildActionItems(state).action}
+        state={state}
         subtitle="Roster, staff, contract and gameday decisions — urgent first."
         actions={
           issues.length > 0 ? (

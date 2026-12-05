@@ -13,10 +13,10 @@ import { isActiveRoster, teamRoster } from "@/lib/core/select";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
 import { POSITIONS } from "@/lib/core/types";
 import {
-  activateFromInactive, canSit, gamedayInactiveView, isSat, scratchCandidates, sitPlayer,
+  activateFromInactive, canSit, fillGamedayInactives, gamedayInactiveView, isSat, scratchCandidates, sitPlayer,
 } from "@/lib/core/inactives";
 import { presentNewsText } from "@/lib/view/draftYear";
-import { isOnBye } from "@/lib/core/season/engine";
+import { userGameOutlook } from "@/lib/core/franchiseContext";
 import {
   AGGRESSION_AGGRESSIVE, AGGRESSION_CONSERVATIVE, PASS_LEAN_PASS, PASS_LEAN_RUN,
   callSheetView, setCallSheet,
@@ -32,6 +32,7 @@ export default function WeekPage() {
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
   const advance = useGame((s) => s.advance);
+  const busy = useGame((s) => s.busy || s.simming);
   const [showAllInactives, setShowAllInactives] = useState(false);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -40,6 +41,10 @@ export default function WeekPage() {
 
   const isOffseason = state.phase.startsWith("offseason");
   const step = isOffseason ? OFFSEASON_STEPS[state.phase] : null;
+  // Game prep only when the club kicks off this week: not on a bye, not on
+  // the Wild Card bye, not after elimination.
+  const preparingGame = (state.phase === "regular" || state.phase === "playoffs") &&
+    userGameOutlook(state).playsThisWeek;
 
   return (
     <div className="space-y-4 max-w-5xl">
@@ -54,7 +59,7 @@ export default function WeekPage() {
       <PostseasonStatus state={state} />
 
       {/* ---- Needs your decision ------------------------------------------ */}
-      <DecisionInbox items={b.actionItems} />
+      <DecisionInbox items={b.actionItems} state={state} />
 
       {/* ---- Offseason: the current stage is the story --------------------- */}
       {isOffseason && step && (
@@ -183,8 +188,7 @@ export default function WeekPage() {
       )}
 
       {/* ---- This week's call sheet --------------------------------------- */}
-      {state && (state.phase === "regular" || state.phase === "playoffs") &&
-        !isOnBye(state, state.userTeamId) && (() => {
+      {state && preparingGame && (() => {
           const sheet = callSheetView(state.teams[state.userTeamId]);
           const lean = sheet.passLean;
           const agg = sheet.aggression;
@@ -282,8 +286,7 @@ export default function WeekPage() {
         })()}
 
       {/* ---- Gameday inactives -------------------------------------------- */}
-      {state && (state.phase === "regular" || state.phase === "playoffs") &&
-        !isOnBye(state, state.userTeamId) && (() => {
+      {state && preparingGame && (() => {
           const gameday = gamedayInactiveView(state, state.userTeamId);
           const team = state.teams[state.userTeamId];
           const actives = teamRoster(state, state.userTeamId)
@@ -309,11 +312,26 @@ export default function WeekPage() {
                 ) : undefined
               }
             >
-              <div className="px-4 py-2.5 text-xs text-[var(--color-muted)] border-b border-[var(--color-line-soft)]">
-                {gameday.injured} injured · {gameday.sat} sat · {gameday.credited} of {gameday.need} required
-                {gameday.stillNeed > 0
-                  ? ` — declare ${gameday.stillNeed} more, or Play Week will scratch extras.`
-                  : " — cap met. Sitting more healthy scratches is allowed."}
+              <div className="px-4 py-2.5 space-y-2 text-xs text-[var(--color-muted)] border-b border-[var(--color-line-soft)]">
+                <p>
+                  {gameday.injured} injured · {gameday.sat} sat · {gameday.credited} of {gameday.need} required
+                  {gameday.stillNeed > 0
+                    ? ` — declare ${gameday.stillNeed} more, or Play Week will scratch extras.`
+                    : " — cap met. Sitting more healthy scratches is allowed."}
+                </p>
+                {gameday.stillNeed > 0 && (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    title="Sit the same players Play Week would scratch. Your own selections stay."
+                    onClick={() => apply((s) => {
+                      fillGamedayInactives(s, s.userTeamId);
+                      return "Remaining gameday scratches delegated for this week";
+                    })}
+                  >
+                    Delegate remaining scratches
+                  </Button>
+                )}
               </div>
               <div className="divide-y divide-[var(--color-line-soft)]">
                 {shown.map((p) => {

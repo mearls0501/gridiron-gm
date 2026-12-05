@@ -1,54 +1,194 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ActionItem } from "@/lib/core/season/briefing";
+import type { GameState } from "@/lib/core/types";
+import { TRADE_DEADLINE_WEEK } from "@/lib/core/types";
+import { playerName } from "@/lib/core/ratings";
+import { isOfficeExtensionEligible } from "@/lib/core/offseason/contracts";
+import { tradeWindowOpen } from "@/lib/core/trades";
+import { reportedThisWeek, weeklyDemands, type WeeklyDemand } from "@/lib/view/weeklyAttention";
 import { Card, Empty, cx } from "@/components/ui";
+import { ContractProposalButton } from "./ContractProposalButton";
 
 /**
  * The shared decision inbox. The hub and This Week render the same
  * `buildActionItems` list (urgent first), so the two desks never disagree
  * about what needs doing. Callers own the read; this only presents it.
+ *
+ * Given the save, the demand section expands into one row per holdout and
+ * trade request (`weeklyDemands`), replacing the summary demand items, and
+ * game preparation Play Week does itself folds into a closed section.
  */
 export function DecisionInbox({
-  items, actions, subtitle,
+  items, actions, subtitle, state,
 }: {
   items: ActionItem[];
   /** Header controls, e.g. the hub's roster Auto-fix. */
   actions?: ReactNode;
   subtitle?: ReactNode;
+  /** Enables per-player demand rows. */
+  state?: GameState;
 }) {
+  const demands = state ? weeklyDemands(state) : [];
+  const returns = state ? reportedThisWeek(state) : [];
+  const choices = items.filter((a) => !a.automatic && !(state && a.category === "demand"));
+  const automatic = items.filter((a) => a.automatic);
+  const holdouts = demands.filter((d) => d.kind === "holdout");
+  const fresh = demands.filter((d) => d.kind === "tradeRequest" && d.fresh);
+  const ongoing = demands.filter((d) => d.kind === "tradeRequest" && !d.fresh);
+  const deadlineWeek = state?.phase === "regular" && state.week === TRADE_DEADLINE_WEEK;
+  const clear = choices.length === 0 && demands.length === 0 && automatic.length === 0 && returns.length === 0;
+
   return (
     <Card
       title="Needs Your Decision"
-      subtitle={items.length === 0 ? undefined : subtitle ?? "Handle these before you play the week."}
+      subtitle={clear ? undefined : subtitle ?? "Handle these before you play the week."}
       actions={actions}
       padded={false}
     >
-      {items.length === 0 ? (
+      {clear ? (
         <Empty title="Nothing needs action" hint="The desk is clear — play the week when you're ready." />
       ) : (
-        <div className="divide-y divide-[var(--color-line-soft)]" data-decision-inbox>
-          {items.map((a) => (
-            <Link
-              key={`${a.category}:${a.href}:${a.label}`}
-              href={a.href}
-              data-category={a.category}
-              className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--color-surface-2)] transition-colors"
+        <div data-decision-inbox>
+          {returns.length > 0 && (
+            <div className="px-4 py-3 text-xs text-[var(--color-good)] border-b border-[var(--color-line-soft)]" data-reported>
+              Reported this week: {returns.map(playerName).join(", ")}. The holdout has ended; other roster and injury restrictions still apply.
+            </div>
+          )}
+          {state && holdouts.length > 0 && (
+            <DemandGroup title={`Holdouts · ${holdouts.length}`} state={state} rows={holdouts} />
+          )}
+          {state && fresh.length > 0 && (
+            <DemandGroup title={`New trade requests · ${fresh.length}`} state={state} rows={fresh} />
+          )}
+          {state && ongoing.length > 0 && (
+            <details
+              key={`${state.season}:${state.week}`}
+              open={deadlineWeek}
+              className="border-b border-[var(--color-line-soft)]"
+              data-demand-group="ongoing"
             >
-              <span
-                className={cx(
-                  "mt-1.5 w-2 h-2 rounded-full shrink-0",
-                  a.urgent ? "bg-[var(--color-bad)]" : "bg-[var(--color-warn)]"
-                )}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{a.label}</span>
-                <span className="block text-xs text-[var(--color-muted)]">{a.detail}</span>
-              </span>
-              <span className="text-xs text-[var(--color-faint)] shrink-0" aria-hidden>→</span>
-            </Link>
-          ))}
+              <summary className="px-4 py-3 text-sm font-medium cursor-pointer">
+                Ongoing trade requests · {ongoing.length}
+                <span className="font-normal text-[var(--color-muted)]">
+                  {deadlineWeek
+                    ? " · trade deadline this week"
+                    : ongoing.some((d) => d.filed === "Filing date unrecorded") ? " · includes undated filings" : " · no new filing"}
+                </span>
+              </summary>
+              <p className="px-4 pb-2 text-xs text-[var(--color-muted)]">
+                These recorded requests remain open. A request itself does not make a player inactive.
+              </p>
+              {ongoing.map((d) => <DemandRow key={d.player.id} state={state} demand={d} />)}
+            </details>
+          )}
+          <ActionRows items={choices} />
+          {automatic.length > 0 && (
+            <details className="border-t border-[var(--color-line-soft)]" data-automatic-prep>
+              <summary className="px-4 py-3 text-sm cursor-pointer">
+                Automatic game preparation · handled on Play Week
+              </summary>
+              <ActionRows items={automatic} />
+              <p className="px-4 pb-3 text-xs text-[var(--color-muted)]">
+                Keep your own selections or delegate remaining scratches on This Week. You can advance without filling them manually.
+              </p>
+            </details>
+          )}
         </div>
       )}
     </Card>
+  );
+}
+
+function ActionRows({ items }: { items: ActionItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="divide-y divide-[var(--color-line-soft)]">
+      {items.map((a) => (
+        <Link
+          key={`${a.category}:${a.href}:${a.label}`}
+          href={a.href}
+          data-category={a.category}
+          className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--color-surface-2)] transition-colors"
+        >
+          <span
+            className={cx(
+              "mt-1.5 w-2 h-2 rounded-full shrink-0",
+              a.urgent ? "bg-[var(--color-bad)]" : "bg-[var(--color-warn)]"
+            )}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">{a.label}</span>
+            <span className="block text-xs text-[var(--color-muted)]">{a.detail}</span>
+          </span>
+          <span className="text-xs text-[var(--color-faint)] shrink-0" aria-hidden>→</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function DemandGroup({ title, state, rows }: { title: string; state: GameState; rows: WeeklyDemand[] }) {
+  return (
+    <div className="border-b border-[var(--color-line-soft)]" data-demand-group={rows[0]?.kind}>
+      <h3 className="px-4 pt-3 text-sm font-medium">{title}</h3>
+      <div className="divide-y divide-[var(--color-line-soft)]">
+        {rows.map((d) => <DemandRow key={d.player.id} state={state} demand={d} />)}
+      </div>
+    </div>
+  );
+}
+
+function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDemand }) {
+  const p = d.player;
+  const holdout = d.kind === "holdout";
+  // A role complaint is not settled by money alone; offer the extension for
+  // holdouts and pay-driven requests.
+  const extend = (holdout || p.psychology?.reason !== "role") && isOfficeExtensionEligible(state, p);
+  return (
+    <div className="px-4 py-3 space-y-1.5 text-xs" data-demand-player={p.id} data-demand-kind={d.kind}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span
+          className={cx(
+            "w-2 h-2 rounded-full shrink-0",
+            d.urgent ? "bg-[var(--color-bad)]" : "bg-[var(--color-warn)]"
+          )}
+        />
+        <Link href={`/player/${p.id}`} className="text-sm font-medium text-[var(--color-accent)] hover:underline">
+          {playerName(p)}
+        </Link>
+        <span>{d.role}</span>
+        <span className={d.urgent ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}>
+          {holdout ? (d.urgent ? "holdout — inactive" : "holdout demand") : "trade request"}
+        </span>
+      </div>
+      <p className="text-[var(--color-muted)]">
+        {d.fresh ? "Filed this week" : "Ongoing"} · {d.filed} · {d.reason}.
+      </p>
+      <p>{d.cost}</p>
+      <p className="text-[var(--color-muted)]">{d.clock}</p>
+      {holdout && d.recordedGames !== null && (
+        <p className="text-[var(--color-muted)]">
+          Recorded this season: {d.recordedGames} club game{d.recordedGames === 1 ? "" : "s"} with a holdout flag at kickoff.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-x-4 gap-y-2 items-center pt-1">
+        {extend && <ContractProposalButton kind="meet-asking" playerId={p.id} label="Review extension" />}
+        <Link href="/finances" className="text-[var(--color-accent)] hover:underline">
+          {holdout ? "Review contract" : "Review pay"} →
+        </Link>
+        <Link href="/depth-chart" className="text-[var(--color-accent)] hover:underline">
+          {holdout ? "Review cover" : "Review role"} →
+        </Link>
+        {tradeWindowOpen(state) && (
+          <Link href="/trades" className="text-[var(--color-accent)] hover:underline">Explore trade →</Link>
+        )}
+      </div>
+      {!holdout && (
+        <p className="text-[var(--color-muted)]">
+          A starting role and adequate pay can settle the request at the next evaluation. A pay change alone may leave a role complaint unresolved.
+        </p>
+      )}
+    </div>
   );
 }

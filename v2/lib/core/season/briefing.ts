@@ -56,6 +56,11 @@ export interface ActionItem {
   href: string;
   urgent: boolean;
   category: ActionCategory;
+  /**
+   * Play Week handles this itself if left alone (remaining gameday scratches).
+   * The inbox folds these under automatic game preparation.
+   */
+  automatic?: boolean;
 }
 
 export interface OpponentPreview {
@@ -336,10 +341,11 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     if (gameday.stillNeed > 0) {
       action.push({
         label: `Declare ${gameday.stillNeed} more gameday inactive${gameday.stillNeed > 1 ? "s" : ""}`,
-        detail: `${gameday.cap} actives this week${gameday.eightOl ? " (8 OL)" : ""}. Injured on the 53 already count.`,
+        detail: `${gameday.cap} actives this week${gameday.eightOl ? " (8 OL)" : ""}. Injured on the 53 already count. Play Week fills any remaining declarations automatically.`,
         href: "/week",
-        urgent: true,
+        urgent: false,
         category: "gameday",
+        automatic: true,
       });
     }
   }
