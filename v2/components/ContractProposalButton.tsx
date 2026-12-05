@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { useGame } from "@/lib/store/game";
+import { adoptPlannedState } from "@/lib/view/rosterRepair";
+import {
+  CONTRACT_PROPOSAL_ACTION,
+  planContractProposal,
+  type ContractProposalKind,
+  type ContractProposalPlan,
+} from "@/lib/view/contractProposal";
+import { ContractFinancials } from "./ContractFinancials";
+import { Button } from "./ui";
+
+const EXPLAIN: Record<ContractProposalKind, string> = {
+  offer: "Sends the club's number. The new deal replaces the current one as soon as you confirm.",
+  "meet-asking": "Pays his asking price (never under the club's number). The new deal replaces the current one as soon as you confirm.",
+  restructure: "Turns this year's base salary into signing bonus. Room now comes from charges moved into later years, and releasing him gets more expensive.",
+  void: "Adds accounting-only years so the leftover bonus spreads further. No extra playing seasons; the remainder lands as dead cap when the real term ends.",
+  "tag-extension": "Replaces the 1-year tag tender with the July 15 multi-year deal shown here.",
+};
+
+/**
+ * One contract action with a review step. The click runs the real writer on
+ * a copy; the dialog shows that result, and Confirm adopts it. A plan made
+ * before the franchise changed cannot be confirmed.
+ */
+export function ContractProposalButton({
+  kind, playerId, label, title, disabled, variant = "default",
+}: {
+  kind: ContractProposalKind;
+  playerId: number;
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  variant?: "default" | "primary" | "ghost";
+}) {
+  const state = useGame((s) => s.state);
+  const rev = useGame((s) => s.rev);
+  const busy = useGame((s) => s.busy || s.simming);
+  const apply = useGame((s) => s.apply);
+  const setError = useGame((s) => s.setError);
+  const [proposal, setProposal] = useState<{ plan: ContractProposalPlan; rev: number } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (proposal && !dialog.current?.open) dialog.current?.showModal();
+  }, [proposal]);
+
+  if (!state) return null;
+  const stale = proposal !== null && proposal.rev !== rev;
+
+  function open() {
+    if (!state) return;
+    try {
+      setProposal({ plan: planContractProposal(state, kind, playerId), rev });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not prepare that proposal.");
+    }
+  }
+
+  function close() {
+    dialog.current?.close();
+    setProposal(null);
+  }
+
+  const action = CONTRACT_PROPOSAL_ACTION[kind];
+  return (
+    <>
+      <Button size="sm" variant={variant} disabled={disabled || busy} title={title} onClick={open}>
+        {label}
+      </Button>
+      {proposal && (
+        <dialog
+          ref={dialog}
+          onCancel={() => setProposal(null)}
+          aria-labelledby={titleId}
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto space-y-4 text-left whitespace-normal"
+        >
+          <h2 id={titleId} className="font-semibold">Review {action.toLowerCase()} · {proposal.plan.name}</h2>
+          <p className="text-sm text-[var(--color-muted)]">{EXPLAIN[kind]}</p>
+          {proposal.plan.ok ? (
+            <>
+              <p className="text-sm">{proposal.plan.message}.</p>
+              <ContractFinancials
+                state={state}
+                before={proposal.plan.before}
+                after={proposal.plan.after}
+                roomBefore={proposal.plan.roomBefore}
+                roomAfter={proposal.plan.roomAfter}
+              />
+            </>
+          ) : (
+            <p role="status" className="text-sm text-[var(--color-bad)]">{proposal.plan.message}</p>
+          )}
+          {stale && (
+            <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button onClick={close}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={stale || busy || !proposal.plan.ok}
+              onClick={() => {
+                const planned = proposal;
+                close();
+                apply((s) => {
+                  if (useGame.getState().rev !== planned.rev) return "The franchise changed. Review the proposal again.";
+                  if (!planned.plan.ok || !planned.plan.state) return planned.plan.message;
+                  adoptPlannedState(s, planned.plan.state);
+                  return planned.plan.message;
+                });
+              }}
+            >
+              Confirm {action.toLowerCase()}
+            </Button>
+          </div>
+        </dialog>
+      )}
+    </>
+  );
+}

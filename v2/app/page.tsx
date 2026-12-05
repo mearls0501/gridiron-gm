@@ -14,10 +14,10 @@ import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/sea
 import { roundLabel } from "@/lib/core/season/playoffs";
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
-  applyFifthYearOption, applyFranchiseTag, applyTagExtension, clubFranchiseTaggedPlayer,
+  applyFifthYearOption, applyFranchiseTag, clubFranchiseTaggedPlayer,
   declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary,
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
-  skipTagExtension, submitOfficeOffer, tagExtensionPlayers, tagExtensionTerms,
+  skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
 import { Rng } from "@/lib/core/rng";
 import { incomingOffersOnTheTable } from "@/lib/core/trades";
@@ -25,6 +25,7 @@ import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, TRADE_DEADLINE_WEEK, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
+import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { presentSeasonReview } from "@/lib/view/seasonReview";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "@/lib/view/rosterCap";
 import { hubAdvanceBlock } from "@/lib/view/seasonStartGate";
@@ -523,34 +524,28 @@ export default function Hub() {
                       <Cell>{formatMoney(row.asking)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
-                            size="sm"
+                          <ContractProposalButton
+                            kind="offer"
+                            playerId={p.id}
+                            label="Offer"
                             disabled={!row.offerable}
                             title={
                               terms
-                                ? `Club offer ${terms.years}yr / ${formatMoney(terms.apy)} per year. Meet asking pays ${formatMoney(row.asking)}.`
+                                ? `Club offer ${terms.years}yr / ${formatMoney(terms.apy)} per year. Meet asking pays ${formatMoney(Math.max(row.asking, terms.apy))}.`
                                 : "A tagged tender is extended on the July 15 desk in camp."
                             }
-                            onClick={() =>
-                              apply((s) => submitOfficeOffer(s, s.userTeamId, p.id, false).message)
-                            }
-                          >
-                            Offer
-                          </Button>
-                          <Button
-                            size="sm"
+                          />
+                          <ContractProposalButton
+                            kind="meet-asking"
+                            playerId={p.id}
+                            label="Meet asking"
                             disabled={!row.offerable}
                             title={
-                              row.offerable
-                                ? `Meet the ${formatMoney(row.asking)} ask`
+                              terms
+                                ? `Meet the ${formatMoney(Math.max(row.asking, terms.apy))} ask`
                                 : "A tagged tender is extended on the Hub."
                             }
-                            onClick={() =>
-                              apply((s) => submitOfficeOffer(s, s.userTeamId, p.id, true).message)
-                            }
-                          >
-                            Meet asking
-                          </Button>
+                          />
                         </div>
                       </Cell>
                     </Row>
@@ -598,21 +593,7 @@ export default function Hub() {
                       <Cell>{terms.years}yr / {formatMoney(terms.apy)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              apply((s) => {
-                                const rng = new Rng(s.rngState);
-                                const r = applyTagExtension(s, s.userTeamId, p.id, rng);
-                                s.rngState = rng.state;
-                                return r.ok
-                                  ? `${p.firstName} ${p.lastName} extended — ${terms.years}yr`
-                                  : r.reason;
-                              })
-                            }
-                          >
-                            Extend
-                          </Button>
+                          <ContractProposalButton kind="tag-extension" playerId={p.id} label="Extend" />
                           <Button
                             size="sm"
                             variant="ghost"
