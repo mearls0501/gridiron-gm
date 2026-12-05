@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { Button, Card, Empty, Pill, PosBadge, cx, NewsText } from "@/components/ui";
 import { PHASE_LABEL } from "@/components/Shell";
 import { buildBriefing } from "@/lib/core/season/briefing";
@@ -48,6 +49,8 @@ export default function WeekPage() {
           {state.phase === "regular" && ` · Week ${state.week}`}
         </p>
       </div>
+
+      <PostseasonStatus state={state} />
 
       {/* ---- Needs your decision ------------------------------------------ */}
       <Card

@@ -12,6 +12,8 @@ import {
 } from "@/lib/core/select";
 import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/season/engine";
 import { roundLabel } from "@/lib/core/season/playoffs";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { postseasonView } from "@/lib/view/postseason";
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
   applyFifthYearOption, applyFranchiseTag, applyTagExtension, clubFranchiseTaggedPlayer,
@@ -165,6 +167,7 @@ export default function Hub() {
   const cal = calendarView(state);
   const offers = incomingOffersOnTheTable(state);
   const filmNews = focusFilmLines(state);
+  const postseason = postseasonView(state);
 
   const isOffseason = state.phase.startsWith("offseason");
   const step = OFFSEASON_STEPS[state.phase];
@@ -180,7 +183,12 @@ export default function Hub() {
     if (state.phase === "offseason-final" && camp?.nextWeek) return `Play Preseason Week ${camp.nextWeek}`;
     if (state.phase === "regular") return bye ? `Advance Week ${state.week} (Bye)` : `Play Week ${state.week}`;
     if (state.phase === "playoffs") {
-      return state.playoffs?.complete ? "Continue to the Offseason" : `Sim ${state.playoffs?.round ?? ""} Round`;
+      if (state.playoffs?.complete) return "Continue to the Offseason";
+      if (postseason?.status === "eliminated" || postseason?.status === "missed") {
+        return `Continue league: ${roundLabel(state.playoffs!.round)}`;
+      }
+      if (postseason?.status === "bye") return "Sim Wild Card (your bye)";
+      return `Sim ${state.playoffs?.round ?? ""} Round`;
     }
     return step?.action ?? "Continue";
   })();
@@ -196,6 +204,8 @@ export default function Hub() {
 
   return (
     <div className="space-y-4">
+      {/* Last playoff result sits above the next sim control. */}
+      <PostseasonStatus state={state} />
       {/* ---- Action bar ---------------------------------------------------- */}
       <Card padded={false} className="overflow-visible">
         <div className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
