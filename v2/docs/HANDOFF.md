@@ -1,5 +1,79 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-05 — Path-2 burn-in drift: the QB roster caps moved it, not the measurement
+
+Diagnosis only. No sim change, no `scripts/` edit, no `baselines.json` edit, no band change, no re-lock. Matt decides what to do next.
+
+### What the row counts
+
+`careers.path2BurnInTop10PrPct` (`scripts/careers.ts`, `path2Counts`, burn-in filter `draftSeason >= startSeason + 8`). It covers drafted QBs from the burn-in classes whose career year 8 is recorded, which is 9 classes and about 100 QBs a seed.
+
+- **Population:** the QBs who had a bottom-third passer-rating season, with 9 or more starts, in years 1–3. The clubs where those seasons happened are their "bad clubs".
+- **Event:** a top-10 passer-rating season among QBs with 9 or more starts, in years 4–8, at a club that is not one of his bad clubs.
+
+The row needs two things to happen: the QB later gets good, and he has changed clubs by then. A QB who becomes good at the club that drafted him does not count.
+
+### Readings
+
+Every row below is this Mac Studio (arm64), Node **22.23.4**, 24 seasons, `GG_SEED` as listed. Runs used a scratch copy of each commit's own `careers.ts`. The copy adds only read-only club-move tracking and a JSON dump. Seed 1 at `61b3a70` reproduced the VM's 3/25 from #248, so this machine, the VM and the copy agree.
+
+| commit | seeds | events/pop | % |
+|---|---|---|---|
+| `5f64073` (#156) | 6–10 | 5/121 (2/22, 3/23, 0/26, 0/25, 0/25) | 4.1 |
+| `977d578` (#164, three QBs on the 53) | 6–10 | 11/128 | 8.6 |
+| `99f1cae` (#181) | 6–10 | 14/132 | 10.6 |
+| `f4b260d` (#194, parent of #197) | 6–9 | 9/101 | 8.9 |
+| `d46e132` (#197, roster sanity) | 6–10 | 19/130 | 14.6 |
+| `a453c24` (#222) | 6–13 | 23/195 | 11.8 |
+| `61b3a70` (#246) | 6–13 | 32/193 | 16.6 |
+| `696dea1` (#267), from the #271 PR | 6–10 | 18/114 | 15.8 |
+| `de0e1bb` (#277) | 6–10 | 21/128 | 16.4 |
+
+Pooled over the same Node and machine: before #197 (`5f64073`, `977d578`, `99f1cae`, `f4b260d`) **39/482 = 8.1%**. From #197 on (`d46e132` to `de0e1bb`) **113/760 = 14.9%**.
+
+The older references in the `baselines.json` note were Studio panels on seeds 1–5 taken before the Node pin (#252), with no Node version recorded. Those are `5f64073` 13/121, `977d578` 13/135, `594bf84` 10/123 and `a393ac9` 7/116. `docs/panel-a453c24-investigation.md` shows that Node majors play different leagues. Those readings are not comparable to these. On pinned Node, `5f64073` reads 4.1% on seeds 6–10, not 10.7%.
+
+The `61b3a70` → `93cfb23` "step" on seeds 1–5 (VM 11/113 to Studio 19/114) is panel noise. `61b3a70` already reads 22/123 on seeds 6–10.
+
+### Mechanism: QB churn, not QB development
+
+These counts cover every horizon QB, roughly 380–500 per panel, so they are steadier than the k-of-n row. "Club changes" counts every club change of a drafted QB in career years 1–8. A waiver counts as one change and the signing that follows as another.
+
+| commit | top-10 season in yrs 4–8, any club | top-10 at a non-drafting club | club changes per QB |
+|---|---|---|---|
+| `5f64073` | 19.1% | 2.7% | 5.15 |
+| `977d578` | 20.9% | 4.4% | 6.46 |
+| `99f1cae` | 21.6% | 4.7% | 6.17 |
+| `f4b260d` (s6–9) | 23.3% | 6.7% | 5.88 |
+| `d46e132` | 22.3% | 8.3% | 8.82 |
+| `a453c24` (s6–10) | 23.6% | 7.9% | 8.73 |
+| `61b3a70` (s6–10) | 22.3% | 10.2% | 8.79 |
+
+How often QBs get good stays roughly flat, at about 20–23%. What changes is how many of those good seasons come after a move. That is enough to move the numerator, because 30 of the 48 top-10 QBs at `61b3a70` (seeds 6–10) only did it at their old club.
+
+- **The population hardly moved:** 121–132 per five seeds throughout. Events moved, from 5 to about 20 per panel.
+- **How bad-club QBs left** (`61b3a70`, seeds 6–10, against `5f64073`):
+  - moved to another club in preseason: 44 against 7;
+  - released in the regular season: 19 against 4.
+  - Of the 22 events at `61b3a70`, 7 first left their bad club in preseason and 5 were released in season. At `5f64073`, all 5 events left as free agents.
+- **#164 `977d578`**, `capQuarterbacksOn53` (`lib/core/offseason/contracts.ts:1752`, `QB_53_MAX = 3` at :1724). Cutdown waives every active QB past three. Waived QBs clear through waivers and are claimed by other clubs. Club changes per QB go from 5.15 to 6.46. #160 (firing rule) is in the same range and was not split out.
+- **#197 `d46e132`**, `trimCpuRosterSanity` (`contracts.ts:1792`, called from `season/engine.ts:72,281` and `season/playoffs.ts:168,269`). It applies `POSITION_ACTIVE_MAX` (`QB: 3`, `lib/core/types.ts:55`) every week of the season and playoffs, and the fill respects the same max. QBs above three are now also cut in season. Club changes per QB go from 5.88 at the parent to 8.67 on the same seeds, and the row goes from 9/101 to 19/130.
+- **After #197:** no further step. Club changes stay about 8.7–8.8 and the row sits around 15–17%. `a453c24` reads 11.8%, which is within noise of its neighbours.
+
+### Verdict
+
+This is a real behavioural shift, not a measurement artefact. The burn-in formula did not change, and the population size did not change. Two signed QB roster-cap rules (#164 and #197) push more young QBs off their first club, and more of their later good seasons now count as "second scene" successes.
+
+Whether that is realistic was not checked here. The row (about 15–16%) now sits above the NFL's 11.4% (4/35), but inside the signed 7–16% band. This repo has no NFL reference for drafted-QB club changes, so whether 8.7 changes per QB over 8 years is too much churn is open.
+
+A second point: the "about 11% earlier" baseline was partly a Node artefact. On pinned Node, the pre-#164 tree reads 4.1%, under the floor of 7.
+
+### Options for Matt (not chosen)
+
+1. **Fix the cause.** Limit the QB churn, e.g. let the in-season trim park a fourth QB on the practice squad instead of cutting him, or stop the trim from cutting a QB on a rookie deal. Trade-off: it changes two signed rules and moves the league everywhere. It would need a new panel and new canary re-locks.
+2. **Re-sign the band.** Accept the cap rules as intended and re-lock around the pinned-Node panels, which read about 15–17% on three panels. Trade-off: the band moves further from the NFL's 11.4%, and the row stops being a check on the second-scene dial.
+3. **Change the measurement.** For example, pool 10 seeds (the row is ±3 points per 5-seed panel), or count the event at any club. Trade-off: this changes the definition Matt signed on 2026-10-08. The any-club form would no longer measure a second scene at all.
+
 ## 2026-12-03 — callSheet aggression check: sampling, not a lost effect
 
 The old check played seed 14's first user game once per setting on the state's own stream and asserted aggressive fourthDownAtt >= conservative. The two sides share a stream only until the first decision the dial changes (a 4th down or a two-point try), so one pair is one noisy draw. The bye fix moved seed 14's first game; it read 2/2 on main and 5/4 on this branch. `sim/`, `callSheet.ts`, `season/engine.ts` and `rng.ts` are identical between `32ddfc0` and this branch.
