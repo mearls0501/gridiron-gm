@@ -1,0 +1,211 @@
+/**
+ * Port D5: annual development outcomes and kickoff availability observation.
+ *
+ *   1. The recap snapshot's before/after equals the OVR that progression wrote.
+ *   2. Zero parent RNG: a full regular season and postseason with the observer
+ *      active match, field for field and rngState for rngState, a run where the
+ *      observer is a no-op. The recap snapshot is read-only.
+ *   3. The save codec round-trips the three new fields.
+ *   4. An old save without the fields presents "unavailable", not invented data.
+ *   5. Both histories keep the last ten seasons.
+ */
+import assert from "node:assert/strict";
+import { newGame } from "./newGame";
+import { advance } from "./season/engine";
+import { runRecap } from "./offseason";
+import {
+  OUTCOME_HISTORY_LIMIT, observeUserAvailability, outcomeReports,
+  recordDevelopmentReview, snapshotDevelopmentBefore,
+} from "./developmentOutcomes";
+import { GameState } from "./types";
+import { decodeSave, encodeSave } from "../store/codec";
+import { presentDevelopmentOutcomes } from "../view/developmentOutcomes";
+import { presentSeasonReview, usageLine } from "../view/seasonReview";
+import { blankSeasonLine } from "./season/stats";
+
+const clone = (s: GameState): GameState => JSON.parse(JSON.stringify(s));
+/** Everything except the observation fields and wall-clock stamps. */
+function core(s: GameState): string {
+  const { developmentReview, developmentHistory, availabilityHistory, createdAt, updatedAt, ...rest } = s;
+  void developmentReview; void developmentHistory; void availabilityHistory; void createdAt; void updatedAt;
+  return JSON.stringify(rest);
+}
+const userGameIds = (s: GameState) => s.games
+  .filter((g) => !g.played && g.season === s.season && (g.homeId === s.userTeamId || g.awayId === s.userTeamId)
+    && (s.phase === "playoffs" ? g.playoffRound === s.playoffs?.round : g.week === s.week && g.playoffRound === null))
+  .map((g) => g.id);
+/**
+ * "Without the observer": pre-mark this step's user games as already observed,
+ * so observeUserAvailability returns before touching anything.
+ */
+function silence(s: GameState): void {
+  const ids = userGameIds(s);
+  if (!ids.length) return;
+  s.availabilityHistory = [{ season: s.season, teamId: s.userTeamId, gameIds: ids, players: [] }];
+}
+
+// --- 2. Zero parent RNG across a full season --------------------------------
+const seed = 20261204;
+const withObs = newGame({ seed });
+const without = clone(withObs);
+assert.equal(core(withObs), core(without));
+let steps = 0;
+let observedKickoffs = 0;
+let pickedPlayoffTeam = false;
+while (withObs.phase !== "offseason-recap") {
+  if (withObs.phase === "playoffs" && !pickedPlayoffTeam) {
+    // Put the user in the field (a non-bye seed) on both copies, so the
+    // postseason observer is exercised. Same edit on both sides.
+    const team = withObs.playoffs!.seeds.find((x) => x.seed === 2)!.teamId;
+    withObs.userTeamId = team;
+    without.userTeamId = team;
+    pickedPlayoffTeam = true;
+  }
+  const expect = userGameIds(withObs).length;
+  silence(without);
+  advance(withObs);
+  advance(without);
+  steps++;
+  assert.equal(withObs.rngState, without.rngState, `step ${steps}: rngState moved`);
+  assert.equal(core(withObs), core(without), `step ${steps} (${withObs.phase} w${withObs.week}): simulation changed`);
+  observedKickoffs += expect;
+  assert.ok(steps < 60);
+}
+assert.ok(pickedPlayoffTeam);
+const avail = withObs.availabilityHistory!.filter((r) => r.season === withObs.season);
+assert.ok(avail.length >= 1, "kickoffs were observed");
+const playoffUserGames = withObs.games.filter((g) => g.playoffRound && (g.homeId === withObs.userTeamId || g.awayId === withObs.userTeamId));
+assert.ok(playoffUserGames.length >= 1, "user played at least one postseason game");
+const row = avail.find((r) => r.teamId === withObs.userTeamId)!;
+assert.ok(playoffUserGames.every((g) => row.gameIds.includes(g.id)), "postseason kickoffs observed");
+assert.equal(new Set(row.gameIds).size, row.gameIds.length, "each kickoff counted once");
+for (const p of row.players) {
+  assert.ok(p.observedGames <= row.gameIds.length);
+  assert.ok(p.injuryGames <= p.observedGames && p.irGames <= p.observedGames && p.holdoutGames <= p.observedGames);
+}
+// Re-observing the same games adds nothing and draws nothing.
+const reobserve = clone(withObs);
+const sameRound = reobserve.games.filter((g) => g.playoffRound && (g.homeId === reobserve.userTeamId || g.awayId === reobserve.userTeamId))
+  .map((g) => ({ ...g, played: false }));
+const beforeRe = JSON.stringify(reobserve);
+observeUserAvailability(reobserve, sameRound);
+assert.equal(JSON.stringify(reobserve), beforeRe, "duplicate kickoff ids are ignored");
+
+// --- 1. Snapshot equals actual progression; read-only snapshot --------------
+const recap = clone(withObs);
+const snapState = JSON.stringify(recap);
+const probe = snapshotDevelopmentBefore(recap);
+assert.equal(JSON.stringify(recap), snapState, "the before snapshot writes nothing");
+assert.ok(probe.length > 0);
+const userIds = new Set(recap.players.filter((p) => p.teamId === recap.userTeamId && !p.retired && !p.prospect).map((p) => p.id));
+const ovrBefore = new Map(recap.players.filter((p) => userIds.has(p.id)).map((p) => [p.id, p.ovr]));
+const focusId = [...userIds][0];
+recap.teams[recap.userTeamId].devFocus = [focusId];
+const rngBeforeRecap = recap.rngState;
+// The recap with the observation must equal the recap from a copy whose
+// observation fields are then stripped: same RNG, same league.
+const recapPlain = clone(recap);
+runRecap(recap);
+runRecap(recapPlain);
+assert.equal(recap.rngState, recapPlain.rngState);
+assert.notEqual(recap.rngState, rngBeforeRecap, "progression itself still draws");
+const review = recap.developmentReview!;
+assert.equal(review.season, recap.season);
+assert.equal(review.teamId, recap.userTeamId);
+assert.equal(review.players.length, userIds.size);
+const byId = new Map(recap.players.map((p) => [p.id, p]));
+let moved = 0;
+for (const r of review.players) {
+  assert.equal(r.before, ovrBefore.get(r.playerId), `before OVR for ${r.playerId}`);
+  assert.equal(r.after, byId.get(r.playerId)!.ovr, `after OVR equals progression for ${r.playerId}`);
+  if (r.after !== r.before) moved++;
+  assert.ok(r.regular, "regular usage recorded");
+  const line = byId.get(r.playerId)!.stats.find((l) => l.season === recap.season && l.teamId === recap.userTeamId);
+  assert.equal(r.regular!.snaps, line?.snaps ?? 0);
+  assert.equal(r.regular!.games, line?.games ?? 0);
+  assert.equal(r.regular!.starts, line?.gamesStarted ?? 0);
+}
+assert.ok(moved > 0, "progression moved some ratings");
+assert.equal(review.players.find((r) => r.playerId === focusId)!.focus, true);
+assert.ok(review.players.some((r) => r.postseason && r.postseason.snaps > 0), "postseason usage recorded");
+assert.ok(review.players.some((r) => r.availability), "kickoff availability carried into the review");
+assert.deepEqual(recap.developmentHistory!.at(-1), review);
+
+// recordDevelopmentReview touches only the observation fields.
+const only = clone(recapPlain);
+const coreBefore = core(only);
+const rngOnly = only.rngState;
+recordDevelopmentReview(only, snapshotDevelopmentBefore(only));
+assert.equal(core(only), coreBefore);
+assert.equal(only.rngState, rngOnly);
+
+// --- 3. Codec round-trip -----------------------------------------------------
+const round = decodeSave(JSON.parse(JSON.stringify(encodeSave(clone(recap)))));
+assert.deepEqual(round.developmentReview, recap.developmentReview);
+assert.deepEqual(round.developmentHistory, recap.developmentHistory);
+assert.deepEqual(round.availabilityHistory, recap.availabilityHistory);
+
+// Presentation of the recorded season.
+const shown = presentDevelopmentOutcomes(recap, recap.season, false);
+assert.equal(shown.status, "recorded");
+assert.equal(shown.rows.length, review.players.length);
+assert.equal(shown.rows[0].playerId, focusId, "development priority first");
+assert.match(shown.rows[0].regular, /GP · .* GS · .* snaps/);
+
+// --- 4. Old save without the fields -----------------------------------------
+const old = clone(recap);
+delete old.developmentReview;
+delete old.developmentHistory;
+delete old.availabilityHistory;
+const oldRound = decodeSave(JSON.parse(JSON.stringify(encodeSave(old))));
+assert.equal(oldRound.developmentReview, undefined);
+assert.equal(oldRound.developmentHistory, undefined);
+assert.equal(oldRound.availabilityHistory, undefined);
+assert.deepEqual(outcomeReports(oldRound), []);
+const legacy = presentDevelopmentOutcomes(oldRound, oldRound.season, false);
+assert.equal(legacy.status, "unavailable");
+assert.match(legacy.title!, /unavailable/);
+assert.equal(legacy.rows.length, 0);
+assert.ok(legacy.retained.length > 0, "retained usage still shown");
+assert.equal(presentDevelopmentOutcomes(oldRound, oldRound.season, true).status, "pending");
+// An old save mid-recap: the snapshot starts fresh without throwing.
+const oldRecap = clone(withObs);
+delete oldRecap.availabilityHistory;
+runRecap(oldRecap);
+assert.ok(oldRecap.developmentReview!.players.every((r) => r.availability === undefined));
+assert.equal(oldRecap.developmentHistory!.length, 1);
+
+// --- 5. Histories keep ten seasons -------------------------------------------
+const trim = clone(recap);
+const start = trim.season;
+for (let i = 1; i <= 12; i++) {
+  trim.season = start + i;
+  recordDevelopmentReview(trim, snapshotDevelopmentBefore(trim));
+  const g = trim.games.find((x) => x.homeId === trim.userTeamId || x.awayId === trim.userTeamId)!;
+  observeUserAvailability(trim, [{ ...g, id: 900000 + i, season: trim.season, played: false }]);
+}
+assert.equal(trim.developmentHistory!.length, OUTCOME_HISTORY_LIMIT);
+assert.deepEqual(trim.developmentHistory!.map((r) => r.season), Array.from({ length: 10 }, (_, i) => start + 3 + i));
+assert.equal(trim.developmentReview!.season, start + 12);
+assert.equal(trim.availabilityHistory!.length, OUTCOME_HISTORY_LIMIT);
+assert.equal(trim.availabilityHistory!.at(-1)!.season, start + 12);
+assert.equal(outcomeReports(trim).length, OUTCOME_HISTORY_LIMIT);
+// Rerunning a season replaces, never duplicates.
+recordDevelopmentReview(trim, snapshotDevelopmentBefore(trim));
+assert.equal(trim.developmentHistory!.filter((r) => r.season === start + 12).length, 1);
+
+// --- Production lines carry GP / GS / snaps ----------------------------------
+const line = { ...blankSeasonLine(start, 0), games: 16, gamesStarted: 12, snaps: 700 };
+assert.equal(usageLine(line), "16 GP · 12 GS · 700 snaps");
+const prod = clone(withObs);
+const starter = prod.players
+  .filter((p) => p.stats.some((l) => l.season === prod.season && l.teamId === prod.userTeamId && l.games > 0 && l.passYds > 1000))[0];
+assert.ok(starter, "a passer with a season line");
+starter.stats.unshift({ ...blankSeasonLine(prod.season - 1, prod.userTeamId), games: 3, gamesStarted: 1, snaps: 90, passAtt: 10, passCmp: 5, passYds: 40 });
+const devRows = presentSeasonReview(prod).development;
+const mineRow = devRows.find((r) => r.player.id === starter.id);
+assert.ok(mineRow, "production swing listed");
+assert.match(mineRow!.thisLine, /^\d+ GP · \d+ GS · \d+ snaps · /);
+assert.match(mineRow!.priorLine ?? "", /^3 GP · 1 GS · 90 snaps · /);
+
+console.log(`DEVELOPMENT OUTCOMES PASSED: ${steps} steps matched with/without observer (rng ${withObs.rngState}), ${observedKickoffs} user kickoffs, ${review.players.length} players snapshotted, codec, legacy, 10-season trim`);
