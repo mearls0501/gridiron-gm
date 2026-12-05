@@ -711,7 +711,8 @@ export function calendarView(state: GameState): {
   methods: ScoutingMethod[];
 } {
   const s = state.scouting;
-  const w = s?.season === state.season && s.window ? s.window : windowFloor(state);
+  const stored = s?.season === state.season && SCOUTING_WINDOWS.includes(s.window) ? s.window : windowFloor(state);
+  const w = SCOUTING_WINDOWS[Math.min(windowIndex(windowCeiling(state)), Math.max(windowIndex(windowFloor(state)), windowIndex(stored)))];
   const visits = s?.season === state.season && typeof s.visitsRemaining === "number"
     ? s.visitsRemaining
     : PRIVATE_VISIT_CAP;
