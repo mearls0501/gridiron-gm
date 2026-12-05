@@ -285,7 +285,10 @@ for (const userTeamId of [4, 0]) {
   const hold = b.actionItems.find((a) => /holdout/i.test(a.label));
   assert.ok(hold, "briefing surfaces a planted holdout");
   assert.equal(hold!.href, "/finances");
-  assert.equal(hold!.urgent, true);
+  // Preseason: a demand to review, not yet an inactive player.
+  assert.equal(st.phase, "preseason");
+  assert.equal(hold!.urgent, false, "a preseason holdout is a demand, not an inactive player");
+  assert.match(hold!.label, /holdout demand/);
   assert.ok(hold!.detail.includes(user.lastName) || hold!.label.includes("holdout"));
 
   const other = st.players.find((p) => p.teamId === st.userTeamId && p.id !== user.id && !p.prospect)!;
@@ -305,7 +308,7 @@ for (const userTeamId of [4, 0]) {
   for (const p of club.slice(0, 4)) plantDemand(st, p.id, "holdout", "money");
   const hold = buildBriefing(st).actionItems.find((a) => /holdout/i.test(a.label));
   assert.ok(hold);
-  assert.match(hold!.label, /^4 holdouts/);
+  assert.match(hold!.label, /^4 holdout demands/);
   assert.match(hold!.detail, /and 1 more/, "the card names the holdouts it did not list");
   ok("holdout card count matches the names it shows");
 }

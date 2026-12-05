@@ -497,9 +497,13 @@ function marketRoleCount(st: GameState, role: CoachRole): number {
   assert.equal(flag!.detail, "Hire a head coach from the market.");
   assert.equal(flag!.href, "/staff");
   assert.equal(staffChairFlags(user)[0]?.role, "hc", "the head coach flag leads the hub list");
+  // The hub's decision inbox lists the chair flags through buildActionItems;
+  // the flag's own detail carries the hire prompt.
   const hub = readFileSync(new URL("../../app/page.tsx", import.meta.url), "utf8");
-  assert.match(hub, /staffChairFlags/);
-  assert.match(hub, /f\.role === "hc" \? "Hire"/);
+  const briefing = readFileSync(new URL("./season/briefing.ts", import.meta.url), "utf8");
+  assert.match(hub, /<DecisionInbox/);
+  assert.match(hub, /buildActionItems\(state\)/);
+  assert.match(briefing, /staffChairFlags\(team\)/);
   ok("an empty head coach chair is a hub notice with a hire prompt");
 }
 
