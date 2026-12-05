@@ -516,10 +516,11 @@ console.log("irps: ok");
   starters[0].injuryWeeks = IR_MIN_GAMES - 1;
   starters[1].injuryWeeks = IR_MIN_GAMES;
   const short = injuredStarterDetail([starters[0]]);
-  assert.match(short, /promote the backup or eat the snaps/);
+  assert.match(short, /skipped automatically/);
+  assert.doesNotMatch(short, /eat the snaps/);
   assert.doesNotMatch(short, /IR/);
   const long = injuredStarterDetail([starters[1]]);
-  assert.match(long, /Designate IR/);
+  assert.match(long, /Review IR eligibility/);
   assert.match(long, new RegExp(`${IR_MIN_GAMES}`));
   console.log("ok    injured starter — IR when the absence is long enough");
 }
