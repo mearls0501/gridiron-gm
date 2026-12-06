@@ -1,5 +1,30 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-05 — QB churn is not too high; path-2 burn-in band re-signed 7–22
+
+Supersedes the "next" step in the entry below. That entry planned a fix to the cutdown and weekly QB trims (#164, #197). The follow-up measurement says no fix is needed.
+
+**QB churn, counted like the NFL.** A drafted QB's club week by week in career years 1–8, practice squad included; one count per real club change.
+- NFL (nflverse rosters, 2017+): **2.89** club changes per QB. Round 1: 2.22. Rounds 2–3: 2.69. Round 4+: 3.43.
+- Sim on main (`6ce0422`, seeds 6–10): **2.18**. Round 1: 1.76. Rounds 2–3: 2.43. Round 4+: 2.34.
+- The "about 8.8" figure in the entry below counted every transaction leg, so a waive followed by a claim counted twice, and returns to the same club counted too. It isn't comparable.
+- Under the NFL rule, the real excess (3.2–3.4) existed only between #197 and #246. #247 or #249 brought churn back below the NFL.
+- Full table and sources: `nfl-reference.md` §2.7c.
+
+**Why the row still reads about 16%.** It isn't how often QBs move: 82% of the path-2 population is on another club in years 4–8, against the NFL's 80%. It's what happens next: **42%** win 9+ starts at the new club, against the NFL's **26%**. The NFL side is the same 35 QBs, so this is something to watch, not a basis for tuning.
+
+**Fix prototypes measured and dropped** (seeds 6–10; local branches deleted):
+
+| prototype | churn per QB | burn-in row | canaries |
+|---|---|---|---|
+| park the 4th QB on the practice squad | 1.70 | 8.9% | move |
+| exempt rookie-deal QBs from the weekly trim | 1.93 | 14.4% | unchanged |
+| trim QBs at the deadline only | 1.90 | 19.1% (noise) | move |
+
+All three push churn further below the NFL. The fourth idea, blocking CPU claims that would take a club over the QB max, would change nothing, because claims already respect the ceiling (`waivers.ts` ~191). In-season QB trims come mostly from IR returns (`autoActivateFromIr`, `rosterStatus.ts` ~205) and never from claims.
+
+**Decision (Matt, 2026-12-05).** No churn fix. `careers.path2BurnInTop10PrPct` is re-signed from **7–16 to 7–22**. The 4/35 reference allows roughly 4–26%. The pinned sim reads about 15–16.5% on every recent panel, with about ±3.3 points of noise. A ceiling of 16 failed about half of all panels; 22 still fails a real jump to 25% or more. `nfl` stays 11.4.
+
 ## 2026-12-05 — Path-2 burn-in drift: the QB roster caps moved it, not the measurement
 
 Diagnosis only. No sim change, no `scripts/` edit, no `baselines.json` edit, no band change, no re-lock. Matt's decision is recorded below.

@@ -454,6 +454,16 @@ readings, not new targets: Packet D panel pooled **4/120 (3.3%)**
 (pre-#156, under the floor); #156 QB startsHere panel at `5f64073`
 pooled **13/121 (10.7%)**, all-classes **25/229 (10.9%)**. No mechanism.
 
+**Band re-signed 2026-12-05 (Matt): 7–22%.** The ceiling moves from 16 to 22
+and the floor stays at 7. The reference is 4 events in 35 QBs, so it allows
+roughly 4–26%. The pinned sim (Node 22.23.4) reads about 15–16.5% on every
+recent five-seed panel, with about ±3.3 points of panel noise. A 16 ceiling
+failed about half of all panels; 22 keeps a real jump (25% or more) red. The
+rise from about 4% (`5f64073`) came from #164 and #197 moving more QBs off
+their first club. Churn is not too high, though: see §2.7c. The sim's QBs
+win 9+ starts after a move more often than the NFL's (42% vs 26%), but that
+also rests on the same 35 QBs, so it is a thing to watch, not to tune.
+
 ### 2.7a QBs drafted per class — the §2.7 population base
 
 Added 2026-10-05 (Wave 4.4 Packet C). Source D, the same
@@ -487,6 +497,42 @@ quarterbacks are not capped by this sentence.
 The panel read is `drift.qbsPerClub53`. Expect **≤ 3.0**. No new
 baseline row. Before the rule, the firing-rule panel on `1d24605`
 read about **3.90**, and the #156 panel at `5f64073` read **3.908**.
+
+### 2.7c QB club changes, years 1–8 — nflverse rosters (2026-12-05)
+
+Sources: [nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2017.csv)
+2002–2025 (status codes per the
+[nflreadr roster-status dictionary](https://ftp.fau.de/cran/web/packages/nflreadr/vignettes/dictionary_roster_status.html):
+DEV = practice squad) and nflverse `draft_picks`, which also reproduces the
+§2.7 path-2 pool exactly (35 QBs, 4 events).
+
+Counting rule: a drafted QB's club in every regular-season and playoff week
+of career years 1–8, any status including practice squad. A club change is a
+week whose club differs from the last club he was seen with, starting from the
+drafting club. Weeks with no club are skipped. A waiver claim, a release then
+a signing elsewhere, a trade, an FA signing or a PS signing with another club
+each count once. Only 2017+ is usable (practice-squad data starts in 2017;
+earlier in-season moves are badly under-recorded), and offseason-only stints
+are invisible, so these are floors.
+
+| draft round | club changes per QB, y1–8 | excluding PS |
+|---|---|---|
+| all | **2.89** | 2.51 |
+| round 1 | 2.22 | 2.05 |
+| rounds 2–3 | 2.69 | 2.23 |
+| round 4+ | 3.43 | 2.94 |
+
+Years 1–4 come from the 2017–22 classes (n=65), years 5–8 from 2013–18
+(n=69). In-season changes are about 1.0 per QB and between-season about 1.9.
+
+Path-2 pool (§2.7, 35 QBs): **80%** (28/35) are on another club in years 4–8;
+**26%** (9/35) win 9+ starts at a non-bad club; **26%** post a top-10 season at
+any club.
+
+Sim at `6ce0422`, seeds 6–10, under the same rule: **2.18** per QB (round 1
+1.76, rounds 2–3 2.43, round 4+ 2.34), with 82% moved and 42% winning 9+
+starts after a move. An earlier "about 8.8" figure counted every transaction
+leg and same-club returns; it is not comparable.
 
 ### 2.8 Undrafted free agents — confidence MEDIUM
 
