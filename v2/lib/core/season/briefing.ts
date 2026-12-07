@@ -6,10 +6,11 @@ import { computeRecords, isActiveRoster, recordString, rosterIssues, ordinal } f
 import { userNextGame, isOnBye } from "./engine";
 import { divisionStandings, seasonHasResults } from "./standings";
 import { passerRating } from "./stats";
-import { playerName, presentedOvr } from "../ratings";
+import { POSITION_VALUE, playerName, presentedOvr } from "../ratings";
 import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "../scouting";
 import { gamedayInactiveView, isSat } from "../inactives";
-import { positionOrders } from "../depthChart";
+import { healthyIndex, positionOrders } from "../depthChart";
+import { qbRoom, thinQbDetail } from "../qbRoom";
 import {
   demandNearDeadline, holdoutDetail, holdoutElapsedWeeks, HOLDOUT_AUTO_REPORT_WEEKS,
   isHoldoutInactive, psychologyView, tradeRequestDetail,
@@ -18,6 +19,9 @@ import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
 import { staffChairFlags } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
 import { userGameOutlook } from "../franchiseContext";
+// View read on the owner model (`ownerCardPace` / `ownerCardVerdict`); it
+// imports core only, so there is no cycle back into this module.
+import { jobSecurityRead } from "../../view/jobSecurity";
 
 /**
  * The weekly briefing: one deterministic digest of what just happened and
@@ -46,9 +50,10 @@ export interface GameStory {
 
 /**
  * What kind of decision an inbox row is. `demand` is a player's holdout or
- * trade request; `gameday` is preparation for the next kickoff.
+ * trade request; `gameday` is preparation for the next kickoff; `job` is the
+ * owner's read on the GM's chair.
  */
-export type ActionCategory = "demand" | "trade" | "staff" | "roster" | "gameday" | "cap" | "scouting";
+export type ActionCategory = "demand" | "trade" | "staff" | "roster" | "gameday" | "cap" | "scouting" | "job";
 
 export interface ActionItem {
   label: string;
@@ -212,6 +217,39 @@ export function injuredStarterDetail(hurt: Player[]): string {
   return `${names} — ${who} can go on IR (${IR_MIN_GAMES}+ weeks). Injured players are skipped automatically.`;
 }
 
+/**
+ * Injured active-roster players who hold a starting slot at healthy standing
+ * (`healthyIndex`: the nominal order with injury demotion undone), most
+ * important first: positional value (`POSITION_VALUE`), then depth slot,
+ * then overall. Pure.
+ */
+export function injuredStarters(state: GameState, team: Team): Player[] {
+  const orders = positionOrders(state);
+  const hurt: { p: Player; slot: number }[] = [];
+  for (const pos of Object.keys(STARTERS) as Position[]) {
+    for (const p of orders(team, pos)) {
+      if (!isActiveRoster(p) || p.injuryWeeks <= 0) continue;
+      const slot = healthyIndex(orders, team, p);
+      if (slot >= 0 && slot < STARTERS[pos]) hurt.push({ p, slot });
+    }
+  }
+  return hurt
+    .sort((a, b) => POSITION_VALUE[b.p.pos] - POSITION_VALUE[a.p.pos] || a.slot - b.slot
+      || b.p.ovr - a.p.ovr || a.p.id - b.p.id)
+    .map((h) => h.p);
+}
+
+/**
+ * Healthy, available quarterbacks in nominal depth order: active roster,
+ * not injured, not a live holdout. Gameday scratches are a weekly choice
+ * and do not empty the room.
+ */
+export function briefingQbs(state: GameState, teamId: number): Player[] {
+  const team = state.teams[teamId];
+  return positionOrders(state)(team, "QB")
+    .filter((p) => isActiveRoster(p) && p.injuryWeeks <= 0 && !isHoldoutInactive(state, p));
+}
+
 function namesWithRest(players: Player[], shown = 3): string {
   const names = players.slice(0, shown).map((p) => playerName(p));
   const rest = players.length - names.length;
@@ -290,16 +328,13 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     });
   }
 
-  // Injured players in starting depth slots: the nominal order the sim reads
-  // (#276), active roster only — IR and practice-squad players hold no slot.
+  // Injured players in starting depth slots (#276 nominal order, active roster
+  // only — IR and practice-squad players hold no slot), read at healthy
+  // standing: the weekly refresh sorts a hurt player below every healthy
+  // teammate, so the nominal slot alone named a WR6 and missed the injured
+  // QB1 (playtest 2026-12-06, M7).
   if (outlook.playsThisWeek) {
-    const order = positionOrders(state);
-    const hurtStarters: Player[] = [];
-    for (const pos of Object.keys(STARTERS) as Position[]) {
-      for (const p of order(team, pos).filter(isActiveRoster).slice(0, STARTERS[pos])) {
-        if (p.injuryWeeks > 0) hurtStarters.push(p);
-      }
-    }
+    const hurtStarters = injuredStarters(state, team);
     if (hurtStarters.length > 0) {
       action.push({
         label: `${hurtStarters.length} injured player${hurtStarters.length > 1 ? "s" : ""} in starting depth slots`,
@@ -309,6 +344,26 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
         category: "gameday",
       });
     }
+  }
+
+  // Thin quarterback room: the healthy backup behind the starter.
+  if (outlook.alive || state.phase === "offseason-final") {
+    const room = qbRoom(briefingQbs(state, team.id));
+    if (room.thin) {
+      action.push({
+        label: room.backup ? "Thin quarterback room" : "No healthy backup quarterback",
+        detail: thinQbDetail(room),
+        href: "/depth-chart",
+        urgent: false,
+        category: "roster",
+      });
+    }
+  }
+
+  // Job security: the owner model's own bar, pace and verdict.
+  const job = jobSecurityRead(state);
+  if (job) {
+    action.push({ label: job.label, detail: job.detail, href: "/staff", urgent: job.urgent, category: "job" });
   }
 
   if (outlook.alive) {
@@ -479,11 +534,7 @@ export function buildBriefing(state: GameState): Briefing {
   const lastWeek = state.phase === "regular" ? state.week - 1 : state.phase === "playoffs" ? state.week - 1 : 0;
   const { action, review } = buildActionItems(state);
   const team = state.teams[state.userTeamId];
-  const byId = new Map(state.players.map((p) => [p.id, p]));
-  const starterIds = new Set<number>();
-  for (const pos of Object.keys(STARTERS) as Position[]) {
-    for (const id of (team.depthChart[pos] ?? []).slice(0, STARTERS[pos])) starterIds.add(id);
-  }
+  const starterIds = new Set(injuredStarters(state, team).map((p) => p.id));
   const injuries = state.players
     .filter((p) => p.teamId === state.userTeamId && !p.prospect && p.injuryWeeks > 0)
     .sort((a, b) => b.ovr - a.ovr)

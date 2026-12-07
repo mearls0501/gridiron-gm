@@ -33,6 +33,7 @@ import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { presentSeasonReview } from "@/lib/view/seasonReview";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "@/lib/view/rosterCap";
 import { hubAdvanceBlock } from "@/lib/view/seasonStartGate";
+import { seasonReviewFiringWarning } from "@/lib/view/jobSecurity";
 import { PRESEASON_PLAN_LABEL, preseasonView } from "@/lib/view/preseasonView";
 import { setUserPreseasonPlan } from "@/lib/core/preseason";
 import { PreseasonPlan } from "@/lib/core/types";
@@ -197,6 +198,7 @@ export default function Hub() {
   const advanceBlock = hubAdvanceBlock(state.phase, issues);
   const canAdvance = advanceBlock === null;
   const resignWalk = hubResignWalkWarning(state);
+  const firing = seasonReviewFiringWarning(state);
 
   const doAdvance = () => {
     setConfirming(false);
@@ -235,6 +237,11 @@ export default function Hub() {
             )}
             {confirming ? (
               <>
+                {firing && (
+                  <span className="text-xs text-[var(--color-bad)] max-w-[260px]" data-firing-confirm>
+                    The owner fires you when this continues.
+                  </span>
+                )}
                 <Button variant="primary" size="lg" onClick={doAdvance}>Confirm</Button>
                 <Button variant="ghost" size="lg" onClick={() => setConfirming(false)}>Cancel</Button>
               </>
@@ -299,6 +306,11 @@ export default function Hub() {
               {resignWalk && (
                 <div className="text-xs text-[var(--color-warn)] mt-1">
                   {resignWalk}
+                </div>
+              )}
+              {firing && (
+                <div className="text-xs text-[var(--color-bad)] mt-1" role="status" data-firing-warning>
+                  {firing}
                 </div>
               )}
               <div className="flex gap-2 mt-2">

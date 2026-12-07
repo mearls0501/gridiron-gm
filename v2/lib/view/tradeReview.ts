@@ -4,7 +4,10 @@ import {
   remainingBonusProration, rosterCount, teamCap,
 } from "../core/select";
 import { checkTrade, TradeCheck } from "../core/trades";
-import { GameState, ROSTER_LIMIT, TradeAsset, TradeOffer } from "../core/types";
+import { GameState, Player, ROSTER_LIMIT, TradeAsset, TradeOffer } from "../core/types";
+import { briefingQbs } from "../core/season/briefing";
+import { qbRoom, thinQbDetail } from "../core/qbRoom";
+import { userVeteranView } from "../core/scouting";
 import { draftPickDeskLabel, tradeBoardOvr } from "./tradeBoard";
 
 /**
@@ -112,6 +115,33 @@ function activeCount(state: GameState, assets: TradeAsset[]): number {
 }
 
 /**
+ * The user's healthy quarterback room once this trade posts: today's
+ * healthy, available QBs in depth order, minus any sent, plus any healthy
+ * QB received (at the desk's belief, slotted by it). Warns only when the
+ * trade sends a quarterback and leaves the room thin (`qbRoom`), so a
+ * trade that does not touch the room does not repeat the inbox. Pure.
+ */
+export function thinQbAfterTrade(state: GameState, sends: TradeAsset[], gets: TradeAsset[]): string | null {
+  const playerIds = (assets: TradeAsset[]) => assets.flatMap((a) => (a.kind === "player" ? [a.playerId] : []));
+  const sentIds = new Set(playerIds(sends));
+  const own = briefingQbs(state, state.userTeamId);
+  if (!own.some((p) => sentIds.has(p.id))) return null;
+  const belief = (p: Player) => (p.teamId === state.userTeamId ? p.ovr : userVeteranView(state, p).ovr);
+  const incoming = playerIds(gets)
+    .map((id) => state.players.find((x) => x.id === id))
+    .filter((p): p is Player => !!p && p.pos === "QB" && p.injuryWeeks <= 0 && p.status !== "ir");
+  const kept = own.filter((p) => !sentIds.has(p.id));
+  // Kept players keep their depth order; an arrival slots in by belief.
+  const room = [...kept];
+  for (const p of incoming) {
+    const at = room.findIndex((q) => belief(q) < belief(p));
+    if (at < 0) room.push(p); else room.splice(at, 0, p);
+  }
+  const read = qbRoom(room, belief);
+  return read.thin ? thinQbDetail(read, true) : null;
+}
+
+/**
  * Works for an incoming call (user is `toTeamId`) and for the user's own
  * proposal (user is `fromTeamId`); the lines are always from the user's side.
  */
@@ -151,6 +181,8 @@ export function buildOfferReview(state: GameState, offer: TradeOffer): OfferRevi
   if (deadAdded > 0) {
     warnings.push(`You keep ${formatMoney(deadAdded)} of dead money from the bonus on contracts you send.`);
   }
+  const qbWarning = thinQbAfterTrade(state, sends, gets);
+  if (qbWarning) warnings.push(qbWarning);
   if (after > ROSTER_LIMIT && state.phase.startsWith("offseason")) {
     warnings.push(`You would carry ${after} players. Cutdown brings that back to ${ROSTER_LIMIT}.`);
   }
