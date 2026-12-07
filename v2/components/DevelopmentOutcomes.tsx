@@ -4,9 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { GameState } from "@/lib/core/types";
 import { presentDevelopmentOutcomes } from "@/lib/view/developmentOutcomes";
+import { presentDecisionOutcomes } from "@/lib/view/ledger";
 import { Button, Card, Cell, Empty, Pill, PlayerLink, Row, Table } from "@/components/ui";
 
 const LIMIT = 10;
+const DECISIONS = 8;
 
 /**
  * Annual development outcomes for the user's club: recorded before/after OVR
@@ -15,7 +17,10 @@ const LIMIT = 10;
 export function DevelopmentOutcomes({ state, season, pending }: { state: GameState; season: number; pending: boolean }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [allDecisions, setAllDecisions] = useState(false);
   const view = presentDevelopmentOutcomes(state, season, pending, selected);
+  const decisions = presentDecisionOutcomes(state, view.season);
+  const shownDecisions = allDecisions ? decisions : decisions.slice(0, DECISIONS);
   const shown = showAll ? view.rows : view.rows.slice(0, LIMIT);
   const retained = showAll ? view.retained : view.retained.slice(0, LIMIT);
 
@@ -31,7 +36,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
             aria-label="Outcome season"
             className="bg-[var(--color-surface-2)] p-2 rounded"
             value={view.season}
-            onChange={(e) => { setSelected(Number(e.target.value)); setShowAll(false); }}
+            onChange={(e) => { setSelected(Number(e.target.value)); setShowAll(false); setAllDecisions(false); }}
           >
             {view.years.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
@@ -39,6 +44,38 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
       )}
       {view.budget && <p className="text-xs mb-3">{view.budget}</p>}
       {view.record && <p className="text-sm mb-3">{view.record}</p>}
+
+      <div className="mb-4" data-season-decisions={decisions.length}>
+        <h3 className="text-xs font-semibold mb-2">Decisions on record · {view.season} season</h3>
+        {decisions.length === 0 ? (
+          <p className="text-xs text-[var(--color-muted)]">
+            No decisions are on record for this season. The ledger records moves from the build that added it; earlier seasons are not reconstructed.
+          </p>
+        ) : (
+          <ol className="space-y-2">
+            {shownDecisions.map((d) => (
+              <li key={d.key} className="border border-[var(--color-line-soft)] rounded-lg p-2.5 text-sm break-words">
+                <p className="text-xs text-[var(--color-muted)] flex flex-wrap items-center gap-2">
+                  <span>{d.when}</span>
+                  <Pill tone={d.by === "You" ? "accent" : "warn"}>{d.by === "You" ? "You" : "Game"}</Pill>
+                </p>
+                <p className="mt-1">{d.decision}</p>
+                <p className="mt-1 text-xs"><span className="text-[var(--color-muted)]">Then: </span>{d.outcome}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+          {decisions.length > DECISIONS && (
+            <Button size="sm" variant="ghost" onClick={() => setAllDecisions((v) => !v)}>
+              {allDecisions ? "Show fewer decisions" : `Show all ${decisions.length} decisions`}
+            </Button>
+          )}
+          <Link href={`/history?season=${view.season}#ledger`} className="text-[var(--color-accent)]">
+            Full decision ledger →
+          </Link>
+        </div>
+      </div>
 
       {view.status !== "recorded" ? (
         <Empty title={view.title!} hint={view.hint ?? undefined} />

@@ -10,6 +10,7 @@ import {
   reasonLine,
 } from "@/lib/core/hallOfFame";
 import { retireUserNumber, userRetireCandidates } from "@/lib/core/jersey";
+import { DecisionLedger } from "@/components/DecisionLedger";
 import {
   Button, Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark,
 } from "@/components/ui";
@@ -285,6 +286,8 @@ export default function HistoryPage() {
           </ul>
         </Card>
       )}
+
+      <DecisionLedger state={state} />
 
       <Card
         title="Franchise Hall of Fame"
