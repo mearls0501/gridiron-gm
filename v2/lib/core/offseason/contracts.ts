@@ -2,7 +2,7 @@ import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer, marketApy, positionalCeiling } from "../generate";
 import {
-  CAMP_ROSTER_LIMIT, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
+  CAMP_ROSTER_LIMIT, Contract, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, POSITIONS, rosterLimit,
 } from "../types";
@@ -801,13 +801,13 @@ export function signPlayer(
     };
   }
 
-  const contract = startContractNow(state, makeContract(rng, offer, yrs, state.season, defaultGuaranteedYears(offer, yrs)));
-  const hit = capHit(contract);
-  const cap = teamCap(state, teamId);
-  if (hit > cap.space) {
+  const contract = startDealFor(state, teamId, makeContract(rng, offer, yrs, state.season, defaultGuaranteedYears(offer, yrs)));
+  const hit = signingHit(state, contract);
+  const room = signingRoom(state, teamId);
+  if (hit > room) {
     return {
       ok: false,
-      reason: `Not enough cap space. That deal costs $${(hit / 1e6).toFixed(1)}M against $${(cap.space / 1e6).toFixed(1)}M available.`,
+      reason: `Not enough cap space. That deal costs $${(hit / 1e6).toFixed(1)}M against $${(room / 1e6).toFixed(1)}M available.`,
     };
   }
 
@@ -1410,15 +1410,45 @@ function signMinimumIfFits(state: GameState, teamId: number, pos: Position | nul
 }
 
 /** Cap hit of a one-year minimum signed now. `makeContract` does not draw. */
-function minimumCapHit(state: GameState, rng: Rng): number {
-  return capHit(startContractNow(
-    state, makeContract(rng, LEAGUE_MINIMUM, 1, state.season, 0),
+function minimumCapHit(state: GameState, rng: Rng, teamId = -1): number {
+  return signingHit(state, startDealFor(
+    state, teamId, makeContract(rng, LEAGUE_MINIMUM, 1, state.season, 0),
   ));
 }
 
 /** True when a one-year minimum still fits. Used to skip a replacement draw the club cannot sign. */
 function minimumHitFits(state: GameState, teamId: number, rng: Rng): boolean {
   return minimumCapHit(state, rng) <= teamCap(state, teamId).space;
+}
+
+/**
+ * A deal the user's club signs now. In the tag window the season is over but
+ * the roll at FA open has not run, so the deal starts next league year: the
+ * rule the office re-sign already follows. Without it a one-year deal signed
+ * here (Auto-fix, Auto-fill, a street signing) counted as expiring and walked
+ * at FA open. CPU clubs stay on `startContractNow`: their only signings while
+ * the phase still reads "offseason-tag" are `cpuResign` inside
+ * `runFreeAgencyOpen`, which runs after the roll.
+ */
+function startDealFor<C extends Contract>(state: GameState, teamId: number, c: C): C {
+  startContractNow(state, c);
+  if (state.phase === "offseason-tag" && teamId === state.userTeamId) c.startsNextLeagueYear = true;
+  return c;
+}
+
+/**
+ * A new deal's charge on the meter the screens show (`screenCap`). In the tag
+ * window that is the coming league year, where it charges its full year 1.
+ */
+function signingHit(state: GameState, c: Contract): number {
+  return state.phase === "offseason-tag" && c.startsNextLeagueYear ? annualCapHit(c) : capHit(c);
+}
+
+/** Room a user signing must fit, on the same meter as `signingHit`. */
+function signingRoom(state: GameState, teamId: number): number {
+  return state.phase === "offseason-tag" && teamId === state.userTeamId
+    ? tagWindowCap(state, teamId).space
+    : teamCap(state, teamId).space;
 }
 
 function userReservesCampBill(state: GameState, teamId: number): boolean {
@@ -1465,14 +1495,14 @@ export function userFaCampHold(state: GameState, teamId: number): number {
 /** Room a user signing may use. `null` means the old unguarded path. */
 function userSigningCeiling(state: GameState, teamId: number): number | null {
   if (!userFitsCapHit(state, teamId)) return null;
-  return teamCap(state, teamId).space - userFaCampHold(state, teamId);
+  return signingRoom(state, teamId) - userFaCampHold(state, teamId);
 }
 
 function projectedMarketHit(state: GameState, teamId: number, p: Player, rng: Rng): number {
   const apy = negotiatedApy(state, teamId, p, 1);
   const yrs = apy <= LEAGUE_MINIMUM * 1.25 ? 1 : suggestedYears(p);
-  return capHit(startContractNow(
-    state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)),
+  return signingHit(state, startDealFor(
+    state, teamId, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)),
   ));
 }
 
@@ -1488,7 +1518,7 @@ function bestUserAffordable(
 ): Player | null {
   const slotsLeft = Math.max(0, ROSTER_LIMIT - rosterCount(state, teamId));
   const slotReserve = Math.max(0, slotsLeft - 1) * LEAGUE_MINIMUM * 1.3;
-  const ceiling = teamCap(state, teamId).space - userFaCampHold(state, teamId) - slotReserve;
+  const ceiling = signingRoom(state, teamId) - userFaCampHold(state, teamId) - slotReserve;
   let best: Player | null = null;
   for (const p of state.players) {
     if (p.teamId !== null || p.retired || p.prospect || isOnWaivers(state, p.id)) continue;
@@ -1532,7 +1562,7 @@ function signGenerated(
 ): boolean {
   const ceiling = userSigningCeiling(state, teamId);
   if (ceiling !== null) {
-    if (minimumCapHit(state, rng) > ceiling) return false;
+    if (minimumCapHit(state, rng, teamId) > ceiling) return false;
     const ghost = rollReplacement(new Rng(rng.state), state.nextPlayerId, pos, state.season);
     if (projectedMarketHit(state, teamId, ghost, new Rng(1)) > ceiling) return false;
   }
@@ -1567,11 +1597,11 @@ function signAtMarket(state: GameState, teamId: number, p: Player, rng: Rng): bo
   // silently did.
   const apy = negotiatedApy(state, teamId, p, 1);
   const yrs = apy <= LEAGUE_MINIMUM * 1.25 ? 1 : suggestedYears(p);
-  const contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
+  const contract = startDealFor(state, teamId, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
   // User FA holds the draft/camp bill. User camp street fills stop when the
   // actual hit does not fit. CPU clubs are not this check.
   const ceiling = userSigningCeiling(state, teamId);
-  if (ceiling !== null && capHit(contract) > ceiling) return false;
+  if (ceiling !== null && signingHit(state, contract) > ceiling) return false;
   p.teamId = teamId;
   p.contract = contract;
   clearRosterSlot(p);
@@ -1662,13 +1692,20 @@ export function fillRoster(
 }
 
 /**
- * After the priority UDFA window: every club (user and CPU) fills toward
- * 90 from street FA / remaining undrafted. Round-robin so one club cannot
- * empty the pool. Does not generate replacements above 53. Does not raise
- * the board cap of 4.
+ * After the priority UDFA window: every CPU club fills toward 90 from
+ * street FA / remaining undrafted. Round-robin so one club cannot empty the
+ * pool. Does not generate replacements above 53. Does not raise the board
+ * cap of 4.
+ *
+ * The user's club is not filled. Signing veterans the user never chose,
+ * silently and against their cap, is doing the job for them (playtest
+ * 2026-12-06 M1: 46 → 59 players, $39.8M → $0.5M). A short user camp is
+ * theirs to fill with the roster tools; the cutdown (`finalizeOffseason`)
+ * still brings the user to a legal 53, as it always has.
  */
 export function fillCampRosters(state: GameState, rng: Rng): void {
   for (const t of state.teams) {
+    if (t.id === state.userTeamId) continue;
     const n = rosterCount(state, t.id);
     fillRoster(state, t.id, rng, Math.max(ROSTER_LIMIT, n));
   }
@@ -1677,6 +1714,7 @@ export function fillCampRosters(state: GameState, rng: Rng): void {
     const order = rng.shuffle(state.teams.map((t) => t.id));
     let any = false;
     for (const teamId of order) {
+      if (teamId === state.userTeamId) continue;
       if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) continue;
       const pick = bestAffordable(state, teamId, null);
       if (!pick) continue;
@@ -1881,9 +1919,9 @@ function minimumFreeAgent(state: GameState, pos: Position): Player | null {
 function signMinimum(state: GameState, teamId: number, p: Player, rng: Rng): number {
   if (rosterCount(state, teamId) >= rosterLimit(state.phase)) return 0;
   if (atActiveMax(state, teamId, p.pos)) return 0;
-  const contract = startContractNow(state, makeContract(rng, LEAGUE_MINIMUM, 1, state.season, 0));
-  const hit = capHit(contract);
-  if (hit > teamCap(state, teamId).space) return 0;
+  const contract = startDealFor(state, teamId, makeContract(rng, LEAGUE_MINIMUM, 1, state.season, 0));
+  const hit = signingHit(state, contract);
+  if (hit > signingRoom(state, teamId)) return 0;
   p.teamId = teamId;
   p.contract = contract;
   clearRosterSlot(p);

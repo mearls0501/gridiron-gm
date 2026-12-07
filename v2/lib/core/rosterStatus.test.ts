@@ -341,13 +341,20 @@ function starterIds(st: ReturnType<typeof newGame>, teamId: number): number[] {
   const st = newGame({ seed: 1 });
   enterDraft(st);
   simEntireDraft(st);
+  const userBefore = rosterCount(st, st.userTeamId);
   const rng = new Rng(st.rngState);
   enterCampAfterDraft(st, rng);
   st.rngState = rng.state;
 
+  // Camp fill is CPU-only (playtest 2026-12-06 M1): the user's camp is theirs.
   const userN = rosterCount(st, st.userTeamId);
-  assert.ok(userN > 60, `user camp roster ${userN} should sit well above 53 toward 90`);
-  assert.ok(userN <= CAMP_ROSTER_LIMIT);
+  assert.equal(userN, userBefore, "camp fill does not sign for the user");
+  for (const t of st.teams) {
+    if (t.id === st.userTeamId) continue;
+    const n = rosterCount(st, t.id);
+    assert.ok(n > 60, `${t.abbr} camp roster ${n} should sit well above 53 toward 90`);
+    assert.ok(n <= CAMP_ROSTER_LIMIT);
+  }
   assert.equal(rosterIssues(st, st.userTeamId).filter((i) => i.kind === "overLimit").length, 0);
 
   finalizeOffseason(st);

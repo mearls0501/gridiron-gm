@@ -2,8 +2,9 @@ import { refreshTeamDepthChart } from "../core/generate";
 import { fillUserMinimum, reconcileRoster } from "../core/offseason/contracts";
 import { playerName } from "../core/ratings";
 import { Rng } from "../core/rng";
-import { capHit, formatMoney, rosterCount, teamCap } from "../core/select";
+import { formatMoney, rosterCount } from "../core/select";
 import { GameState, rosterLimit } from "../core/types";
+import { screenCap, screenCapHit } from "./resignStep";
 import { autoFixComplianceToast } from "./seasonStartGate";
 
 /**
@@ -53,13 +54,15 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
   } else {
     reconcileRoster(proposed, teamId, rng);
     proposed.rngState = rng.state;
-    toast = autoFixComplianceToast(teamCap(proposed, teamId).space);
+    toast = autoFixComplianceToast(screenCap(proposed, teamId).space);
   }
+  // The cap figure is the one the header and hub show (`screenCap`): in the
+  // tag window that is the coming league year, not the closing one.
   return {
     mode,
     state: proposed,
     changes: rosterChanges(state, proposed, teamId),
-    summary: `${rosterCount(proposed, teamId)}/${rosterLimit(proposed.phase)} active · ${formatMoney(teamCap(proposed, teamId).space)} cap space`,
+    summary: `${rosterCount(proposed, teamId)}/${rosterLimit(proposed.phase)} active · ${formatMoney(screenCap(proposed, teamId).space)} cap space`,
     toast,
   };
 }
@@ -75,10 +78,10 @@ function rosterChanges(state: GameState, proposed: GameState, teamId: number): s
     if (was && !is) {
       changes.push(`Release ${playerName(p)} (${p.pos}) to waivers.`);
     } else if (is && !was) {
-      changes.push(`Sign ${playerName(p)} (${p.pos}): ${years} yr, ${formatMoney(capHit(p.contract))} cap hit.`);
+      changes.push(`Sign ${playerName(p)} (${p.pos}): ${years} yr, ${formatMoney(screenCapHit(proposed, p))} cap hit.`);
     } else if (is && old && JSON.stringify(old.contract) !== JSON.stringify(p.contract)) {
       changes.push(
-        `Rewrite ${playerName(p)} (${p.pos}): ${formatMoney(capHit(old.contract))} → ${formatMoney(capHit(p.contract))} cap hit, ${years} yr left.`,
+        `Rewrite ${playerName(p)} (${p.pos}): ${formatMoney(screenCapHit(state, old))} → ${formatMoney(screenCapHit(proposed, p))} cap hit, ${years} yr left.`,
       );
     } else if (is && old && old.status !== p.status) {
       const slot = (s: typeof p.status) => (s === "ps" ? "practice squad" : s === "ir" ? "IR" : "active roster");
