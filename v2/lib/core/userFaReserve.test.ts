@@ -1,6 +1,8 @@
 /**
- * User FA Auto-fix holds the draft and camp bill, and a user signing whose
- * actual cap hit does not fit is refused. CPU `bestAffordable` and the
+ * User FA Auto-fix holds the draft bill (the user's own picks at slot), and
+ * a user signing whose actual cap hit does not fit is refused. Since #288
+ * nobody signs camp street bodies for the user's club, so the hold no longer
+ * reserves ~37 one-year minimums for them (follow-up to #288). CPU `bestAffordable` and the
  * #213 user rewrite ban are unchanged.
  *
  * Run: npx tsx lib/core/userFaReserve.test.ts
@@ -48,9 +50,14 @@ function pricedHold(st: GameState, teamId: number): number {
   const rng = new Rng(1);
   let rookieHits = 0;
   for (const pick of picks) rookieHits += capHit(rookieContract(st, pick.round, rng, pick.pick));
+  return rookieHits;
+}
+
+/** What the pre-fix hold added on top: a minimum for every camp street body. */
+function phantomCampBodies(st: GameState, teamId: number): number {
+  const picks = previewDraftPicks(st, st.season).filter((p) => p.teamId === teamId);
   const minHit = capHit(makeContract(new Rng(1), LEAGUE_MINIMUM, 1, st.season, 0));
-  const street = Math.max(0, CAMP_ROSTER_LIMIT - ROSTER_LIMIT - picks.length);
-  return rookieHits + street * minHit;
+  return Math.max(0, CAMP_ROSTER_LIMIT - ROSTER_LIMIT - picks.length) * minHit;
 }
 
 function reachFa(st: GameState): void {
@@ -75,8 +82,13 @@ ok("actual one-year minimum cap hit is 795000");
   const cpu = st.teams.find((t) => t.id !== id)!;
   assert.equal(userFaCampHold(st, cpu.id), 0, "CPU club is not reserved");
   const hold = userFaCampHold(st, id);
-  assert.equal(hold, pricedHold(st, id));
-  assert.ok(hold > 30 * minHit, `hold ${hold} should cover 30 camp street bodies plus rookies`);
+  assert.equal(hold, pricedHold(st, id), "the hold is the user's own rookie bill and nothing else");
+  assert.ok(phantomCampBodies(st, id) >= 25 * minHit, "the street term it dropped was 90 - 53 - picks minimums");
+  for (const phase of ["offseason-tag", "offseason-fa"] as const) {
+    st.phase = phase;
+    assert.equal(userFaCampHold(st, id), pricedHold(st, id), `${phase}: no phantom camp hold`);
+  }
+  st.phase = "offseason-fa";
   assert.equal(JSON.stringify(st.pickOwners), owners, "pricing picks writes nothing");
   assert.equal(st.rngState, rngAt, "pricing picks does not draw");
   ok(`user FA hold is ${hold}`);
@@ -139,6 +151,22 @@ ok("actual one-year minimum cap hit is 795000");
   assert.equal(rosterCount(st, id), ROSTER_LIMIT - 5);
   assert.equal(teamCap(st, id).space, before);
   ok("negative room: minimum hit is refused, book unchanged");
+}
+
+{
+  // Room above the rookie bill but under the old street hold: Auto-fix may
+  // now use it. Before, the ~$29M phantom hold refused every signing here.
+  const st = newGame({ seed: 42, startSeason: 2026 });
+  st.phase = "offseason-fa";
+  const id = st.userTeamId;
+  assert.equal(openHoles(st, id, 3), 3);
+  const hold = userFaCampHold(st, id);
+  setSpace(st, id, hold + 6_000_000);
+  assert.ok(teamCap(st, id).space < hold + phantomCampBodies(st, id), "inside the old phantom hold");
+  reconcileRoster(st, id, new Rng(st.rngState));
+  assert.equal(rosterCount(st, id), ROSTER_LIMIT, "Auto-fix fills the three holes");
+  assert.ok(teamCap(st, id).space >= hold, "and still leaves the rookie bill");
+  ok(`room ${hold + 6_000_000} over a ${hold} rookie hold: Auto-fix fills 3 holes`);
 }
 
 {
