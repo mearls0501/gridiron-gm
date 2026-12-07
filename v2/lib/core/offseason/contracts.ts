@@ -1464,18 +1464,19 @@ function userFitsCapHit(state: GameState, teamId: number): boolean {
 }
 
 /**
- * Dollars the user FA fill must leave untouched.
+ * Dollars the user FA fill must leave untouched: the user's own upcoming
+ * picks this draft, priced with `rookieContract` at the slot the current
+ * order would give them. Those rookies are signed when he picks them.
  *
- * Upcoming picks this draft, priced with `rookieContract` at the slot the
- * current order would give them, plus one real one-year minimum cap hit for
- * every camp street body those picks do not already occupy
- * (`90 − 53 − picks`). Compensatory picks that are not on the save yet are
- * not invented here — awarding them would write rows before free agency
- * finishes, and the award itself moves as signings do. `previewDraftPicks`
- * does not draw and does not write.
+ * It no longer holds a one-year minimum for every camp street body
+ * (`90 − 53 − picks`, about 37 × $795K ≈ $29M): since #288 nobody signs
+ * those bodies for the user's club, so that hold was room he had but could
+ * not spend through Auto-fix. Compensatory picks that are not on the save
+ * yet are not invented here — awarding them would write rows before free
+ * agency finishes, and the award itself moves as signings do.
+ * `previewDraftPicks` does not draw and does not write.
  *
  * Zero for every CPU club, and for the user outside the tag and FA phases.
- * Camp spends the bill; it does not reserve it a second time.
  */
 export function userFaCampHold(state: GameState, teamId: number): number {
   if (!userReservesCampBill(state, teamId)) return 0;
@@ -1488,8 +1489,7 @@ export function userFaCampHold(state: GameState, teamId: number): number {
   for (const pick of picks) {
     rookieHits += capHit(draft.rookieContract(state, pick.round, rng, pick.pick));
   }
-  const street = Math.max(0, CAMP_ROSTER_LIMIT - ROSTER_LIMIT - picks.length);
-  return rookieHits + street * minimumCapHit(state, rng);
+  return rookieHits;
 }
 
 /** Room a user signing may use. `null` means the old unguarded path. */

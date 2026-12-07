@@ -391,6 +391,11 @@ function bidFor(teamId: number, p: Player, years: number, apy: number): FaBid {
   };
 }
 
+/** The bid `placeUserBid` would write for these terms. Pure; for display. */
+export function previewUserBid(state: GameState, p: Player, years: number, apy: number): FaBid {
+  return bidFor(state.userTeamId, p, years, apy);
+}
+
 /** Cap hit of a bid. Seed is constant because `makeContract` does not consume RNG. */
 function bidCapHit(state: GameState, bid: FaBid): number {
   return capHit(makeContract(
@@ -462,6 +467,38 @@ export function userBids(state: GameState): FaBid[] {
 }
 
 /**
+ * The deterministic part of what an offer is worth to the player: money
+ * against his asking price, a guarantee premium, and the contender pull of
+ * the bidding club's last season. `offerScore` multiplies `appeal` by his
+ * own noise; nothing else enters the decision.
+ */
+export interface OfferAppeal {
+  /** `apy / asking`. */
+  money: number;
+  /** `1 + guaranteeShare × GUARANTEE_PULL`. */
+  guarantee: number;
+  /** `1 + CONTENDER_PULL × (wins / 17 − 0.5)`. */
+  contender: number;
+  /** Wins the contender pull reads (`teamOutlook`: last season, 8.5 before one). */
+  wins: number;
+  appeal: number;
+}
+
+export function offerAppeal(state: GameState, p: Player, bid: Pick<FaBid, "teamId" | "apy" | "signingBonus" | "totalValue">): OfferAppeal {
+  const asking = Math.max(1, askingPrice(state, p));
+  const money = bid.apy / asking;
+  const guaranteeShare = clamp(bid.signingBonus / Math.max(1, bid.totalValue), 0, 0.5);
+  const { wins } = teamOutlook(state, bid.teamId);
+  const winShare = clamp(wins / 17, 0, 1);
+  const guarantee = 1 + guaranteeShare * GUARANTEE_PULL;
+  const contender = 1 + CONTENDER_PULL * (winShare - 0.5);
+  return { money, guarantee, contender, wins, appeal: money * guarantee * contender };
+}
+
+/** Share of salary one projected win is worth to a free agent: `CONTENDER_PULL / 17`. */
+export const CONTENDER_PULL_PER_WIN = CONTENDER_PULL / 17;
+
+/**
  * What this offer is worth to the player.
  *
  * Money dominates, but not absolutely — a winning club buys a discount, and so
@@ -469,17 +506,38 @@ export function userBids(state: GameState): FaBid[] {
  * build a contender and the market gets cheaper.
  */
 function offerScore(state: GameState, p: Player, bid: FaBid, rng: Rng): number {
-  const asking = Math.max(1, askingPrice(state, p));
-  const money = bid.apy / asking;
+  return offerAppeal(state, p, bid).appeal * (1 + rng.normal(0, CHOICE_NOISE_SD));
+}
 
-  const guaranteeShare = clamp(bid.signingBonus / Math.max(1, bid.totalValue), 0, 0.5);
-  const { wins } = teamOutlook(state, bid.teamId);
-  const winShare = clamp(wins / 17, 0, 1);
+/**
+ * The live bid the player would take on the board right now, by
+ * `offerAppeal` (his decision without his noise). Clubs that only join when
+ * the wave resolves are not on the board yet. Ties: higher APY, lower id.
+ */
+export function leadingOfferByAppeal(state: GameState, playerId: number): { bid: FaBid; appeal: OfferAppeal } | undefined {
+  const p = state.players.find((x) => x.id === playerId);
+  if (!p) return undefined;
+  let best: { bid: FaBid; appeal: OfferAppeal } | undefined;
+  for (const b of liveBids(state)) {
+    if (b.playerId !== playerId) continue;
+    const appeal = offerAppeal(state, p, b);
+    if (!best || appeal.appeal > best.appeal.appeal
+      || (appeal.appeal === best.appeal.appeal && (b.apy > best.bid.apy || (b.apy === best.bid.apy && b.teamId < best.bid.teamId)))) {
+      best = { bid: b, appeal };
+    }
+  }
+  return best;
+}
 
-  return money
-    * (1 + guaranteeShare * GUARANTEE_PULL)
-    * (1 + CONTENDER_PULL * (winShare - 0.5))
-    * (1 + rng.normal(0, CHOICE_NOISE_SD));
+/** A user bid that lost, with both offers as the player read them. */
+export interface LostBid {
+  player: Player;
+  teamId: number;
+  years: number;
+  apy: number;
+  userBid: FaBid;
+  userAppeal: OfferAppeal;
+  winnerAppeal: OfferAppeal;
 }
 
 export interface WaveOutcome {
@@ -487,8 +545,8 @@ export interface WaveOutcome {
   signings: FaSigning[];
   /** Players the user bid on and got. */
   won: FaSigning[];
-  /** Players the user bid on and lost, with who took them and for how much. */
-  lost: { player: Player; teamId: number; years: number; apy: number }[];
+  /** Players the user bid on and lost, with who took them, for how much, and why. */
+  lost: LostBid[];
 }
 
 /**
@@ -547,6 +605,8 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     }
 
     const field = [userBid, ...rivals];
+    // Read before the signing moves anyone; `teamOutlook` draws nothing.
+    const appeals = new Map(field.map((b) => [b, offerAppeal(state, p, b)]));
     const scored = field.map((b) => ({ b, s: offerScore(state, p, b, rng) }));
     scored.sort((a, b) => b.s - a.s);
     const winner = scored[0].b;
@@ -560,7 +620,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     assignJerseyOnJoin(state, p);
     const rec = { player: p, teamId: winner.teamId, years: winner.years, apy: winner.apy };
     if (winner.teamId === state.userTeamId) out.won.push(rec);
-    else out.lost.push(rec);
+    else out.lost.push({ ...rec, userBid, userAppeal: appeals.get(userBid)!, winnerAppeal: appeals.get(winner)! });
 
     state.log.push({
       season: state.season, week: state.week, kind: "transaction",

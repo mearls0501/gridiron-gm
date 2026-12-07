@@ -29,6 +29,8 @@ import {
 import { ContractFinancials } from "@/components/ContractFinancials";
 import { planFreeAgentOffer, type FreeAgentPlan } from "@/lib/view/contractProposal";
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
+import { bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
+import type { LostBid } from "@/lib/core/offseason/freeAgency";
 
 /**
  * The free agent market.
@@ -67,6 +69,8 @@ interface WaveSigning {
   team: string;
   years: number;
   apy: number;
+  /** Lost bids only: why he chose the other club (`lostBidReason`). */
+  why?: string;
 }
 
 export default function FreeAgencyPage() {
@@ -82,7 +86,7 @@ export default function FreeAgencyPage() {
   const [showAll, setShowAll] = useState(false);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [review, setReview] = useState<
-    { plan: FreeAgentPlan; rev: number; name: string; years: number; apy: number } | null
+    { plan: FreeAgentPlan; rev: number; playerId: number; name: string; years: number; apy: number } | null
   >(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -183,7 +187,7 @@ export default function FreeAgencyPage() {
       return;
     }
     const apy = Math.round(apyM * 1_000_000);
-    setReview({ plan: planFreeAgentOffer(state, p.id, years, apy), rev, name: playerName(p), years, apy });
+    setReview({ plan: planFreeAgentOffer(state, p.id, years, apy), rev, playerId: p.id, name: playerName(p), years, apy });
   }
 
   function closeReview() {
@@ -231,7 +235,10 @@ export default function FreeAgencyPage() {
       });
       captured = outcome.signings.map(toRow);
       won = outcome.won.map(toRow);
-      lost = outcome.lost.map(toRow);
+      lost = outcome.lost.map((sg: LostBid, i) => ({
+        ...toRow(sg, i),
+        why: lostBidReason(sg, s.teams[sg.teamId].abbr),
+      }));
 
       // The headline is whatever happened to the user's own bids. Losing a
       // player you bid on is the thing worth telling him about; the rest of the
@@ -239,10 +246,10 @@ export default function FreeAgencyPage() {
       if (lost.length > 0) {
         const first = lost[0];
         const terms = `${first.years}yr / ${formatMoney(first.apy)}`;
-        const line = `${first.name} signed with ${first.team} — ${terms}`;
+        const line = `${first.name} ${first.why} — ${terms}`;
         return lost.length === 1
           ? line
-          : `You were outbid on ${lost.length} players — ${line}`;
+          : `You lost ${lost.length} bids — ${line}`;
       }
       if (won.length > 0) {
         return won.length === 1
@@ -411,11 +418,11 @@ export default function FreeAgencyPage() {
 
       {lastWave && lastWave.lost.length > 0 && (
         <Card
-          title="You were outbid"
-          subtitle="These players chose somewhere else. Money is not the only thing they weigh."
+          title="Bids you lost"
+          subtitle="Each player took the offer he valued most: money against his asking price, how much is up front, and the club's last-season record."
           padded={false}
         >
-          <Table head={["Player", "Pos", "OVR", "Signed with", "Years", "Per Year"]}>
+          <Table head={["Player", "Pos", "OVR", "Signed with", "Years", "Per Year", "Why"]}>
             {lastWave.lost.map((sg) => (
               <Row key={`lost-${sg.key}`}>
                 <Cell align="left" className="font-medium">{sg.name}</Cell>
@@ -428,6 +435,7 @@ export default function FreeAgencyPage() {
                 <Cell className="font-medium">{sg.team}</Cell>
                 <Cell>{sg.years}</Cell>
                 <Cell>{formatMoney(sg.apy)}</Cell>
+                <Cell align="left" className="text-xs text-[var(--color-muted)] whitespace-normal min-w-[220px]">{sg.why}</Cell>
               </Row>
             ))}
           </Table>
@@ -507,7 +515,7 @@ export default function FreeAgencyPage() {
           />
           {faPhase && (
             <span className="text-xs text-[var(--color-faint)]">
-              Leading bid — rivals may counter when you bid.
+              Leading offer — the bid he would take now: money, how much is up front, and the club&apos;s record. Rivals may still counter.
             </span>
           )}
           {(query || pos !== "ALL" || sortKey !== "ovr") && (
@@ -546,12 +554,12 @@ export default function FreeAgencyPage() {
             }
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", "Asking", <span key="bid" title="Rivals may counter when you bid.">Leading bid</span>, "Sug. Yrs", ""]}>
+          <Table head={["Player", "Pos", "Age", "OVR", "Asking", <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]}>
             {visible.map((p) => {
               const asking = askingPrice(state, p);
-              const bid = cpuBids
-                .filter((b) => b.playerId === p.id)
-                .sort((a, b) => b.apy - a.apy || a.teamId - b.teamId)[0];
+              const lead = cpuBids.some((b) => b.playerId === p.id) || myBids.some((b) => b.playerId === p.id)
+                ? leadingOfferCell(state, p.id)
+                : null;
               const mine = myBids.find((b) => b.playerId === p.id);
               const editing = offer?.playerId === p.id;
               const total = editing
@@ -572,10 +580,10 @@ export default function FreeAgencyPage() {
                   <Cell className={cx(asking > cap.space && "text-[var(--color-bad)]")}>
                     {formatMoney(asking)}
                   </Cell>
-                  <Cell className={bid ? "text-[var(--color-accent)]" : "text-[var(--color-faint)]"}>
-                    {bid
-                      ? `${state.teams[bid.teamId]?.abbr ?? "CPU"} ${formatMoney(bid.apy)}`
-                      : "—"}
+                  <Cell
+                    className={lead ? (lead.mine ? "text-[var(--color-good)]" : "text-[var(--color-accent)]") : "text-[var(--color-faint)]"}
+                  >
+                    {lead ? <span title={lead.title}>{lead.text}</span> : "—"}
                   </Cell>
                   <Cell className="text-[var(--color-muted)]">{deskSuggestedYears(state, p)}</Cell>
                   <Cell>
@@ -674,6 +682,11 @@ export default function FreeAgencyPage() {
           {review.plan.ok ? (
             <>
               <p className="text-sm">{review.plan.message}</p>
+              {review.plan.bidding && (
+                <p className="text-sm text-[var(--color-muted)]" data-fa-pull-note>
+                  {bidPullNote(state, review.playerId, review.years, review.apy)}
+                </p>
+              )}
               {review.plan.bidding && review.plan.reserved > 0 && (
                 <p className="text-sm">Your other outstanding bids hold {formatMoney(review.plan.reserved)} of room.</p>
               )}
