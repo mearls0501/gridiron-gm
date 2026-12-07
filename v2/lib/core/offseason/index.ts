@@ -228,7 +228,8 @@ export function simEntireDraft(state: GameState): void {
 
 /**
  * Close the priority UDFA window and enter camp. Remaining undrafted
- * hit the street; every club fills toward 90. Board cap of 4 is unchanged.
+ * hit the street; every CPU club fills toward 90. The user's roster and cap
+ * are left as the user left them. Board cap of 4 is unchanged.
  */
 export function enterCampAfterDraft(state: GameState, rng: Rng): number {
   dropSpentInboxOffers(state);
