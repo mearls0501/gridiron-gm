@@ -1,4 +1,4 @@
-import { reconcileDepthOrder } from "./generate";
+import { compareDepth, positionIsManual, reconcileDepthOrder } from "./generate";
 import { GameState, Player, Position, Team } from "./types";
 
 /**
@@ -34,6 +34,26 @@ export function positionOrders(state: GameState): (team: Team, pos: Position) =>
     orders.set(key, out);
     return out;
   };
+}
+
+/**
+ * A player's slot with injury-driven demotion undone. The automatic sort
+ * (`compareDepth`) drops a hurt player below every healthy teammate, and the
+ * stored chart keeps him there until the first refresh after he heals. At a
+ * position the refresh still sorts automatically, this is the better of his
+ * nominal slot and the slot that sort would give him healthy against the
+ * current room. A hand-ordered position never moves anyone for an injury, so
+ * it reads as ordered. -1 when he holds no slot. Pure.
+ */
+export function healthyIndex(
+  orders: ReturnType<typeof positionOrders>, team: Team, p: Player,
+): number {
+  const order = orders(team, p.pos);
+  const nominal = order.findIndex((member) => member.id === p.id);
+  if (nominal < 0 || positionIsManual(team, p.pos)) return nominal;
+  const healthy: Player = { ...p, injuryWeeks: 0 };
+  const ahead = order.filter((member) => member.id !== p.id && compareDepth(member, healthy) < 0).length;
+  return Math.min(nominal, ahead);
 }
 
 /** One-off read of a single position's nominal order. */
