@@ -188,5 +188,6 @@ export function seasonReviewFiringWarning(state: GameState): string | null {
   if (state.phase !== "offseason-recap") return null;
   const read = jobSecurityRead(state);
   if (!read || read.level !== "fire") return null;
-  return `Continuing fires you: ${read.detail}`;
+  const job = ownerJobView(state, state.userTeamId)!;
+  return `Continuing fires you. ${ruleLine(job, job.seasonsWithGm)}: ${one(Math.round(job.weightedWins * 10) / 10)} wins against a bar of ${job.bar.toFixed(1)}. Then you take an open chair or retire the save.`;
 }
