@@ -23,7 +23,11 @@ import { Scheme, SCHEMES, schemeFor } from "./staff";
  * The board rank is the department's order of its own blends. Consensus is
  * the media's order of the public blends. Both ranks weight surplus ability
  * by the same square-root positional value the CPU board uses, so a kicker
- * does not sort with a quarterback of the same grade. They share a shade
+ * does not sort with a quarterback of the same grade, plus a display-only
+ * specialist discount so a kicker rarely grades inside two rounds. Consensus
+ * is centred on `consensusScore`, the number CPU clubs anchor their draft
+ * reads to, so the media board and the actual draft describe the same
+ * market. They share a shade
  * vocabulary and nothing else, so a shallow file can disagree without
  * anyone printing OVR.
  *
@@ -85,7 +89,30 @@ function positionWeighted(
   const ovr = (i.ovrLow + i.ovrHigh) / 2;
   const room = Math.max(0, (i.potLow + i.potHigh) / 2 - ovr);
   const upside = room * (0.18 + 0.5 * 0.30);
-  return Math.max(1, ovr - REPLACEMENT_OVR + upside) * Math.sqrt(POSITION_VALUE[pos]);
+  return Math.max(1, ovr - REPLACEMENT_OVR + upside) * Math.sqrt(POSITION_VALUE[pos]) *
+    (SPECIALIST_BOARD_DISCOUNT[pos] ?? 1);
+}
+
+/**
+ * Extra board discount for kickers and punters. Ranking and display only.
+ *
+ * The square root of POSITION_VALUE still let a high-grade specialist sort
+ * into round two. Real clubs take two to four specialists a year, almost all
+ * on day three, and the CPU here only drafts one into an empty room
+ * (`cpuPick`). This weight puts the best specialist in a class around the
+ * middle rounds and keeps them out of the top 64. CPU draft logic does not
+ * read it.
+ */
+export const SPECIALIST_BOARD_DISCOUNT: Partial<Record<Position, number>> = { K: 0.5, P: 0.5 };
+
+/**
+ * The public consensus value of a prospect — the number the media board is
+ * ordered by. Centred on `consensusScore` (the CPU's anchor) through
+ * `publicIntel`. The draft list, the consensus column and the future-class
+ * sheet all sort by this one number.
+ */
+export function consensusValue(state: GameState, p: Player): number {
+  return positionWeighted(publicIntel(state, p), p.pos);
 }
 
 function rankMap(pool: Player[], value: (p: Player) => number): Map<number, number> {
@@ -104,7 +131,7 @@ function rankMap(pool: Player[], value: (p: Player) => number): Map<number, numb
  */
 export function gradeContext(state: GameState, pool: Player[]): GradeContext {
   return {
-    market: rankMap(pool, (q) => positionWeighted(publicIntel(state, q), q.pos)),
+    market: rankMap(pool, (q) => consensusValue(state, q)),
     department: rankMap(pool, (q) => positionWeighted(getIntel(state, q), q.pos)),
   };
 }
