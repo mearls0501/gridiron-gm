@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { Rng } from "@/lib/core/rng";
-import { playerName, POSITION_VALUE } from "@/lib/core/ratings";
+import { playerName } from "@/lib/core/ratings";
 import {
   UDFA_SIGNINGS_MAX,
   acceptClockOffer,
@@ -52,6 +52,7 @@ import {
   boardGrade,
   boardLean,
   consensusGrade,
+  consensusValue,
   gradeContext,
   prospectReports,
   prospectTraits,
@@ -121,17 +122,6 @@ const POS_OPTIONS: { value: Position | "ALL"; label: string }[] = [
   ...POSITIONS.map((p) => ({ value: p as Position | "ALL", label: p })),
 ];
 
-/** Midpoint of the scouted band. Never falls back to the true rating. */
-function bandMid(p: Player): number {
-  if (p.scoutedOvrLow == null || p.scoutedOvrHigh == null) return 0;
-  return (p.scoutedOvrLow + p.scoutedOvrHigh) / 2;
-}
-
-function bandWidth(p: Player): number {
-  if (p.scoutedOvrLow == null || p.scoutedOvrHigh == null) return 99;
-  return p.scoutedOvrHigh - p.scoutedOvrLow;
-}
-
 export default function DraftPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
@@ -171,10 +161,8 @@ export default function DraftPage() {
           p.teamId === null &&
           !p.retired
       )
-      .sort(
-        (a, b) =>
-          bandMid(b) * POSITION_VALUE[b.pos] - bandMid(a) * POSITION_VALUE[a.pos]
-      );
+      // Same public consensus order as draftBoard() — never the legacy band.
+      .sort((a, b) => consensusValue(state, b) - consensusValue(state, a) || a.id - b.id);
     // rev changes on every mutation; the state object itself is mutated in place.
   }, [state, rev]);
 
@@ -1330,7 +1318,6 @@ export default function DraftPage() {
         ) : (
           <Table head={boardHead}>
             {visible.map((p) => {
-              const width = bandWidth(p);
               const windowOpen = windowMethods.includes(defaultMethod)
                 && (defaultMethod !== "privateWorkout" || cal.visitsRemaining > 0);
               const atCap = methodAtCap(state, p.id, defaultMethod);

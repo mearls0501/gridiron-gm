@@ -13,6 +13,7 @@ import { appendPickOwners, dropSpentInboxOffers, ensurePickInventory, executeTra
 import { TradeAsset, TradeOffer } from "../types";
 import { consensusScore, cpuExpectedView, cpuProspectView, cpuSchemeFitBelief, generateProspectProfile, riskDiscount } from "../scouting";
 import { creditUserDraft } from "../scoutStaff";
+import { consensusValue } from "../scouting-reports";
 import { NEUTRAL_SHARE, share } from "../staff";
 
 /**
@@ -928,14 +929,11 @@ export function draftBoard(state: GameState, sortBy: "board" | "pos" = "board"):
   const d = state.draft;
   if (!d) return [];
   const pool = availableProspects(state, d.season);
-  const mid = (p: Player) =>
-    p.scoutedOvrLow != null && p.scoutedOvrHigh != null
-      ? (p.scoutedOvrLow + p.scoutedOvrHigh) / 2
-      : 50;
-  // Positional value nudges the board; it must not multiply it. Multiplying put
-  // every quarterback above every other prospect regardless of grade, which
-  // reads as a broken board rather than a premium on the position.
-  const boardScore = (p: Player) => mid(p) + (POSITION_VALUE[p.pos] - 1) * 4;
+  // Public consensus order — the same value the Consensus column ranks by,
+  // centred on `consensusScore`, the CPU's anchor. Never the legacy
+  // `scoutedOvr*` band: `makePick` wipes it, and it is not what clubs draft on.
+  const value = new Map(pool.map((p) => [p.id, consensusValue(state, p)]));
+  const boardScore = (p: Player) => value.get(p.id) ?? 0;
   const sorted = pool.slice().sort((a, b) => {
     if (sortBy === "pos" && a.pos !== b.pos) return a.pos.localeCompare(b.pos);
     return boardScore(b) - boardScore(a) || a.id - b.id;

@@ -133,11 +133,3 @@ export function ovrTier(ovr: number): { label: string; tone: string } {
 export function playerName(p: Player): string {
   return `${p.firstName} ${p.lastName}`;
 }
-
-/** What the user is allowed to see for a prospect: a band, not the truth. */
-export function displayedOvr(p: Player): string {
-  if (!p.prospect) return String(p.ovr);
-  if (p.scoutedOvrLow == null || p.scoutedOvrHigh == null) return "?";
-  if (p.scoutedOvrHigh - p.scoutedOvrLow <= 2) return String(Math.round((p.scoutedOvrLow + p.scoutedOvrHigh) / 2));
-  return `${p.scoutedOvrLow}-${p.scoutedOvrHigh}`;
-}
