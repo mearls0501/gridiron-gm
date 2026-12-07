@@ -465,7 +465,7 @@ function depthSlot(p: Player): number {
 }
 
 /** Injured, IR, and PS fall to the bottom. Rating breaks the rest. Id is stable. */
-function compareDepth(a: Player, b: Player): number {
+export function compareDepth(a: Player, b: Player): number {
   const as = depthSlot(a);
   const bs = depthSlot(b);
   if (as !== bs) return as - bs;
@@ -520,7 +520,7 @@ export function reconcileDepthOrder(roster: readonly Player[], stored: readonly 
  * A legacy manual flag with no position list freezes every position's
  * relative order. A list freezes only the positions the user moved.
  */
-function positionIsManual(team: Team, pos: Position): boolean {
+export function positionIsManual(team: Team, pos: Position): boolean {
   if (!team.depthChartManual) return false;
   const listed = team.depthChartManualAt;
   if (!listed || listed.length === 0) return true;

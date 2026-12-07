@@ -1,4 +1,4 @@
-import { positionOrders } from "./depthChart";
+import { healthyIndex, positionOrders } from "./depthChart";
 import { marketApy } from "./generate";
 import { playerName } from "./ratings";
 import { Rng } from "./rng";
@@ -178,11 +178,41 @@ export function moneyDiscontent(state: GameState, p: Player): boolean {
   return payRatio(state, p) < HOLDOUT_PAY;
 }
 
+/**
+ * Starting role at healthy standing (`healthyIndex`): an injury-driven
+ * demotion is not a loss of role, whether he is still hurt or has healed
+ * and the chart has not refreshed yet. Role complaints and their
+ * resolution read this; holdout eligibility and cover keep `isStarter`.
+ */
+export function holdsRole(state: GameState, p: Player, orders: RoleOrders = positionOrders(state)): boolean {
+  if (isStarter(state, p, orders)) return true;
+  if (p.teamId === null) return false;
+  const team = state.teams[p.teamId];
+  if (!team) return false;
+  const i = healthyIndex(orders, team, p);
+  return i >= 0 && i < STARTERS[p.pos];
+}
+
+/**
+ * "CB2 when healthy" for a player whose nominal slot is not a starting one
+ * only because of an injury (`holdsRole` without `isStarter`); "" otherwise.
+ */
+export function healthySlotNote(state: GameState, p: Player, orders: RoleOrders = positionOrders(state)): string {
+  if (p.teamId === null || isStarter(state, p, orders)) return "";
+  const team = state.teams[p.teamId];
+  if (!team) return "";
+  const i = healthyIndex(orders, team, p);
+  if (i < 0 || i >= STARTERS[p.pos]) return "";
+  return `${p.pos}${i + 1} ${p.injuryWeeks > 0 ? "when healthy" : "at the next depth refresh"}`;
+}
+
 export function roleDiscontent(state: GameState, p: Player, orders?: RoleOrders): boolean {
   if (!rostered(p) || p.yearsPro < 2) return false;
   if (p.ovr < TRADE_OVR) return false;
+  // A hurt player is not asking for snaps he cannot play.
+  if (p.injuryWeeks > 0) return false;
   const roles = orders ?? positionOrders(state);
-  if (isStarter(state, p, roles)) return false;
+  if (holdsRole(state, p, roles)) return false;
   const last = lastStarterOvr(state, p, roles);
   return last > 0 && p.ovr + TRADE_OVR_GAP >= last;
 }
@@ -212,8 +242,37 @@ function demandResolved(state: GameState, p: Player, orders: RoleOrders): boolea
   if (p.teamId === null || p.retired || p.prospect) return true;
   if (psy.teamId !== undefined && psy.teamId !== p.teamId) return true;
   if (psy.holdout && !moneyDiscontent(state, p) && payRatio(state, p) >= HOLDOUT_PAY + 0.08) return true;
-  if (psy.tradeRequest && isStarter(state, p, orders) && !moneyDiscontent(state, p)) return true;
+  if (psy.tradeRequest && openReason(state, p, orders) === null) return true;
   return false;
+}
+
+/**
+ * The reason a live demand is still open right now: exactly the tests
+ * `demandResolved` reads, so the desk names what is actually blocking it.
+ * A trade request needs a starting role (`holdsRole`) and pay out of
+ * `moneyDiscontent`; a holdout is only ever about pay. Null when nothing
+ * blocks it any more: it clears at the next evaluation. Read-only; the
+ * reason recorded at filing is history and is not rewritten.
+ */
+export function openReason(state: GameState, p: Player, orders?: RoleOrders): PsychReason | null {
+  const psy = p.psychology;
+  if (!psy || !liveDemand(p)) return null;
+  const money = moneyDiscontent(state, p);
+  if (psy.holdout) return money || payRatio(state, p) < HOLDOUT_PAY + 0.08 ? "money" : null;
+  const role = !holdsRole(state, p, orders ?? positionOrders(state));
+  if (money && role) return "roleAndMoney";
+  if (money) return "money";
+  if (role) return "role";
+  return null;
+}
+
+/** Desk wording for a live demand's open reason (`openReason`). */
+export function openReasonLabel(state: GameState, p: Player, orders?: RoleOrders): string {
+  const reason = openReason(state, p, orders);
+  if (reason) return reasonLabel(reason);
+  return p.psychology?.holdout
+    ? "is now paid to his market; the holdout ends at the next evaluation"
+    : "now has the role and pay he asked for; the request clears at the next evaluation";
 }
 
 function clearDemand(p: Player): void {
@@ -407,10 +466,12 @@ export function holdoutDetail(state: GameState, p: Player): string {
 }
 
 export function tradeRequestDetail(state: GameState, p: Player): string {
-  const reason = p.psychology?.reason ?? psychReason(state, p) ?? "role";
-  const i = chartIndex(state, p);
-  const slot = i >= 0 ? `${p.pos}${i + 1}` : p.pos;
-  return `${playerName(p)} (${p.pos}, ${p.ovr} OVR) is ${slot} and ${reasonLabel(reason)}.`;
+  const orders = positionOrders(state);
+  const reason = liveDemand(p) ? openReasonLabel(state, p, orders) : reasonLabel(psychReason(state, p, orders) ?? "role");
+  const i = chartIndex(state, p, orders);
+  const note = healthySlotNote(state, p, orders);
+  const slot = `${i >= 0 ? `${p.pos}${i + 1}` : p.pos}${note ? ` (${note})` : ""}`;
+  return `${playerName(p)} (${p.pos}, ${p.ovr} OVR) is ${slot} and ${reason}.`;
 }
 
 export function demandNearDeadline(state: GameState): boolean {

@@ -11,7 +11,7 @@ import { buildBriefing } from "./season/briefing";
 import { advance, startRegularSeason } from "./season/engine";
 import { advanceOffseason, signPlayer } from "./offseason";
 import { Rng } from "./rng";
-import { depthList } from "./generate";
+import { depthList, refreshDepthCharts } from "./generate";
 import { nominalOrder, positionOrders } from "./depthChart";
 import { playOutPreseason } from "./preseason";
 import {
@@ -524,6 +524,107 @@ for (const userTeamId of [4, 0]) {
   plantDemand(st, cpu.id, "holdout", "money");
   assert.equal(unavailableDemandStarters(st).has(cpu.id), false, "another club's holdout is not the user's");
   ok("unavailableDemandStarters: starter vs backup, injured holdout, pure read");
+}
+
+// ---- M5: an injury-driven demotion is not a loss of role ------------------
+// The automatic sort drops a hurt starter to the bottom of his room. Neither
+// the injury nor the stale chart after he heals may file a role request, and
+// a role request already open on those grounds clears once he holds the role.
+function injuryFixture(seed: number) {
+  const st = newGame({ seed, userTeamId: 4 });
+  startRegularSeason(st);
+  const team = st.teams[4];
+  team.depthChartManual = false; delete team.depthChartManualAt;
+  const room = st.players.filter(p => p.teamId === 4 && p.pos === "CB" && !p.retired && !p.prospect);
+  assert.ok(room.length >= STARTERS.CB + 2, "fixture needs a full CB room");
+  st.players = room; // Isolate the evaluation from league-wide caps.
+  const [p, ...rest] = room;
+  for (const q of room) { delete q.psychology; delete q.status; q.injuryWeeks = 0; q.yearsPro = 5; }
+  rest.forEach((q, i) => { q.ovr = 79 - i; });
+  p.ovr = 82; p.draftedRound = null;
+  // Paid well above his market: only role can make him unhappy.
+  p.contract = { years: 3, yearsRemaining: 3, baseSalary: [60_000_000, 60_000_000, 60_000_000],
+    signingBonus: 0, bonusProrationYears: 3, signedSeason: st.season, guaranteedYears: 0 };
+  refreshDepthCharts(st);
+  assert.equal(isStarter(st, p), true, "healthy, he is CB1");
+  return { st, team, p };
+}
+{
+  const { st, team, p } = injuryFixture(42);
+  p.injuryWeeks = 8; p.injuryDesc = "Foot fracture";
+  refreshDepthCharts(st);
+  assert.equal(team.depthChart.CB[team.depthChart.CB.length - 1], p.id, "the auto sort drops him to the bottom");
+  assert.equal(isStarter(st, p), false, "nominally demoted");
+  assert.equal(roleDiscontent(st, p), false, "a hurt starter has no role complaint");
+  assert.equal(psychReason(st, p), null);
+  const parent = st.rngState;
+  for (let week = 1; week <= 18; week++) {
+    st.week = week; delete st.psychTick; runPsychology(st);
+    assert.ok(!p.psychology?.tradeRequest, `no role request while hurt (week ${week})`);
+  }
+  // Healed but the chart has not refreshed yet: still not a loss of role.
+  p.injuryWeeks = 0; p.injuryDesc = null;
+  assert.equal(isStarter(st, p), false, "stale chart still lists him at the bottom");
+  assert.equal(roleDiscontent(st, p), false, "healed, awaiting the refresh: no role complaint");
+  assert.match(tradeRequestDetail(st, p), /is CB\d+ \(CB1 at the next depth refresh\)/);
+  for (let week = 1; week <= 18; week++) {
+    st.season++; st.week = week; delete st.psychTick; runPsychology(st);
+    assert.ok(!p.psychology?.tradeRequest, `no role request on the stale chart (eval ${week})`);
+  }
+  assert.equal(st.rngState, parent, "psychology never touches the parent stream");
+  ok("injury-driven demotion: no role request while hurt or before the refresh");
+}
+{
+  // A role request filed during an injury (older saves, e.g. the playtest's
+  // Tanner Robinson Jr.) clears once he holds the role at healthy standing.
+  const { st, p } = injuryFixture(7);
+  p.injuryWeeks = 5;
+  refreshDepthCharts(st);
+  plantDemand(st, p.id, "tradeRequest", "role");
+  assert.match(tradeRequestDetail(st, p), /\(CB1 when healthy\)/);
+  st.week = 2; delete st.psychTick; runPsychology(st);
+  assert.equal(p.psychology?.tradeRequest, false, "role restored at healthy standing: the request clears");
+  ok("a role request filed on an injury demotion clears once the role is restored");
+}
+{
+  // A genuinely buried player still complains, and his request clears when the
+  // GM restores the role (hand-ordered chart: injury plays no part).
+  const { st, team, p } = injuryFixture(11);
+  team.depthChart.CB = [...team.depthChart.CB.filter(id => id !== p.id), p.id];
+  team.depthChartManual = true; team.depthChartManualAt = ["CB"];
+  assert.equal(roleDiscontent(st, p), true, "healthy and benched by the GM: a real role complaint");
+  plantDemand(st, p.id, "tradeRequest", "role");
+  st.week = 2; delete st.psychTick; runPsychology(st);
+  assert.equal(p.psychology?.tradeRequest, true, "still benched: still open");
+  assert.match(tradeRequestDetail(st, p), /wants a starting role/);
+  team.depthChart.CB = [p.id, ...team.depthChart.CB.filter(id => id !== p.id)];
+  st.week = 3; delete st.psychTick; runPsychology(st);
+  assert.equal(p.psychology?.tradeRequest, false, "role restored: the request clears");
+  ok("a real benching still files and clears when the role is restored");
+}
+
+// ---- M4: the shown reason is the one keeping the request open --------------
+{
+  const { st, p } = injuryFixture(42);
+  // Filed for role, now CB1 but paid well under his market: pay keeps it open.
+  p.contract = { years: 3, yearsRemaining: 3, baseSalary: [900_000, 900_000, 900_000],
+    signingBonus: 0, bonusProrationYears: 3, signedSeason: st.season, guaranteedYears: 0 };
+  assert.equal(isStarter(st, p), true);
+  assert.equal(moneyDiscontent(st, p), true, "fixture is underpaid");
+  plantDemand(st, p.id, "tradeRequest", "role");
+  st.week = 2; delete st.psychTick; runPsychology(st);
+  assert.equal(p.psychology?.tradeRequest, true, "pay keeps the request open");
+  assert.match(tradeRequestDetail(st, p), /is CB1 and wants to be paid with the market\./);
+  assert.doesNotMatch(tradeRequestDetail(st, p), /starting role/);
+  // Benched as well: both reasons, and the text follows.
+  const team = st.teams[4];
+  team.depthChart.CB = [...team.depthChart.CB.filter(id => id !== p.id), p.id];
+  team.depthChartManual = true; team.depthChartManualAt = ["CB"];
+  assert.match(tradeRequestDetail(st, p), /wants snaps and a new deal/);
+  // Paid but still benched: back to role.
+  p.contract.baseSalary = [60_000_000, 60_000_000, 60_000_000];
+  assert.match(tradeRequestDetail(st, p), /wants a starting role/);
+  ok("tradeRequestDetail names the reason keeping the request open, and follows it");
 }
 
 console.log("ok    psychology people layer");

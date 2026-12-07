@@ -1,7 +1,9 @@
-import { GameState, Player, STARTERS, TRADE_DEADLINE_WEEK } from "../core/types";
+import { GameState, Player, PsychReason, STARTERS, TRADE_DEADLINE_WEEK } from "../core/types";
 import { positionOrders } from "../core/depthChart";
 import { hasUpcomingUserGame, availabilityReason } from "../core/franchiseContext";
-import { HOLDOUT_AUTO_REPORT_WEEKS, holdoutElapsedWeeks, isHoldoutInactive, reasonLabel } from "../core/psychology";
+import {
+  HOLDOUT_AUTO_REPORT_WEEKS, healthySlotNote, holdoutElapsedWeeks, isHoldoutInactive, openReason, openReasonLabel,
+} from "../core/psychology";
 import { isActiveRoster } from "../core/select";
 import { tradeWindowOpen } from "../core/trades";
 import { isOnBye } from "../core/season/engine";
@@ -20,7 +22,10 @@ export interface WeeklyDemand {
   filed: string;
   /** Nominal depth slot, e.g. "QB1 · starting slot". */
   role: string;
+  /** What keeps it open right now (`openReason`), not the filing reason. */
   reason: string;
+  /** Machine form of `reason`; null once role and pay are met. Drives the row actions. */
+  reasonKind: PsychReason | null;
   /** This week's availability cost, including IR / bye / phase notes. */
   cost: string;
   /** Auto-report clock ("week N of 4" as a remaining count) or trade-window note. */
@@ -48,7 +53,8 @@ export function weeklyDemands(state: GameState): WeeklyDemand[] {
     const known = psy.filedSeason !== undefined && psy.filedWeek !== undefined;
     const fresh = known && psy.filedSeason === state.season && psy.filedWeek === state.week;
     const i = orders(team, p.pos).findIndex((member) => member.id === p.id);
-    const role = `${i >= 0 ? `${p.pos}${i + 1}` : "Off depth chart"}${i >= 0 && i < STARTERS[p.pos] ? " · starting slot" : ""}`;
+    const note = healthySlotNote(state, p, orders);
+    const role = `${i >= 0 ? `${p.pos}${i + 1}` : "Off depth chart"}${i >= 0 && i < STARTERS[p.pos] ? " · starting slot" : note ? ` · ${note}` : ""}`;
     const inactive = held && isActiveRoster(p);
     const gamesAhead = hasUpcomingUserGame(state);
     let cost = psy.holdout
@@ -70,12 +76,25 @@ export function weeklyDemands(state: GameState): WeeklyDemand[] {
     return [{
       player: p, kind: psy.holdout ? "holdout" : "tradeRequest", fresh,
       filed: known ? `${psy.filedSeason} · ${psy.filedWeek === 0 ? "preseason" : `Week ${psy.filedWeek}`}` : "Filing date unrecorded",
-      role, reason: psy.reason ? reasonLabel(psy.reason) : "Reason unrecorded", cost, clock,
+      role, reason: openReasonLabel(state, p, orders), reasonKind: openReason(state, p, orders), cost, clock,
       urgent: inactive && gamesAhead,
       // No per-player decision ledger yet (D6), so nothing is claimed here.
       recordedGames: null,
     }];
   }).sort((a, b) => Number(b.urgent) - Number(a.urgent) || Number(b.fresh) - Number(a.fresh) || a.player.id - b.player.id);
+}
+
+/**
+ * Which levers a demand row offers, from what keeps it open (`reasonKind`):
+ * pay (extension / finances) and role (depth chart). A holdout offers both:
+ * its contract, and cover for the starter it sidelines.
+ */
+export function demandLevers(d: Pick<WeeklyDemand, "kind" | "reasonKind">): { pay: boolean; role: boolean } {
+  if (d.kind === "holdout") return { pay: true, role: true };
+  return {
+    pay: d.reasonKind === "money" || d.reasonKind === "roleAndMoney",
+    role: d.reasonKind === "role" || d.reasonKind === "roleAndMoney",
+  };
 }
 
 /** User players whose holdout auto-reported at this week's evaluation. Pure. */

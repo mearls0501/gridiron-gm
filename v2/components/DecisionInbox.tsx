@@ -6,7 +6,7 @@ import { TRADE_DEADLINE_WEEK } from "@/lib/core/types";
 import { playerName } from "@/lib/core/ratings";
 import { isOfficeExtensionEligible } from "@/lib/core/offseason/contracts";
 import { tradeWindowOpen } from "@/lib/core/trades";
-import { reportedThisWeek, weeklyDemands, type WeeklyDemand } from "@/lib/view/weeklyAttention";
+import { demandLevers, reportedThisWeek, weeklyDemands, type WeeklyDemand } from "@/lib/view/weeklyAttention";
 import { Card, Empty, cx } from "@/components/ui";
 import { ContractProposalButton } from "./ContractProposalButton";
 
@@ -142,9 +142,10 @@ function DemandGroup({ title, state, rows }: { title: string; state: GameState; 
 function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDemand }) {
   const p = d.player;
   const holdout = d.kind === "holdout";
-  // A role complaint is not settled by money alone; offer the extension for
-  // holdouts and pay-driven requests.
-  const extend = (holdout || p.psychology?.reason !== "role") && isOfficeExtensionEligible(state, p);
+  // Actions follow what keeps the demand open now (`openReason`), not the
+  // filing reason: a role complaint is not settled by money, nor pay by a role.
+  const { pay, role } = demandLevers(d);
+  const extend = pay && isOfficeExtensionEligible(state, p);
   return (
     <div className="px-4 py-3 space-y-1.5 text-xs" data-demand-player={p.id} data-demand-kind={d.kind}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -174,19 +175,27 @@ function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDeman
       )}
       <div className="flex flex-wrap gap-x-4 gap-y-2 items-center pt-1">
         {extend && <ContractProposalButton kind="meet-asking" playerId={p.id} label="Review extension" />}
-        <Link href="/finances" className="text-[var(--color-accent)] hover:underline">
-          {holdout ? "Review contract" : "Review pay"} →
-        </Link>
-        <Link href="/depth-chart" className="text-[var(--color-accent)] hover:underline">
-          {holdout ? "Review cover" : "Review role"} →
-        </Link>
+        {pay && (
+          <Link href="/finances" className="text-[var(--color-accent)] hover:underline">
+            {holdout ? "Review contract" : "Review pay"} →
+          </Link>
+        )}
+        {role && (
+          <Link href="/depth-chart" className="text-[var(--color-accent)] hover:underline">
+            {holdout ? "Review cover" : "Review role"} →
+          </Link>
+        )}
         {tradeWindowOpen(state) && (
           <Link href="/trades" className="text-[var(--color-accent)] hover:underline">Explore trade →</Link>
         )}
       </div>
-      {!holdout && (
+      {!holdout && d.reasonKind !== null && (
         <p className="text-[var(--color-muted)]">
-          A starting role and adequate pay can settle the request at the next evaluation. A pay change alone may leave a role complaint unresolved.
+          {d.reasonKind === "money"
+            ? "He holds a starting role; pay closer to his market settles the request at the next evaluation."
+            : d.reasonKind === "role"
+              ? "His pay is not the issue; a starting role settles the request at the next evaluation."
+              : "It needs both a starting role and pay closer to his market; either alone leaves it open."}
         </p>
       )}
     </div>

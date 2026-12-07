@@ -14,12 +14,15 @@ import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
 import { simulateWeek, startRegularSeason } from "../core/season/engine";
 import { buildActionItems } from "../core/season/briefing";
-import { runPsychology, resolveDemand, HOLDOUT_AUTO_REPORT_WEEKS } from "../core/psychology";
+import {
+  runPsychology, resolveDemand, HOLDOUT_AUTO_REPORT_WEEKS, openReasonLabel, plantDemand, tradeRequestDetail,
+} from "../core/psychology";
 import { fillGamedayInactives, stillNeedToSit } from "../core/inactives";
 import { positionOrders } from "../core/depthChart";
+import { refreshDepthCharts } from "../core/generate";
 import { isActiveRoster } from "../core/select";
 import { GameState, STARTERS } from "../core/types";
-import { reportedThisWeek, weeklyDemands } from "./weeklyAttention";
+import { demandLevers, reportedThisWeek, weeklyDemands } from "./weeklyAttention";
 
 const ok = (msg: string) => console.log(`ok    ${msg}`);
 const clone = (st: GameState): GameState => JSON.parse(JSON.stringify(st));
@@ -114,7 +117,8 @@ const clone = (st: GameState): GameState => JSON.parse(JSON.stringify(st));
   assert.match(pre.cost, /no holdout game absence/);
   assert.match(pre.clock, /starts in the regular season/);
   assert.equal(pre.filed, `${desk.season} · preseason`);
-  assert.equal(pre.reason, "Reason unrecorded");
+  assert.equal(pre.reason, openReasonLabel(desk, b), "an unrecorded filing reason still shows what keeps it open");
+  assert.ok(pre.reasonKind === "money" || pre.reasonKind === null, "a holdout is only ever open on pay");
   assert.equal(reportedThisWeek(desk).length, 0);
   ok("preseason: demand only, clock starts at the regular season");
 
@@ -124,6 +128,47 @@ const clone = (st: GameState): GameState => JSON.parse(JSON.stringify(st));
   assert.ok(!weeklyDemands(desk).find((d) => d.player.id === b.id)!.clock.includes("starts in the regular season"),
     "a late-season demand is not presented as a new four-week absence next season");
   ok("offseason: no fresh four-week absence promised");
+}
+
+// ---- One reason everywhere: the one keeping the request open (M4) ---------
+// tradeRequestDetail (hub / week action item), the weekly row and its levers
+// in the DecisionInbox must name the same live reason, and follow it.
+{
+  const st = newGame({ seed: 54321, userTeamId: 4 });
+  startRegularSeason(st);
+  st.week = 3;
+  for (const p of st.players) if (p.teamId === 4) delete p.psychology;
+  const team = st.teams[4];
+  team.depthChartManual = false; delete team.depthChartManualAt;
+  const room = st.players.filter((p) => p.teamId === 4 && p.pos === "CB" && !p.retired && !p.prospect);
+  const [p, ...rest] = room;
+  for (const q of room) { delete q.status; q.injuryWeeks = 0; q.yearsPro = 5; }
+  rest.forEach((q, i) => { q.ovr = 79 - i; });
+  p.ovr = 82; p.draftedRound = null;
+  p.contract = { years: 3, yearsRemaining: 3, baseSalary: [900_000, 900_000, 900_000],
+    signingBonus: 0, bonusProrationYears: 3, signedSeason: st.season, guaranteedYears: 0 };
+  refreshDepthCharts(st);
+  plantDemand(st, p.id, "tradeRequest", "role"); // Filed for role; now CB1 and underpaid.
+
+  const check = (label: RegExp, pay: boolean, role: boolean, why: string) => {
+    const row = weeklyDemands(st).find((d) => d.player.id === p.id)!;
+    assert.match(row.reason, label, `row: ${why}`);
+    assert.ok(tradeRequestDetail(st, p).endsWith(` and ${row.reason}.`), `detail matches the row: ${why}`);
+    const item = buildActionItems(st).action.find((a) => a.category === "demand" && /trade request/.test(a.label))!;
+    assert.ok(item.detail.includes(row.reason), `hub/week item matches the row: ${why}`);
+    assert.deepEqual(demandLevers(row), { pay, role }, `levers: ${why}`);
+  };
+  check(/^wants to be paid with the market$/, true, false, "CB1, underpaid: pay, Review pay/extension only");
+  team.depthChart.CB = [...team.depthChart.CB.filter((id) => id !== p.id), p.id];
+  team.depthChartManual = true; team.depthChartManualAt = ["CB"];
+  check(/^wants snaps and a new deal$/, true, true, "benched and underpaid: both");
+  p.contract.baseSalary = [60_000_000, 60_000_000, 60_000_000];
+  check(/^wants a starting role$/, false, true, "benched, paid: role, Review role only");
+  team.depthChart.CB = [p.id, ...team.depthChart.CB.filter((id) => id !== p.id)];
+  check(/clears at the next evaluation/, false, false, "role and pay met: settles at the next evaluation");
+  delete st.psychTick; runPsychology(st);
+  assert.ok(!weeklyDemands(st).some((d) => d.player.id === p.id), "and it does clear");
+  ok("one live reason across tradeRequestDetail, weekly rows, the inbox item and its levers");
 }
 
 // ---- Delegate remaining scratches == Play Week's own fill, no parent RNG --
