@@ -11,6 +11,7 @@ import { simToStepper, type SimTarget } from "./simTo";
 import { offseasonContinueStepper, openingOffseasonLabel } from "./offseasonContinue";
 import { draftNightStepper, drainDraftNight, type DraftNightMode, type DraftNightStep } from "./draftNight";
 import { isPendingForcedMove } from "../core/owner";
+import { beginUserAction, endUserAction } from "../core/ledger";
 import {
   DRAFT_PACE_MS,
   moveUpAlert,
@@ -77,6 +78,13 @@ function clearDraftSession(): void {
  * to end up with a roster that saved but a schedule that didn't.
  */
 
+export interface ApplyOptions {
+  /** Ledger cause for a move the game chose on the user's request. */
+  cause?: string;
+  /** Internal: the sim step records its own moves. */
+  record?: false;
+}
+
 interface Store {
   state: GameState | null;
   rev: number;
@@ -99,8 +107,12 @@ interface Store {
   remove: (id: string) => Promise<void>;
   saves: () => Promise<GameState[]>;
 
-  /** False if the callback was blocked or failed; callers must retain unsaved edits. */
-  apply: (fn: (s: GameState) => string | void) => boolean;
+  /**
+   * False if the callback was blocked or failed; callers must retain unsaved edits.
+   * The change is diffed into the decision ledger as the user's move; `cause`
+   * records it as the game's instead (Auto-fix: the user asked, the game chose).
+   */
+  apply: (fn: (s: GameState) => string | void, opts?: ApplyOptions) => boolean;
   advance: () => void;
   simTo: (target: SimTarget) => Promise<void>;
   simDraft: (mode: DraftNightMode, pace: DraftPace) => Promise<void>;
@@ -351,12 +363,17 @@ export const useGame = create<Store>((set, get) => ({
 
   saves: () => listSaves(),
 
-  apply(fn) {
+  apply(fn, opts) {
     if (simActive) return false;
     const s = get().state;
     if (!s) return false;
+    // Read-only snapshot for the decision ledger. No RNG, no writes.
+    const before = opts?.record === false ? null : beginUserAction(s);
+    let ok = false;
     try {
       const msg = fn(s);
+      ok = true;
+      endUserAction(s, before, true, opts?.cause);
       ensureJerseyNumbers(s);
       maybeRetireNumbersForHallOfFame(s);
       // Core mutates GameState in place for speed (a league is ~2,000 players,
@@ -375,6 +392,7 @@ export const useGame = create<Store>((set, get) => ({
       );
       return true;
     } catch (e) {
+      if (!ok) endUserAction(s, before, false);
       set({ error: e instanceof Error ? e.message : "Something went wrong." });
       return false;
     }
@@ -399,7 +417,7 @@ export const useGame = create<Store>((set, get) => ({
       if (s.forcedMove?.retired) return "You retired from the chair. The save remains.";
       if (s.phase.startsWith("offseason")) return advanceOffseason(s);
       return advanceSeason(s);
-    });
+    }, { record: false });
   },
 
   async simTo(target) {
