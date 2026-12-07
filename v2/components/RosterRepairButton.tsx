@@ -88,7 +88,7 @@ export function RosterRepairButton({
                   if (useGame.getState().rev !== planned.rev) return "The franchise changed. Plan the repair again.";
                   adoptPlannedState(s, planned.plan.state);
                   return planned.plan.toast;
-                });
+                }, { cause: planned.plan.mode === "fix" ? "autofix" : "autofill" });
               }}
             >
               Apply

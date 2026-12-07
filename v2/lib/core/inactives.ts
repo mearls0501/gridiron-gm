@@ -1,3 +1,4 @@
+import { recordLedger } from "./ledger";
 import {
   GAMEDAY_ACTIVE_LIMIT, GAMEDAY_ACTIVE_LIMIT_EIGHT_OL, GAMEDAY_OL_FOR_EXTRA,
   GameState, POSITION_GROUP, Player, ROTATION, Team,
@@ -177,12 +178,18 @@ function nextCpuScratch(state: GameState, teamId: number): Player | undefined {
 /** Sit remaining extras so the club is at the 47/48 gameday cap. */
 export function fillGamedayInactives(state: GameState, teamId: number): void {
   if (state.phase !== "regular" && state.phase !== "playoffs") return;
+  const before = teamId === state.userTeamId ? new Set(state.teams[teamId]?.inactives ?? []) : null;
   sitHoldouts(state, teamId);
   while (stillNeedToSit(state, teamId) > 0) {
     const pick = nextCpuScratch(state, teamId);
     if (!pick) break;
     const res = sitPlayer(state, pick.id);
     if (!res.ok) break;
+  }
+  // The user's scratches the game chose: one ledger row per kickoff.
+  if (before) {
+    const sat = (state.teams[teamId].inactives ?? []).filter((id) => !before.has(id));
+    if (sat.length) recordLedger(state, { k: "inactives", a: 1, c: "gameday", p: sat });
   }
 }
 

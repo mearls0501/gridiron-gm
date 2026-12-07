@@ -20,6 +20,7 @@ import { applyUserGmFiring, ensureOwners, isPendingForcedMove, stampSeasonExpect
 import { runHofInduction, tickHofCareerLabels } from "../hallOfFame";
 import { maybeRetireNumbersForHallOfFame } from "../jersey";
 import { playPreseasonWeek, preseasonWeeksLeft } from "../preseason";
+import { recordLedger, watchUserClub } from "../ledger";
 
 export * from "./contracts";
 export * from "./draft";
@@ -89,17 +90,25 @@ export function runRecap(state: GameState): OffseasonReport {
   // Two-season rule before the expiry tick. fireCpuHeadCoaches extends
   // an expiring CPU HC who is clear of the bar, or counts one within a
   // win of it as a fire; tick must not empty that chair first.
-  fireCpuHeadCoaches(state);
-  tickCoachContracts(state);
-  runCoachCarousel(state);
+  // Expiring coordinators and an OC poached by a CPU club leave the
+  // user's staff without his say: ledger rows, read-only around the calls.
+  watchUserClub(state, "staff", () => {
+    fireCpuHeadCoaches(state);
+    tickCoachContracts(state);
+    runCoachCarousel(state);
+  });
+  const wasPending = isPendingForcedMove(state);
   applyUserGmFiring(state);
+  if (!wasPending && isPendingForcedMove(state)) {
+    recordLedger(state, { k: "fired", a: 1, t: state.userTeamId });
+  }
 
   // Labels use this season's OVR, before aging. Zero RNG.
   tickHofCareerLabels(state);
 
   // Read-only before/after OVR snapshot of the user's roster. Zero RNG.
   const developmentRows = snapshotDevelopmentBefore(state);
-  const report = runProgression(state, rng);
+  const report = watchUserClub(state, "retire", () => runProgression(state, rng));
   recordDevelopmentReview(state, developmentRows);
 
   for (const r of report.retirements) {
@@ -129,7 +138,7 @@ export function runFreeAgencyOpen(state: GameState): void {
   // opening-day snapshot), the same side of the wipe as void acceleration.
   // Not a June-1 split and not a carry of in-season cuts or trades.
   reapplyRetirementDead(state);
-  const expiring = expireContracts(state);
+  const expiring = watchUserClub(state, "expiry", () => expireContracts(state));
 
   // CPU teams get first crack at retaining their own expiring players.
   const byTeam = new Map<number, typeof expiring>();
@@ -281,8 +290,11 @@ export function finalizeOffseason(state: GameState): void {
     reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true);
   }
   runCpuVoidYears(state);
-  foldPracticeSquad(state, state.userTeamId);
-  reconcileRoster(state, state.userTeamId, rng, ROSTER_LIMIT, true);
+  // The cutdown to a legal 53: the game's cuts and signings for the user.
+  watchUserClub(state, "cutdown", () => {
+    foldPracticeSquad(state, state.userTeamId);
+    reconcileRoster(state, state.userTeamId, rng, ROSTER_LIMIT, true);
+  });
 
   // Close the league-year trade counter after cutdown (the last
   // executeTrade window of the year). Drift snapshots after this
@@ -345,7 +357,9 @@ export function finalizeOffseason(state: GameState): void {
     if (teamCap(state, t.id).space < 0) {
       // Last flag: post-carryover hole. A saving release, else the smallest
       // hit that covers it. The user seat still returns inside.
-      reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
+      if (t.id === state.userTeamId) {
+        watchUserClub(state, "cap", () => reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true));
+      } else reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
     }
   }
   // That legalize does not see a CPU club enforceCap already returned to
