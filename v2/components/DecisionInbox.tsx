@@ -52,7 +52,8 @@ export function DecisionInbox({
         <div data-decision-inbox>
           {returns.length > 0 && (
             <div className="px-4 py-3 text-xs text-[var(--color-good)] border-b border-[var(--color-line-soft)]" data-reported>
-              Reported this week: {returns.map(playerName).join(", ")}. The holdout has ended; other roster and injury restrictions still apply.
+              Reported this week: {returns.map(playerName).join(", ")}. The holdout has ended; other roster and injury restrictions still apply.{" "}
+              <Link href={`/history?player=${returns[0].id}#ledger`} className="text-[var(--color-accent)] hover:underline">Why it ended →</Link>
             </div>
           )}
           {state && holdouts.length > 0 && (
@@ -188,6 +189,7 @@ function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDeman
         {tradeWindowOpen(state) && (
           <Link href="/trades" className="text-[var(--color-accent)] hover:underline">Explore trade →</Link>
         )}
+        <Link href={`/history?player=${p.id}#ledger`} className="text-[var(--color-accent)] hover:underline">History →</Link>
       </div>
       {!holdout && d.reasonKind !== null && (
         <p className="text-[var(--color-muted)]">

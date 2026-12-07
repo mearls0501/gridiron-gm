@@ -3,6 +3,7 @@ import { outcomeReports } from "../core/developmentOutcomes";
 import { presentedOvr } from "../core/ratings";
 import { computeRecords, formatMoney, recordString } from "../core/select";
 import { expiringPlayers } from "../core/offseason/contracts";
+import { acquisitionText } from "./ledger";
 
 /**
  * Season evidence for the user's decisions. Pure: reads recorded observations
@@ -73,7 +74,7 @@ function rowView(state: GameState, season: number, r: DevelopmentReviewRow, p: P
     playerId: r.playerId, player: p, focus: r.focus,
     origin: p.draftedRound !== null
       ? `Drafted R${p.draftedRound}${p.draftedPick ? ` · #${p.draftedPick}` : ""}`
-      : "Draft origin unrecorded",
+      : acquisitionText(state, p.id) ?? "Draft origin unrecorded",
     ovr: `${before} → ${after} (${signed(after - before)})`,
     regular, postseason, availability,
     close: `${r.injuryWeeks ? `${r.injuryWeeks} injury weeks remaining at season close` : "Healthy at season close"}${p.retiredSeason === season ? " · Retired after progression" : ""}`,

@@ -1505,6 +1505,49 @@ export interface DevelopmentReview {
   players: DevelopmentReviewRow[];
 }
 
+/**
+ * What a decision-ledger row records. User actions come from the store's
+ * `apply`; rows with `a: 1` are moves the game made for the user's club.
+ * See `lib/core/ledger.ts` for the meaning of each kind's numbers.
+ */
+export type LedgerKind =
+  | "sign" | "draft" | "claim" | "trade" | "cut" | "retire" | "expire"
+  | "resign" | "extend" | "restructure" | "void" | "tag" | "option" | "tagYear"
+  | "ir" | "activate" | "ps" | "promote"
+  | "inactives" | "depth"
+  | "coach" | "budget" | "scheme" | "focus"
+  | "bid" | "withdraw" | "bidWon" | "bidLost"
+  | "holdout" | "request" | "holdoutEnd" | "requestEnd"
+  | "hired" | "fired";
+
+/**
+ * One decision-ledger row. Compact on purpose: ids and numbers only; the
+ * text is rendered by `lib/view/ledger.ts`. Money is in $ thousands.
+ */
+export interface LedgerEntry {
+  /** `state.season` when recorded (offseason rows carry the closing season). */
+  s: number;
+  /** Week in the regular season / playoffs; 0 otherwise. */
+  w: number;
+  /** Index into `LEDGER_PHASES`. */
+  ph: number;
+  k: LedgerKind;
+  /** 1 = the game acted on the user club's behalf. Missing = the user. */
+  a?: 1;
+  /** Cause (game rows), demand reason, coach role, or another qualifier. */
+  c?: string;
+  /** Players: the subject, or the players sent in a trade. */
+  p?: number[];
+  /** Players received in a trade, or demoted in a depth change. */
+  q?: number[];
+  /** The other club. */
+  t?: number;
+  /** Key numbers; meaning per kind. */
+  n?: number[];
+  /** Short names that cannot be looked up later (coaches, schemes). */
+  nm?: string[];
+}
+
 export interface GameState {
   version: number;
   id: string;
@@ -1526,6 +1569,12 @@ export interface GameState {
   developmentHistory?: DevelopmentReview[];
   /** Last ten seasons of user kickoff availability. Missing on older saves. */
   availabilityHistory?: AvailabilityObservation[];
+  /**
+   * Decision ledger: the user's moves, moves the game made for the user's
+   * club, and demand lifecycles. Bounded (`lib/core/ledger.ts`). Missing on
+   * older saves; nothing is reconstructed.
+   */
+  ledger?: LedgerEntry[];
 
   nextPlayerId: number;
   /**

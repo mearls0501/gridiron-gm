@@ -1,3 +1,4 @@
+import { watchUserClub } from "./ledger";
 import { GameState, Player, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
 import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
 import { placeOnPs, clearRosterSlot } from "./rosterStatus";
@@ -282,8 +283,14 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
  * claim slot puts that man on the NEXT window, not this one.
  */
 export function resolveWaivers(state: GameState): boolean {
+  if ((state.waivers ?? []).length === 0) return false;
+  // Claims awarded to the user, and the user's own cuts stashed back on his
+  // practice squad, are the game's moves for his club: record them.
+  return watchUserClub(state, "waivers", () => resolveWindow(state));
+}
+
+function resolveWindow(state: GameState): boolean {
   const pending = state.waivers ?? [];
-  if (pending.length === 0) return false;
   state.waivers = [];
 
   resolvePass++;

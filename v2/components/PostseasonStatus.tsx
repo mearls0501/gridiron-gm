@@ -5,6 +5,7 @@ import { playoffContributions, playoffGameFacts, playoffRunContext } from "@/lib
 import { roundLabel } from "@/lib/core/season/playoffs";
 import { computeRecords, recordString } from "@/lib/core/select";
 import { availabilityReason, hasUpcomingUserGame } from "@/lib/core/franchiseContext";
+import { ledgerSeasonCounts } from "@/lib/view/ledger";
 import { Button, Card, Pill, PlayerLink, TeamMark } from "@/components/ui";
 
 /**
@@ -30,6 +31,7 @@ export function PostseasonStatus({ state }: { state: GameState }) {
   const advanced = !finished && !!latest && won;
   const title = advanced ? `${roundLabel(latest!.playoffRound!)} won — you're through` : view.title;
   const upcoming = hasUpcomingUserGame(state);
+  const moves = ledgerSeasonCounts(state, state.season);
   const unavailable = state.players
     .filter((p) => p.teamId === id && !p.retired && !p.prospect && p.status !== "ps")
     .map((p) => ({ p, reason: availabilityReason(state, p) }))
@@ -140,6 +142,13 @@ export function PostseasonStatus({ state }: { state: GameState }) {
         <div className="border-t border-[var(--color-line-soft)] pt-3 mt-3 text-xs text-[var(--color-muted)]">
           Next: {roundLabel(view.round)} · matchup set when the round opens.
         </div>
+      )}
+
+      {(moves.yours > 0 || moves.game > 0) && (
+        <p className="text-xs text-[var(--color-muted)] mt-3" data-postseason-ledger>
+          On record for {state.season}: {moves.yours} move{moves.yours === 1 ? "" : "s"} of yours and {moves.game} the game made for your club.{" "}
+          <Link href={`/history?season=${state.season}#ledger`} className="text-[var(--color-accent)]">See them beside each other →</Link>
+        </p>
       )}
 
       <div className="flex flex-wrap gap-2 mt-3">

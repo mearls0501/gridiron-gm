@@ -2,6 +2,7 @@ import { healthyIndex, positionOrders } from "./depthChart";
 import { marketApy } from "./generate";
 import { playerName } from "./ratings";
 import { Rng } from "./rng";
+import { recordLedger } from "./ledger";
 import { expiresAtRollover, formatMoney, isActiveRoster, startSeason } from "./select";
 import {
   GameState,
@@ -303,6 +304,7 @@ function fileDemand(
     state.seasonCounters.tradeRequests = (state.seasonCounters.tradeRequests ?? 0) + 1;
   }
   if (p.teamId === state.userTeamId) {
+    recordLedger(state, { k: kind === "holdout" ? "holdout" : "request", a: 1, c: reason, p: [p.id] });
     const verb = kind === "holdout" ? "Holdout" : "Trade request";
     state.log.push({
       season: state.season,
@@ -331,11 +333,44 @@ export function plantDemand(
   return true;
 }
 
-export function resolveDemand(state: GameState, playerId: number): boolean {
+export function resolveDemand(state: GameState, playerId: number, why = "extended"): boolean {
   const p = state.players.find((x) => x.id === playerId);
   if (!p?.psychology || !liveDemand(p)) return false;
+  recordDemandEnd(state, p, why);
   clearDemand(p);
   return true;
+}
+
+/**
+ * Why a live demand is ending, for the ledger. Same tests as
+ * `demandResolved`, in the same order. Pure.
+ */
+export type DemandEndReason = "traded" | "released" | "retired" | "paid" | "role" | "both" | "report" | "extended";
+
+function demandEndReason(p: Player): DemandEndReason {
+  const psy = p.psychology!;
+  if (p.retired) return "retired";
+  if (p.teamId === null) return "released";
+  if (psy.teamId !== undefined && psy.teamId !== p.teamId) return "traded";
+  if (psy.holdout) return "paid";
+  const role = psy.reason === "role" || psy.reason === "roleAndMoney";
+  const money = psy.reason === "money" || psy.reason === "roleAndMoney";
+  if (role && money) return "both";
+  if (money) return "paid";
+  return "role";
+}
+
+/** Ledger row when a demand filed against the user's club ends. */
+function recordDemandEnd(state: GameState, p: Player, why: DemandEndReason | string): void {
+  const club = p.psychology?.teamId ?? p.teamId;
+  if (club !== state.userTeamId) return;
+  recordLedger(state, {
+    k: p.psychology?.holdout ? "holdoutEnd" : "requestEnd",
+    a: 1,
+    c: why,
+    p: [p.id],
+    ...(p.teamId !== null && p.teamId !== club ? { t: p.teamId } : {}),
+  });
 }
 
 export function holdoutElapsedWeeks(state: GameState, p: Player): number {
@@ -403,6 +438,7 @@ export function runPsychology(state: GameState): void {
   for (const p of state.players) {
     if (p.psychology?.holdout && holdoutElapsedWeeks(state, p) > HOLDOUT_AUTO_REPORT_WEEKS) {
       p.psychology.autoReportedSeason = state.season;
+      recordDemandEnd(state, p, "report");
       clearDemand(p);
       if (p.teamId === state.userTeamId) {
         state.log.push({
@@ -414,7 +450,10 @@ export function runPsychology(state: GameState): void {
       }
       continue;
     }
-    if (liveDemand(p) && demandResolved(state, p, orders)) clearDemand(p);
+    if (liveDemand(p) && demandResolved(state, p, orders)) {
+      recordDemandEnd(state, p, demandEndReason(p));
+      clearDemand(p);
+    }
   }
 
   const rng = psychologyChildRng(state);

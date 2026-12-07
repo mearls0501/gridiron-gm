@@ -1,3 +1,4 @@
+import { kUsd, recordLedger } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, signingBonusFor } from "../generate";
 import { assignJerseyOnJoin } from "../jersey";
@@ -621,6 +622,9 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     const rec = { player: p, teamId: winner.teamId, years: winner.years, apy: winner.apy };
     if (winner.teamId === state.userTeamId) out.won.push(rec);
     else out.lost.push({ ...rec, userBid, userAppeal: appeals.get(userBid)!, winnerAppeal: appeals.get(winner)! });
+    recordLedger(state, winner.teamId === state.userTeamId
+      ? { k: "bidWon", a: 1, c: "fa", p: [p.id], n: [winner.years, kUsd(winner.apy)] }
+      : { k: "bidLost", a: 1, c: "fa", p: [p.id], t: winner.teamId, n: [winner.years, kUsd(winner.apy)] });
 
     state.log.push({
       season: state.season, week: state.week, kind: "transaction",
@@ -646,6 +650,10 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     for (const b of held) {
       const p = state.players.find((x) => x.id === b.playerId);
       if (p && p.teamId === null && !p.retired) fa.bids.push(b);
+      // Signed elsewhere in the CPU round: the user's bid is gone.
+      else if (p && p.teamId !== null && p.teamId !== state.userTeamId && !out.lost.some((r) => r.player.id === p.id)) {
+        recordLedger(state, { k: "bidLost", a: 1, c: "fa", p: [p.id], t: p.teamId });
+      }
     }
   }
   return out;

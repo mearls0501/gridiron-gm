@@ -1,3 +1,4 @@
+import { watchUserClub } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer } from "../generate";
 import { assignJerseyOnJoin, ensureJerseyNumbers } from "../jersey";
@@ -790,7 +791,8 @@ export function stepFullDraft(state: GameState, rng: Rng): boolean {
   // The clock market runs headlessly too — a simmed draft is still a draft.
   if (pick.teamId !== state.userTeamId && slotRng.chance(0.4)) tryCpuClockTrade(state, slotRng);
   // Auto-pick for the user when they choose to sim the whole thing.
-  cpuPick(state, slotRng);
+  if (pick.teamId === state.userTeamId) watchUserClub(state, "draft", () => cpuPick(state, slotRng));
+  else cpuPick(state, slotRng);
   commitStream(state, pick, slotRng, rng);
   return true;
 }
