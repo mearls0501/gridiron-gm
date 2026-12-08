@@ -77,6 +77,30 @@ export function runContractWriter(
   return { ok: true, message: `${name} extended — ${c?.years ?? 0}yr` };
 }
 
+/**
+ * A review dialog shows the writer's toast before anything is signed. The
+ * toast is past tense ("Extended…", "Signed…") because it is also what the
+ * hub says after Confirm. Before Confirm it reads as what will happen.
+ * Unknown messages pass through unchanged.
+ */
+export function pendingMessage(message: string): string {
+  const m = message.replace(/ — saved /, " — saves ");
+  const rules: [RegExp, (...g: string[]) => string][] = [
+    [/^Extended (.+)$/, (rest) => `Extends ${rest}`],
+    [/^(.+) extended — (.+)$/, (name, rest) => `Extends ${name} — ${rest}`],
+    [/^Restructured (.+)$/, (rest) => `Restructures ${rest}`],
+    [/^Added (.+)$/, (rest) => `Adds ${rest}`],
+    [/^Signed (.+)$/, (rest) => `Signs ${rest}`],
+    [/^Bid submitted for (.+?)\. Advance the market to see if it holds\.$/,
+      (rest) => `Places a bid for ${rest}. Advance the market after confirming to see if it holds.`],
+  ];
+  for (const [re, fn] of rules) {
+    const hit = re.exec(m);
+    if (hit) return fn(...hit.slice(1));
+  }
+  return m;
+}
+
 export interface ChargeRow {
   season: number;
   base: number;
@@ -90,20 +114,41 @@ export interface ChargeRow {
 }
 
 /**
+ * The league year the cap meter is charging right now. `state.season` only
+ * rolls at the end of camp, but contracts roll when free agency opens
+ * (`expireContracts`), so from free agency through camp the charges on the
+ * books are the coming league year's. The tag window's meter is the coming
+ * year too (`tagWindowCap`). Every review dialog labels its schedule from
+ * here, so a re-sign in the tag window, a free-agent bid and a July 15
+ * extension name the same year for the same charge.
+ */
+export function capLeagueYear(state: Pick<GameState, "season" | "phase">): number {
+  switch (state.phase) {
+    case "offseason-tag":
+    case "offseason-fa":
+    case "offseason-draft":
+    case "offseason-final":
+      return state.season + 1;
+    default:
+      return state.season;
+  }
+}
+
+/**
  * Charges year by year, rolling a copy of the contract the way
  * `expireContracts` does. In the tag window the season is over, so the
  * schedule starts at the coming league year (the same meter as the desk).
+ * Rows are labelled from `capLeagueYear`.
  */
 export function chargeSchedule(c: Contract | null, state: Pick<GameState, "season" | "phase">): ChargeRow[] {
   if (!c) return [];
   const k: Contract = { ...c, baseSalary: [...c.baseSalary] };
-  let season = state.season;
+  let season = capLeagueYear(state);
   if (k.startsNextLeagueYear) {
     delete k.startsNextLeagueYear;
-    season++;
+    season = state.season + 1;
   } else if (state.phase === "offseason-tag") {
     rollContract(k);
-    season++;
   }
   const rows: ChargeRow[] = [];
   while (k.yearsRemaining > 0 && k.baseSalary.length > 0) {
@@ -154,6 +199,40 @@ export function contractTotals(c: Contract | null): ContractTotals | null {
     guaranteed: Math.round(gBase + c.signingBonus),
     deadNow: deadMoney(c),
   };
+}
+
+/**
+ * What a standing free-agent bid guarantees: guaranteed base plus the signing
+ * bonus, built the same way the bid review builds it (`planFreeAgentOffer`),
+ * so the outstanding-bids table and the dialog show one number.
+ */
+export function bidGuaranteed(bid: { apy: number; years: number }, season: number): number {
+  const c = makeContract(new Rng(1), bid.apy, bid.years, season, defaultGuaranteedYears(bid.apy, bid.years));
+  return contractTotals(c)!.guaranteed;
+}
+
+/**
+ * What a restructure does to the cost of releasing him, from the two
+ * contracts the dialog already shows. "Gets more expensive" was printed even
+ * when the dead money if released now did not move (the converted base was
+ * already guaranteed); the cost lands in the later years instead.
+ */
+export function restructureReleaseNote(
+  before: Contract | null, after: Contract | null, state: Pick<GameState, "season" | "phase">,
+): string {
+  const a = contractTotals(before), b = contractTotals(after);
+  if (!a || !b) return "";
+  const now = b.deadNow - a.deadNow;
+  if (now > 0) {
+    return `Releasing him now would leave ${formatMoney(now)} more dead money (${formatMoney(a.deadNow)} → ${formatMoney(b.deadNow)}).`;
+  }
+  const old = new Map(chargeSchedule(before, state).map((r) => [r.season, r.dead]));
+  const later = chargeSchedule(after, state).slice(1).find((r) => r.dead > (old.get(r.season) ?? 0));
+  if (later) {
+    return `Dead money if he is released now is unchanged (${formatMoney(b.deadNow)}). `
+      + `Releasing him from the ${later.season} league year on costs more, because the moved charges land as dead cap.`;
+  }
+  return `Dead money if he is released is unchanged (${formatMoney(b.deadNow)} now).`;
 }
 
 export interface ContractProposalPlan {

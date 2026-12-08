@@ -23,12 +23,16 @@ export function ContractFinancials({
   const oldRows = chargeSchedule(before, state);
   const newRows = chargeSchedule(after, state);
   const seasons = [...new Set([...oldRows, ...newRows].map((r) => r.season))].sort((x, y) => x - y);
+  // An expiring deal has no league year left on this meter: its cash is
+  // already paid, so its totals are not a comparison for the new deal.
+  const expiring = !!before && oldRows.length === 0;
   const delta = roomAfter - roomBefore;
   const money = (v: number | undefined) => (v === undefined ? "—" : formatMoney(v));
+  const cur = expiring ? undefined : a;
   const lines: [string, number | undefined, number | undefined][] = [
-    ["Total cash", a?.totalCash, b?.totalCash],
-    ["Signing bonus", a?.signingBonus, b?.signingBonus],
-    ["Guaranteed", a?.guaranteed, b?.guaranteed],
+    ["Total cash", cur?.totalCash, b?.totalCash],
+    ["Signing bonus", cur?.signingBonus, b?.signingBonus],
+    ["Guaranteed", cur?.guaranteed, b?.guaranteed],
     ["Dead money if released now", a?.deadNow, b?.deadNow],
   ];
   return (
@@ -39,10 +43,10 @@ export function ContractFinancials({
           ({delta >= 0 ? "+" : "−"}{formatMoney(Math.abs(delta))})
         </span>
       </p>
-      <Table head={["", "Current deal", "After"]}>
+      <Table head={["", expiring ? "Current deal · expiring" : "Current deal", "After"]}>
         <Row>
           <Cell align="left">Years left</Cell>
-          <Cell>{a ? a.yearsRemaining : "—"}</Cell>
+          <Cell>{expiring ? 0 : a ? a.yearsRemaining : "—"}</Cell>
           <Cell>{b ? b.yearsRemaining : "—"}</Cell>
         </Row>
         {lines.map(([label, x, y]) => (
@@ -69,6 +73,11 @@ export function ContractFinancials({
             );
           })}
         </Table>
+      )}
+      {expiring && (
+        <p className="text-xs text-[var(--color-muted)]" data-expiring-deal>
+          His current deal expires; its cash is already paid, so only the new deal&apos;s totals are shown.
+        </p>
       )}
       <p className="text-xs text-[var(--color-muted)]">
         Player cap charges only, assuming the deal is kept to term. A void-acceleration row is the

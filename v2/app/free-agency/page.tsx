@@ -27,7 +27,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import { ContractFinancials } from "@/components/ContractFinancials";
-import { planFreeAgentOffer, type FreeAgentPlan } from "@/lib/view/contractProposal";
+import { bidGuaranteed, pendingMessage, planFreeAgentOffer, type FreeAgentPlan } from "@/lib/view/contractProposal";
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
 import { bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
 import type { LostBid } from "@/lib/core/offseason/freeAgency";
@@ -348,7 +348,7 @@ export default function FreeAgencyPage() {
                   </Cell>
                   <Cell>{b.years}</Cell>
                   <Cell>{formatMoney(b.apy)}</Cell>
-                  <Cell>{formatMoney(b.signingBonus)}</Cell>
+                  <Cell>{formatMoney(bidGuaranteed(b, state.season))}</Cell>
                   <Cell align="right">
                     <Button size="sm" onClick={() => cancelBid(b.playerId, playerName(p))}>
                       Withdraw
@@ -681,7 +681,7 @@ export default function FreeAgencyPage() {
           </p>
           {review.plan.ok ? (
             <>
-              <p className="text-sm">{review.plan.message}</p>
+              <p className="text-sm">{pendingMessage(review.plan.message)}</p>
               {review.plan.bidding && (
                 <p className="text-sm text-[var(--color-muted)]" data-fa-pull-note>
                   {bidPullNote(state, review.playerId, review.years, review.apy)}

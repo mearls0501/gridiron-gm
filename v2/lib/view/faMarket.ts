@@ -92,7 +92,7 @@ export function bidPullNote(state: GameState, playerId: number, years: number, a
   }
   const abbr = state.teams[best!.b.teamId]?.abbr ?? "CPU";
   const verdict = yours.appeal >= best!.a.appeal
-    ? `As he reads it today, this beats ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}), He adds a little of his own judgement, and clubs not on the board can still join.`
+    ? `As he reads it today, this beats ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}). He adds a little of his own judgement, and clubs not on the board can still join.`
     : `As he reads it today, ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}) still beats this — to lead it on money alone you need about ${formatMoney(Math.ceil(apy * best!.a.appeal / yours.appeal / 50_000) * 50_000)}/yr.`;
   return `${head} ${verdict}`;
 }

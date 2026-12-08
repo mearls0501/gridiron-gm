@@ -13,6 +13,15 @@ import { GameState } from "../core/types";
  */
 
 /**
+ * Free agency prices the class from the slots on the save. Compensatory
+ * picks are awarded when the draft opens (`awardCompensatoryPicks`), so the
+ * FA figure can grow by those picks. Wording only: the bill is unchanged.
+ */
+export function rookieBillCompNote(state: GameState): string {
+  return state.phase === "offseason-fa" ? " (before any compensatory picks)" : "";
+}
+
+/**
  * Review-dialog warning for a deal that spends room (FA bid or signing,
  * re-sign, tag extension). Null when the deal frees room, when there is no
  * draft class left to pay, or when the room after it still covers the class.
@@ -23,7 +32,7 @@ export function rookieBillSigningWarning(
   if (roomAfter >= roomBefore) return null;
   const { bill } = projectedRoomAfterRookies(state);
   if (bill <= 0 || roomAfter >= bill) return null;
-  return `Leaves ${formatMoney(roomAfter)}; your draft class will cost about ${formatMoney(bill)}. `
+  return `Leaves ${formatMoney(roomAfter)}; your draft class will cost about ${formatMoney(bill)}${rookieBillCompNote(state)}. `
     + `You'd be ${formatMoney(bill - roomAfter)} over at cutdown.`;
 }
 
@@ -38,7 +47,7 @@ export function draftFinishCap(state: GameState): DraftFinishCap | null {
   if (r.picks <= 0) return null;
   const over = r.roomAfter < 0;
   const picks = `${r.picks} remaining pick${r.picks === 1 ? "" : "s"}`;
-  const line = `Rookie contracts for your ${picks}: ${formatMoney(r.bill)} cap charge. `
+  const line = `Rookie contracts for your ${picks}${rookieBillCompNote(state)}: ${formatMoney(r.bill)} cap charge. `
     + `Cap room ${formatMoney(r.room)} → ${formatMoney(r.roomAfter)}.`
     + (over
       ? ` That is ${formatMoney(-r.roomAfter)} over the cap; Roster Cutdown stays blocked until you release or restructure on /finances.`
