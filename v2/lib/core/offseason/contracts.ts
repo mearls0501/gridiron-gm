@@ -13,6 +13,7 @@ import {
   settlePaidWeeks, startContractNow, startSeason, teamCap, type CapSummary,
 } from "../select";
 import { resolveDemand } from "../psychology";
+import { THIN_QB2_OVR } from "../qbRoom";
 import { clearRosterSlot, placeOnPs } from "../rosterStatus";
 import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
@@ -2078,7 +2079,32 @@ function worstSurplus(state: GameState, teamId: number, protectPos: Position | n
     return (counts.get(p.pos) ?? 0) > POSITION_MIN[p.pos];
   });
   candidates.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
+  if (teamId === state.userTeamId) return userWorstSurplus(state, teamId, candidates);
   return firstAffordable(state, candidates) ?? null;
+}
+
+/**
+ * User seat (playtest 2, 2026-12-08, N1): the cutdown released QB2 Trey
+ * Dabney to make room for an OG, and injuries then left a 49-OVR QB as the
+ * only healthy one. A non-quarterback goes first. A quarterback is cut only
+ * when the healthy backup left behind is at or above the thin-room floor
+ * (`THIN_QB2_OVR`, #291). `candidates` is already in cut order. CPU clubs
+ * never reach this.
+ */
+function userWorstSurplus(state: GameState, teamId: number, candidates: Player[]): Player | null {
+  const nonQb = firstAffordable(state, candidates.filter((p) => p.pos !== "QB"));
+  if (nonQb) return nonQb;
+  const safe = candidates.filter((p) => p.pos === "QB" && qbCutKeepsBackup(state, teamId, p));
+  return firstAffordable(state, safe) ?? null;
+}
+
+/** After cutting `qb`, the second-best healthy active quarterback is at or above the floor. */
+export function qbCutKeepsBackup(state: GameState, teamId: number, qb: Player): boolean {
+  const left = state.players
+    .filter((p) => p.teamId === teamId && p.pos === "QB" && p.id !== qb.id && !p.retired && !p.prospect
+      && isActiveRoster(p) && p.injuryWeeks <= 0)
+    .sort((a, b) => b.ovr - a.ovr || a.id - b.id);
+  return left.length >= 2 && left[1].ovr >= THIN_QB2_OVR;
 }
 
 function cutWorstActiveAt(state: GameState, teamId: number, pos: Position): boolean {

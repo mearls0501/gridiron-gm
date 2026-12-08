@@ -71,7 +71,11 @@ export function RosterRepairButton({
               {proposal.plan.changes.map((change, i) => <li key={i}>{change}</li>)}
             </ul>
           ) : (
-            <p className="text-sm">No player or contract moves needed. {proposal.plan.toast}.</p>
+            <p className="text-sm" data-repair-noop>
+              {proposal.plan.compliant
+                ? `No player or contract moves needed. ${proposal.plan.toast}.`
+                : `No move that fits was found. ${proposal.plan.toast}`}
+            </p>
           )}
           {stale && (
             <p className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and plan the repair again.</p>

@@ -201,10 +201,22 @@ ok("user 53-man trim still cuts lowest worth and leaves the deals");
   assert.equal(hubAdvanceBlock("offseason-fa", [over]), null);
   assert.equal(hubAdvanceBlock("offseason-final", []), null);
 
-  const still = autoFixComplianceToast(-12_500_000);
+  // Regular season, 53 active: only the cap decides.
+  const st = newGame({ seed: 3 });
+  st.phase = "regular";
+  st.week = 2;
+  const uid = st.userTeamId;
+  while (rosterCount(st, uid) > ROSTER_LIMIT) {
+    const extra = rostered(st, uid).find((p) => p.status !== "ir" && p.status !== "ps")!;
+    extra.teamId = null;
+  }
+  const room = teamCap(st, uid).space;
+  st.teams[uid].deadCap = (st.teams[uid].deadCap ?? 0) + room + 12_500_000;
+  const still = autoFixComplianceToast(st);
   assert.match(still, /Still over the salary cap by \$12\.5M/);
   assert.match(still, /\/finances/);
-  assert.equal(autoFixComplianceToast(1_000), "Roster and cap brought back into compliance");
+  st.teams[uid].deadCap -= 12_501_000;
+  assert.equal(autoFixComplianceToast(st), "Roster and cap brought back into compliance");
 }
 ok("Start the Season block names the overage; Auto-fix does not claim a book it left over");
 

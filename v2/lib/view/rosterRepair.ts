@@ -1,17 +1,19 @@
-import { refreshTeamDepthChart } from "../core/generate";
+import { refreshUserDepthChart } from "../core/generate";
 import { fillUserMinimum, reconcileRoster } from "../core/offseason/contracts";
+import { runUserCutdown } from "../core/offseason";
 import { playerName } from "../core/ratings";
 import { Rng } from "../core/rng";
 import { formatMoney, rosterCount } from "../core/select";
-import { GameState, rosterLimit } from "../core/types";
+import { GameState, ROSTER_LIMIT, rosterLimit } from "../core/types";
 import { screenCap, screenCapHit } from "./resignStep";
-import { autoFixComplianceToast } from "./seasonStartGate";
+import { autoFixCompliance } from "./seasonStartGate";
 
 /**
  * "fill": the roster page's Auto-fill (one-year minimums at short
  * positions, no cuts). "fix": the hub's Auto-fix (`reconcileRoster`).
+ * "cutdown": Start the Season's cut to a legal 53 (`runUserCutdown`).
  */
-export type RosterRepairMode = "fill" | "fix";
+export type RosterRepairMode = "fill" | "fix" | "cutdown";
 
 export interface RosterRepairPlan {
   mode: RosterRepairMode;
@@ -23,6 +25,11 @@ export interface RosterRepairPlan {
   summary: string;
   /** Toast shown once the plan is applied. Same copy the button used to show. */
   toast: string;
+  /** The repaired book is legal: roster in range, cap not negative, the draft class fits. */
+  compliant: boolean;
+  /** Cap space before and after, on the `screenCap` meter. */
+  capBefore: number;
+  capAfter: number;
 }
 
 /**
@@ -36,12 +43,13 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
   const before = rosterCount(proposed, teamId);
   const rng = new Rng(proposed.rngState);
   let toast: string;
+  let compliant: boolean;
+  const limit = mode === "cutdown" ? ROSTER_LIMIT : rosterLimit(proposed.phase);
   if (mode === "fill") {
     const filled = fillUserMinimum(proposed, teamId, rng);
     proposed.rngState = rng.state;
-    refreshTeamDepthChart(proposed, proposed.teams[teamId]);
+    refreshUserDepthChart(proposed, proposed.teams[teamId]);
     const after = rosterCount(proposed, teamId);
-    const limit = rosterLimit(proposed.phase);
     if (filled.signed === 0) {
       toast = after >= limit
         ? `Roster already at ${after}/${limit}`
@@ -51,19 +59,37 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
       const deals = filled.signed === 1 ? "deal" : "deals";
       toast = `Signed ${filled.signed} minimum ${deals} ($${money}M). Roster ${before} → ${after}/${limit}`;
     }
+    compliant = autoFixCompliance(proposed, teamId).compliant;
+  } else if (mode === "cutdown") {
+    runUserCutdown(proposed, rng);
+    proposed.rngState = rng.state;
+    refreshUserDepthChart(proposed, proposed.teams[teamId]);
+    const after = rosterCount(proposed, teamId);
+    const space = screenCap(proposed, teamId).space;
+    compliant = after === ROSTER_LIMIT && space >= 0;
+    toast = compliant
+      ? `Cutdown applied. Roster ${before} → ${after}/${ROSTER_LIMIT}`
+      : `Cutdown applied. Roster ${before} → ${after}/${ROSTER_LIMIT}; still not legal, fix it on /roster`;
   } else {
     reconcileRoster(proposed, teamId, rng);
     proposed.rngState = rng.state;
-    toast = autoFixComplianceToast(screenCap(proposed, teamId).space);
+    const read = autoFixCompliance(proposed, teamId);
+    toast = read.line;
+    compliant = read.compliant;
   }
   // The cap figure is the one the header and hub show (`screenCap`): in the
   // tag window that is the coming league year, not the closing one.
+  const capBefore = screenCap(state, teamId).space;
+  const capAfter = screenCap(proposed, teamId).space;
   return {
     mode,
     state: proposed,
     changes: rosterChanges(state, proposed, teamId),
-    summary: `${rosterCount(proposed, teamId)}/${rosterLimit(proposed.phase)} active · ${formatMoney(screenCap(proposed, teamId).space)} cap space`,
+    summary: `${rosterCount(proposed, teamId)}/${limit} active · ${formatMoney(capAfter)} cap space`,
     toast,
+    compliant,
+    capBefore,
+    capAfter,
   };
 }
 

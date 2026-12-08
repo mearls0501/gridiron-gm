@@ -27,6 +27,8 @@ import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, TRADE_DEADLINE_WEEK, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
+import { CutdownReview } from "@/components/CutdownReview";
+import { planRosterRepair, type RosterRepairPlan } from "@/lib/view/rosterRepair";
 import { DecisionInbox } from "@/components/DecisionInbox";
 import { buildActionItems } from "@/lib/core/season/briefing";
 import { ContractProposalButton } from "@/components/ContractProposalButton";
@@ -89,6 +91,9 @@ export default function Hub() {
   const simming = useGame((s) => s.simming);
   const simLabel = useGame((s) => s.simLabel);
   const [confirming, setConfirming] = useState(false);
+  const [cutdown, setCutdown] = useState<{ plan: RosterRepairPlan; rev: number } | null>(null);
+  const rev = useGame((s) => s.rev);
+  const setError = useGame((s) => s.setError);
   const [simMenu, setSimMenu] = useState(false);
   const [carouselAll, setCarouselAll] = useState(false);
   const [resignOvrDesc, setResignOvrDesc] = useState(true);
@@ -209,8 +214,29 @@ export default function Hub() {
     advance();
   };
 
+  // Start the Season from a finished camp: a roster that is not a legal 53
+  // gets the cutdown plan to review (N1); a legal one goes to the confirm.
+  const startsSeason = state.phase === "offseason-final" && !camp?.nextWeek;
+  const onPrimary = () => {
+    if (startsSeason) {
+      try {
+        const plan = planRosterRepair(state, "cutdown");
+        if (plan.changes.length > 0) {
+          setCutdown({ plan, rev });
+          return;
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not plan the cutdown.");
+        return;
+      }
+    }
+    if (isOffseason || state.phase === "preseason") setConfirming(true);
+    else doAdvance();
+  };
+
   return (
     <div className="space-y-4">
+      {cutdown && <CutdownReview plan={cutdown.plan} rev={cutdown.rev} onClose={() => setCutdown(null)} />}
       {/* Last playoff result sits above the next sim control. */}
       <PostseasonStatus state={state} />
       {/* ---- Action bar ---------------------------------------------------- */}
@@ -305,7 +331,7 @@ export default function Hub() {
                   variant="primary"
                   size="lg"
                   disabled={busy || simming || !canAdvance}
-                  onClick={() => (isOffseason || state.phase === "preseason" ? setConfirming(true) : doAdvance())}
+                  onClick={onPrimary}
                 >
                   {simming ? (simLabel ?? hubSimLabel(state)) : primaryLabel}
                 </Button>
