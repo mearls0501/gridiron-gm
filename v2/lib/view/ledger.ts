@@ -222,6 +222,8 @@ function endText(e: LedgerEntry, club: (id: number | undefined) => string): stri
     case "traded": return `traded to ${club(e.t)}`;
     case "released": return "he was released";
     case "retired": return "he retired";
+    case "expired": return "his contract expired and he left as a free agent";
+    case "left": return `he left and signed with ${club(e.t)}`;
     default: return "closed";
   }
 }

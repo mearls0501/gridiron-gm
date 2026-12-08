@@ -14,7 +14,7 @@ import { ensureScouting, pruneScouting } from "../scouting";
 import { dropSpentInboxOffers, ensurePickInventory, generateUserOffers, prunePickInventory, pruneStaleTradeInbox, rolloverTradeCounter, runCpuTrades, runDraftDayTrades } from "../trades";
 import { runHousekeeping } from "../housekeeping";
 import { refreshCpuStaff } from "../staff";
-import { runPsychology } from "../psychology";
+import { closeExpiredDemands, runPsychology } from "../psychology";
 import { fireCpuHeadCoaches, runCoachCarousel, tickCoachContracts } from "../coaches";
 import { applyUserGmFiring, ensureOwners, isPendingForcedMove, stampSeasonExpectedWins } from "../owner";
 import { runHofInduction, tickHofCareerLabels } from "../hallOfFame";
@@ -139,6 +139,7 @@ export function runFreeAgencyOpen(state: GameState): void {
   // Not a June-1 split and not a carry of in-season cuts or trades.
   reapplyRetirementDead(state);
   const expiring = watchUserClub(state, "expiry", () => expireContracts(state));
+  closeExpiredDemands(state, expiring);
 
   // CPU teams get first crack at retaining their own expiring players.
   const byTeam = new Map<number, typeof expiring>();

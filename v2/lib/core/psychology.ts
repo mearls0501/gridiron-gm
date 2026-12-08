@@ -345,19 +345,57 @@ export function resolveDemand(state: GameState, playerId: number, why = "extende
  * Why a live demand is ending, for the ledger. Same tests as
  * `demandResolved`, in the same order. Pure.
  */
-export type DemandEndReason = "traded" | "released" | "retired" | "paid" | "role" | "both" | "report" | "extended";
+export type DemandEndReason =
+  | "traded" | "released" | "retired" | "paid" | "role" | "both" | "report" | "extended"
+  | "expired" | "left";
 
-function demandEndReason(p: Player): DemandEndReason {
+function demandEndReason(state: GameState, p: Player): DemandEndReason {
   const psy = p.psychology!;
   if (p.retired) return "retired";
   if (p.teamId === null) return "released";
-  if (psy.teamId !== undefined && psy.teamId !== p.teamId) return "traded";
+  if (psy.teamId !== undefined && psy.teamId !== p.teamId) {
+    // Playtest 2 (2026-12-08) minor 4: a player who walked in free agency
+    // was recorded as "traded to WAS". Only a trade on record is a trade.
+    return tradedAwaySinceFiling(state, p) ? "traded" : "left";
+  }
   if (psy.holdout) return "paid";
   const role = psy.reason === "role" || psy.reason === "roleAndMoney";
   const money = psy.reason === "money" || psy.reason === "roleAndMoney";
   if (role && money) return "both";
   if (money) return "paid";
   return "role";
+}
+
+/**
+ * True when the ledger holds a trade that sent him away after his demand
+ * was filed. The ledger only records the user's club, which is the only
+ * club whose demand endings are recorded.
+ */
+function tradedAwaySinceFiling(state: GameState, p: Player): boolean {
+  const rows = state.ledger ?? [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (!r.p?.includes(p.id)) continue;
+    if (r.k === "trade") return true;
+    if (r.k === "holdout" || r.k === "request") return false;
+  }
+  return false;
+}
+
+/**
+ * Contracts that expired took these players off the user's club. A demand
+ * filed there ends now, recorded as an expiry, rather than staying open on a
+ * free agent and closing later as a "trade" when he signs elsewhere
+ * (playtest 2, 2026-12-08, minor 4). Demands filed at CPU clubs are left to
+ * the next evaluation exactly as before. No RNG.
+ */
+export function closeExpiredDemands(state: GameState, expiring: readonly Player[]): void {
+  for (const p of expiring) {
+    if (!liveDemand(p)) continue;
+    if (p.psychology?.teamId !== state.userTeamId) continue;
+    recordDemandEnd(state, p, "expired");
+    clearDemand(p);
+  }
 }
 
 /** Ledger row when a demand filed against the user's club ends. */
@@ -451,7 +489,7 @@ export function runPsychology(state: GameState): void {
       continue;
     }
     if (liveDemand(p) && demandResolved(state, p, orders)) {
-      recordDemandEnd(state, p, demandEndReason(p));
+      recordDemandEnd(state, p, demandEndReason(state, p));
       clearDemand(p);
     }
   }
