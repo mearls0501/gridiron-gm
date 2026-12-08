@@ -21,7 +21,7 @@ import {
 import {
   visibleWaiverRows, waiverDesk, waiverDeskHiddenCopy,
 } from "@/lib/view/waiverDesk";
-import { refreshTeamDepthChart } from "@/lib/core/generate";
+import { refreshUserDepthChart } from "@/lib/core/generate";
 import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
 import {
   GameState,
@@ -162,7 +162,7 @@ export default function RosterPage() {
       const res = cutPlayer(s, p.id);
       if (!res.ok) return res.reason ?? "That player could not be released.";
       const t = s.teams[s.userTeamId];
-      refreshTeamDepthChart(s, t);
+      refreshUserDepthChart(s, t);
       return `Waived ${name} — other clubs may claim him before this club can stash him`;
     });
     setConfirmId(null);
@@ -173,7 +173,7 @@ export default function RosterPage() {
       const res = fn(s);
       if (!res.ok) return res.reason ?? "That move could not be completed.";
       const t = s.teams[s.userTeamId];
-      refreshTeamDepthChart(s, t);
+      refreshUserDepthChart(s, t);
       return ok;
     });
   }
@@ -272,7 +272,7 @@ export default function RosterPage() {
                   const result = resolvePreseasonClaims(s);
                   setClaimOutcomes(result.outcomes);
                   if (!result.ok) return result.reason;
-                  refreshTeamDepthChart(s, s.teams[s.userTeamId]);
+                  refreshUserDepthChart(s, s.teams[s.userTeamId]);
                   return "Preseason claims resolved. Review your roster before you start the season.";
                 })}
               >

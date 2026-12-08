@@ -555,6 +555,29 @@ export function refreshTeamDepthChart(state: GameState, team: Team, force = fals
   for (const pos of POSITIONS) team.depthChart[pos] = depthList(state, team, pos).map((p) => p.id);
 }
 
+/** `compareDepth` with the injury tier removed: IR and PS still sort last. */
+function compareHealthyStanding(a: Player, b: Player): number {
+  return compareDepth({ ...a, injuryWeeks: 0 }, { ...b, injuryWeeks: 0 });
+}
+
+/**
+ * The user's chart after one of his own roster moves (a signing, a release,
+ * Auto-fill). Untouched positions re-sort by rating, but a player who is
+ * only hurt keeps his healthy standing (`healthyIndex`): playtest 2
+ * (2026-12-08, minor 6) watched a signing drop an 81-OVR QB1, out one week,
+ * to QB3, and the inbox's injured-starter list changed with it. The weekly
+ * refresh before kickoff still sorts the hurt below the healthy, so who
+ * plays is unchanged. Edited positions keep their order, as in
+ * `refreshTeamDepthChart`. User club only; no RNG.
+ */
+export function refreshUserDepthChart(state: GameState, team: Team): void {
+  for (const pos of POSITIONS) {
+    team.depthChart[pos] = positionIsManual(team, pos)
+      ? reconciledAt(state, team, pos).map((p) => p.id)
+      : rosterAt(state, team, pos).sort(compareHealthyStanding).map((p) => p.id);
+  }
+}
+
 /** Re-sort every team that hasn't been hand-edited. Edited charts are reconciled. */
 export function refreshDepthCharts(state: GameState, force = false): void {
   for (const t of state.teams) refreshTeamDepthChart(state, t, force);
