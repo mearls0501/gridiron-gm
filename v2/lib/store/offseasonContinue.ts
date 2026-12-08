@@ -16,6 +16,7 @@ import {
   pruneStaleTradeInbox,
   runDraftDayTradeAttempts,
 } from "../core/trades";
+import { draftFinishCap } from "../view/rookieBill";
 
 export type ContinueStep =
   | { done: false; label: string }
@@ -53,6 +54,18 @@ export function openingOffseasonLabel(state: GameState): string {
   if (state.fa?.complete) return FA_TRADES;
   const round = state.fa && state.fa.round >= 1 ? state.fa.round : 1;
   return freeAgencyWaveLabel(round);
+}
+
+/**
+ * Line for the hub's Continue confirm in free agency and the draft: the
+ * user's unmade picks' rookie deals and the cap room left after them. Those
+ * deals are signed by this path (Finish the Draft auto-picks for him), and
+ * nothing fixes his book at camp. Null when he has no pick left.
+ */
+export function offseasonContinueCapNote(s: GameState): { line: string; over: boolean } | null {
+  if (s.phase !== "offseason-fa" && s.phase !== "offseason-draft") return null;
+  const cap = draftFinishCap(s);
+  return cap ? { line: cap.line, over: cap.over } : null;
 }
 
 type Stage =

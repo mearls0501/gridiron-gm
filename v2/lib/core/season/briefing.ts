@@ -2,7 +2,7 @@ import {
   Game, GameState, IR_MIN_GAMES, Player, Position, STARTERS, Team, TRADE_DEADLINE_WEEK,
   weatherLabel, isHarsh,
 } from "../types";
-import { computeRecords, isActiveRoster, recordString, rosterIssues, ordinal } from "../select";
+import { computeRecords, formatMoney, isActiveRoster, recordString, rosterIssues, ordinal } from "../select";
 import { userNextGame, isOnBye } from "./engine";
 import { divisionStandings, seasonHasResults } from "./standings";
 import { passerRating } from "./stats";
@@ -19,6 +19,7 @@ import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
 import { staffChairFlags } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
 import { userGameOutlook } from "../franchiseContext";
+import { projectedRoomAfterRookies } from "../offseason/contracts";
 // View read on the owner model (`ownerCardPace` / `ownerCardVerdict`); it
 // imports core only, so there is no cycle back into this module.
 import { jobSecurityRead } from "../../view/jobSecurity";
@@ -389,6 +390,24 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
       urgent: issue.kind !== "underLimit",
       category: issue.kind === "overCap" ? "cap" : "roster",
     });
+  }
+
+  // Draft class against cap room. Nothing fixes the user's book at camp
+  // (#288), so rookie deals that do not fit block Roster Cutdown.
+  if (state.phase === "offseason-fa" || state.phase === "offseason-draft") {
+    const rookies = projectedRoomAfterRookies(state, state.userTeamId);
+    if (rookies.bill > 0 && rookies.roomAfter < 0) {
+      const picks = `${rookies.picks} pick${rookies.picks === 1 ? "" : "s"}`;
+      action.push({
+        label: `Draft class puts you ${formatMoney(-rookies.roomAfter)} over the cap`,
+        detail: `Your ${picks} will sign rookie deals worth about ${formatMoney(rookies.bill)} this season; `
+          + `you have ${formatMoney(rookies.room)} of room. That leaves you ${formatMoney(-rookies.roomAfter)} over at `
+          + "Roster Cutdown, which blocks the preseason. Restructure or release on /finances, or trade picks on /trades.",
+        href: "/finances",
+        urgent: state.phase === "offseason-draft",
+        category: "cap",
+      });
+    }
   }
 
   if ((state.phase === "regular" || state.phase === "playoffs") && outlook.playsThisWeek) {
