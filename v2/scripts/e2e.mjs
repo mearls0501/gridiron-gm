@@ -29,8 +29,10 @@ import {
   checkSeasonReviewOnce,
   checkStaffDesk,
   checkUnsignedFaNumber,
+  clearCapBlock,
   tryFaOutbidToast,
   hubPhase,
+  keepJobAtSeasonReview,
   noteTagResignStep,
   PLAYOFF_ADVANCE_RE,
   pressFaRosterAutoFix,
@@ -377,6 +379,7 @@ async function main() {
     if (!reviewChecked && (await hubPhase(page)) === "Season Review") {
       reviewChecked = true;
       await checkSeasonReviewOnce(page, report);
+      await keepJobAtSeasonReview(page, BASE, report);
     }
     if (!outbidTried && (await hubPhase(page)) === "Free Agency") {
       outbidTried = true;
@@ -392,6 +395,7 @@ async function main() {
       await page.waitForTimeout(300);
     }
     await pressFaRosterAutoFix(page);
+    await clearCapBlock(page, BASE, report);
     const btn = page
       .getByRole("button", { name: /Continue to|Finish the Draft|Play Preseason Week|Start the Season|Roster Cutdown|Continue$/i })
       .first();

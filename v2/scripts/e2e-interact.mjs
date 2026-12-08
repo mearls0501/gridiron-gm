@@ -18,6 +18,7 @@ import {
   checkTradeReview,
   checkUnsignedFaNumber,
   hubPhase,
+  keepJobAtSeasonReview,
   saveClock,
   waitForSaveClockChange,
   noteTagResignStep,
@@ -231,6 +232,7 @@ for (let i = 0; i < 15; i++) {
   if (!reviewChecked && (await hubPhase(page)) === "Season Review") {
     reviewChecked = true;
     await checkSeasonReviewOnce(page, report);
+    await keepJobAtSeasonReview(page, BASE, report);
   }
   if (await page.getByRole("button", { name: /Finish the Draft/i }).count()) break;
   await pressFaRosterAutoFix(page);

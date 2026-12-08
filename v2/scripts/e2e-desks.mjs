@@ -396,6 +396,87 @@ export async function pressFaRosterAutoFix(page) {
 }
 
 /**
+ * A losing first season can get the GM fired at Season Review (owner bar,
+ * #291 warning + confirm). The suites cover the season flow, not the forced
+ * move (e2e covers that separately), so when the warning shows: check that
+ * Continue asks for a confirm that names the firing, Cancel, then turn off
+ * "The owner can fire you" in Settings — the setting gates the verdict, not
+ * the sim — and carry on. Returns true when firing was switched off.
+ */
+export async function keepJobAtSeasonReview(page, base, { fail, ok }) {
+  if ((await hubPhase(page)) !== "Season Review") return false;
+  const warning = page.locator("[data-firing-warning]");
+  if (!(await warning.count())) return false;
+  const line = ((await warning.innerText()) || "").replace(/\s+/g, " ").trim();
+  await page.getByRole("button", { name: /^Continue to/ }).first().click();
+  const confirmLine = page.locator("[data-firing-confirm]");
+  try {
+    await confirmLine.waitFor({ timeout: 5000 });
+  } catch {
+    fail("Season Review Continue did not show the firing confirm line");
+  }
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.goto(base + "/settings", { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  const box = page.getByRole("checkbox", { name: "The owner can fire you" });
+  if (await box.isChecked()) await box.click();
+  await page.waitForTimeout(300);
+  await page.goto(base + "/", { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  if (await page.locator("[data-firing-warning]").count()) {
+    fail("Season Review firing warning stayed after turning firing off");
+    return false;
+  }
+  ok(`Season Review warned and confirmed before firing (${line.slice(0, 90)}); firing turned off to finish the flow`);
+  return true;
+}
+
+/**
+ * Camp and preseason block on a club over the salary cap (hubAdvanceBlock).
+ * Since #288 nothing fixes the user's book silently: rookie deals from
+ * Finish the Draft can leave him a few hundred thousand over, and the hub
+ * says "Release or restructure before the season starts". Do what it says:
+ * restructure on /finances, through the #279 review, until the block lifts.
+ * Returns true when the hub is no longer over the cap.
+ */
+export async function clearCapBlock(page, base, { fail, ok }) {
+  const over = () => page.evaluate(() => /Over the salary cap by \$[\d.]+[MK]?/.exec(document.body.innerText)?.[0] ?? "");
+  const phase = await hubPhase(page);
+  if (phase !== "Roster Cutdown" && phase !== "Preseason") return true;
+  const before = await over();
+  if (!before) return true;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await page.goto(base + "/finances", { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    const rest = page.getByRole("button", { name: /^Restructure$/ });
+    const n = await rest.count();
+    let done = false;
+    for (let i = 0; i < n && !done; i++) {
+      if (!(await rest.nth(i).isEnabled())) continue;
+      await rest.nth(i).click();
+      const confirm = page.getByRole("dialog").getByRole("button", { name: "Confirm restructure", exact: true });
+      await confirm.waitFor({ timeout: 5000 });
+      if (await confirm.isEnabled()) {
+        await confirm.click();
+        done = true;
+      } else {
+        await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+      }
+      await page.waitForTimeout(400);
+    }
+    await page.goto(base + "/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    if (!(await over())) {
+      ok(`hub cap block cleared by restructuring on /finances (${before})`);
+      return true;
+    }
+    if (!done) break;
+  }
+  fail(`could not restructure under the cap (${before} → ${(await over()) || "?"})`);
+  return false;
+}
+
+/**
  * Yielded offseason (FA continue, Finish the Draft) must land before the next
  * navigation. The hub paints the new phase, then the save commits. A goto in
  * between reloads the pre-sim franchise, so this also waits until IndexedDB
