@@ -386,7 +386,7 @@ export default function TradesPage() {
       </Card>
 
       {/* ---- Propose --------------------------------------------------------- */}
-      <div id="propose-trade" className="scroll-mt-4">
+      <div id="propose-trade" className="scroll-mt-4 min-w-0">
       <Card
         title="Propose a trade"
         subtitle={other ? `Talking to ${other.city} ${other.name}` : undefined}

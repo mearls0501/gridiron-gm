@@ -553,7 +553,7 @@ export default function Hub() {
       {state.phase === "offseason-tag" && (() => {
         const rows = resignStepRows(state, team.id);
         return (
-          <div id="resign" className="scroll-mt-4">
+          <div id="resign" className="scroll-mt-4 min-w-0">
           <Card
             title="Re-sign"
             subtitle="Every expiring player. Offer or Meet asking before Continue, or he walks."

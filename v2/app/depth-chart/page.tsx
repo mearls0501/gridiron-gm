@@ -170,7 +170,7 @@ export default function DepthChartPage() {
           {sections.map(({ pos, players }) => {
             const starters = STARTERS[pos];
             return (
-              <div key={pos} id={`depth-${pos}`} className="scroll-mt-4">
+              <div key={pos} id={`depth-${pos}`} className="scroll-mt-4 min-w-0">
               <Card
                 title={pos}
                 subtitle={`${players.length} player${players.length === 1 ? "" : "s"} · ${starterCountLabel(starters)}`}
