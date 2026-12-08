@@ -45,7 +45,7 @@
     },
     "drift.capBustSeasons": {
       "max": 0,
-      "note": "no contract over 28% of the cap"
+      "note": "no negotiated contract over 28% of the cap; valid current one-year franchise-tag tenders are sourced CBA escalators, not negotiated contracts"
     },
     "verify.checks": {
       "min": 330,
@@ -358,9 +358,10 @@
       "note": "RECONDITIONED 2026-08-03 (task/308): the harness read this AFTER playoffs.ts wrote into the season line, so it counted REG+POST yards against a REG-only 5,477 record (5,316 with playoffs vs 4,735 without on matched seasons). Now snapshotted at the end of the regular season. Max set from nfl-reference S6.4/S6.8 discipline (<=3 of 20), NOT from the sim's reading. WARNING: the sim currently reads 0 of 20, which BREACHES S6.4's floor -- the record is unreachable because elite per-play production is too flat (top-to-mid 1.23x vs a real 1.48x), the same defect under qb5PassYds/qb10PassYds. A min:1 belongs here the moment that lands; until then this guard passes for the wrong reason."
     },
     "drift.tradesPerSeason": {
-      "min": 5,
-      "nfl": 90,
-      "note": "KNOWN-OPEN. Real volume is ~90 a year (nfl-reference.md S1.1); this guard used to read nfl:3 with a target of 1.44. Matched-seed 20-season comparison: 1.2 before the pick-swap and draft-weekend work, 7.75 after. The floor was briefly set to 8 off a 12-season run, which is a shorter and more generous window -- my error, and the same mistake this file exists to prevent. 5 is below every measurement taken."
+      "min": 60,
+      "max": 120,
+      "nfl": 90.2,
+      "note": "LEAD MEASUREMENT DECISION. Source-backed annual range around the modern 90.2 mean (nfl-reference.md S1.1). Unchanged-main five-seed panel: 62.65 / 64.00 / 67.65 / 63.95 / 65.75, all inside 60-120."
     },
     "drift.medianPayrollPct": {
       "target": 90.602,

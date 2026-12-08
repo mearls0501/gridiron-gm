@@ -5,6 +5,29 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-09-13 — Lead drift measurement-integrity packet
+
+Lead-authorized harness/docs repair only; simulation behavior and RNG are
+unchanged. `scripts/driftMeasurements.ts` is a pure, fast test seam registered
+in `package.json` and both gate tiers.
+
+- Payroll snapshots now use canonical `teamCap(...).committed`, so cap-charged
+  IR and practice-squad salaries stay in payroll alongside dead cap.
+- `capBustSeasons` excludes a valid current one-year franchise-tag tender from
+  the negotiated-contract `>28%` classification. Ordinary contracts over 28%
+  still fail. This preserves sourced second/third-tag 120%/144% escalators.
+- Aging prevalence now compares every 33+ player with his own observed peak,
+  not age-34 and age-27 survivor-biased cohorts. The separate own-player
+  mean-fade assertion remains live and unchanged at `< -5`.
+- The internal and baseline trade guards are **60–120**, NFL **90.2**
+  (`nfl-reference.md` §1.1). Full five-seed evidence on unchanged
+  `main@2752729`: **62.65 / 64.00 / 67.65 / 63.95 / 65.75** — all inside.
+
+Known remaining red: save growth is a separate codec packet; its guard was not
+moved. `gate:lock` and the full five-seed gate were not run.
+
+---
+
 ## 2026-09-12 — Wave 3.6 fix: trade-death was a log trim, not a dead market
 
 Worker. `lib/core/housekeeping.ts` `trimLog` + `housekeeping.test.ts`.

@@ -16,9 +16,18 @@ import { newGame } from "../lib/core/newGame";
 import { advance } from "../lib/core/season/engine";
 import { advanceOffseason, isOffseason } from "../lib/core/offseason";
 import { leagueStandings } from "../lib/core/season/standings";
-import { capHit, isActiveRoster } from "../lib/core/select";
-import { GameState, Player, Position, salaryCap } from "../lib/core/types";
+import { isActiveRoster } from "../lib/core/select";
+import { GameState, Player, Position } from "../lib/core/types";
 import { encodeSave } from "../lib/store/codec";
+import {
+  DRIFT_TRADE_RANGE,
+  agingDeclinePrevalence,
+  mean,
+  payrollPct,
+  topNegotiatedContractCapPct,
+  tradeVolumeInRange,
+  updatePeakAndMeasureFades,
+} from "./driftMeasurements";
 import { emitAll, progress, seedFor } from "./metrics";
 
 const SEASONS = Number(process.argv[2] ?? 20);
@@ -33,7 +42,6 @@ function guard(ok: boolean, label: string, detail: string, p1 = false): void {
   console.log(`  FAIL  ${label} — ${detail}`);
 }
 
-const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const median = (a: number[]) => {
   if (!a.length) return 0;
   const b = [...a].sort((x, y) => x - y);
@@ -42,9 +50,9 @@ const median = (a: number[]) => {
 // 53-man active roster. After #33, IR and practice-squad stay on
 // teamId (invariant 4) but do not count against 53 — `rosterCount`
 // already uses `isActiveRoster`. Including them here mixed
-// replacement-level PS and IR bodies into ovrMean / age / fade /
-// payroll, which is not the population the franchise-arc guards
-// claim to measure. Missing `status` is active.
+// replacement-level PS and IR bodies into ovrMean / age / fade. Payroll
+// must not reuse this population: it is measured through canonical teamCap
+// accounting, where IR/PS salaries remain cap charges. Missing `status` is active.
 const active = (s: GameState) =>
   s.players.filter((p) => !p.retired && !p.prospect && p.teamId !== null && isActiveRoster(p));
 
@@ -96,8 +104,7 @@ function runOne(seed: number): Snapshot[] {
 
     const A = active(st);
     const ovrs = A.map((p) => p.ovr);
-    for (const p of A) peak.set(p.id, Math.max(peak.get(p.id) ?? 0, p.ovr));
-    const fade = A.filter((p) => p.age >= 33 && peak.has(p.id)).map((p) => p.ovr - peak.get(p.id)!);
+    const fade = updatePeakAndMeasureFades(A, peak);
     const line = (p: Player) => p.stats.find((x) => x.season === season);
     const ovrAtAge = (a: number) => mean(A.filter((p) => p.age === a).map((p) => p.ovr));
 
@@ -111,17 +118,15 @@ function runOne(seed: number): Snapshot[] {
     const rotation = A.filter((p) => (line(p)?.snaps ?? 0) > 100);
     const playerWeeksLost = rotation.reduce((n, p) => n + Math.max(0, 17 - (line(p)?.games ?? 0)), 0);
 
-    const cap = salaryCap(season, season - st.history.length);
     // The user's club is excluded for the same reason checkParity excludes it:
     // headlessly nobody works that roster, and nothing forces a human to spend.
     const payrolls = st.teams
       .filter((t) => t.id !== st.userTeamId)
-      .map((t) => {
-        let sum = 0;
-        for (const p of A) if (p.teamId === t.id) sum += capHit(p.contract);
-        return sum + (t.deadCap ?? 0);
-      });
-    const topCap = Math.max(...A.map((p) => capHit(p.contract)));
+      .map((t) => payrollPct(st, t.id));
+    // Current one-year franchise-tag tenders are CBA escalators, not
+    // negotiated contracts. A valid second/third tag can exceed 28%; the cap-
+    // bust guard remains strict for every ordinary negotiated contract.
+    const topCapPct = topNegotiatedContractCapPct(st);
 
     const table = leagueStandings(st, season);
     const bottom6 = new Set(table.slice(-6).map((r) => r.teamId));
@@ -152,9 +157,9 @@ function runOne(seed: number): Snapshot[] {
       // the number that matters to a player's browser quota is the encoded one.
       saveMB: JSON.stringify(encodeSave(st)).length / 1048576,
       playerWeeksLost,
-      topCapPct: (topCap / cap) * 100,
-      minPayrollPct: (Math.min(...payrolls) / cap) * 100,
-      medPayrollPct: (median(payrolls) / cap) * 100,
+      topCapPct,
+      minPayrollPct: Math.min(...payrolls),
+      medPayrollPct: median(payrolls),
       pick1FromBottom6: pick1Ok,
       // Counted by the season stamped on the entry, not as a delta on a running
       // total: the log is trimmed at each rollover, so a cumulative counter is
@@ -216,17 +221,18 @@ const eliteGrowth = mean(last.map((r) => r.n85)) / Math.max(1, mean(first.map((r
 guard(eliteGrowth < 1.6, "the elite population is stable",
   `85+ players grew ${eliteGrowth.toFixed(1)}x`);
 
-const agedWorse = flat.filter((r) => r.ovrAt34 < r.ovrAt27).length;
-guard(agedWorse > flat.length * 0.8, "34-year-olds rate below 27-year-olds",
-  `${agedWorse}/${flat.length} seasons`);
-
 const fades = flat.flatMap((r) => r.fade);
+const declinePrevalence = agingDeclinePrevalence(fades);
+const decliningPlayers = fades.filter((fade) => fade < 0).length;
+guard(declinePrevalence > 0.8, "aging decline is prevalent against each player's own peak",
+  `${decliningPlayers}/${fades.length} observations of 33+ players were below their own peak`);
+
 const meanFade = mean(fades);
 guard(meanFade < -5, "players decline measurably from their own peak",
   `a 33+ player is ${meanFade.toFixed(1)} OVR off his career best (n=${fades.length})`);
 
 const capBust = flat.filter((r) => r.topCapPct > 28).length;
-guard(capBust === 0, "no contract exceeds 28% of the cap",
+guard(capBust === 0, "no negotiated contract exceeds 28% of the cap",
   `${capBust}/${flat.length} seasons had one, peak ${Math.max(...flat.map((r) => r.topCapPct)).toFixed(0)}%`);
 
 // Two guards, because one number cannot say this honestly.
@@ -247,8 +253,8 @@ guard(poorHouse === 0, "no CPU team parks at replacement-level payroll",
 // currency, so the volume is a direct read on whether the front offices
 // actually disagree with each other about anything.
 const trades = mean(flat.map((r) => r.trades));
-guard(trades >= 2 && trades <= 20, "clubs trade with each other",
-  `${trades.toFixed(1)} trades per season`);
+guard(tradeVolumeInRange(trades), "clubs trade with each other",
+  `${trades.toFixed(1)} trades per season; expected ${DRIFT_TRADE_RANGE.min}-${DRIFT_TRADE_RANGE.max} around NFL ${DRIFT_TRADE_RANGE.nfl}`);
 
 const medPay = mean(flat.map((r) => r.medPayrollPct));
 guard(medPay > 82, "the median club spends like a real one",

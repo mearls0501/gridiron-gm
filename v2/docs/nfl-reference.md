@@ -63,6 +63,12 @@ A "trade" is one `trade_id`. Assets are the rows under it.
 (2018–2025). 2020 is the COVID outlier. There is a real regime change around
 2017 — 2015–16 ran at ~50 — so do not pool the older years.
 
+**Drift measurement decision (lead, 2026-09-13).** The long-horizon guard uses
+**60–120** around the sourced modern mean rather than the stale `<=20` range.
+On unchanged `main@2752729`, the five-seed panel read **62.65 / 64.00 / 67.65 /
+63.95 / 65.75**, all inside that band. This changes measurement only, not trade
+simulation behavior.
+
 Per trade: **~3.2 assets, ~2.4 picks, ~0.75 veterans.** Most trades move no
 veteran at all.
 
