@@ -10,6 +10,7 @@ import { POSITION_VALUE, playerName, presentedOvr } from "../ratings";
 import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "../scouting";
 import { gamedayInactiveView, isSat } from "../inactives";
 import { healthyIndex, positionOrders } from "../depthChart";
+import { depthList } from "../generate";
 import { qbRoom, thinQbDetail } from "../qbRoom";
 import {
   demandNearDeadline, holdoutDetail, holdoutElapsedWeeks, HOLDOUT_AUTO_REPORT_WEEKS,
@@ -247,8 +248,13 @@ export function injuredStarters(state: GameState, team: Team): Player[] {
  */
 export function briefingQbs(state: GameState, teamId: number): Player[] {
   const team = state.teams[teamId];
-  return positionOrders(state)(team, "QB")
-    .filter((p) => isActiveRoster(p) && p.injuryWeeks <= 0 && !isHoldoutInactive(state, p));
+  // The order the next weekly refresh writes (`depthList`), read on current
+  // health. The stored chart keeps a hurt QB1 below his backups until that
+  // refresh, so after he healed this row still named the backup as the
+  // starter for a week (playtest 2, 2026-12-08, minor 5). A hand-ordered
+  // room reads as ordered.
+  return depthList(state, team, "QB")
+    .filter((p) => !p.prospect && isActiveRoster(p) && p.injuryWeeks <= 0 && !isHoldoutInactive(state, p));
 }
 
 function namesWithRest(players: Player[], shown = 3): string {
