@@ -29,11 +29,16 @@ import {
   checkSeasonReviewOnce,
   checkStaffDesk,
   checkUnsignedFaNumber,
+  clearCapBlock,
   tryFaOutbidToast,
   hubPhase,
+  keepJobAtSeasonReview,
   noteTagResignStep,
+  PLAYOFF_ADVANCE_RE,
   pressFaRosterAutoFix,
+  saveClock,
   waitForHubPhaseChange,
+  waitForSaveClockChange,
 } from "./e2e-desks.mjs";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
@@ -325,10 +330,11 @@ async function main() {
     // only exists on the hub.
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(300);
-    const btn = page.getByRole("button", { name: /Sim .* Round/i });
+    const btn = page.getByRole("button", { name: PLAYOFF_ADVANCE_RE });
     if (!(await btn.count())) break;
+    const clockBefore = await saveClock(page);
     await btn.click();
-    await page.waitForTimeout(1200);
+    await waitForSaveClockChange(page, clockBefore);
     await checkPage(`[playoff round ${i + 1}] /`);
     rounds++;
   }
@@ -373,6 +379,7 @@ async function main() {
     if (!reviewChecked && (await hubPhase(page)) === "Season Review") {
       reviewChecked = true;
       await checkSeasonReviewOnce(page, report);
+      await keepJobAtSeasonReview(page, BASE, report);
     }
     if (!outbidTried && (await hubPhase(page)) === "Free Agency") {
       outbidTried = true;
@@ -388,6 +395,7 @@ async function main() {
       await page.waitForTimeout(300);
     }
     await pressFaRosterAutoFix(page);
+    await clearCapBlock(page, BASE, report);
     const btn = page
       .getByRole("button", { name: /Continue to|Finish the Draft|Play Preseason Week|Start the Season|Roster Cutdown|Continue$/i })
       .first();

@@ -130,28 +130,32 @@ export async function checkGamedayInactives(page, base) {
   return "ok";
 }
 
-/** Free-agency column renamed, with the rival-counter hint on the header. */
+/**
+ * Free-agency column renamed, with the rival-counter hint on the header.
+ * #291 renamed "Leading bid" to "Leading offer" (the bid he would take now);
+ * the hint still says rivals may counter.
+ */
 export async function checkLeadingBid(page, base, { fail, ok }) {
   await page.goto(base + "/free-agency", { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const found = await page.evaluate(() => {
     const th = [...document.querySelectorAll("th")].find((el) =>
-      /Leading bid/i.test(el.textContent || "")
+      /Leading offer/i.test(el.textContent || "")
     );
     const titled = th?.querySelector("[title]")?.getAttribute("title") || th?.getAttribute("title") || "";
     return {
       column: !!th,
-      hint: /rivals may counter when you bid/i.test(titled),
-      visible: /Leading bid — rivals may counter when you bid/i.test(document.body.innerText),
+      hint: /Rivals may still counter/i.test(titled),
+      visible: /Leading offer — .*Rivals may still counter/i.test(document.body.innerText),
       cpuBid: /CPU BID/i.test(document.body.innerText),
     };
   });
-  if (!found.column) fail("free agency table has no Leading bid column");
-  else if (!found.hint) fail("Leading bid column is missing the rival-counter hint");
+  if (!found.column) fail("free agency table has no Leading offer column");
+  else if (!found.hint) fail("Leading offer column is missing the rival-counter hint");
   else if (found.cpuBid) fail("free agency still says CPU BID");
   else {
     await page.screenshot({ path: "/tmp/strategy-shots/leading-bid.png" });
-    ok(`Leading bid column${found.visible ? " and the visible rival-counter line" : ""}`);
+    ok(`Leading offer column${found.visible ? " and the visible rival-counter line" : ""}`);
   }
 }
 
@@ -164,10 +168,10 @@ export async function tryFaOutbidToast(page, base, { fail, ok }) {
   await page.goto(base + "/free-agency", { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const hint = await page.evaluate(() =>
-    /Leading bid — rivals may counter when you bid/i.test(document.body.innerText)
+    /Leading offer — .*Rivals may still counter/i.test(document.body.innerText)
   );
   if (!hint) {
-    fail("free-agency market is missing the Leading bid rival-counter line");
+    fail("free-agency market is missing the Leading offer rival-counter line");
     return;
   }
   const target = await page.evaluate(() => {
@@ -192,6 +196,13 @@ export async function tryFaOutbidToast(page, base, { fail, ok }) {
     return;
   }
   await offer.click();
+  // #279: Offer opens a review; the bid is placed on Confirm bid.
+  const confirmBid = page.getByRole("dialog").getByRole("button", { name: "Confirm bid", exact: true });
+  if (!(await confirmBid.count()) || !(await confirmBid.isEnabled())) {
+    console.log("  note  bid review could not confirm — outbid toast not exercised");
+    return;
+  }
+  await confirmBid.click();
   await page.waitForTimeout(400);
   const advance = page.getByRole("button", { name: /Advance free agency/i });
   if (!(await advance.count())) {
@@ -203,7 +214,7 @@ export async function tryFaOutbidToast(page, base, { fail, ok }) {
   try {
     await page.waitForFunction((prev) => {
       const t = document.querySelector("div.fixed.bottom-5")?.textContent || "";
-      return t.trim() !== "" && t.trim() !== prev && /signed with|You won|outbid|Wave /.test(t);
+      return t.trim() !== "" && t.trim() !== prev && /chose [A-Z0-9]+:|You won|You lost|outbid|Wave /.test(t);
     }, pending, { timeout: 8000 });
   } catch {
     console.log("  note  advancing the market produced no bid toast");
@@ -214,7 +225,13 @@ export async function tryFaOutbidToast(page, base, { fail, ok }) {
     console.log(`  note  the asking bid won (${line})`);
     return;
   }
-  if (!/signed with [A-Z0-9]+ — \d+yr \/ \$[\d.]+[MK]/.test(line)) {
+  if (/^Wave \d+:/.test(line)) {
+    console.log(`  note  the wave did not resolve the bid (${line})`);
+    return;
+  }
+  // #291: the toast gives the reason (outbid on money, or why he chose the
+  // rival) and still ends with the winning terms.
+  if (!/(outbid: [A-Z0-9]+ offered|chose [A-Z0-9]+:).* — \d+yr \/ \$[\d.]+[MK]/.test(line)) {
     fail(`outbid toast missing winning terms (${line})`);
     return;
   }
@@ -312,16 +329,36 @@ export async function checkFinancesDesk(page, base, { fail, ok }, { click = fals
     console.log("  note  no enabled Offer/Restructure this roster — presence only");
     return;
   }
-  await page.waitForTimeout(700);
+  // #279: Offer / Restructure open a review dialog; nothing changes until
+  // Confirm. The smoke opens it, checks the desk survived, and cancels.
+  const review = page.getByRole("dialog");
+  try {
+    await review.getByRole("heading", { name: /^Review / }).waitFor({ timeout: 5000 });
+  } catch {
+    fail(`${clicked} on /finances did not open the review dialog`);
+    return;
+  }
   const after = await pageText(page);
   if (/Application error|Unhandled Runtime Error|client-side exception/i.test(after)) {
     fail(`${clicked} on /finances hit the error boundary`);
-  } else if (!/Cap Space|Offer|Restructure/i.test(after)) {
+    return;
+  }
+  await review.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.waitForTimeout(200);
+  if (await page.getByRole("dialog").count()) fail(`${clicked} review on /finances did not close on Cancel`);
+  else if (!/Cap Space|Offer|Restructure/i.test(await pageText(page))) {
     fail(`${clicked} on /finances left the desk empty`);
   } else {
-    ok(`/finances ${clicked} smoke did not blow up the desk`);
+    ok(`/finances ${clicked} opens its review and Cancel leaves the desk`);
   }
 }
+
+/**
+ * The hub's playoff advance control. #278: a club that is out (or missed)
+ * reads "Continue league: <round>", and a bye reads "Sim Wild Card (your
+ * bye)". Each press still plays one round.
+ */
+export const PLAYOFF_ADVANCE_RE = /^(Sim .* Round|Sim Wild Card \(your bye\)|Continue league: )/;
 
 const HUB_PHASE_RE = /\b20\d{2}\s+(Preseason|Regular Season|Playoffs|Season Review|Franchise Tag|Free Agency|Draft|Roster Cutdown)\b/;
 
@@ -344,10 +381,99 @@ export async function pressFaRosterAutoFix(page) {
   const fix = page.getByRole("button", { name: /^Auto-fix$/ }).first();
   if (!(await fix.count())) return false;
   await fix.click();
-  // Auto-fix opens a preview; nothing changes until Apply.
-  await page.getByRole("dialog").getByRole("button", { name: "Apply", exact: true }).click();
+  // Auto-fix opens a preview; nothing changes until Apply. Apply is disabled
+  // when the plan has no moves — cancel instead of waiting on it.
+  const dialog = page.getByRole("dialog");
+  const apply = dialog.getByRole("button", { name: "Apply", exact: true });
+  await apply.waitFor({ timeout: 5000 });
+  if (!(await apply.isEnabled())) {
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    return false;
+  }
+  await apply.click();
   await page.waitForTimeout(800);
   return true;
+}
+
+/**
+ * A losing first season can get the GM fired at Season Review (owner bar,
+ * #291 warning + confirm). The suites cover the season flow, not the forced
+ * move (e2e covers that separately), so when the warning shows: check that
+ * Continue asks for a confirm that names the firing, Cancel, then turn off
+ * "The owner can fire you" in Settings — the setting gates the verdict, not
+ * the sim — and carry on. Returns true when firing was switched off.
+ */
+export async function keepJobAtSeasonReview(page, base, { fail, ok }) {
+  if ((await hubPhase(page)) !== "Season Review") return false;
+  const warning = page.locator("[data-firing-warning]");
+  if (!(await warning.count())) return false;
+  const line = ((await warning.innerText()) || "").replace(/\s+/g, " ").trim();
+  await page.getByRole("button", { name: /^Continue to/ }).first().click();
+  const confirmLine = page.locator("[data-firing-confirm]");
+  try {
+    await confirmLine.waitFor({ timeout: 5000 });
+  } catch {
+    fail("Season Review Continue did not show the firing confirm line");
+  }
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.goto(base + "/settings", { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  const box = page.getByRole("checkbox", { name: "The owner can fire you" });
+  if (await box.isChecked()) await box.click();
+  await page.waitForTimeout(300);
+  await page.goto(base + "/", { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  if (await page.locator("[data-firing-warning]").count()) {
+    fail("Season Review firing warning stayed after turning firing off");
+    return false;
+  }
+  ok(`Season Review warned and confirmed before firing (${line.slice(0, 90)}); firing turned off to finish the flow`);
+  return true;
+}
+
+/**
+ * Camp and preseason block on a club over the salary cap (hubAdvanceBlock).
+ * Since #288 nothing fixes the user's book silently: rookie deals from
+ * Finish the Draft can leave him a few hundred thousand over, and the hub
+ * says "Release or restructure before the season starts". Do what it says:
+ * restructure on /finances, through the #279 review, until the block lifts.
+ * Returns true when the hub is no longer over the cap.
+ */
+export async function clearCapBlock(page, base, { fail, ok }) {
+  const over = () => page.evaluate(() => /Over the salary cap by \$[\d.]+[MK]?/.exec(document.body.innerText)?.[0] ?? "");
+  const phase = await hubPhase(page);
+  if (phase !== "Roster Cutdown" && phase !== "Preseason") return true;
+  const before = await over();
+  if (!before) return true;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await page.goto(base + "/finances", { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    const rest = page.getByRole("button", { name: /^Restructure$/ });
+    const n = await rest.count();
+    let done = false;
+    for (let i = 0; i < n && !done; i++) {
+      if (!(await rest.nth(i).isEnabled())) continue;
+      await rest.nth(i).click();
+      const confirm = page.getByRole("dialog").getByRole("button", { name: "Confirm restructure", exact: true });
+      await confirm.waitFor({ timeout: 5000 });
+      if (await confirm.isEnabled()) {
+        await confirm.click();
+        done = true;
+      } else {
+        await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+      }
+      await page.waitForTimeout(400);
+    }
+    await page.goto(base + "/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    if (!(await over())) {
+      ok(`hub cap block cleared by restructuring on /finances (${before})`);
+      return true;
+    }
+    if (!done) break;
+  }
+  fail(`could not restructure under the cap (${before} → ${(await over()) || "?"})`);
+  return false;
 }
 
 /**
