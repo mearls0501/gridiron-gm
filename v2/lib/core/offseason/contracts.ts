@@ -574,11 +574,25 @@ export function applyTagExtension(
   const contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
   const hit = capHit(contract);
   const cap = teamCap(state, teamId);
-  const available = cap.space + currentHit;
-  if (hit > available) {
+  // The extension replaces the tender, so what it costs is the net change.
+  // Playtest 2 (2026-12-08) minor 2: a $31.5M extension replacing a $34.9M
+  // tender frees $3.44M, but over the cap it was blocked on gross figures.
+  // User seat: a deal that does not add to the cap is never blocked, and the
+  // block names the net. CPU clubs keep the old test, which is the same
+  // arithmetic except for that over-cap saving case.
+  const net = hit - currentHit;
+  if (teamId === state.userTeamId) {
+    if (net > 0 && net > cap.space) {
+      const room = Math.max(0, cap.space);
+      return {
+        ok: false,
+        reason: `Not enough cap space. Replacing the $${(currentHit / 1e6).toFixed(1)}M tender, that deal adds $${(net / 1e6).toFixed(2)}M against $${(room / 1e6).toFixed(2)}M of room.`,
+      };
+    }
+  } else if (hit > cap.space + currentHit) {
     return {
       ok: false,
-      reason: `Not enough cap space. That deal costs $${(hit / 1e6).toFixed(1)}M against $${(available / 1e6).toFixed(1)}M available.`,
+      reason: `Not enough cap space. That deal costs $${(hit / 1e6).toFixed(1)}M against $${((cap.space + currentHit) / 1e6).toFixed(1)}M available.`,
     };
   }
 
