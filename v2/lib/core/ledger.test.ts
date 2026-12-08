@@ -287,8 +287,10 @@ const worst = (ps: Player[]) => ps.slice().sort((a, b) => a.ovr - b.ovr || a.id 
   const report = st.ledger!.filter((e) => e.p?.[0] === r1.id && e.k === "holdoutEnd");
   assert.deepEqual(report.map((e) => e.c), ["report"]);
 
-  // Traded away.
+  // Traded away: the trade row is on record (the store's diff writes it
+  // when the deal executes). A move with no trade on record is "left".
   plantDemand(st, r2.id, "tradeRequest", "role");
+  recordLedger(st, { k: "trade", p: [r2.id], q: [], t: otherClub(st) });
   st.players.find((p) => p.id === r2.id)!.teamId = otherClub(st);
   st.psychTick = undefined;
   runPsychology(st);
