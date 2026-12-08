@@ -11,6 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
+import { refreshUserDepthChart } from "../core/generate";
 import { Rng } from "../core/rng";
 import { Contract, GameState, LEAGUE_MINIMUM, Player } from "../core/types";
 import {
@@ -194,6 +195,8 @@ const rngBefore = st.rngState;
   const rng = new Rng(live.rngState);
   assert.equal(signPlayer(live, free.id, live.userTeamId, 2, asking, rng).ok, true);
   live.rngState = rng.state;
+  // The writer then slots him at healthy standing (playtest 2 minor 6).
+  refreshUserDepthChart(live, live.teams[live.userTeamId]);
   const after = confirmed(fa, plan.state!);
   assert.deepEqual(plain(after), plain(live), "signing: confirm = signPlayer");
   assert.deepEqual(plain(plan.contract), plain(after.players.find((x) => x.id === free.id)!.contract));
