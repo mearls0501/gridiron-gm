@@ -90,6 +90,11 @@ export function ContractProposalButton({
                 roomBefore={proposal.plan.roomBefore}
                 roomAfter={proposal.plan.roomAfter}
               />
+              {proposal.plan.rookieWarning && (
+                <p role="status" className="text-sm text-[var(--color-warn)]" data-rookie-bill-warning>
+                  {proposal.plan.rookieWarning}
+                </p>
+              )}
             </>
           ) : (
             <p role="status" className="text-sm text-[var(--color-bad)]">{proposal.plan.message}</p>

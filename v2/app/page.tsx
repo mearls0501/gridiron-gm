@@ -33,6 +33,8 @@ import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { presentSeasonReview } from "@/lib/view/seasonReview";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "@/lib/view/rosterCap";
 import { hubAdvanceBlock } from "@/lib/view/seasonStartGate";
+import { offseasonContinueCapNote } from "@/lib/store/offseasonContinue";
+import { rookieBillSigningWarning } from "@/lib/view/rookieBill";
 import { seasonReviewFiringWarning } from "@/lib/view/jobSecurity";
 import { PRESEASON_PLAN_LABEL, preseasonView } from "@/lib/view/preseasonView";
 import { setUserPreseasonPlan } from "@/lib/core/preseason";
@@ -197,6 +199,8 @@ export default function Hub() {
 
   const advanceBlock = hubAdvanceBlock(state.phase, issues);
   const canAdvance = advanceBlock === null;
+  const capOver = issues.some((i) => i.kind === "overCap");
+  const rookieNote = offseasonContinueCapNote(state);
   const resignWalk = hubResignWalkWarning(state);
   const firing = seasonReviewFiringWarning(state);
 
@@ -229,14 +233,28 @@ export default function Hub() {
             </div>
           </div>
 
-          <div className="sm:ml-auto flex items-center gap-2">
+          <div className="sm:ml-auto flex flex-wrap items-center gap-2">
             {!canAdvance && advanceBlock && (
-              <span className="text-xs text-[var(--color-warn)] max-w-[260px]">
+              <span className="text-xs text-[var(--color-warn)] max-w-[260px]" data-cap-block>
                 {advanceBlock}
+                {capOver && (
+                  <>
+                    {" "}
+                    <Link href="/finances" className="underline">Open Finances</Link>
+                  </>
+                )}
               </span>
             )}
             {confirming ? (
               <>
+                {rookieNote && (
+                  <span
+                    className={`text-xs max-w-[260px] ${rookieNote.over ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}`}
+                    data-rookie-bill-confirm
+                  >
+                    {rookieNote.line}
+                  </span>
+                )}
                 {firing && (
                   <span className="text-xs text-[var(--color-bad)] max-w-[260px]" data-firing-confirm>
                     The owner fires you when this continues.
@@ -466,12 +484,21 @@ export default function Hub() {
               <Table head={["Player", "Pos", "Age", "Tender", ""]}>
                 {names.map((p) => {
                   const tender = franchiseTagSalary(state, p);
+                  // The tender is his coming-year charge, on the tag-window meter.
+                  const rookieWarning = rookieBillSigningWarning(state, cap.space, cap.space - tender);
                   return (
                     <Row key={p.id}>
                       <Cell align="left"><PlayerLink p={p} /></Cell>
                       <Cell><PosBadge pos={p.pos} /></Cell>
                       <Cell>{p.age}</Cell>
-                      <Cell>{formatMoney(tender)}</Cell>
+                      <Cell>
+                        {formatMoney(tender)}
+                        {rookieWarning && (
+                          <div className="text-[11px] text-[var(--color-warn)] whitespace-normal max-w-[220px] ml-auto" data-rookie-bill-warning>
+                            {rookieWarning}
+                          </div>
+                        )}
+                      </Cell>
                       <Cell>
                         <Button
                           size="sm"

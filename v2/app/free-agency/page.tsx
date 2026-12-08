@@ -698,6 +698,11 @@ export default function FreeAgencyPage() {
                 roomAfter={review.plan.roomAfter}
                 roomLabel={review.plan.bidding ? "Cap room if every bid holds" : "Cap room"}
               />
+              {review.plan.rookieWarning && (
+                <p role="status" className="text-sm text-[var(--color-warn)]" data-rookie-bill-warning>
+                  {review.plan.rookieWarning}
+                </p>
+              )}
             </>
           ) : (
             <p role="status" className="text-sm text-[var(--color-bad)]">{review.plan.message}</p>

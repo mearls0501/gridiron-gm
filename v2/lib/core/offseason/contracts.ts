@@ -1480,16 +1480,73 @@ function userFitsCapHit(state: GameState, teamId: number): boolean {
  */
 export function userFaCampHold(state: GameState, teamId: number): number {
   if (!userReservesCampBill(state, teamId)) return 0;
+  return projectedRookieBill(state, teamId).bill;
+}
+
+/** The rookie deals a club's unmade picks this draft will sign. */
+export interface RookieBill {
+  /** Picks still to be made this draft. */
+  picks: number;
+  /** Year-1 cap charge of those picks' rookie deals, priced at their slots. */
+  bill: number;
+}
+
+/**
+ * Projected rookie bill: every pick the club still has to make this draft,
+ * priced with `rookieContract` at its slot. This is the one number the FA
+ * camp hold (`userFaCampHold`), the review dialogs, the decision inbox and
+ * the Finish the Draft confirm all read.
+ *
+ * Tag window and free agency: the slot list `previewDraftPicks` gives from
+ * the save as it stands (no compensatory awards invented, no draws, no
+ * writes) — exactly the camp hold's figure. Draft phase: the live board's
+ * unmade picks once it is built, so picks already made (their deals are
+ * already on the books) are not counted twice. Zero once the draft is over
+ * and outside these phases.
+ *
+ * `rookieContract` does not draw (`makeContract` voids its RNG), and a
+ * rookie deal's year-1 charge is the same on both meters `screenCap` reads,
+ * so this equals the charge the picks put on the cap when they are made.
+ */
+export function projectedRookieBill(state: GameState, teamId = state.userTeamId): RookieBill {
+  const phase = state.phase;
+  if (phase !== "offseason-tag" && phase !== "offseason-fa" && phase !== "offseason-draft") {
+    return { picks: 0, bill: 0 };
+  }
   // draft.ts imports trades.ts, which imports this module. A top-level import
-  // cycles. The preview is only needed when a user fill asks for the hold.
+  // cycles. The preview is only needed when someone asks for the bill.
   const draft = require("./draft") as typeof import("./draft");
-  const picks = draft.previewDraftPicks(state, state.season).filter((p) => p.teamId === teamId);
+  const live = phase === "offseason-draft" && state.draft && state.draft.season === state.season
+    ? state.draft
+    : null;
+  if (live?.complete) return { picks: 0, bill: 0 };
+  const picks = live
+    ? live.picks.filter((p, i) => i >= live.onClock && p.playerId === null && p.teamId === teamId)
+    : draft.previewDraftPicks(state, state.season).filter((p) => p.teamId === teamId);
   const rng = new Rng(1);
   let rookieHits = 0;
   for (const pick of picks) {
     rookieHits += capHit(draft.rookieContract(state, pick.round, rng, pick.pick));
   }
-  return rookieHits;
+  return { picks: picks.length, bill: rookieHits };
+}
+
+/** Room now (the `screenCap` meter) and what is left once the rookie bill lands. */
+export interface RookieRoom extends RookieBill {
+  /** Cap room now, on the meter the header and hub show this phase. */
+  room: number;
+  /** `room − bill`. Negative: over the cap at Roster Cutdown on rookie deals alone. */
+  roomAfter: number;
+}
+
+/**
+ * Projected room after rookies. The meter is `screenCap`'s: the coming
+ * league year in the tag window (`tagWindowCap`), the current year after.
+ */
+export function projectedRoomAfterRookies(state: GameState, teamId = state.userTeamId): RookieRoom {
+  const { picks, bill } = projectedRookieBill(state, teamId);
+  const room = state.phase === "offseason-tag" ? tagWindowCap(state, teamId).space : teamCap(state, teamId).space;
+  return { picks, bill, room, roomAfter: room - bill };
 }
 
 /** Room a user signing may use. `null` means the old unguarded path. */

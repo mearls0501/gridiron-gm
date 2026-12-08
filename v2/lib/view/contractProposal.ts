@@ -27,6 +27,7 @@ import {
 } from "../core/offseason/contracts";
 import { placeUserBid } from "../core/offseason/freeAgency";
 import { screenCap } from "./resignStep";
+import { rookieBillSigningWarning } from "./rookieBill";
 
 export type ContractProposalKind = "offer" | "meet-asking" | "restructure" | "void" | "tag-extension";
 
@@ -168,6 +169,8 @@ export interface ContractProposalPlan {
   after: Contract | null;
   roomBefore: number;
   roomAfter: number;
+  /** Draft class this room still has to pay (`rookieBillSigningWarning`). */
+  rookieWarning: string | null;
 }
 
 /** Run the real writer on a copy. Live state and `rngState` are untouched. */
@@ -179,6 +182,7 @@ export function planContractProposal(
   const result = runContractWriter(copy, kind, playerId);
   const planned = copy.players.find((x) => x.id === playerId) ?? null;
   const roomBefore = screenCap(state).space;
+  const roomAfter = result.ok ? screenCap(copy).space : roomBefore;
   return {
     kind,
     playerId,
@@ -189,7 +193,8 @@ export function planContractProposal(
     before: live?.contract ? structuredClone(live.contract) : null,
     after: result.ok ? planned?.contract ?? null : null,
     roomBefore,
-    roomAfter: result.ok ? screenCap(copy).space : roomBefore,
+    roomAfter,
+    rookieWarning: result.ok ? rookieBillSigningWarning(state, roomBefore, roomAfter) : null,
   };
 }
 
@@ -233,6 +238,8 @@ export interface FreeAgentPlan {
   roomAfter: number;
   /** Cap held by the user's other outstanding bids. */
   reserved: number;
+  /** Draft class this room still has to pay (`rookieBillSigningWarning`). */
+  rookieWarning: string | null;
 }
 
 /** Same rules the bid/sign writer enforces, because it is that writer, on a copy. */
@@ -242,7 +249,9 @@ export function planFreeAgentOffer(
   const bidding = faMarketOpen(state);
   const roomBefore = screenCap(state).space;
   const p = state.players.find((x) => x.id === playerId);
-  const empty = { bidding, state: null, contract: null, roomBefore, roomAfter: roomBefore, reserved: 0 };
+  const empty = {
+    bidding, state: null, contract: null, roomBefore, roomAfter: roomBefore, reserved: 0, rookieWarning: null,
+  };
   if (!p) return { ok: false, message: "No such player", ...empty };
   if (!Number.isFinite(years) || years < 1 || years > 6) return { ok: false, message: "Contracts run 1 to 6 years.", ...empty };
   if (!Number.isFinite(apy) || apy <= 0) return { ok: false, message: "Enter a salary greater than zero.", ...empty };
@@ -251,9 +260,11 @@ export function planFreeAgentOffer(
   const result = runFreeAgentWriter(copy, cp, years, apy);
   if (!result.ok) return { ok: false, message: result.message, ...empty };
   if (!bidding) {
+    const roomAfter = screenCap(copy).space;
     return {
       ok: true, message: result.message, bidding, state: copy, contract: cp.contract,
-      roomBefore, roomAfter: screenCap(copy).space, reserved: 0,
+      roomBefore, roomAfter, reserved: 0,
+      rookieWarning: rookieBillSigningWarning(state, roomBefore, roomAfter),
     };
   }
   const mine = copy.fa!.bids.filter((b) => b.teamId === copy.userTeamId);
@@ -262,8 +273,10 @@ export function planFreeAgentOffer(
   const bid = mine.find((b) => b.playerId === playerId)!;
   const contract = makeContract(new Rng(1), bid.apy, bid.years, copy.season, defaultGuaranteedYears(bid.apy, bid.years));
   const reserved = mine.filter((b) => b.playerId !== playerId).reduce((n, b) => n + hit(b), 0);
+  const roomAfter = roomBefore - reserved - capHit(contract);
   return {
     ok: true, message: result.message, bidding, state: copy, contract,
-    roomBefore, roomAfter: roomBefore - reserved - capHit(contract), reserved,
+    roomBefore, roomAfter, reserved,
+    rookieWarning: rookieBillSigningWarning(state, roomBefore, roomAfter),
   };
 }

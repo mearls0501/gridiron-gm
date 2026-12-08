@@ -67,6 +67,7 @@ import { capHit, formatMoney, playerMap } from "@/lib/core/select";
 import { DRAFT_PACE_OPTIONS, tickerPickText, type DraftPace } from "@/lib/view/draftNight";
 import { POSITIONS, Player, Position, ScoutingMethod, TradeOffer } from "@/lib/core/types";
 import { rosterCapView } from "@/lib/view/rosterCap";
+import { draftFinishCap } from "@/lib/view/rookieBill";
 import { liveDraftGradePool, recentPickSlots } from "@/lib/view/scoutFog";
 import {
   Bar,
@@ -147,6 +148,7 @@ export default function DraftPage() {
   const [futureOpen, setFutureOpen] = useState(false);
   const [showFutureAll, setShowFutureAll] = useState(false);
   const [pace, setPace] = useState<DraftPace>("fast");
+  const [confirmSimAll, setConfirmSimAll] = useState(false);
 
   // Board source: the live draft pool when a draft exists, otherwise the class
   // that is currently being scouted ahead of the offseason.
@@ -270,6 +272,8 @@ export default function DraftPage() {
   const rookieCost = nextMine
     ? capHit(rookieContract(state, nextMine.round, new Rng(state.rngState), nextMine.pick))
     : null;
+
+  const finishCap = d && !d.complete ? draftFinishCap(state) : null;
 
   const recent = d
     ? d.picks.filter((p) => p.playerId !== null).slice(-15).reverse()
@@ -413,7 +417,15 @@ export default function DraftPage() {
     void simDraft("until", pace);
   }
 
+  // Sim entire draft signs the user's remaining picks too. With a pick
+  // left, it stops on a confirm showing those rookie deals and the room
+  // they leave (`draftFinishCap`).
   function simAll() {
+    if (state && draftFinishCap(state) && !confirmSimAll) {
+      setConfirmSimAll(true);
+      return;
+    }
+    setConfirmSimAll(false);
     void simDraft("full", pace);
   }
 
@@ -628,6 +640,27 @@ export default function DraftPage() {
             </div>
           }
         >
+          {!d.complete && confirmSimAll && finishCap && (
+            <div
+              role="group"
+              aria-label="Confirm sim entire draft"
+              data-draft-finish-confirm
+              className={`mb-3 rounded-lg border px-3 py-2.5 space-y-2 ${finishCap.over ? "border-[var(--color-bad)]" : "border-[var(--color-line)]"}`}
+            >
+              <p className="text-sm">The sim auto-picks your remaining selections and signs their rookie deals.</p>
+              <p className={`text-sm tnum ${finishCap.over ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}`}>
+                {finishCap.line}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" onClick={simAll} disabled={simming || busy}>
+                  Confirm sim entire draft
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmSimAll(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
           {!d.complete && (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">Pace</span>
