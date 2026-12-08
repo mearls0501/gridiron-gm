@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { Button, Card, Empty, Pill, TeamMark } from "@/components/ui";
 import { PHASE_LABEL } from "@/components/Shell";
@@ -17,6 +17,7 @@ export default function SavesPage() {
   const [disk, setDisk] = useState<GameState[] | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let dead = false;
@@ -51,12 +52,19 @@ export default function SavesPage() {
         title="Saved Franchises"
         subtitle="Stored in this browser. Export a file to keep a backup or move devices."
         actions={
-          <label className="cursor-pointer">
-            <Button size="sm" variant="ghost">{busy ? "Importing…" : "Import"}</Button>
+          <>
+            {/* The button opens the picker itself. Inside a <label> the button
+                was the labelled control, so a click never reached the input. */}
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+              {busy ? "Importing…" : "Import"}
+            </Button>
             <input
+              ref={fileRef}
               type="file"
               accept="application/json"
               className="hidden"
+              tabIndex={-1}
+              aria-hidden
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
@@ -73,7 +81,7 @@ export default function SavesPage() {
                 }
               }}
             />
-          </label>
+          </>
         }
         padded={false}
       >

@@ -12,6 +12,7 @@ import { pruneStaleTradeInbox } from "../core/trades";
 import { decodeSave, encodeSave, EncodedSave } from "./codec";
 import { ensureCurrentRoundGames } from "../core/season/playoffs";
 import { rebuildRegularSeasonStats } from "../core/season/stats";
+import { buildBugReport, bugReportFileName, recentErrors } from "../view/bugReport";
 
 /**
  * Save persistence.
@@ -316,6 +317,84 @@ export function exportSave(state: GameState): void {
   a.download = `${state.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${state.season}.json`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function downloadJson(fileName: string, value: unknown): void {
+  const blob = new Blob([JSON.stringify(value)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * The last-opened franchise exactly as stored: no decode, no migrate. The
+ * crash screen exports this, so a save that fails to load or render can
+ * still leave the browser. The stored document is already the export format.
+ */
+export async function readRawLastSave(): Promise<EncodedSave | null> {
+  const id = await lastSaveId();
+  if (!id) return null;
+  const raw = await tx<EncodedSave | undefined>(STORE, "readonly", (s) => s.get(id));
+  return raw ?? null;
+}
+
+export async function exportRawLastSave(): Promise<boolean> {
+  const raw = await readRawLastSave();
+  if (!raw) return false;
+  const name = typeof raw.name === "string" ? raw.name : "franchise";
+  const season = typeof raw.season === "number" ? raw.season : "save";
+  downloadJson(`${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${season}.json`, raw);
+  return true;
+}
+
+/**
+ * Stop auto-opening the last franchise. The save itself stays; the next
+ * load lands on the franchise picker. The crash screen's way out.
+ */
+export async function forgetLastSave(): Promise<void> {
+  await tx(META, "readwrite", (s) => s.delete("lastSaveId"));
+}
+
+/**
+ * Download one file a tester can send back: the save, the build, the
+ * browser, and the recent errors. Nothing is uploaded.
+ */
+export async function downloadBugReport(state: GameState | null, note = ""): Promise<void> {
+  let save: EncodedSave | null = null;
+  let saveSource: "memory" | "disk" | "none" = "none";
+  if (state) {
+    try {
+      save = JSON.parse(JSON.stringify(encodeSave(state))) as EncodedSave;
+      saveSource = "memory";
+    } catch {
+      save = null;
+    }
+  }
+  if (!save) {
+    try {
+      save = await readRawLastSave();
+      if (save) saveSource = "disk";
+    } catch {
+      save = null;
+    }
+  }
+  const report = buildBugReport({
+    createdAt: new Date().toISOString(),
+    note,
+    environment: {
+      userAgent: navigator.userAgent,
+      url: window.location.href,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    },
+    errors: recentErrors(),
+    save,
+    saveSource,
+  });
+  const name = save && typeof save.name === "string" ? save.name : null;
+  downloadJson(bugReportFileName(name), report);
 }
 
 export async function importSave(file: File): Promise<GameState> {
