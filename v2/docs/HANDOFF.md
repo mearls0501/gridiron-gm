@@ -5,6 +5,30 @@ first, then `AGENTS.md`, then `docs/nfl-reference.md`.
 
 ---
 
+## 2026-09-13 — statcheck measurement guard conditioning
+
+Lead-owned scripts/gate/docs repair only; engine behavior and RNG consumption
+are unchanged. The five-seed `rb5RushYds` 1301.8 high and receiving #10 1099.6
+low were sample misses. `npm run statcheck` now runs one deterministic,
+independent 60-season panel and measures **RB5 1267.22 yards / 262.93 carries /
+4.846 YPC** and **receiving #10 1112.02 yards / 126.77 targets / 92.17 catches /
+8.865 YPT**. Both yard ranks are inside their unchanged source bands.
+
+The full gate marks statcheck's panel as internally owned, so the outer
+five-seed gate runs it once rather than 60 seasons five times. Fast gate uses
+the historical one-season `--smoke` path. Legacy metrics and the QB rank
+control retain the exact old five-seed source; the 60-seed panel owns only the
+diagnosed RB/receiving ranks, their decomposition, and team-volume controls.
+Team means are **563.73 pass attempts / 463.53 rush attempts**, inside §5.4's
+new sourced guards (570 ±46 / 457 ±37). Existing baseline values were not
+widened or moved; new decomposition guards trace to nfl-reference §§5.7/5.10.
+
+Regression: `scripts/statcheck.test.ts`, registered in `package.json` and both
+FAST/FULL gate lists, covers seed independence, gate panel ownership, rank
+selection, decomposition, aggregation, and preservation of the QB source.
+
+---
+
 ## 2026-09-12 — Wave 3.6 fix: trade-death was a log trim, not a dead market
 
 Worker. `lib/core/housekeeping.ts` `trimLog` + `housekeeping.test.ts`.

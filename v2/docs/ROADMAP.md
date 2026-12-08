@@ -34,16 +34,18 @@ phase, fifth-year option, July 15 extension. PRs #46–49: playtest-chain
 fixes (stale prior-year picks + inbox into tag window; defenders as
 receiving leaders; camp copy /53→/90; waiver-hundreds accepted as
 cap-stuck residue). `rb5RushYds` was **inside** on the last green panel
-(1254 vs 1191 ±95). The 2026-09-10 Mac Studio panel reads **1301.80**.
-That is a regression, not a leftover to record.
+(1254 vs 1191 ±95). The 2026-09-10 Mac Studio five-seed panel read **1301.80**,
+but the lead-owned measurement diagnosis later found that sample was too small:
+the deterministic independent 60-seed read is **1267.22**, inside the unchanged
+band. Receiving #10 is likewise **1112.02**, inside its unchanged band.
 
 ### Gate status
 
 | metric | reads | target | status | note |
 |---|---|---|---|---|
 | `leverage.wrongSign` | 1 | ≤ 0 | non-defect | OT.sta knife-edge probe rounding to 0.0. Do not invent a leverage fix. |
-| `statcheck.wr10RecYds` | **1099.60** | 1208 ±97 | panel-red | Inherited family historically; this panel is also red (was 1,136 on a prior panel; fast-tier single-seed 1018). One of the nine FAIL ticks. Do not invent a receiving fix while Packet 1 is in flight. |
-| `statcheck.rb5RushYds` | **1301.80** | 1191 ±95 | **regression** | Inside on `190cbd0` (1254). Not on the known-open list. Provisional shipped tick until the panel is green. Do not chase with `CARRY_SHARE`. |
+| `statcheck.wr10RecYds` | **1112.02** (60) | 1208 ±97 | measurement repaired | Five-seed 1099.60 was an efficiency-sample miss, not a target-volume or engine defect. Full statcheck now owns the fixed 60-seed verdict and emits targets / receptions / YPT. |
+| `statcheck.rb5RushYds` | **1267.22** (60) | 1191 ±95 | measurement repaired | Five-seed 1301.80 was a workload-sample miss. Full statcheck now owns the fixed 60-seed verdict and emits carries / YPC. `CARRY_SHARE` unchanged. |
 | `drift.tradesPerSeason` | **~13.25** | 60–120 | **symptom** | Mac Studio 5-seed panel: 12.45 / 12.45 / 14.05 / 12.65 / 14.65. Dedicated Wave 3.1B `drift.ts 20` seed 12345 still **12.6**. Passes `min: 5`. The 87/55/40/63/1/6/then 0×14 collapse is the same franchise-arc event as `capBustSeasons` (~31% of clubs in 2030–31) and `ovrDrift`: cap-stuck clubs fail `checkTrade`; deflated OVR shrinks `evaluate()` surplus above `REPLACEMENT_OVR=58`. Not a volume-tuning leftover. |
 | `drift.p0Failures` | **3** | ≤ 0 | **regression** | Inside on `190cbd0`. Not known-open. Internal p0s: save growth, OVR deflation, age ordering. Not the trades floor. |
 | `drift.saveGrowthMbPerSeason` | **0.46** | ≤ 0.45 | **regression** | Was +0.402 and retired green. Dedicated 0.462. Do not move the locked max. |

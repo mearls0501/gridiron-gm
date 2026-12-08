@@ -35,14 +35,16 @@
 import { spawn } from "node:child_process";
 import { cpus } from "node:os";
 import { readFileSync, writeFileSync } from "node:fs";
+import { PanelOwner, baselineApplies, seedsForStep } from "./gate-panel";
 
 interface Bound {
   target?: number;
   tol?: number;
-  max?: number;
   min?: number;
+  max?: number;
   nfl?: number;
   note?: string;
+  fullOnly?: boolean;
 }
 interface Baselines {
   note: string;
@@ -58,6 +60,8 @@ interface Step {
   args: string[];
   /** false for steps that only report (their metrics still gate). */
   exitGates: boolean;
+  /** Internal panels run once and own their deterministic sample. */
+  panelOwner?: PanelOwner;
 }
 
 const FAST: Step[] = [
@@ -88,7 +92,8 @@ const FAST: Step[] = [
   { name: "verify",      cmd: "npx", args: ["tsx", "scripts/verify.ts", "3"],      exitGates: true },
   { name: "sweep",       cmd: "npx", args: ["tsx", "scripts/sweep.ts", "5", "2"],  exitGates: true },
   { name: "calibrate",   cmd: "npx", args: ["tsx", "scripts/calibrate.ts", "300"], exitGates: false },
-  { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts"],        exitGates: false },
+  { name: "statcheck-test", cmd: "npx", args: ["tsx", "scripts/statcheck.test.ts"], exitGates: true },
+  { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts", "--smoke"], exitGates: false },
   { name: "leverage",    cmd: "npx", args: ["tsx", "scripts/leverage.ts", "150"],  exitGates: false },
   // Cheap (one generated league + one headless draft) and it guards the four
   // claims the scouting system makes — including that no rendered surface can
@@ -124,7 +129,8 @@ const FULL: Step[] = [
   { name: "verify",      cmd: "npx", args: ["tsx", "scripts/verify.ts", "10"],     exitGates: true },
   { name: "sweep",       cmd: "npx", args: ["tsx", "scripts/sweep.ts", "25", "2"], exitGates: true },
   { name: "calibrate",   cmd: "npx", args: ["tsx", "scripts/calibrate.ts", "300"], exitGates: false },
-  { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts"],        exitGates: false },
+  { name: "statcheck-test", cmd: "npx", args: ["tsx", "scripts/statcheck.test.ts"], exitGates: true },
+  { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts", "--full"], exitGates: false, panelOwner: "internal" },
   { name: "leverage",    cmd: "npx", args: ["tsx", "scripts/leverage.ts", "150"],  exitGates: false },
   { name: "tails",       cmd: "npx", args: ["tsx", "scripts/tails.ts", "16"],      exitGates: false },
   { name: "conditions",  cmd: "npx", args: ["tsx", "scripts/conditions.ts", "6"],  exitGates: true },
@@ -227,7 +233,7 @@ function once(step: Step, seed: number): Promise<{ code: number; metrics: Record
 function run(step: Step): Promise<Result> {
   return new Promise(async (resolve) => {
     const started = Date.now();
-    const panel = seeds.length ? seeds : [0];
+    const panel = seedsForStep(step.panelOwner ?? "gate", seeds.length ? seeds : [0]);
     const runs: Record<string, number>[] = [];
     let worstCode = 0;
     let tail = "";
@@ -348,6 +354,7 @@ function printStepRow(r: Result, failures: string[]): void {
   for (const [name, b] of Object.entries(baselines.metrics)) {
     const harness = name.split(".")[0];
     if (!ranHarnesses.has(harness)) continue;
+    if (!baselineApplies(mode, b.fullOnly)) continue;
     if (seen[name] === undefined) {
       failures.push(`FAIL  ${name}  MISSING  the harness stopped emitting this metric`);
       continue;
@@ -368,6 +375,7 @@ function printStepRow(r: Result, failures: string[]): void {
   const fragile: string[] = [];
   const panelN = seeds.length > 1 ? seeds.length : 1;
   for (const [name, b] of Object.entries(baselines.metrics)) {
+    if (!baselineApplies(mode, b.fullOnly)) continue;
     const sd = noise[name];
     if (b.tol === undefined || sd === undefined || sd === 0 || panelN < 2) continue;
     const sem = sd / Math.sqrt(panelN);

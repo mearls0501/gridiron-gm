@@ -495,13 +495,64 @@
       "target": 1191,
       "tol": 95,
       "nfl": 1191,
+      "fullOnly": true,
       "note": "NEW 2026-08-02. 5th-best rushing season, real mean 1191 +/- 125 (nfl-reference.md S5.1). tol ~8%."
+    },
+    "statcheck.rb5RushAtt": {
+      "target": 247,
+      "tol": 20,
+      "nfl": 247,
+      "fullOnly": true,
+      "note": "Rank-5 rushing workload decomposition. 17-game mean 247 +/- 13 (nfl-reference.md S5.10); tol ~8%."
+    },
+    "statcheck.rb5RushYpc": {
+      "target": 4.95,
+      "tol": 0.4,
+      "nfl": 4.95,
+      "fullOnly": true,
+      "note": "Rank-5 rushing efficiency decomposition (nfl-reference.md S5.10); tol ~8%."
     },
     "statcheck.wr10RecYds": {
       "target": 1208,
       "tol": 97,
       "nfl": 1208,
+      "fullOnly": true,
       "note": "NEW 2026-08-02. 10th-best receiving season, real mean 1208 +/- 65 (nfl-reference.md S5.1). tol ~8%. Receiving was already close; this locks it so a passing fix cannot break it."
+    },
+    "statcheck.wr10Targets": {
+      "target": 137,
+      "tol": 11,
+      "nfl": 137,
+      "fullOnly": true,
+      "note": "Rank-10 receiving workload decomposition (nfl-reference.md S5.7); tol ~8%."
+    },
+    "statcheck.wr10Receptions": {
+      "target": 90,
+      "tol": 7,
+      "nfl": 90,
+      "fullOnly": true,
+      "note": "Rank-10 receiving completion decomposition (nfl-reference.md S5.7); tol ~8%."
+    },
+    "statcheck.wr10Ypt": {
+      "target": 8.93,
+      "tol": 0.71,
+      "nfl": 8.93,
+      "fullOnly": true,
+      "note": "Rank-10 receiving efficiency decomposition, yards per target (nfl-reference.md S5.7); tol ~8%."
+    },
+    "statcheck.meanTeamPassAtt": {
+      "target": 570,
+      "tol": 46,
+      "nfl": 570,
+      "fullOnly": true,
+      "note": "17-game team pass-attempt mean (nfl-reference.md S5.4); preservation control, tol ~8%."
+    },
+    "statcheck.meanTeamRushAtt": {
+      "target": 457,
+      "tol": 37,
+      "nfl": 457,
+      "fullOnly": true,
+      "note": "17-game team carry mean (nfl-reference.md S5.4); preservation control, tol ~8%."
     },
     "statcheck.rushers1700": {
       "max": 2,

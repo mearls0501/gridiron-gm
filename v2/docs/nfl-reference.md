@@ -1195,7 +1195,32 @@ already short of the real 5.86). `CARRY_SHARE` is not touched. `calibrate.ypc`
 
 Panel `statcheck.rb5RushYds` **1357 → 1254** (1460/1342/1365/1273/1344 →
 1269/1205/1328/1267/1203) against 1191 ±95. Stream moved; the 5-seed panel is
-the verdict.
+too small to remain the verdict after later parent-stream draws rephased it.
+
+### 5.11 Statcheck measurement conditioning
+
+The September 2026 five-seed full gate read `rb5RushYds` 1301.8 high and
+`wr10RecYds` 1099.6 low on unchanged engine behavior. A deterministic 60-seed
+read of the same source populations measured **1267.22** and **1112.02**,
+inside the existing source bands (1096–1286 and 1111–1305). The five-seed RB
+miss came from the workload sample rather than YPC; the receiving miss came
+from the efficiency sample rather than targets. A later parent-RNG draw changed
+the five fixed observations without moving the distributions.
+
+`statcheck --full` therefore owns 60 fixed, independently mixed seeds for those
+two ranks. The rank decomposition is emitted from the same selected players:
+RB #5 yards / carries / YPC, and receiving #10 yards / targets / receptions /
+yards per target. Source comparators are §5.10 (**247 carries, 4.95 YPC**) and
+§5.7 (**137 targets, 90 receptions, 8.93 YPT**). Team pass and rush attempts
+are preservation controls against §5.4's 17-game **570 / 457**. Existing QB
+rank metrics retain the old five-seed source as a control, so this measurement
+repair cannot relabel a QB movement as a statcheck fix.
+
+The full gate starts this internal panel once; it does not multiply it by the
+gate's outer five seeds. The fast tier explicitly uses `--smoke` and retains
+the historical one-season path. The existing RB/receiving yard bands are
+unchanged; decomposition and team-volume bands use the same sourced ~8%
+tolerance convention. No simulation constant or RNG consumption changed.
 
 ## 6. Starter availability — how much time a real starter misses
 

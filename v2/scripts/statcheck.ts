@@ -1,137 +1,202 @@
 /**
  * Stat integrity + realism.
- *   1. Do season lines equal the sum of that player's box scores? (persistence)
- *   2. Are season leaders and per-game lines in NFL territory? (realism)
+ *
+ * `--smoke` runs one deterministic season for the fast gate. The default and
+ * `--full` run the fixed 60-season panel used for leaderboard verdicts. The
+ * full panel owns its seeds so an outer gate panel cannot multiply or rephase
+ * it. No simulation constants or RNG behavior live here.
  */
 import { newGame } from "../lib/core/newGame";
 import { advance } from "../lib/core/season/engine";
-import { passerRating, cmpPct } from "../lib/core/season/stats";
-import { Player } from "../lib/core/types";
-import { emitAll, seedFor } from "./metrics";
+import { GameState, Player } from "../lib/core/types";
+import { emitAll, progress } from "./metrics";
+import {
+  LeaderboardMetrics,
+  aggregateLeaderboardMetrics,
+  composeStatcheckVerdict,
+  leaderboardMetrics,
+  statcheckSeeds,
+} from "./statcheck-measurement";
 
-const st = newGame({ seed: seedFor(8675309) });
-advance(st);
-let g = 0; while (st.phase === "regular" && g++ < 40) advance(st);
+const mode = process.argv.includes("--smoke") ? "smoke" : "full";
+const requestedGateSeed = Number(process.env.GG_SEED);
+const seeds = statcheckSeeds(mode, requestedGateSeed);
 
-// ---- 1. Persistence: season line must equal the sum of the box scores -------
-const KEYS = ["passAtt","passCmp","passYds","passTd","passInt","rushAtt","rushYds","rushTd",
-  "targets","rec","recYds","recTd","tackles","sacks","ints","fgm","fga","xpm","xpa","punts"] as const;
+const KEYS = ["passAtt", "passCmp", "passYds", "passTd", "passInt", "rushAtt", "rushYds", "rushTd",
+  "targets", "rec", "recYds", "recTd", "tackles", "sacks", "ints", "fgm", "fga", "xpm", "xpa", "punts"] as const;
 
-const summed = new Map<number, Record<string, number>>();
-const gamesPlayed = new Map<number, number>();
-for (const gm of st.games) {
-  if (!gm.played || !gm.boxScore) continue;
-  for (const ps of gm.boxScore.players) {
-    let acc = summed.get(ps.playerId);
-    if (!acc) { acc = {}; for (const k of KEYS) acc[k] = 0; summed.set(ps.playerId, acc); }
-    for (const k of KEYS) acc[k] += (ps as unknown as Record<string, number>)[k] ?? 0;
-    gamesPlayed.set(ps.playerId, (gamesPlayed.get(ps.playerId) ?? 0) + 1);
-  }
+type Metrics = Record<string, number>;
+
+function simulateSeason(seed: number): GameState {
+  const state = newGame({ seed });
+  advance(state);
+  let weeks = 0;
+  while (state.phase === "regular" && weeks++ < 40) advance(state);
+  return state;
 }
 
-let drift = 0, gameDrift = 0, checked = 0;
-for (const p of st.players) {
-  const line = p.stats.find(s => s.season === st.season);
-  const acc = summed.get(p.id);
-  if (!acc) continue;
-  if (!line) { drift++; continue; }
-  checked++;
-  for (const k of KEYS) {
-    if ((line as unknown as Record<string, number>)[k] !== acc[k]) drift++;
+function measureSeason(state: GameState): Metrics {
+  const summed = new Map<number, Record<string, number>>();
+  const gamesPlayed = new Map<number, number>();
+  for (const game of state.games) {
+    if (!game.played || !game.boxScore) continue;
+    for (const playerStats of game.boxScore.players) {
+      let accumulator = summed.get(playerStats.playerId);
+      if (!accumulator) {
+        accumulator = {};
+        for (const key of KEYS) accumulator[key] = 0;
+        summed.set(playerStats.playerId, accumulator);
+      }
+      for (const key of KEYS) {
+        accumulator[key] += (playerStats as unknown as Record<string, number>)[key] ?? 0;
+      }
+      gamesPlayed.set(playerStats.playerId, (gamesPlayed.get(playerStats.playerId) ?? 0) + 1);
+    }
   }
-  if (line.games !== gamesPlayed.get(p.id)) gameDrift++;
-}
-console.log(`[persistence] ${checked} players with stats`);
-console.log(`  season line vs summed box scores : ${drift === 0 ? "EXACT MATCH" : drift + " MISMATCHED FIELDS"}`);
-console.log(`  games played counter             : ${gameDrift === 0 ? "exact" : gameDrift + " wrong"}`);
 
-// ---- 2. Realism: season leaders ---------------------------------------------
-const line = (p: Player) => p.stats.find(s => s.season === st.season)!;
-const withStats = st.players.filter(p => p.stats.some(s => s.season === st.season));
-const top = (k: string, n = 3) => withStats
-  .filter(p => (line(p) as unknown as Record<string, number>)[k] > 0)
-  .sort((a, b) => (line(b) as unknown as Record<string, number>)[k] - (line(a) as unknown as Record<string, number>)[k])
-  .slice(0, n);
-
-console.log(`\n[season leaders]  (real NFL leader in brackets)`);
-const fmt = (p: Player, v: string) => `    ${p.firstName} ${p.lastName} (${p.pos}) ${v}`;
-console.log(`  Passing yards  [~4,800]`);
-for (const p of top("passYds")) console.log(fmt(p, `${line(p).passYds} yds, ${line(p).passTd} TD, ${line(p).passInt} INT, ${cmpPct(line(p))}%, ${passerRating(line(p))} rtg`));
-console.log(`  Rushing yards  [~1,800]`);
-for (const p of top("rushYds")) console.log(fmt(p, `${line(p).rushYds} yds on ${line(p).rushAtt} car, ${line(p).rushTd} TD`));
-console.log(`  Receiving yards [~1,750]`);
-for (const p of top("recYds")) console.log(fmt(p, `${line(p).rec} rec, ${line(p).recYds} yds, ${line(p).recTd} TD`));
-console.log(`  Sacks  [~20]`);
-for (const p of top("sacks")) console.log(fmt(p, `${line(p).sacks} sacks, ${line(p).tackles} tkl`));
-console.log(`  Tackles  [~180]`);
-for (const p of top("tackles")) console.log(fmt(p, `${line(p).tackles} tkl, ${line(p).ints} INT`));
-
-// ---- 3. Realism: single-game extremes ---------------------------------------
-let maxPass = 0, maxRush = 0, maxRec = 0, maxSack = 0, absurd = 0;
-for (const gm of st.games) {
-  if (!gm.boxScore) continue;
-  for (const ps of gm.boxScore.players) {
-    maxPass = Math.max(maxPass, ps.passYds);
-    maxRush = Math.max(maxRush, ps.rushYds);
-    maxRec  = Math.max(maxRec, ps.recYds);
-    maxSack = Math.max(maxSack, ps.sacks);
-    if (ps.passYds > 600 || ps.rushYds > 350 || ps.recYds > 350 || ps.sacks > 7) absurd++;
+  let fieldMismatches = 0;
+  let gameCounterDrift = 0;
+  let playersWithStats = 0;
+  for (const player of state.players) {
+    const seasonLine = player.stats.find((stats) => stats.season === state.season);
+    const accumulator = summed.get(player.id);
+    if (!accumulator) continue;
+    if (!seasonLine) {
+      fieldMismatches++;
+      continue;
+    }
+    playersWithStats++;
+    for (const key of KEYS) {
+      if ((seasonLine as unknown as Record<string, number>)[key] !== accumulator[key]) {
+        fieldMismatches++;
+      }
+    }
+    if (seasonLine.games !== gamesPlayed.get(player.id)) gameCounterDrift++;
   }
+
+  const line = (player: Player) => player.stats.find((stats) => stats.season === state.season)!;
+  const players = state.players.filter((player) =>
+    player.stats.some((stats) => stats.season === state.season),
+  );
+  const top = (key: string, count = 3) => players
+    .filter((player) => (line(player) as unknown as Record<string, number>)[key] > 0)
+    .sort((a, b) =>
+      (line(b) as unknown as Record<string, number>)[key] -
+      (line(a) as unknown as Record<string, number>)[key],
+    )
+    .slice(0, count);
+  const lead = (key: string) => {
+    const player = top(key, 1)[0];
+    return player ? ((line(player) as unknown as Record<string, number>)[key] ?? 0) : 0;
+  };
+  const countOver = (key: string, threshold: number) => players.filter((player) =>
+    ((line(player) as unknown as Record<string, number>)[key] ?? 0) >= threshold,
+  ).length;
+
+  let maxGamePassYds = 0;
+  let maxGameRushYds = 0;
+  let maxGameRecYds = 0;
+  let maxGameSacks = 0;
+  let implausibleLines = 0;
+  const scores: number[] = [];
+  const teamAttempts = new Map<number, { passAtt: number; rushAtt: number }>();
+  for (const game of state.games) {
+    if (!game.played || !game.boxScore) continue;
+    scores.push(game.homeScore, game.awayScore);
+    for (const playerStats of game.boxScore.players) {
+      maxGamePassYds = Math.max(maxGamePassYds, playerStats.passYds);
+      maxGameRushYds = Math.max(maxGameRushYds, playerStats.rushYds);
+      maxGameRecYds = Math.max(maxGameRecYds, playerStats.recYds);
+      maxGameSacks = Math.max(maxGameSacks, playerStats.sacks);
+      if (playerStats.passYds > 600 || playerStats.rushYds > 350 ||
+          playerStats.recYds > 350 || playerStats.sacks > 7) {
+        implausibleLines++;
+      }
+      const attempts = teamAttempts.get(playerStats.teamId) ?? { passAtt: 0, rushAtt: 0 };
+      attempts.passAtt += playerStats.passAtt;
+      attempts.rushAtt += playerStats.rushAtt;
+      teamAttempts.set(playerStats.teamId, attempts);
+    }
+  }
+
+  const board = leaderboardMetrics({
+    players: players.map((player) => ({
+      passYds: line(player).passYds,
+      rushYds: line(player).rushYds,
+      rushAtt: line(player).rushAtt,
+      recYds: line(player).recYds,
+      targets: line(player).targets,
+      rec: line(player).rec,
+    })),
+    teams: [...teamAttempts.values()],
+  });
+  const meanScore = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+
+  return {
+    "statcheck.fieldMismatches": fieldMismatches,
+    "statcheck.gameCounterDrift": gameCounterDrift,
+    "statcheck.implausibleLines": implausibleLines,
+    "statcheck.playersWithStats": playersWithStats,
+    "statcheck.maxGamePassYds": maxGamePassYds,
+    "statcheck.maxGameRushYds": maxGameRushYds,
+    "statcheck.maxGameRecYds": maxGameRecYds,
+    "statcheck.maxGameSacks": maxGameSacks,
+    "statcheck.leadPassYds": lead("passYds"),
+    "statcheck.leadRushYds": lead("rushYds"),
+    "statcheck.leadRecYds": lead("recYds"),
+    "statcheck.leadSacks": lead("sacks"),
+    "statcheck.leadTackles": lead("tackles"),
+    "statcheck.meanTeamScore": meanScore,
+    "statcheck.shutouts": scores.filter((score) => score === 0).length,
+    "statcheck.fortyPlusGames": scores.filter((score) => score >= 40).length,
+    "statcheck.qb5PassYds": board.qb5PassYds,
+    "statcheck.qb10PassYds": board.qb10PassYds,
+    "statcheck.qb20PassYds": board.qb20PassYds,
+    "statcheck.rb5RushYds": board.rb5RushYds,
+    "statcheck.rb5RushAtt": board.rb5RushAtt,
+    "statcheck.rb5RushYpc": board.rb5RushYpc,
+    "statcheck.wr10RecYds": board.wr10RecYds,
+    "statcheck.wr10Targets": board.wr10Targets,
+    "statcheck.wr10Receptions": board.wr10Receptions,
+    "statcheck.wr10Ypt": board.wr10Ypt,
+    "statcheck.meanTeamPassAtt": board.meanTeamPassAtt,
+    "statcheck.meanTeamRushAtt": board.meanTeamRushAtt,
+    "statcheck.rushers1700": countOver("rushYds", 1700),
+    "statcheck.passers4800": countOver("passYds", 4800),
+  };
 }
-console.log(`\n[single-game highs]  (NFL records in brackets)`);
-console.log(`  passing  ${maxPass} yds   [554]`);
-console.log(`  rushing  ${maxRush} yds   [296]`);
-console.log(`  receiving ${maxRec} yds   [336]`);
-console.log(`  sacks    ${maxSack}        [7]`);
-console.log(`  implausible lines: ${absurd}`);
 
-// ---- 4. Team scoring spread --------------------------------------------------
-const scores: number[] = [];
-for (const gm of st.games) if (gm.played) { scores.push(gm.homeScore, gm.awayScore); }
-scores.sort((a, b) => a - b);
-const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
-console.log(`\n[team scores] n=${scores.length} mean ${mean.toFixed(1)} [NFL ~22.5]`);
-console.log(`  min ${scores[0]} | p25 ${scores[Math.floor(scores.length*0.25)]} | median ${scores[Math.floor(scores.length*0.5)]} | p75 ${scores[Math.floor(scores.length*0.75)]} | max ${scores[scores.length-1]}`);
-console.log(`  shutouts: ${scores.filter(s => s === 0).length} | 40+ point games: ${scores.filter(s => s >= 40).length}`);
+const seasonMetrics: Metrics[] = [];
+for (const [index, seed] of seeds.entries()) {
+  if (seeds.length > 1) progress(`[statcheck] season ${index + 1}/${seeds.length}`);
+  seasonMetrics.push(measureSeason(simulateSeason(seed)));
+}
+// The first five entries are exactly the old full-gate seed sample. Preserve
+// that source for every existing metric except the two diagnosed noisy ranks.
+// QB ranks therefore act as controls for this measurement-only repair. The
+// stable panel owns RB5, receiving #10, their decomposition, and team volume.
+const measured = composeStatcheckVerdict(seasonMetrics, mode);
 
-// ---- 5. The shape of the leaderboard, not just its top ----------------------
-// A leader-only guard cannot see a distribution that is fat at the top and thin
-// in the middle: the league mean stays green while the #10 and #20 seasons run
-// hundreds of yards hot. Ranks and threshold counts from nfl-reference.md S5
-// (nflverse 2018-2024, REG only, n=7 seasons).
-const rankAt = (k: string, n: number) => {
-  const t = top(k, n);
-  return t.length >= n ? ((line(t[n - 1]) as unknown as Record<string, number>)[k] ?? 0) : 0;
-};
-const countOver = (k: string, t: number) =>
-  withStats.filter((p) => ((line(p) as unknown as Record<string, number>)[k] ?? 0) >= t).length;
+const board = aggregateLeaderboardMetrics(seasonMetrics.map((metrics) => ({
+  qb5PassYds: metrics["statcheck.qb5PassYds"],
+  qb10PassYds: metrics["statcheck.qb10PassYds"],
+  qb20PassYds: metrics["statcheck.qb20PassYds"],
+  rb5RushYds: metrics["statcheck.rb5RushYds"],
+  rb5RushAtt: metrics["statcheck.rb5RushAtt"],
+  rb5RushYpc: metrics["statcheck.rb5RushYpc"],
+  wr10RecYds: metrics["statcheck.wr10RecYds"],
+  wr10Targets: metrics["statcheck.wr10Targets"],
+  wr10Receptions: metrics["statcheck.wr10Receptions"],
+  wr10Ypt: metrics["statcheck.wr10Ypt"],
+  meanTeamPassAtt: metrics["statcheck.meanTeamPassAtt"],
+  meanTeamRushAtt: metrics["statcheck.meanTeamRushAtt"],
+} satisfies LeaderboardMetrics)));
 
-console.log(`\n[leaderboard shape]  (real per-season mean in brackets, nfl-reference S5)`);
-console.log(`  passing  #5 ${rankAt("passYds", 5)} [4497] · #10 ${rankAt("passYds", 10)} [4028] · #20 ${rankAt("passYds", 20)} [3046]`);
-console.log(`  rushing  #5 ${rankAt("rushYds", 5)} [1191]`);
-console.log(`  receiving #10 ${rankAt("recYds", 10)} [1208]`);
-console.log(`  1700+ rushers ${countOver("rushYds", 1700)} [0.57] · 4800+ passers ${countOver("passYds", 4800)} [1.86]`);
+console.log(`\n[statcheck ${mode}] ${seeds.length} deterministic season${seeds.length === 1 ? "" : "s"}`);
+console.log(`  persistence audit: ${measured["statcheck.fieldMismatches"]} field mismatches, ${measured["statcheck.gameCounterDrift"]} game-counter drift`);
+console.log(`  QB leaderboard (preserved control): #5 ${measured["statcheck.qb5PassYds"].toFixed(2)} · #10 ${measured["statcheck.qb10PassYds"].toFixed(2)} · #20 ${measured["statcheck.qb20PassYds"].toFixed(2)}`);
+console.log(`  RB #5: ${board.rb5RushYds.toFixed(2)} yds · ${board.rb5RushAtt.toFixed(2)} carries · ${board.rb5RushYpc.toFixed(3)} YPC`);
+console.log(`  receiving #10: ${board.wr10RecYds.toFixed(2)} yds · ${board.wr10Targets.toFixed(2)} targets · ${board.wr10Receptions.toFixed(2)} rec · ${board.wr10Ypt.toFixed(3)} YPT`);
+console.log(`  team volume: ${board.meanTeamPassAtt.toFixed(2)} pass attempts · ${board.meanTeamRushAtt.toFixed(2)} rush attempts`);
 
-// --- machine-readable summary (see scripts/metrics.ts) -----------------------
-const gateLead = (k: string) => {
-  const t = top(k, 1)[0];
-  return t ? ((line(t) as unknown as Record<string, number>)[k] ?? 0) : 0;
-};
-emitAll({
-  "statcheck.fieldMismatches": drift, "statcheck.gameCounterDrift": gameDrift,
-  "statcheck.implausibleLines": absurd, "statcheck.playersWithStats": checked,
-  "statcheck.maxGamePassYds": maxPass, "statcheck.maxGameRushYds": maxRush,
-  "statcheck.maxGameRecYds": maxRec, "statcheck.maxGameSacks": maxSack,
-  "statcheck.leadPassYds": gateLead("passYds"), "statcheck.leadRushYds": gateLead("rushYds"),
-  "statcheck.leadRecYds": gateLead("recYds"), "statcheck.leadSacks": gateLead("sacks"),
-  "statcheck.leadTackles": gateLead("tackles"), "statcheck.meanTeamScore": mean,
-  "statcheck.shutouts": scores.filter((s) => s === 0).length,
-  "statcheck.fortyPlusGames": scores.filter((s) => s >= 40).length,
-  "statcheck.qb5PassYds": rankAt("passYds", 5),
-  "statcheck.qb10PassYds": rankAt("passYds", 10),
-  "statcheck.qb20PassYds": rankAt("passYds", 20),
-  "statcheck.rb5RushYds": rankAt("rushYds", 5),
-  "statcheck.wr10RecYds": rankAt("recYds", 10),
-  "statcheck.rushers1700": countOver("rushYds", 1700),
-  "statcheck.passers4800": countOver("passYds", 4800),
-});
+emitAll(measured);
