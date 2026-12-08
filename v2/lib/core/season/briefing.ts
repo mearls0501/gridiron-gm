@@ -373,11 +373,13 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     action.push({ label: job.label, detail: job.detail, href: "/staff", urgent: job.urgent, category: "job" });
   }
 
-  // Every phase, not only while the season is alive: user IR is never
-  // auto-activated, and a healed player who went into the offseason on IR
-  // sat there into the next season with nothing in the inbox (playtest 1
-  // minor 14; playtest 2 still saw it). The detail is the real block, if any.
-  {
+  // While the season is alive, and in every phase outside it: user IR is
+  // never auto-activated, and a healed player who went into the offseason
+  // on IR sat there into the next season with nothing in the inbox
+  // (playtest 1 minor 14; playtest 2 still saw it). An eliminated club in
+  // the playoffs has no game to prepare, and the offseason row follows.
+  // The detail is the real block, if any.
+  if (outlook.alive || (state.phase !== "regular" && state.phase !== "playoffs")) {
     const healed = state.players.filter((p) =>
       p.teamId === team.id && !p.retired && !p.prospect && p.status === "ir" && p.injuryWeeks <= 0);
     for (const p of healed) {
