@@ -21,6 +21,7 @@ import {
   saveClock,
   waitForSaveClockChange,
   noteTagResignStep,
+  PLAYOFF_ADVANCE_RE,
   pressFaRosterAutoFix,
   waitForHubPhaseChange,
 } from "./e2e-desks.mjs";
@@ -110,7 +111,18 @@ if (await signBtn.count()) {
   await page.waitForTimeout(400);
   const submit = page.getByRole("button", { name: /^Offer$/i }).first();
   if (!(await submit.count())) { fail("offer editor did not open"); }
-  else await submit.click();
+  else {
+    await submit.click();
+    // #279: Offer opens a review; the signing lands on Confirm signing.
+    const confirmSign = page.getByRole("dialog").getByRole("button", { name: "Confirm signing", exact: true });
+    try {
+      await confirmSign.waitFor({ timeout: 5000 });
+      if (await confirmSign.isEnabled()) await confirmSign.click();
+      else fail(`signing review refused: ${(await page.getByRole("dialog").innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
+    } catch {
+      fail("Offer did not open the signing review");
+    }
+  }
   await page.waitForTimeout(1200);
   await page.goto(BASE + "/roster", { waitUntil: "networkidle" });
   await page.waitForTimeout(700);
@@ -174,7 +186,11 @@ if (await room.count()) {
 // ---- Full season into the draft, then make a pick ---------------------------
 await page.goto(BASE + "/", { waitUntil: "networkidle" });
 const start = page.getByRole("button", { name: /Start the Season/i });
-if (await start.count()) {
+if ((await start.count()) && !(await start.isEnabled())) {
+  // Preseason blocks on roster issues (e.g. under 53). Say so instead of
+  // waiting out the click timeout.
+  fail(`Start the Season is disabled: ${(await text()).match(/Fix your roster[^\n]*|over the salary cap[^\n]*/i)?.[0] ?? "no reason shown"}`);
+} else if (await start.count()) {
   await start.click(); await page.waitForTimeout(250);
   const c = page.getByRole("button", { name: /^Confirm$/ }); if (await c.count()) await c.click();
   await page.waitForTimeout(3500);
@@ -199,7 +215,7 @@ for (let i = 0; i < 20; i++) {
 await checkPhase1BoxScores(page, BASE, report);
 for (let i = 0; i < 5; i++) {
   await page.goto(BASE + "/", { waitUntil: "networkidle" }); await page.waitForTimeout(300);
-  const b = page.getByRole("button", { name: /Sim .* Round/i });
+  const b = page.getByRole("button", { name: PLAYOFF_ADVANCE_RE });
   if (!(await b.count())) break;
   const before = await saveClock(page);
   await b.click();

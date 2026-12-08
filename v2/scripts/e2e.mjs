@@ -32,8 +32,11 @@ import {
   tryFaOutbidToast,
   hubPhase,
   noteTagResignStep,
+  PLAYOFF_ADVANCE_RE,
   pressFaRosterAutoFix,
+  saveClock,
   waitForHubPhaseChange,
+  waitForSaveClockChange,
 } from "./e2e-desks.mjs";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
@@ -325,10 +328,11 @@ async function main() {
     // only exists on the hub.
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(300);
-    const btn = page.getByRole("button", { name: /Sim .* Round/i });
+    const btn = page.getByRole("button", { name: PLAYOFF_ADVANCE_RE });
     if (!(await btn.count())) break;
+    const clockBefore = await saveClock(page);
     await btn.click();
-    await page.waitForTimeout(1200);
+    await waitForSaveClockChange(page, clockBefore);
     await checkPage(`[playoff round ${i + 1}] /`);
     rounds++;
   }
