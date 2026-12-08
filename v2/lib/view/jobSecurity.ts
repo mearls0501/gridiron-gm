@@ -172,7 +172,7 @@ export function jobSecurityRead(state: GameState): JobSecurityRead | null {
     const repeat = repeatFires && c.prior != null ? ` Last season's ${one(c.prior)} wins would not clear it.` : "";
     return {
       level: "bar",
-      label: changed ? `Job security: the owner's bar rises to ${c.bar.toFixed(1)} wins` : "Job security: last season would not clear the owner's bar",
+      label: changed ? `Job security: the owner's bar ${c.bar > job.bar ? "rises" : "falls"} to ${c.bar.toFixed(1)} wins` : "Job security: last season would not clear the owner's bar",
       detail: `${head}${repeat}${keepLine(need)}`,
       urgent: false,
     };

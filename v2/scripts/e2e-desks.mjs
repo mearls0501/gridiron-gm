@@ -358,7 +358,7 @@ export async function checkFinancesDesk(page, base, { fail, ok }, { click = fals
  * reads "Continue league: <round>", and a bye reads "Sim Wild Card (your
  * bye)". Each press still plays one round.
  */
-export const PLAYOFF_ADVANCE_RE = /^(Sim .* Round|Sim Wild Card \(your bye\)|Continue league: )/;
+export const PLAYOFF_ADVANCE_RE = /^(Sim .* Round|Sim (Conference )?Championship|Sim Wild Card \(your bye\)|Continue league: )/;
 
 const HUB_PHASE_RE = /\b20\d{2}\s+(Preseason|Regular Season|Playoffs|Season Review|Franchise Tag|Free Agency|Draft|Roster Cutdown)\b/;
 

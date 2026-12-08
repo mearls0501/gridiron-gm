@@ -155,3 +155,12 @@ export function waiverDeskHiddenCopy(desk: WaiverDesk): string | null {
   const slot = desk.rosterFull ? " Release someone before a claim can land." : "";
   return `${names} still on the wire, ${why}.${slot} Nobody was removed from the pool. They stay claimable.`;
 }
+
+/**
+ * Waiver entries the user could claim: everyone on the wire but the user's
+ * own cuts. The hub's Waivers card shows only when this is non-empty; a wire
+ * holding nothing but his own release is not something to act on.
+ */
+export function claimableWaivers(state: GameState): number {
+  return (state.waivers ?? []).filter((w) => w.originalTeamId !== state.userTeamId).length;
+}

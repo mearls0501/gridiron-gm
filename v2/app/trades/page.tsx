@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { teamOutlook } from "@/lib/core/frontOffice";
 import { playerName } from "@/lib/core/ratings";
@@ -31,7 +31,8 @@ import {
   tradeBoardOvr,
   tradeBoardOvrSort,
 } from "@/lib/view/tradeBoard";
-import { OVERPAYING_LINE, readOfMargin } from "@/lib/view/tradeRead";
+import { overpayingLine, readOfMargin } from "@/lib/view/tradeRead";
+import { offerReason } from "@/lib/view/offerReason";
 import { buildOfferReview, OfferReview, ReviewLine } from "@/lib/view/tradeReview";
 import {
   CLOSED_WINDOW_ACTIONS,
@@ -93,6 +94,19 @@ export default function TradesPage() {
   const [reviewId, setReviewId] = useState<number | null>(null);
   /** The proposal under review; any edit to the deal makes it stale and closes the panel. */
   const [proposalReviewKey, setProposalReviewKey] = useState<string | null>(null);
+
+  // `?player=` (Explore trade on the hub): start a deal with that player on
+  // your side and bring the builder into view.
+  const [deepLinked, setDeepLinked] = useState(false);
+  useEffect(() => {
+    if (deepLinked || !state) return;
+    setDeepLinked(true);
+    const id = Number(new URLSearchParams(window.location.search).get("player"));
+    const p = id ? state.players.find((x) => x.id === id) : undefined;
+    if (!p || p.teamId !== state.userTeamId) return;
+    setGive([{ kind: "player", playerId: p.id }]);
+    requestAnimationFrame(() => document.getElementById("propose-trade")?.scrollIntoView({ block: "start" }));
+  }, [state, deepLinked]);
 
   const partnerId = useMemo(() => {
     if (!state) return null;
@@ -343,9 +357,9 @@ export default function TradesPage() {
                     />
                   </div>
 
-                  {offer.rationale && (
+                  {offerReason(state, offer) && (
                     <p className="text-xs text-[var(--color-muted)] mt-3 italic">
-                      &ldquo;{offer.rationale}&rdquo; — {from.abbr} front office
+                      &ldquo;{offerReason(state, offer)}&rdquo; — {from.abbr} front office
                     </p>
                   )}
 
@@ -372,6 +386,7 @@ export default function TradesPage() {
       </Card>
 
       {/* ---- Propose --------------------------------------------------------- */}
+      <div id="propose-trade" className="scroll-mt-4">
       <Card
         title="Propose a trade"
         subtitle={other ? `Talking to ${other.city} ${other.name}` : undefined}
@@ -443,7 +458,7 @@ export default function TradesPage() {
                     </span>
                   )}
                   {read?.overpaying && (
-                    <span className="text-[var(--color-warn)]">{OVERPAYING_LINE}</span>
+                    <span className="text-[var(--color-warn)]">{overpayingLine(give.length)}</span>
                   )}
                 </span>
               )}
@@ -497,6 +512,7 @@ export default function TradesPage() {
           )}
         </div>
       </Card>
+      </div>
 
       {/* ---- The two sides --------------------------------------------------- */}
       <div className="grid lg:grid-cols-2 gap-4">

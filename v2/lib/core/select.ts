@@ -429,11 +429,20 @@ export function rosterIssues(state: GameState, teamId: number): RosterIssue[] {
       detail: `Release ${n - hold} player${n - hold === 1 ? "" : "s"}.`,
     });
   } else if (n < ROSTER_LIMIT) {
-    issues.push({
-      kind: "underLimit",
-      message: `Roster under the limit: ${n}/${hold}`,
-      detail: `Sign ${ROSTER_LIMIT - n} more player${ROSTER_LIMIT - n === 1 ? "" : "s"}.`,
-    });
+    const need = `${ROSTER_LIMIT - n} more player${ROSTER_LIMIT - n === 1 ? "" : "s"}`;
+    // Camp holds up to 90 but the season needs 53: name both limits rather
+    // than "45/90 · Sign 8 more", which read as eight short of ninety.
+    issues.push(hold === ROSTER_LIMIT
+      ? {
+        kind: "underLimit",
+        message: `Roster under the limit: ${n}/${hold}`,
+        detail: `Sign ${need}.`,
+      }
+      : {
+        kind: "underLimit",
+        message: `Camp roster ${n}/${hold}: ${ROSTER_LIMIT - n} short of the ${ROSTER_LIMIT}-man season roster`,
+        detail: `Sign ${need} to reach ${ROSTER_LIMIT} for the season. Camp itself holds up to ${hold}.`,
+      });
   }
 
   const cap = teamCap(state, teamId);

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { shouldDismissSimMenu } from "@/lib/view/simMenu";
+import { shouldDismissSimMenu, simRoundLabel } from "@/lib/view/simMenu";
+import { claimableWaivers } from "@/lib/view/waiverDesk";
+import { offseasonPhaseCopy } from "@/lib/view/phaseCopy";
 import { PHASE_LABEL } from "@/components/Shell";
 import {
   Button, Card, Cell, Empty, OvrBadge, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark, cx, NewsText } from "@/components/ui";
@@ -46,6 +48,7 @@ import { coachingCarouselMoves, splitCoachingCarousel } from "@/lib/view/coachin
 import { teamLeaders } from "@/lib/view/teamLeaders";
 import { presentedOvr } from "@/lib/core/ratings";
 import { presentNewsText } from "@/lib/view/draftYear";
+import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
 
@@ -180,6 +183,7 @@ export default function Hub() {
 
   const isOffseason = state.phase.startsWith("offseason");
   const step = OFFSEASON_STEPS[state.phase];
+  const phaseCopy = step ? offseasonPhaseCopy(state, step.description) : null;
   const isRecap = state.phase === "offseason-recap";
   const recap = isRecap || state.phase.startsWith("offseason")
     ? presentSeasonReview(state)
@@ -197,7 +201,7 @@ export default function Hub() {
         return `Continue league: ${roundLabel(state.playoffs!.round)}`;
       }
       if (postseason?.status === "bye") return "Sim Wild Card (your bye)";
-      return `Sim ${state.playoffs?.round ?? ""} Round`;
+      return state.playoffs ? simRoundLabel(state.playoffs.round) : "Sim Round";
     }
     return step?.action ?? "Continue";
   })();
@@ -345,7 +349,7 @@ export default function Hub() {
             <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">
               <div className="text-xs font-medium">{simming && simLabel ? simLabel : step.title}</div>
               <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                {hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? step.description}
+                {hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? phaseCopy!.description}
               </div>
               {resignWalk && (
                 <div className="text-xs text-[var(--color-warn)] mt-1">
@@ -358,14 +362,9 @@ export default function Hub() {
                 </div>
               )}
               <div className="flex gap-2 mt-2">
-                {state.phase === "offseason-tag" && (
-                  <span className="text-xs text-[var(--color-muted)]">
-                    Tag one name below, or Continue to let the window close.
-                  </span>
-                )}
-                {state.phase === "offseason-final" && (
-                  <span className="text-xs text-[var(--color-muted)]">
-                    Fifth-year option and tagged-player extension are on the desk below, or Continue.
+                {phaseCopy?.hint && (
+                  <span className="text-xs text-[var(--color-muted)]" data-phase-hint>
+                    {phaseCopy.hint}
                   </span>
                 )}
                 {state.phase === "offseason-fa" && (
@@ -554,6 +553,7 @@ export default function Hub() {
       {state.phase === "offseason-tag" && (() => {
         const rows = resignStepRows(state, team.id);
         return (
+          <div id="resign" className="scroll-mt-4">
           <Card
             title="Re-sign"
             subtitle="Every expiring player. Offer or Meet asking before Continue, or he walks."
@@ -629,6 +629,7 @@ export default function Hub() {
               </Table>
             )}
           </Card>
+          </div>
         );
       })()}
 
@@ -789,10 +790,10 @@ export default function Hub() {
         }
       />
 
-      {(state.waivers?.length ?? 0) > 0 && (
+      {claimableWaivers(state) > 0 && (
         <Card
           title="Waivers"
-          subtitle={`${state.waivers!.length} player${state.waivers!.length === 1 ? "" : "s"} on the wire`}
+          subtitle={`${claimableWaivers(state)} player${claimableWaivers(state) === 1 ? "" : "s"} you can claim on the wire`}
           actions={
             <Link href="/roster">
               <Button size="sm">Claim players</Button>
@@ -1066,7 +1067,7 @@ export default function Hub() {
                       : "bg-[var(--color-faint)]"
                     )}
                   />
-                  <span className="text-xs leading-relaxed min-w-0"><NewsText text={presentNewsText(e.text)} /></span>
+                  <span className="text-xs leading-relaxed min-w-0"><NewsText text={presentNewsText(presentNewsRatings(state, e.text))} /></span>
                 </div>
               ))}
             </div>

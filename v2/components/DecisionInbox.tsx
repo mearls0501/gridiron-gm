@@ -6,7 +6,9 @@ import { TRADE_DEADLINE_WEEK } from "@/lib/core/types";
 import { playerName } from "@/lib/core/ratings";
 import { isOfficeExtensionEligible } from "@/lib/core/offseason/contracts";
 import { tradeWindowOpen } from "@/lib/core/trades";
-import { demandLevers, reportedThisWeek, weeklyDemands, type WeeklyDemand } from "@/lib/view/weeklyAttention";
+import {
+  demandEndingsNow, demandLevers, holdoutPauseNote, reportedThisWeek, splitInbox, weeklyDemands, type WeeklyDemand,
+} from "@/lib/view/weeklyAttention";
 import { Card, Empty, cx } from "@/components/ui";
 import { ContractProposalButton } from "./ContractProposalButton";
 
@@ -31,13 +33,15 @@ export function DecisionInbox({
 }) {
   const demands = state ? weeklyDemands(state) : [];
   const returns = state ? reportedThisWeek(state) : [];
-  const choices = items.filter((a) => !a.automatic && !(state && a.category === "demand"));
-  const automatic = items.filter((a) => a.automatic);
+  const pauseNote = state ? holdoutPauseNote(state) : null;
+  const endings = state ? demandEndingsNow(state) : [];
+  const { choices, automatic, calendar } = splitInbox(items, !!state);
   const holdouts = demands.filter((d) => d.kind === "holdout");
   const fresh = demands.filter((d) => d.kind === "tradeRequest" && d.fresh);
   const ongoing = demands.filter((d) => d.kind === "tradeRequest" && !d.fresh);
   const deadlineWeek = state?.phase === "regular" && state.week === TRADE_DEADLINE_WEEK;
-  const clear = choices.length === 0 && demands.length === 0 && automatic.length === 0 && returns.length === 0;
+  const clear = choices.length === 0 && demands.length === 0 && automatic.length === 0 && returns.length === 0
+    && endings.length === 0 && !pauseNote;
 
   return (
     <Card
@@ -47,13 +51,31 @@ export function DecisionInbox({
       padded={false}
     >
       {clear ? (
-        <Empty title="Nothing needs action" hint="The desk is clear — play the week when you're ready." />
+        <>
+          <Empty title="Nothing needs action" hint="The desk is clear — play the week when you're ready." />
+          <CalendarRows items={calendar} />
+        </>
       ) : (
         <div data-decision-inbox>
           {returns.length > 0 && (
             <div className="px-4 py-3 text-xs text-[var(--color-good)] border-b border-[var(--color-line-soft)]" data-reported>
               Reported this week: {returns.map(playerName).join(", ")}. The holdout has ended; other roster and injury restrictions still apply.{" "}
               <Link href={`/history?player=${returns[0].id}#ledger`} className="text-[var(--color-accent)] hover:underline">Why it ended →</Link>
+            </div>
+          )}
+          {pauseNote && (
+            <div className="px-4 py-3 text-xs border-b border-[var(--color-line-soft)]" data-holdout-pause>
+              {pauseNote}
+            </div>
+          )}
+          {endings.length > 0 && (
+            <div className="px-4 py-3 text-xs text-[var(--color-good)] border-b border-[var(--color-line-soft)] space-y-1" data-demand-ended>
+              {endings.map((e, i) => (
+                <p key={`${e.playerId}:${i}`}>
+                  Ended: {e.text}{" "}
+                  <Link href={`/history?player=${e.playerId}#ledger`} className="text-[var(--color-accent)] hover:underline">History →</Link>
+                </p>
+              ))}
             </div>
           )}
           {state && holdouts.length > 0 && (
@@ -84,6 +106,7 @@ export function DecisionInbox({
             </details>
           )}
           <ActionRows items={choices} />
+          <CalendarRows items={calendar} />
           {automatic.length > 0 && (
             <details className="border-t border-[var(--color-line-soft)]" data-automatic-prep>
               <summary className="px-4 py-3 text-sm cursor-pointer">
@@ -101,7 +124,18 @@ export function DecisionInbox({
   );
 }
 
-function ActionRows({ items }: { items: ActionItem[] }) {
+/** Standing calendar notes (the scouting window): listed, never urgent. */
+function CalendarRows({ items }: { items: ActionItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="border-t border-[var(--color-line-soft)]" data-inbox-calendar>
+      <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]">Scouting calendar · not urgent</h3>
+      <ActionRows items={items} quiet />
+    </div>
+  );
+}
+
+function ActionRows({ items, quiet = false }: { items: ActionItem[]; quiet?: boolean }) {
   if (items.length === 0) return null;
   return (
     <div className="divide-y divide-[var(--color-line-soft)]">
@@ -115,7 +149,7 @@ function ActionRows({ items }: { items: ActionItem[] }) {
           <span
             className={cx(
               "mt-1.5 w-2 h-2 rounded-full shrink-0",
-              a.urgent ? "bg-[var(--color-bad)]" : "bg-[var(--color-warn)]"
+              a.urgent ? "bg-[var(--color-bad)]" : quiet ? "bg-[var(--color-faint)]" : "bg-[var(--color-warn)]"
             )}
           />
           <span className="min-w-0 flex-1">
@@ -182,12 +216,12 @@ function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDeman
           </Link>
         )}
         {role && (
-          <Link href="/depth-chart" className="text-[var(--color-accent)] hover:underline">
+          <Link href={`/depth-chart?player=${p.id}`} className="text-[var(--color-accent)] hover:underline">
             {holdout ? "Review cover" : "Review role"} →
           </Link>
         )}
         {tradeWindowOpen(state) && (
-          <Link href="/trades" className="text-[var(--color-accent)] hover:underline">Explore trade →</Link>
+          <Link href={`/trades?player=${p.id}`} className="text-[var(--color-accent)] hover:underline">Explore trade →</Link>
         )}
         <Link href={`/history?player=${p.id}#ledger`} className="text-[var(--color-accent)] hover:underline">History →</Link>
       </div>
