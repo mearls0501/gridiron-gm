@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { Player, Position, Team } from "@/lib/core/types";
 import { ovrTier } from "@/lib/core/ratings";
+import { ColumnPriority, hiddenColumns, scrollEdges } from "@/lib/view/tableColumns";
 
 /** Shared primitives. Every page composes these so the app reads as one product. */
 
@@ -247,14 +248,48 @@ export function Empty({ title, hint, action }: { title: string; hint?: string; a
  * at their natural width beside the name and the last column (the row's
  * actions) takes the slack, so a row reads as one line and not as islands.
  */
-export function Table({ head, children, className, pack }: {
+export function Table({ head, children, className, pack, cols, sticky }: {
   head: ReactNode[]; children: ReactNode; className?: string; pack?: boolean;
+  /**
+   * Per-column priority (see `lib/view/tableColumns`): "sm" columns hide on a
+   * phone, "lg" columns until desktop. Untagged columns always show.
+   */
+  cols?: ColumnPriority[];
+  /** Pin the name ("first"), the row action ("last"), or both while the table scrolls sideways. */
+  sticky?: "first" | "last" | "both";
 }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const hidden = hiddenColumns(cols);
+
+  // A visible cue on whichever edge has more columns behind it.
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const update = () => {
+      const { left, right } = scrollEdges(el.scrollLeft, el.scrollWidth, el.clientWidth);
+      el.toggleAttribute("data-more-left", left);
+      el.toggleAttribute("data-more-right", right);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    ro?.observe(el);
+    if (el.firstElementChild) ro?.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro?.disconnect();
+    };
+  }, []);
+
   return (
-    <div className={cx("overflow-x-auto table-scroll", className)}>
+    <div ref={wrap} className={cx("overflow-x-auto table-scroll", className)}>
       <table
+        data-hide-phone={hidden.phone || undefined}
+        data-hide-tablet={hidden.tablet || undefined}
         className={cx(
-          "w-full text-sm",
+          "w-full text-sm rtable",
+          (sticky === "first" || sticky === "both") && "rtable-sticky-first",
+          (sticky === "last" || sticky === "both") && "rtable-sticky-last",
           pack && "lg:[&_th:last-child]:w-full lg:[&_th:first-child]:min-w-52 lg:[&_th]:px-4 lg:[&_td]:px-4 lg:[&_td]:whitespace-nowrap"
         )}
       >
@@ -285,6 +320,7 @@ export function Row({ children, onClick, highlight }: {
   return (
     <tr
       onClick={onClick}
+      data-hl={highlight ? "" : undefined}
       className={cx(
         "border-b border-[var(--color-line-soft)] last:border-0",
         onClick && "cursor-pointer",

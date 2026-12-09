@@ -23,19 +23,31 @@ function signed(v: number): string {
  * sheet overrides included).
  */
 export function CoachComparison({
-  team, role, rows,
+  team, role, rows, compact = false,
 }: {
   team: Team;
   role: CoachRole;
   rows: CoachComparisonRow[];
+  /**
+   * Review dialogs: the dials, term, cash and fit only. The raw Pass / Shad
+   * leans and the "Plays" columns stay on the market table.
+   */
+  compact?: boolean;
 }) {
   const hasAction = rows.some((r) => r.action);
+  const full = !compact;
   return (
     <Table
       head={[
-        "Coach", "Off", "Def", "Dev", "Agg", "Pass", "Shad", "Term", "Cash / yr", "Cash over term",
-        "Scheme fit", "Plays: pass", "Plays: agg", "Plays: shad", ...(hasAction ? [""] : []),
+        "Coach", "Off", "Def", "Dev", "Agg", ...(full ? ["Pass", "Shad"] : []), "Term", "Cash / yr", "Cash over term",
+        "Scheme fit", ...(full ? ["Plays: pass", "Plays: agg", "Plays: shad"] : []), ...(hasAction ? [""] : []),
       ]}
+      // Phone: who, the two headline dials, cash and the Review button.
+      cols={[
+        "key", "key", "key", "sm", "sm", ...(full ? ["lg" as const, "lg" as const] : []), "sm", "key", "lg",
+        "sm", ...(full ? ["lg" as const, "lg" as const, "lg" as const] : []), ...(hasAction ? ["key" as const] : []),
+      ]}
+      sticky={hasAction ? "both" : "first"}
     >
       {rows.map((r) => {
         const p = r.person;
@@ -51,15 +63,15 @@ export function CoachComparison({
             <Cell>{p ? p.defense : "—"}</Cell>
             <Cell>{p ? p.development : "—"}</Cell>
             <Cell>{p ? p.aggression : "—"}</Cell>
-            <Cell>{p ? signed(p.passBias) : "—"}</Cell>
-            <Cell>{p ? p.shadowTendency.toFixed(2) : "—"}</Cell>
+            {full && <Cell>{p ? signed(p.passBias) : "—"}</Cell>}
+            {full && <Cell>{p ? p.shadowTendency.toFixed(2) : "—"}</Cell>}
             <Cell>{p ? `${term} yr` : "—"}</Cell>
             <Cell>{p ? formatMoney(p.salary) : "—"}</Cell>
             <Cell>{p ? formatMoney(p.salary * term) : "—"}</Cell>
             <Cell className="whitespace-normal min-w-40 text-left">{coachSchemeFit(team, p, role)}</Cell>
-            <Cell>{signed(plays.passBias)}</Cell>
-            <Cell>{Math.round(plays.aggression)}</Cell>
-            <Cell>{plays.shadowTendency.toFixed(2)}</Cell>
+            {full && <Cell>{signed(plays.passBias)}</Cell>}
+            {full && <Cell>{Math.round(plays.aggression)}</Cell>}
+            {full && <Cell>{plays.shadowTendency.toFixed(2)}</Cell>}
             {hasAction && <Cell>{r.action}</Cell>}
           </Row>
         );

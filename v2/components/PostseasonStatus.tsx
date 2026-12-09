@@ -13,7 +13,11 @@ import { Button, Card, Pill, PlayerLink, TeamMark } from "@/components/ui";
  * champion, missed), the latest result with box-backed facts, the playoff
  * path, and the next stored matchup. Read-only.
  */
-export function PostseasonStatus({ state }: { state: GameState }) {
+export function PostseasonStatus({ state, compact = false }: {
+  state: GameState;
+  /** One line under the phase action (Season Review): result, box score, history. */
+  compact?: boolean;
+}) {
   const view = postseasonView(state);
   if (!view) return null;
   const id = state.userTeamId;
@@ -36,6 +40,29 @@ export function PostseasonStatus({ state }: { state: GameState }) {
     .filter((p) => p.teamId === id && !p.retired && !p.prospect && p.status !== "ps")
     .map((p) => ({ p, reason: availabilityReason(state, p) }))
     .filter((x): x is { p: typeof x.p; reason: string } => x.reason !== null);
+
+  if (compact) {
+    const opponent = latest ? state.teams[latest.homeId === id ? latest.awayId : latest.homeId] : null;
+    const us = latest ? (latest.homeId === id ? latest.homeScore : latest.awayScore) : 0;
+    const them = latest ? (latest.homeId === id ? latest.awayScore : latest.homeScore) : 0;
+    return (
+      <div
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 text-sm"
+        data-postseason-compact
+      >
+        <span className="font-medium">{view.title}</span>
+        {latest && opponent && (
+          <span className="text-[var(--color-muted)] tnum">
+            {roundLabel(latest.playoffRound!)} · {won ? "W" : "L"} {us}–{them} vs {opponent.abbr}
+          </span>
+        )}
+        {latest && (
+          <Link href={`/game/${latest.id}`} className="text-xs text-[var(--color-accent)]">Box score →</Link>
+        )}
+        <Link href="/playoffs" className="text-xs text-[var(--color-accent)]">Bracket →</Link>
+      </div>
+    );
+  }
 
   return (
     <Card title={title} subtitle={`${state.season} postseason`}>

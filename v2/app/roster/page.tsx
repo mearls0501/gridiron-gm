@@ -320,7 +320,7 @@ export default function RosterPage() {
               hint={wireQuery.trim() ? "Try a name or a position." : waiverDeskHiddenCopy(desk) ?? undefined}
             />
           ) : (
-            <Table head={["Player", "Pos", "OVR", "Cap Hit", "From", ""]}>
+            <Table head={["Player", "Pos", "OVR", "Cap Hit", "From", ""]} cols={["key", "sm", "key", "key", "sm", "key"]} sticky="last">
               {wireRows.map((row) => {
                 const p = row.player;
                 const from = state.teams[row.entry.originalTeamId];
@@ -469,7 +469,12 @@ export default function RosterPage() {
             }
           />
         ) : (
-          <Table head={head} pack>
+          <Table
+            head={head}
+            pack
+            sticky="last"
+            cols={["key", "sm", "sm", "sm", "key", "lg", "key", "lg", ...(showCamp ? ["lg" as const] : []), "sm", "key"]}
+          >
             {rows.map((p) => {
               const dead = deadMoney(p.contract);
               const savings = capSavingsFromCut(p.contract);
@@ -541,7 +546,7 @@ export default function RosterPage() {
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1 whitespace-nowrap max-sm:flex-col max-sm:items-end max-sm:gap-0.5">
                         {canDesignateIr(p) && (
                           <Button
                             size="sm"
@@ -587,7 +592,7 @@ export default function RosterPage() {
         {irList.length === 0 ? (
           <Empty title="No one on injured reserve" hint="Designate a player out at least 4 games to free a 53-man slot." />
         ) : (
-          <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games", ""]}>
+          <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games", ""]} cols={["key", "key", "sm", "key", "sm", "sm", "key"]} sticky="last">
             {irList.map((p) => (
               <Row key={p.id}>
                 <Cell align="left"><PlayerLink p={p} className="font-medium" /></Cell>
@@ -637,7 +642,7 @@ export default function RosterPage() {
         {psList.length === 0 ? (
           <Empty title="Practice squad is empty" hint="Place extras here after cutdown, or during the season, instead of only releasing them." />
         ) : (
-          <Table head={["Player", "Pos", "#", "OVR", "Elevations", ""]}>
+          <Table head={["Player", "Pos", "#", "OVR", "Elevations", ""]} cols={["key", "key", "sm", "key", "sm", "key"]} sticky="last">
             {psList.map((p) => (
               <Row key={p.id}>
                 <Cell align="left"><PlayerLink p={p} className="font-medium" /></Cell>

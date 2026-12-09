@@ -316,6 +316,8 @@ export interface LedgerRowView {
   /** Demand endings: what settled it. */
   note: string | null;
   players: Player[];
+  /** Weekly bookkeeping the game does for you (gameday scratches, depth bumps). */
+  routine: boolean;
 }
 
 export function ledgerRowView(state: GameState, e: LedgerEntry, index: number, lk: Lookup = lookup(state)): LedgerRowView {
@@ -341,7 +343,49 @@ export function ledgerRowView(state: GameState, e: LedgerEntry, index: number, l
     text: describeLedgerEntry(state, e, lk),
     note,
     players: ids.map((id) => byId.get(id)).filter((p): p is Player => !!p).slice(0, 8),
+    routine: !!e.a && LEDGER_GROUP[e.k] === "gameday",
   };
+}
+
+/** A ledger line as listed: one decision, or a season's routine rows folded into one. */
+export type LedgerItem =
+  | { kind: "row"; row: LedgerRowView }
+  | { kind: "routine"; key: string; campaign: number; label: string; span: string; rows: LedgerRowView[] };
+
+/**
+ * Fold the game's routine gameday rows into one expandable line per season,
+ * placed where that season's newest routine row was. Your own moves, and
+ * every other game move, stay as they are. A season with a single routine
+ * row keeps it as a plain row. Rows arrive newest first and keep that order.
+ */
+export function groupLedgerRows(rows: readonly LedgerRowView[]): LedgerItem[] {
+  const out: LedgerItem[] = [];
+  const groups = new Map<number, Extract<LedgerItem, { kind: "routine" }>>();
+  for (const row of rows) {
+    if (!row.routine) {
+      out.push({ kind: "row", row });
+      continue;
+    }
+    let g = groups.get(row.campaign);
+    if (!g) {
+      g = { kind: "routine", key: `routine-${row.campaign}`, campaign: row.campaign, label: "", span: "", rows: [] };
+      groups.set(row.campaign, g);
+      out.push(g);
+    }
+    g.rows.push(row);
+  }
+  return out.map((item) => {
+    if (item.kind !== "routine") return item;
+    if (item.rows.length === 1) return { kind: "row", row: item.rows[0] };
+    const n = item.rows.length;
+    const newest = item.rows[0].when;
+    const oldest = item.rows[n - 1].when;
+    return {
+      ...item,
+      label: `The game handled gameday for you ${n} times`,
+      span: newest === oldest ? newest : `${oldest} to ${newest}`,
+    };
+  });
 }
 
 export interface LedgerFilter {

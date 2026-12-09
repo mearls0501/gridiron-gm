@@ -80,7 +80,7 @@ export function CutdownReview({
       {stale && (
         <p className="text-sm text-[var(--color-bad)]">The franchise changed. Close this and start the season again.</p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="dialog-footer flex flex-wrap justify-end gap-2">
         <Link href="/roster" onClick={close}><Button>Fix it myself</Button></Link>
         <Button onClick={close}>Cancel</Button>
         <Button variant="primary" disabled={stale} onClick={applyAndStart}>

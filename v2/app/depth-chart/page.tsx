@@ -179,44 +179,21 @@ export default function DepthChartPage() {
                 {players.length === 0 ? (
                   <Empty title={`No ${pos} on the roster`} hint="The simulation will borrow the best available body here." />
                 ) : (
-                  <Table head={["Player", "OVR", ""]}>
+                  <Table head={["#", <span key="player" className="block text-left">Player</span>, "OVR", ""]}>
                     {players.map((p, i) => (
                       <Row key={p.id} highlight={i < starters}>
-                        <Cell align="left">
-                          <div className="flex items-center gap-2 min-w-0">
+                        {/* Reorder controls lead the row so a phone never clips them. */}
+                        <Cell align="left" className="w-[5.5rem] whitespace-nowrap pr-0!">
+                          <div className="flex items-center gap-1">
                             <span className="text-[11px] text-[var(--color-faint)] tnum w-4 shrink-0">
                               {i + 1}
                             </span>
-                            <PlayerLink p={p} className="font-medium" />
-                            {i < starters && <Pill tone="accent">ST</Pill>}
-                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="warn">Selected</Pill></span>}
-                            {p.injuryWeeks > 0 && (
-                              <Pill tone="bad">
-                                {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
-                              </Pill>
-                            )}
-                          </div>
-                        </Cell>
-                        <Cell>
-                          <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
-                        </Cell>
-                        <Cell>
-                          <div className="flex items-center justify-end gap-1">
-                            {i >= starters && p.injuryWeeks === 0 && !p.status && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                title="Move to the top of this position. Everyone else keeps their order."
-                                onClick={() => move(pos, i, -i)}
-                              >
-                                Promote to starter
-                              </Button>
-                            )}
                             <Button
                               size="sm"
                               variant="ghost"
                               disabled={i === 0}
                               title="Move up"
+                              className="px-2!"
                               onClick={() => move(pos, i, -1)}
                             >
                               ↑
@@ -226,11 +203,42 @@ export default function DepthChartPage() {
                               variant="ghost"
                               disabled={i === players.length - 1}
                               title="Move down"
+                              className="px-2!"
                               onClick={() => move(pos, i, 1)}
                             >
                               ↓
                             </Button>
                           </div>
+                        </Cell>
+                        {/* Takes the slack and truncates, so the row never overflows sideways. */}
+                        <Cell align="left" className="w-full max-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <PlayerLink p={p} className="font-medium min-w-0" />
+                            {i < starters && <span className="shrink-0"><Pill tone="accent">ST</Pill></span>}
+                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="warn">Selected</Pill></span>}
+                          </div>
+                          {/* Injury on its own line: a pill beside the name crushed it to a few letters. */}
+                          {p.injuryWeeks > 0 && (
+                            <div className="text-[11px] text-[var(--color-bad)] mt-0.5 whitespace-normal">
+                              {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
+                            </div>
+                          )}
+                        </Cell>
+                        <Cell>
+                          <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
+                        </Cell>
+                        <Cell className="w-[4.5rem]">
+                          {i >= starters && p.injuryWeeks === 0 && !p.status && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Promote to starter: move to the top of this position. Everyone else keeps their order."
+                              className="whitespace-nowrap"
+                              onClick={() => move(pos, i, -i)}
+                            >
+                              Start
+                            </Button>
+                          )}
                         </Cell>
                       </Row>
                     ))}

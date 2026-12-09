@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { PhaseAction } from "@/components/PhaseAction";
+import { postseasonCardMode } from "@/lib/view/phaseAction";
 import { Button, Card, Pill, PosBadge, NewsText } from "@/components/ui";
 import { PHASE_LABEL } from "@/components/Shell";
 import { DecisionInbox } from "@/components/DecisionInbox";
@@ -32,7 +34,6 @@ export default function WeekPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
-  const advance = useGame((s) => s.advance);
   const busy = useGame((s) => s.busy || s.simming);
   const [showAllInactives, setShowAllInactives] = useState(false);
 
@@ -46,28 +47,42 @@ export default function WeekPage() {
   // the Wild Card bye, not after elimination.
   const preparingGame = (state.phase === "regular" || state.phase === "playoffs") &&
     userGameOutlook(state).playsThisWeek;
+  const postseasonMode = postseasonCardMode(state.phase);
 
   return (
     <div className="space-y-4 max-w-5xl">
-      <div>
-        <h1 className="text-lg font-semibold">This Week</h1>
-        <p className="text-xs text-[var(--color-muted)]">
-          {state.season} {PHASE_LABEL[state.phase]}
-          {state.phase === "regular" && ` · Week ${state.week}`}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold">This Week</h1>
+          <p className="text-xs text-[var(--color-muted)]">
+            {state.season} {PHASE_LABEL[state.phase]}
+            {state.phase === "regular" && ` · Week ${state.week}`}
+          </p>
+        </div>
+        {/* The same phase action as the hub, so This Week can move the franchise on. */}
+        <div className="sm:ml-auto">
+          <PhaseAction state={state} />
+        </div>
       </div>
 
-      <PostseasonStatus state={state} />
-
-      {/* ---- Needs your decision ------------------------------------------ */}
-      <DecisionInbox items={b.actionItems} state={state} />
+      {postseasonMode !== "none" && <PostseasonStatus state={state} compact={postseasonMode === "compact"} />}
 
       {/* ---- Offseason: the current stage is the story --------------------- */}
       {isOffseason && step && (
         <Card title={step.title} subtitle={step.description}>
-          <Link href="/"><Button variant="primary">Go to the Hub</Button></Link>
+          <p className="text-sm text-[var(--color-muted)]">
+            {step.action ? `${step.action} when the desk below is clear.` : "Continue when the desk below is clear."}{" "}
+            <Link href="/" className="text-[var(--color-accent)] hover:underline">Open the Hub →</Link>
+          </p>
         </Card>
       )}
+
+      {/* ---- Needs your decision ------------------------------------------ */}
+      <DecisionInbox
+        items={b.actionItems}
+        state={state}
+        subtitle={preparingGame ? undefined : "Handle these before you continue."}
+      />
 
       {/* ---- The week that was --------------------------------------------- */}
       {b.yourGame && (
@@ -277,10 +292,9 @@ export default function WeekPage() {
                     </Button>
                   </div>
                 </div>
-                <div className="pt-1 flex flex-wrap gap-2">
-                  <Link href="/play"><Button size="sm" variant="primary">Play the Game</Button></Link>
-                  <Button size="sm" onClick={() => advance()}>Play Week</Button>
-                </div>
+                <p className="pt-1 text-xs text-[var(--color-muted)]">
+                  Play the week from the top of the page, or call it snap by snap with Play the Game in Next Up.
+                </p>
               </div>
             </Card>
           );
