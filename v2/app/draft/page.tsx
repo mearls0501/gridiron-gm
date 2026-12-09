@@ -1349,7 +1349,11 @@ export default function DraftPage() {
             }
           />
         ) : (
-          <Table head={boardHead}>
+          <Table
+            head={boardHead}
+            cols={["key", "key", "lg", "lg", "lg", "lg", "lg", "key", "sm", "sm", "lg", "key"]}
+            sticky="last"
+          >
             {visible.map((p) => {
               const windowOpen = windowMethods.includes(defaultMethod)
                 && (defaultMethod !== "privateWorkout" || cal.visitsRemaining > 0);

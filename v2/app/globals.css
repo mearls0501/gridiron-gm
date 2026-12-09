@@ -133,18 +133,74 @@ details.help[open] > summary::before { transform: rotate(90deg); }
 details.help > summary:hover { color: var(--color-text); }
 
 /*
- * Wide tables scroll inside their card. A shadow on whichever edge has more
- * columns behind it says so; it fades out once that edge is reached.
+ * Wide tables scroll inside their card. On a dark surface a dark shadow
+ * cannot be seen, so the edge with more columns behind it glows in the
+ * accent instead (`data-more-left` / `data-more-right`, set by Table).
  */
-.table-scroll {
-  background:
-    linear-gradient(to right, var(--color-surface) 30%, transparent) left center,
-    linear-gradient(to left, var(--color-surface) 30%, transparent) right center,
-    linear-gradient(to right, rgba(0, 0, 0, 0.45), transparent) left center,
-    linear-gradient(to left, rgba(0, 0, 0, 0.45), transparent) right center;
-  background-repeat: no-repeat;
-  background-size: 32px 100%, 32px 100%, 12px 100%, 12px 100%;
-  background-attachment: local, local, scroll, scroll;
+.table-scroll { position: relative; }
+.table-scroll[data-more-right] { box-shadow: inset -16px 0 14px -12px rgba(76, 154, 255, 0.75); }
+.table-scroll[data-more-left] { box-shadow: inset 16px 0 14px -12px rgba(76, 154, 255, 0.75); }
+.table-scroll[data-more-left][data-more-right] {
+  box-shadow: inset -16px 0 14px -12px rgba(76, 154, 255, 0.75), inset 16px 0 14px -12px rgba(76, 154, 255, 0.75);
+}
+
+/*
+ * Sticky name / action columns. Each row carries its own background so a
+ * pinned cell covers what scrolls under it; highlighted rows keep their tint.
+ */
+.rtable tr { --row-bg: var(--color-surface); }
+.rtable tbody tr:hover { --row-bg: var(--color-surface-2); }
+.rtable tr[data-hl] { --row-bg: color-mix(in srgb, var(--color-accent-dim) 40%, var(--color-surface)); }
+.rtable-sticky-first tr > :first-child,
+.rtable-sticky-last tr > :last-child {
+  position: sticky;
+  z-index: 1;
+  background: var(--row-bg);
+}
+.rtable-sticky-first tr > :first-child { left: 0; }
+.rtable-sticky-last tr > :last-child { right: 0; }
+/* With pinned columns the cue moves onto the pinned cell's inner edge. */
+.table-scroll[data-more-right] .rtable-sticky-last tr > :last-child {
+  box-shadow: -1px 0 0 var(--color-accent-dim), -12px 0 12px -8px rgba(76, 154, 255, 0.6);
+}
+.table-scroll[data-more-left] .rtable-sticky-first tr > :first-child {
+  box-shadow: 1px 0 0 var(--color-accent-dim), 12px 0 12px -8px rgba(76, 154, 255, 0.6);
+}
+
+/* Column priority (lib/view/tableColumns.ts): "sm" hides on a phone, "lg" until desktop. */
+@media (max-width: 639.98px) {
+  .rtable[data-hide-phone~="2"] tr > :nth-child(2),
+  .rtable[data-hide-phone~="3"] tr > :nth-child(3),
+  .rtable[data-hide-phone~="4"] tr > :nth-child(4),
+  .rtable[data-hide-phone~="5"] tr > :nth-child(5),
+  .rtable[data-hide-phone~="6"] tr > :nth-child(6),
+  .rtable[data-hide-phone~="7"] tr > :nth-child(7),
+  .rtable[data-hide-phone~="8"] tr > :nth-child(8),
+  .rtable[data-hide-phone~="9"] tr > :nth-child(9),
+  .rtable[data-hide-phone~="10"] tr > :nth-child(10),
+  .rtable[data-hide-phone~="11"] tr > :nth-child(11),
+  .rtable[data-hide-phone~="12"] tr > :nth-child(12),
+  .rtable[data-hide-phone~="13"] tr > :nth-child(13),
+  .rtable[data-hide-phone~="14"] tr > :nth-child(14),
+  .rtable[data-hide-phone~="15"] tr > :nth-child(15),
+  .rtable[data-hide-phone~="16"] tr > :nth-child(16) { display: none; }
+}
+@media (max-width: 1023.98px) {
+  .rtable[data-hide-tablet~="2"] tr > :nth-child(2),
+  .rtable[data-hide-tablet~="3"] tr > :nth-child(3),
+  .rtable[data-hide-tablet~="4"] tr > :nth-child(4),
+  .rtable[data-hide-tablet~="5"] tr > :nth-child(5),
+  .rtable[data-hide-tablet~="6"] tr > :nth-child(6),
+  .rtable[data-hide-tablet~="7"] tr > :nth-child(7),
+  .rtable[data-hide-tablet~="8"] tr > :nth-child(8),
+  .rtable[data-hide-tablet~="9"] tr > :nth-child(9),
+  .rtable[data-hide-tablet~="10"] tr > :nth-child(10),
+  .rtable[data-hide-tablet~="11"] tr > :nth-child(11),
+  .rtable[data-hide-tablet~="12"] tr > :nth-child(12),
+  .rtable[data-hide-tablet~="13"] tr > :nth-child(13),
+  .rtable[data-hide-tablet~="14"] tr > :nth-child(14),
+  .rtable[data-hide-tablet~="15"] tr > :nth-child(15),
+  .rtable[data-hide-tablet~="16"] tr > :nth-child(16) { display: none; }
 }
 
 /* Fingers need more room than a cursor does. */

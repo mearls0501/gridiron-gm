@@ -236,7 +236,11 @@ export default function FinancesPage() {
             hint="Every cap figure on this page is zero until the roster has signed players."
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", "Cap Hit", "Base", "Bonus", "Yrs", "Void", "Dead if Cut", "Save if Cut", ""]}>
+          <Table
+            head={["Player", "Pos", "Age", "OVR", "Cap Hit", "Base", "Bonus", "Yrs", "Void", "Dead if Cut", "Save if Cut", ""]}
+            cols={["key", "sm", "sm", "key", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
+            sticky="last"
+          >
             {rows.map((p) => {
               const dead = deadMoney(p.contract);
               const savings = capSavingsFromCut(p.contract);
@@ -271,7 +275,7 @@ export default function FinancesPage() {
                     {formatMoney(savings)}
                   </Cell>
                   <Cell>
-                    <div className="flex gap-1 justify-end">
+                    <div className="flex flex-wrap gap-1 justify-end max-sm:w-44">
                       <ContractProposalButton
                         kind="offer"
                         playerId={p.id}

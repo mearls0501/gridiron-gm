@@ -1,5 +1,6 @@
 "use client";
 
+import type { ColumnPriority } from "@/lib/view/tableColumns";
 import { Fragment, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useGame } from "@/lib/store/game";
@@ -73,6 +74,8 @@ function StandingsBody() {
   const fullHead = [
     L("Team"), "W", "L", "T", "PCT", "PF", "PA", "DIFF", "DIV", "CONF",
   ];
+  // Phone: name, W, L, PCT and the differential; the rest from 640px.
+  const fullCols: ColumnPriority[] = ["key", "key", "key", "sm", "key", "sm", "sm", "key", "sm", "sm"];
 
   function teamCell(teamId: number, prefix?: string) {
     const t = state!.teams[teamId];
@@ -83,7 +86,7 @@ function StandingsBody() {
         )}
         <TeamMark team={t} size={20} />
         <span className="truncate">
-          {t.city} {t.name}
+          <span className="max-sm:hidden">{t.city} </span>{t.name}
         </span>
         {teamId === userId && <Pill tone="accent">You</Pill>}
       </span>
@@ -154,7 +157,7 @@ function StandingsBody() {
         <div className="grid gap-4 lg:grid-cols-2">
           {DIVISIONS.map((d) => (
             <Card key={d} title={d} padded={false}>
-              <Table head={fullHead}>
+              <Table head={fullHead} cols={fullCols}>
                 {divisionStandings(state, d, viewingSeason).map((r) => fullRow(r))}
               </Table>
             </Card>
@@ -168,7 +171,7 @@ function StandingsBody() {
             const rows = conferenceStandings(state, conf, viewingSeason);
             return (
               <Card key={conf} title={conf} subtitle="Top seven seeds make the playoffs" padded={false}>
-                <Table head={[L("Team"), "Rec", "PCT", "PF", "PA", "DIFF", "CONF"]}>
+                <Table head={[L("Team"), "Rec", "PCT", "PF", "PA", "DIFF", "CONF"]} cols={["key", "key", "key", "sm", "sm", "key", "sm"]}>
                   {rows.map((r, i) => {
                     const node = (
                       <Row key={r.teamId} highlight={r.teamId === userId}>
@@ -221,6 +224,7 @@ function StandingsBody() {
                 ? [L("Team"), "Seed", "W", "L", "T", "PCT", "PF", "PA", "DIFF", "DIV", "CONF"]
                 : [L("Team"), "W", "L", "T", "PCT", "PF", "PA", "DIFF", "DIV", "CONF"]
             }
+            cols={showSeeds ? ["key", "key", ...fullCols.slice(1)] : fullCols}
           >
             {leagueStandings(state, viewingSeason).map((r, i) => {
               const seed = seeds.get(r.teamId);

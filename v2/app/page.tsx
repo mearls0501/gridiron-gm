@@ -506,7 +506,7 @@ export default function Hub() {
                 Nobody on this club is entering free agency. Continue to open the market.
               </p>
             ) : (
-              <Table head={["Player", "Pos", "Age", "Tender", ""]}>
+              <Table head={["Player", "Pos", "Age", "Tender", ""]} cols={["key", "key", "sm", "key", "key"]} sticky="last">
                 {names.map((p) => {
                   const tender = franchiseTagSalary(state, p);
                   // The tender is his coming-year charge, on the tag-window meter.
@@ -579,7 +579,7 @@ export default function Hub() {
                 "POT",
                 "Asking",
                 "",
-              ]}>
+              ]} cols={["key", "sm", "sm", "key", "sm", "key", "key"]} sticky="last">
                 {rows.slice().sort((a, b) => {
                   const av = presentedOvr(a.player.pos, a.player.ovr);
                   const bv = presentedOvr(b.player.pos, b.player.ovr);
@@ -658,7 +658,7 @@ export default function Hub() {
                   : "Nobody on this club is on a franchise tag. Continue to camp/cutdown."}
               </p>
             ) : (
-              <Table head={["Player", "Pos", "Age", "Deal", ""]}>
+              <Table head={["Player", "Pos", "Age", "Deal", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">
                 {tagged.map((p) => {
                   const terms = tagExtensionTerms(state, team.id, p);
                   return (
@@ -721,7 +721,7 @@ export default function Hub() {
                   : "No first-rounder is eligible for a fifth-year option. Continue to camp/cutdown."}
               </p>
             ) : (
-              <Table head={["Player", "Pos", "Age", "Tender", ""]}>
+              <Table head={["Player", "Pos", "Age", "Tender", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">
                 {names.map((p) => {
                   const tender = fifthYearOptionSalary(state, p);
                   return (

@@ -197,8 +197,8 @@ export default function SchedulePage() {
                           {s.isHome ? "vs" : "@"}
                         </span>
                         <TeamMark team={opp} size={20} />
-                        <span className="truncate">{opp.city} {opp.name}</span>
-                        <ConditionsNote g={g} />
+                        <span className="truncate"><span className="max-sm:hidden">{opp.city} </span>{opp.name}</span>
+                        <span className="max-sm:hidden"><ConditionsNote g={g} /></span>
                       </span>
                     </Cell>
                     <Cell>
@@ -240,8 +240,8 @@ export default function SchedulePage() {
                             {s.isHome ? "vs" : "@"}
                           </span>
                           <TeamMark team={opp} size={20} />
-                          <span className="truncate">{opp.city} {opp.name}</span>
-                          <ConditionsNote g={g} />
+                          <span className="truncate"><span className="max-sm:hidden">{opp.city} </span>{opp.name}</span>
+                          <span className="max-sm:hidden"><ConditionsNote g={g} /></span>
                         </span>
                       </Cell>
                       <Cell>

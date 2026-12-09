@@ -153,7 +153,7 @@ export default function PlayoffsPage() {
       return <Empty title={`No ${conf} seeds recorded.`} />;
     }
     return (
-      <Table head={["Seed", L("Team"), "Record", "PF", "PA", "Status"]}>
+      <Table head={["Seed", L("Team"), "Record", "PF", "PA", "Status"]} cols={["key", "key", "key", "sm", "sm", "key"]}>
         {seeds.map((s) => {
           const t = state!.teams[s.teamId];
           const r = records.get(s.teamId);
@@ -165,7 +165,7 @@ export default function PlayoffsPage() {
                 <span className="flex items-center gap-2 min-w-0">
                   <TeamMark team={t} size={20} />
                   <span className={cx("truncate", s.teamId === userTeamId && "font-semibold")}>
-                    {t.city} {t.name}
+                    <span className="max-sm:hidden">{t.city} </span>{t.name}
                   </span>
                   {s.seed === 1 && <Pill tone="accent">Bye</Pill>}
                 </span>

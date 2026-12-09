@@ -331,7 +331,7 @@ export default function FreeAgencyPage() {
           subtitle="Rival clubs answer these when you advance the market. Nothing is signed until then."
           padded={false}
         >
-          <Table head={["Player", "Pos", "OVR", "Years", "Per Year", "Guarantee", ""]}>
+          <Table head={["Player", "Pos", "OVR", "Years", "Per Year", "Guarantee", ""]} cols={["key", "sm", "key", "sm", "key", "sm", "key"]} sticky="last">
             {myBids.map((b) => {
               const p = playerById.get(b.playerId);
               if (!p) return null;
@@ -367,7 +367,7 @@ export default function FreeAgencyPage() {
           subtitle={`${cpuBids.length} outstanding — bid now to contest a player before the wave lands`}
           padded={false}
         >
-          <Table head={["Player", "Pos", "OVR", "Club", "Years", "Per Year"]}>
+          <Table head={["Player", "Pos", "OVR", "Club", "Years", "Per Year"]} cols={["key", "sm", "key", "key", "sm", "key"]}>
             {bidBoard.map((b) => {
               const p = playerById.get(b.playerId);
               if (!p) return null;
@@ -554,7 +554,7 @@ export default function FreeAgencyPage() {
             }
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", "Asking", <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]}>
+          <Table head={["Player", "Pos", "Age", "OVR", "Asking", <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "key", "sm", "key"]} sticky="last">
             {visible.map((p) => {
               const asking = askingPrice(state, p);
               const lead = cpuBids.some((b) => b.playerId === p.id) || myBids.some((b) => b.playerId === p.id)
@@ -588,7 +588,7 @@ export default function FreeAgencyPage() {
                   <Cell className="text-[var(--color-muted)]">{deskSuggestedYears(state, p)}</Cell>
                   <Cell>
                     {editing ? (
-                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                      <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap max-sm:w-56">
                         <label className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
                           Yrs
                         </label>
