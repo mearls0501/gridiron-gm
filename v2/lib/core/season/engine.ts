@@ -20,6 +20,7 @@ import { resolveWaivers, settleWaivers } from "../waivers";
 import { runPsychology } from "../psychology";
 import { tickFutureClasses } from "../futureClass";
 import { tickFocusFilm } from "../scouting";
+import { withRosterIndex } from "../rosterIndex";
 
 /**
  * Share of in-season trade activity by distance from the deadline, derived
@@ -188,6 +189,10 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
  * so the UI can surface it without re-deriving the phase.
  */
 export function advance(state: GameState, onRegularKickoff?: RegularKickoffObserver): string {
+  return withRosterIndex(state, () => advanceStep(state, onRegularKickoff));
+}
+
+function advanceStep(state: GameState, onRegularKickoff?: RegularKickoffObserver): string {
   switch (state.phase) {
     case "preseason": {
       startRegularSeason(state);

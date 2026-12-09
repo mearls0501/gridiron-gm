@@ -10,6 +10,7 @@ import {
   ceilingRecovery, declineMultiplier, developmentMultiplier, schemeDevelopmentMultiplier,
 } from "../staff";
 import { applySecondScenes } from "../secondScene";
+import { rosterMoved } from "../rosterIndex";
 
 /**
  * Aging, development and retirement.
@@ -286,6 +287,7 @@ export function runProgression(state: GameState, rng: Rng): OffseasonReport {
       const dead = chargeRetirementAcceleration(state, p);
       p.retired = true;
       p.teamId = null;
+      rosterMoved(state);
       p.contract = null;
       report.retirements.push({ player: p, age: p.age, dead });
     }

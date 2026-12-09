@@ -18,6 +18,7 @@ import { clearRosterSlot, placeOnPs } from "../rosterStatus";
 import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
+import { rosterMoved } from "../rosterIndex";
 
 /** Next-season committed + add must stay at or under this share of the cap. */
 const COMMITTED_HEADROOM = 0.90;
@@ -684,6 +685,7 @@ export function expireContracts(state: GameState): Player[] {
       if (teamId !== null) {
         expiring.push(p);
         p.teamId = null;
+        rosterMoved(state);
         clearRosterSlot(p);
       }
     }
@@ -763,6 +765,7 @@ export function cutPlayer(state: GameState, playerId: number): CutResult {
   }
 
   p.teamId = null;
+  rosterMoved(state);
   p.waivedSeason = state.season;
   clearRosterSlot(p);
   if (!state.waivers) state.waivers = [];
@@ -827,6 +830,7 @@ export function signPlayer(
   }
 
   p.teamId = teamId;
+  rosterMoved(state);
   p.contract = contract;
   clearRosterSlot(p);
   state.log.push({
@@ -1323,6 +1327,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
     if (!rng.chance(chance)) continue;
 
     p.teamId = teamId;
+    rosterMoved(state);
     p.contract = probe;
     kept.push(p);
   }
@@ -1675,6 +1680,7 @@ function signAtMarket(state: GameState, teamId: number, p: Player, rng: Rng): bo
   const ceiling = userSigningCeiling(state, teamId);
   if (ceiling !== null && signingHit(state, contract) > ceiling) return false;
   p.teamId = teamId;
+  rosterMoved(state);
   p.contract = contract;
   clearRosterSlot(p);
   return true;
@@ -1995,6 +2001,7 @@ function signMinimum(state: GameState, teamId: number, p: Player, rng: Rng): num
   const hit = signingHit(state, contract);
   if (hit > signingRoom(state, teamId)) return 0;
   p.teamId = teamId;
+  rosterMoved(state);
   p.contract = contract;
   clearRosterSlot(p);
   state.log.push({
@@ -2229,6 +2236,7 @@ export function spendToFloor(state: GameState, teamId: number, rng: Rng): void {
     const apy = negotiatedApy(state, teamId, best, overpay);
     const yrs = suggestedYears(best);
     best.teamId = teamId;
+    rosterMoved(state);
     best.contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
     state.log.push({
       season: state.season, week: state.week, kind: "transaction",
@@ -2384,6 +2392,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
     const apy = negotiatedApy(state, teamId, best, 1);
     const yrs = suggestedYears(best);
     best.teamId = teamId;
+    rosterMoved(state);
     best.contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
     swaps++;
   }

@@ -12,6 +12,7 @@ import {
   FrontOffice, Posture, SPEND_FLOOR, evaluate, frontOffice, spendBudget, teamOutlook,
 } from "../frontOffice";
 import { cpuVeteranView, userVeteranView } from "../scouting";
+import { playerById, rosterMoved, teamPool } from "../rosterIndex";
 
 /**
  * Free agency.
@@ -35,7 +36,7 @@ function teamNeed(state: GameState, teamId: number, pos: Position): number {
 
 /** Overall of the last man in the starting group here, 0 if the group is short. */
 function lastStarterOvr(state: GameState, teamId: number, pos: Position): number {
-  const ovrs = state.players
+  const ovrs = teamPool(state, teamId)
     .filter((x) => x.teamId === teamId && x.pos === pos && !x.retired && !x.prospect && isActiveRoster(x))
     .map((x) => x.ovr)
     .sort((a, b) => b - a);
@@ -91,7 +92,7 @@ export function ensureFaState(state: GameState): FaState {
 export function liveBids(state: GameState): FaBid[] {
   if (!state.fa) return [];
   const free = new Set<number>();
-  for (const p of state.players) {
+  for (const p of teamPool(state, null)) {
     if (p.teamId === null && !p.retired && !p.prospect && !isOnWaivers(state, p.id)) free.add(p.id);
   }
   return state.fa.bids.filter((b) => free.has(b.playerId));
@@ -146,7 +147,7 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
   const fa = ensureFaState(state);
   if (fa.complete) return;
 
-  const pool = state.players
+  const pool = teamPool(state, null)
     .filter((p) => p.teamId === null && !p.retired && !p.prospect && !isOnWaivers(state, p.id))
     .sort((a, b) => a.id - b.id);
 
@@ -158,15 +159,16 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
   // Teams act in a random order each wave so the same club doesn't always win —
   // except that clubs under the spending floor go first. They have the money
   // and the holes, and if they wait their turn there is nothing left to buy.
-  const teamOrder = rng.shuffle(state.teams.map((t) => t.id))
-    .filter((id) => id !== state.userTeamId)
-    .sort((a, b) => {
-      const ca = teamCap(state, a);
-      const cb = teamCap(state, b);
-      const da = ca.committed < ca.cap * SPEND_FLOOR ? 0 : 1;
-      const db = cb.committed < cb.cap * SPEND_FLOOR ? 0 : 1;
-      return da - db;
-    });
+  // Floor status is read once per club, not inside the comparator: nothing
+  // moves while the order is sorted, so the order is the same.
+  const shuffled = rng.shuffle(state.teams.map((t) => t.id))
+    .filter((id) => id !== state.userTeamId);
+  const floorRank = new Map<number, number>();
+  for (const id of shuffled) {
+    const c = teamCap(state, id);
+    floorRank.set(id, c.committed < c.cap * SPEND_FLOOR ? 0 : 1);
+  }
+  const teamOrder = shuffled.sort((a, b) => floorRank.get(a)! - floorRank.get(b)!);
 
   const claimed = claimedIds(state);
 
@@ -266,7 +268,7 @@ function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
   winners.sort((a, b) => a.teamId - b.teamId || a.playerId - b.playerId);
 
   for (const bid of winners) {
-    const player = state.players.find((p) => p.id === bid.playerId);
+    const player = playerById(state, bid.playerId);
     if (!player || player.teamId !== null || player.retired || player.prospect) continue;
     if (rosterCount(state, bid.teamId) >= ROSTER_LIMIT) continue;
 
@@ -276,6 +278,7 @@ function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
     if (hit > cap.space) continue;
 
     player.teamId = bid.teamId;
+    rosterMoved(state);
     player.contract = probe;
     assignJerseyOnJoin(state, player);
     signings.push({ player, teamId: bid.teamId, years: bid.years, apy: bid.apy });
@@ -418,7 +421,7 @@ export function placeUserBid(
   state: GameState, playerId: number, years: number, apy: number
 ): BidResult {
   if (!state.fa || state.fa.complete) return { ok: false, reason: "The market is not open." };
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.retired) return { ok: false, reason: "Player has retired" };
   if (p.teamId !== null) return { ok: false, reason: "Player is already under contract" };
@@ -516,7 +519,7 @@ function offerScore(state: GameState, p: Player, bid: FaBid, rng: Rng): number {
  * the wave resolves are not on the board yet. Ties: higher APY, lower id.
  */
 export function leadingOfferByAppeal(state: GameState, playerId: number): { bid: FaBid; appeal: OfferAppeal } | undefined {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p) return undefined;
   let best: { bid: FaBid; appeal: OfferAppeal } | undefined;
   for (const b of liveBids(state)) {
@@ -565,7 +568,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
 
   const pending = fa ? fa.bids.filter((b) => b.teamId === state.userTeamId) : [];
   for (const userBid of pending) {
-    const p = state.players.find((x) => x.id === userBid.playerId);
+    const p = playerById(state, userBid.playerId);
     if (!p || p.teamId !== null || p.retired) continue;
 
     const rivals: FaBid[] = [];
@@ -617,6 +620,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     if (capHit(contract) > teamCap(state, winner.teamId).space) continue;
 
     p.teamId = winner.teamId;
+    rosterMoved(state);
     p.contract = contract;
     assignJerseyOnJoin(state, p);
     const rec = { player: p, teamId: winner.teamId, years: winner.years, apy: winner.apy };
@@ -639,7 +643,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
   if (fa) {
     fa.bids = fa.bids.filter((b) => {
       if (b.teamId === state.userTeamId) return false;
-      const p = state.players.find((x) => x.id === b.playerId);
+      const p = playerById(state, b.playerId);
       return p != null && p.teamId === null && !p.retired;
     });
   }
@@ -648,7 +652,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
 
   if (fa) {
     for (const b of held) {
-      const p = state.players.find((x) => x.id === b.playerId);
+      const p = playerById(state, b.playerId);
       if (p && p.teamId === null && !p.retired) fa.bids.push(b);
       // Signed elsewhere in the CPU round: the user's bid is gone.
       else if (p && p.teamId !== null && p.teamId !== state.userTeamId && !out.lost.some((r) => r.player.id === p.id)) {
@@ -660,7 +664,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
 }
 
 export function faPool(state: GameState): Player[] {
-  return state.players
+  return teamPool(state, null)
     .filter((p) => p.teamId === null && !p.retired && !p.prospect && !isOnWaivers(state, p.id))
     .sort((a, b) => {
       const va = userVeteranView(state, a).ovr;

@@ -264,7 +264,7 @@ async function continueOffseason(
   if (simActive) return;
   const s = get().state;
   if (!s) return;
-  if (s.phase !== "offseason-fa" && s.phase !== "offseason-draft") return;
+  if (s.phase !== "offseason-tag" && s.phase !== "offseason-fa" && s.phase !== "offseason-draft") return;
   if (refuseReadOnly(set)) return;
 
   simActive = true;
@@ -635,7 +635,7 @@ export const useGame = create<Store>((set, get) => ({
       !simActive &&
       !isPendingForcedMove(live) &&
       !live.forcedMove?.retired &&
-      (live.phase === "offseason-fa" || live.phase === "offseason-draft")
+      (live.phase === "offseason-tag" || live.phase === "offseason-fa" || live.phase === "offseason-draft")
     ) {
       void continueOffseason(set, get);
       return;

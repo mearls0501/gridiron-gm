@@ -11,6 +11,7 @@ import {
   REGULAR_SEASON_WEEKS,
   RiskGrade,
 } from "./types";
+import { rosterMoved } from "./rosterIndex";
 
 /**
  * Future draft classes.
@@ -134,6 +135,7 @@ function applyInjury(state: GameState, p: Player, rng: Rng, week: number): void 
     logLine(state, week, p, "injury", text);
     p.retired = true;
     p.teamId = null;
+    rosterMoved(state);
     return;
   }
   const text = `${part} injury — the public medical file got worse.`;

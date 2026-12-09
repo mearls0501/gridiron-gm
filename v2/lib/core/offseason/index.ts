@@ -21,6 +21,7 @@ import { runHofInduction, tickHofCareerLabels } from "../hallOfFame";
 import { maybeRetireNumbersForHallOfFame } from "../jersey";
 import { playPreseasonWeek, preseasonWeeksLeft } from "../preseason";
 import { recordLedger, watchUserClub } from "../ledger";
+import { withRosterIndex } from "../rosterIndex";
 
 export * from "./contracts";
 export * from "./draft";
@@ -167,9 +168,11 @@ export function runFreeAgencyOpen(state: GameState): void {
 
 /** CPU clubs place the opening wave of bids. User club is not auto-bid for. */
 export function openFaBidding(state: GameState): void {
-  const rng = new Rng(state.rngState);
-  openCpuBidding(state, rng);
-  state.rngState = rng.state;
+  withRosterIndex(state, () => {
+    const rng = new Rng(state.rngState);
+    openCpuBidding(state, rng);
+    state.rngState = rng.state;
+  });
 }
 
 /**
@@ -181,10 +184,13 @@ export function openFaBidding(state: GameState): void {
  * `verify`, `drift` and `sweep` see unchanged behaviour.
  */
 export function runFaWave(state: GameState, round: number) {
-  const rng = new Rng(state.rngState);
-  const outcome = resolveFaWave(state, rng, round);
-  state.rngState = rng.state;
-  return outcome;
+  // The free-agency page calls this directly, outside an engine step.
+  return withRosterIndex(state, () => {
+    const rng = new Rng(state.rngState);
+    const outcome = resolveFaWave(state, rng, round);
+    state.rngState = rng.state;
+    return outcome;
+  });
 }
 
 /** Skip ahead: run every remaining CPU wave at once. */
@@ -421,6 +427,29 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   if (TIME) console.timeEnd("finalizeOffseason");
 }
 
+export const TAG_CLOSED = "Franchise tag window closed — free agency is open";
+
+/**
+ * Closing the tag window, in the order `advanceOffseason` runs it. The hub
+ * runs one stage per paint (`offseasonContinueStepper`); the headless path
+ * runs them back to back. Same calls either way, so the save is the same.
+ */
+export function tagCloseStages(state: GameState): { label: string; run: () => void }[] {
+  return [
+    {
+      label: "Simming… Franchise tags",
+      run: () => {
+        const left = state.forcedMove?.fromTeamId;
+        const skip = left !== undefined && left !== state.userTeamId ? [left] : undefined;
+        runCpuFranchiseTags(state, new Rng(state.rngState), skip);
+      },
+    },
+    { label: "Simming… Contracts expire", run: () => runFreeAgencyOpen(state) },
+    { label: "Simming… Free agency trades", run: () => { runOffseasonTrades(state); } },
+    { label: "Simming… Free agency opens", run: () => openFaBidding(state) },
+  ];
+}
+
 /**
  * One-call offseason advance used by the headless harness and by Hub
  * Continue on the short phases. Free agency and the draft are the same
@@ -428,6 +457,10 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
  * Returns a human-readable description of what just happened.
  */
 export function advanceOffseason(state: GameState, opts: FinalizeOptions = {}): string {
+  return withRosterIndex(state, () => advanceOffseasonStep(state, opts));
+}
+
+function advanceOffseasonStep(state: GameState, opts: FinalizeOptions): string {
   if (state.forcedMove?.retired) {
     return "You retired from the chair. The save remains.";
   }
@@ -444,13 +477,8 @@ export function advanceOffseason(state: GameState, opts: FinalizeOptions = {}): 
     }
 
     case "offseason-tag": {
-      const left = state.forcedMove?.fromTeamId;
-      const skip = left !== undefined && left !== state.userTeamId ? [left] : undefined;
-      runCpuFranchiseTags(state, new Rng(state.rngState), skip);
-      runFreeAgencyOpen(state);
-      runOffseasonTrades(state);
-      openFaBidding(state);
-      return "Franchise tag window closed — free agency is open";
+      for (const stage of tagCloseStages(state)) stage.run();
+      return TAG_CLOSED;
     }
 
     case "offseason-fa":
