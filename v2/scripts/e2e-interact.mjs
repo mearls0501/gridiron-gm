@@ -3,7 +3,7 @@
  * asserts the game state really changed. A button that renders but does
  * nothing is the failure mode this catches.
  */
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import {
   checkDraftBoard,
   checkFinancesDesk,
@@ -31,7 +31,12 @@ let failures = 0;
 const ok = (m) => console.log("  ok    " + m);
 const fail = (m) => { failures++; console.log("  FAIL  " + m); };
 
-const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
+// PW_BROWSER=webkit|firefox runs the same suite in Safari's or Firefox's engine.
+const browserType = { chromium, firefox, webkit }[process.env.PW_BROWSER || "chromium"];
+if (!browserType) throw new Error(`PW_BROWSER must be chromium, firefox or webkit (got ${process.env.PW_BROWSER})`);
+const browser = await browserType.launch({
+  executablePath: browserType === chromium ? process.env.PW_CHROMIUM : undefined,
+});
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
 const errs = [];
 page.on("pageerror", e => errs.push(e.message));

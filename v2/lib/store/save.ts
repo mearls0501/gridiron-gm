@@ -36,10 +36,43 @@ const DB_VERSION = 1;
 const STORE = "saves";
 const META = "meta";
 
+/** IndexedDB is missing entirely (blocked site data, some private modes). */
+class StorageUnavailableError extends Error {
+  override name = "StorageUnavailableError";
+}
+
+/** DOMException names IndexedDB raises when the browser itself refuses to store. */
+const STORAGE_REFUSALS = new Set([
+  "UnknownError", "InvalidStateError", "SecurityError", "NotFoundError",
+  "AbortError", "VersionError", "TransactionInactiveError",
+]);
+
+/**
+ * What the player reads when a write fails. Browser text ("The quota has been
+ * exceeded.", "The operation failed for reasons unrelated to the database
+ * itself") does not say the progress is gone or what to do about it.
+ */
+export function saveFailureMessage(err: unknown, when: "save" | "create"): string {
+  const name = err instanceof Error ? err.name : "";
+  const quota = name === "QuotaExceededError";
+  if (quota || err instanceof StorageUnavailableError || STORAGE_REFUSALS.has(name)) {
+    if (when === "create") {
+      return quota
+        ? "Browser storage is full, so the franchise could not be created. Free up space and try again."
+        : "This browser is blocking game storage (private browsing or site-data settings can do this), so the franchise could not be created.";
+    }
+    return quota
+      ? "Browser storage is full, so your latest progress was not saved. Export a backup from Settings before you close this tab."
+      : "This browser would not save your progress (private browsing or site-data settings can block it). Export a backup from Settings before you close this tab.";
+  }
+  if (err instanceof Error) return err.message;
+  return when === "create" ? "Could not create the franchise." : "Could not save. Your progress may be lost.";
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
-      reject(new Error("IndexedDB is not available in this browser."));
+      reject(new StorageUnavailableError("IndexedDB is not available in this browser."));
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -68,8 +101,17 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
           settled = true;
           reject(err instanceof Error ? err : new Error("Save operation failed."));
         };
-        const t = db.transaction(store, mode);
-        const req = fn(t.objectStore(store));
+        let t: IDBTransaction;
+        let req: IDBRequest<T>;
+        try {
+          t = db.transaction(store, mode);
+          req = fn(t.objectStore(store));
+        } catch (err) {
+          // put()/add() can throw synchronously (quota, clone); keep the name.
+          db.close();
+          fail(err);
+          return;
+        }
         req.onsuccess = () => ok(req.result);
         req.onerror = () => fail(req.error ?? new Error("Save operation failed."));
         t.onabort = () => fail(t.error ?? new Error("Save operation failed."));
@@ -324,8 +366,15 @@ export function exportSave(state: GameState): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = `${state.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${state.season}.json`;
+  // Safari (iOS especially) and Firefox read the blob after click() returns:
+  // the link has to be in the document, and revoking the URL synchronously
+  // can cancel the download. Release it once the browser has had it.
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 function downloadJson(fileName: string, value: unknown): void {
@@ -334,8 +383,14 @@ function downloadJson(fileName: string, value: unknown): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;
+  // Same as exportSave: the link must be in the document and the URL must
+  // outlive click(), or iOS Safari and Firefox can drop the download.
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**

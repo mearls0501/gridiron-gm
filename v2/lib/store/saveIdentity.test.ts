@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
-import { createSave, importSave, listSaves, loadGame, saveGame } from "./save";
+import { createSave, importSave, listSaves, loadGame, saveFailureMessage, saveGame } from "./save";
 
 // The storage contract used here is also exercised against real IndexedDB in the browser.
 const stores = new Map<string, Map<IDBValidKey, unknown>>([
@@ -85,6 +85,18 @@ async function main() {
   assert.equal((await loadGame(first.id))?.week, 7, "even an ID collision cannot overwrite progress");
   assert.equal((await listSaves()).length, 4);
   console.log("ok    save identity — same seeds, concurrent imports, autosaves, and collision protection");
+
+  // A storage refusal tells the player what was lost and what to do.
+  const quota = new DOMException("The quota has been exceeded.", "QuotaExceededError");
+  assert.match(saveFailureMessage(quota, "save"), /storage is full.*not saved.*Export a backup/);
+  assert.match(saveFailureMessage(quota, "create"), /storage is full.*could not be created/);
+  const refused = new DOMException("The operation failed for reasons unrelated to the database itself", "UnknownError");
+  assert.match(saveFailureMessage(refused, "save"), /would not save.*Export a backup/);
+  assert.equal(saveFailureMessage(new Error("That save could not be found."), "save"), "That save could not be found.");
+  Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: undefined });
+  const blocked = await createSave(newGame({ seed: 8 })).then(() => null, (e: unknown) => e);
+  assert.match(saveFailureMessage(blocked, "create"), /blocking game storage.*could not be created/);
+  console.log("ok    save failures — quota and blocked storage read as lost progress with a next step");
 }
 
 void main().finally(() => {

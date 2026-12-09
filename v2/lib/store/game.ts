@@ -6,7 +6,7 @@ import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/je
 import { newGame, NewGameOptions } from "../core/newGame";
 import { advance as advanceSeason } from "../core/season/engine";
 import { advanceHubOffseason } from "./startSeason";
-import { createSave, saveGame, loadGame, listSaves, lastSaveId, deleteSave } from "./save";
+import { createSave, saveGame, loadGame, listSaves, lastSaveId, deleteSave, saveFailureMessage } from "./save";
 import { simToStepper, type SimTarget } from "./simTo";
 import { offseasonContinueStepper, openingOffseasonLabel } from "./offseasonContinue";
 import { draftNightStepper, drainDraftNight, type DraftNightMode, type DraftNightStep } from "./draftNight";
@@ -158,7 +158,7 @@ async function continueOffseason(
     });
     closed = true;
     void saveGame(s).catch((e) =>
-      set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
+      set({ error: saveFailureMessage(e, "save") })
     );
   } catch (e) {
     set({
@@ -214,7 +214,7 @@ async function simDraftNight(
       });
       closed = true;
       void saveGame(s).catch((e) =>
-        set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
+        set({ error: saveFailureMessage(e, "save") })
       );
       return;
     }
@@ -238,7 +238,7 @@ async function simDraftNight(
         });
         closed = true;
         void saveGame(s).catch((e) =>
-          set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
+          set({ error: saveFailureMessage(e, "save") })
         );
         return;
       }
@@ -260,7 +260,7 @@ async function simDraftNight(
         });
         closed = true;
         void saveGame(s).catch((e) =>
-          set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
+          set({ error: saveFailureMessage(e, "save") })
         );
         return;
       }
@@ -331,7 +331,7 @@ export const useGame = create<Store>((set, get) => ({
         draftAlert: null,
       });
     } catch (e) {
-      set({ busy: false, error: e instanceof Error ? e.message : "Could not create the franchise." });
+      set({ busy: false, error: saveFailureMessage(e, "create") });
     }
   },
 
@@ -388,7 +388,7 @@ export const useGame = create<Store>((set, get) => ({
         error: null,
       });
       void saveGame(s).catch((e) =>
-        set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
+        set({ error: saveFailureMessage(e, "save") })
       );
       return true;
     } catch (e) {
@@ -460,7 +460,7 @@ export const useGame = create<Store>((set, get) => ({
       });
       closed = true;
       void saveGame(s).catch((e) =>
-        set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
+        set({ error: saveFailureMessage(e, "save") })
       );
     } catch (e) {
       set({
