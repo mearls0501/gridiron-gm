@@ -59,7 +59,7 @@ export function RosterRepairButton({
           ref={dialog}
           onCancel={() => setProposal(null)}
           aria-labelledby="roster-repair-title"
-          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-xl max-h-[85vh] overflow-y-auto space-y-4"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-xl dialog-h overflow-y-auto space-y-4"
         >
           <h2 id="roster-repair-title" className="font-semibold">Review roster repair</h2>
           <p className="text-sm">After: {proposal.plan.summary}</p>
