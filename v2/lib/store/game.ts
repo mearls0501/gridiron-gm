@@ -5,7 +5,7 @@ import { GameState } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
 import { newGame, NewGameOptions } from "../core/newGame";
 import { advance as advanceSeason } from "../core/season/engine";
-import { advanceOffseason } from "../core/offseason";
+import { advanceHubOffseason } from "./startSeason";
 import { createSave, saveGame, loadGame, listSaves, lastSaveId, deleteSave } from "./save";
 import { simToStepper, type SimTarget } from "./simTo";
 import { offseasonContinueStepper, openingOffseasonLabel } from "./offseasonContinue";
@@ -415,7 +415,7 @@ export const useGame = create<Store>((set, get) => ({
         return "The owner has ended your time here. Take an open chair or retire the save.";
       }
       if (s.forcedMove?.retired) return "You retired from the chair. The save remains.";
-      if (s.phase.startsWith("offseason")) return advanceOffseason(s);
+      if (s.phase.startsWith("offseason")) return advanceHubOffseason(s);
       return advanceSeason(s);
     }, { record: false });
   },

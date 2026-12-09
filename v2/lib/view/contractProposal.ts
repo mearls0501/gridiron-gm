@@ -14,7 +14,7 @@
  */
 import { Contract, GameState, Player } from "../core/types";
 import { Rng } from "../core/rng";
-import { defaultGuaranteedYears, makeContract } from "../core/generate";
+import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
 import { capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
   addVoidYearsPreview,
@@ -223,6 +223,9 @@ export function runFreeAgentWriter(
   const res = signPlayer(s, p.id, s.userTeamId, years, apy, rng);
   s.rngState = rng.state;
   if (!res.ok) return { ok: false, message: res.reason ?? "That offer was turned down." };
+  // Slot him now, at healthy standing, so the newcomer is not placed above
+  // a starter who is only hurt (playtest 2, minor 6).
+  refreshUserDepthChart(s, s.teams[s.userTeamId]);
   return { ok: true, message: `Signed ${name} — ${years} year${years === 1 ? "" : "s"} at ${formatMoney(apy)} per year` };
 }
 

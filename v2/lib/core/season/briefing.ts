@@ -10,6 +10,7 @@ import { POSITION_VALUE, playerName, presentedOvr } from "../ratings";
 import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "../scouting";
 import { gamedayInactiveView, isSat } from "../inactives";
 import { healthyIndex, positionOrders } from "../depthChart";
+import { depthList } from "../generate";
 import { qbRoom, thinQbDetail } from "../qbRoom";
 import {
   demandNearDeadline, holdoutDetail, holdoutElapsedWeeks, HOLDOUT_AUTO_REPORT_WEEKS,
@@ -247,8 +248,13 @@ export function injuredStarters(state: GameState, team: Team): Player[] {
  */
 export function briefingQbs(state: GameState, teamId: number): Player[] {
   const team = state.teams[teamId];
-  return positionOrders(state)(team, "QB")
-    .filter((p) => isActiveRoster(p) && p.injuryWeeks <= 0 && !isHoldoutInactive(state, p));
+  // The order the next weekly refresh writes (`depthList`), read on current
+  // health. The stored chart keeps a hurt QB1 below his backups until that
+  // refresh, so after he healed this row still named the backup as the
+  // starter for a week (playtest 2, 2026-12-08, minor 5). A hand-ordered
+  // room reads as ordered.
+  return depthList(state, team, "QB")
+    .filter((p) => !p.prospect && isActiveRoster(p) && p.injuryWeeks <= 0 && !isHoldoutInactive(state, p));
 }
 
 function namesWithRest(players: Player[], shown = 3): string {
@@ -367,7 +373,13 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     action.push({ label: job.label, detail: job.detail, href: "/staff", urgent: job.urgent, category: "job" });
   }
 
-  if (outlook.alive) {
+  // While the season is alive, and in every phase outside it: user IR is
+  // never auto-activated, and a healed player who went into the offseason
+  // on IR sat there into the next season with nothing in the inbox
+  // (playtest 1 minor 14; playtest 2 still saw it). An eliminated club in
+  // the playoffs has no game to prepare, and the offseason row follows.
+  // The detail is the real block, if any.
+  if (outlook.alive || (state.phase !== "regular" && state.phase !== "playoffs")) {
     const healed = state.players.filter((p) =>
       p.teamId === team.id && !p.retired && !p.prospect && p.status === "ir" && p.injuryWeeks <= 0);
     for (const p of healed) {

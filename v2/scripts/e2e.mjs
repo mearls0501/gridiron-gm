@@ -387,7 +387,9 @@ async function main() {
       await page.goto(BASE + "/", { waitUntil: "networkidle" });
       await page.waitForTimeout(400);
     }
-    if ((await hubPhase(page)) === "Preseason" && steps > 0) break;
+    // Start the Season is one step: a finished camp lands on Week 1, or on
+    // the Preseason door when something blocks it.
+    if (/^(Preseason|Regular Season)$/.test(await hubPhase(page)) && steps > 0) break;
     if (!draftBoardChecked && await page.getByRole("button", { name: /Finish the Draft/i }).count()) {
       await checkDraftBoard(page, BASE, report);
       draftBoardChecked = true;
@@ -413,6 +415,14 @@ async function main() {
     const yielded = /Finish the Draft|Continue to the Draft/i.test(label);
     await btn.click();
     await page.waitForTimeout(250);
+    // An illegal 53 opens the cutdown plan instead of the confirm (N1).
+    const cutdownApply = page.getByRole("button", { name: /^Apply and start the season$/ });
+    if (await cutdownApply.count()) {
+      const plan = await page.locator("[data-cutdown-review]").innerText();
+      if (!/Nothing below has happened/.test(plan)) fail("cutdown review does not say the moves are pending");
+      else report.ok("Start the Season shows the cutdown plan before any move");
+      await cutdownApply.click();
+    }
     const confirm = page.getByRole("button", { name: /^Confirm$/ });
     if (await confirm.count()) await confirm.click();
     const preseasonWeek = /Play Preseason Week (\d)/i.exec(label)?.[1];
@@ -434,7 +444,7 @@ async function main() {
     steps++;
     await visitAll(`[offseason ${i + 1}]`);
     // The hub's phase label, not page text: camp now shows a Preseason card.
-    if ((await hubPhase(page)) === "Preseason" && i >= 2) break;
+    if (/^(Preseason|Regular Season)$/.test(await hubPhase(page)) && i >= 2) break;
   }
   console.log(`  ok    completed ${steps} offseason steps`);
   if (steps < 4) fail(`only ${steps} offseason steps — expected 4`);
@@ -443,7 +453,7 @@ async function main() {
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const body = await page.evaluate(() => document.body.innerText);
-  if (!/Preseason/i.test(body)) fail("did not roll into the next preseason");
+  if (!/Preseason|Regular Season/i.test(body)) fail("did not roll into the next season");
   else console.log("  ok    rolled into the next season");
   if (!reviewChecked) fail("never landed on Season Review to check awards / champion / waivers");
 

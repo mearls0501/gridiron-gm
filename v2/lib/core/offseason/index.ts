@@ -1,9 +1,9 @@
 import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
 import { refreshDepthCharts } from "../generate";
-import { applyCapCarryover, captureCapCarryover, clearDeadCap, teamCap } from "../select";
-import { GameState, Phase, ROSTER_LIMIT } from "../types";
-import { foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
+import { applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
+import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
+import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
 import { cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
@@ -14,7 +14,7 @@ import { ensureScouting, pruneScouting } from "../scouting";
 import { dropSpentInboxOffers, ensurePickInventory, generateUserOffers, prunePickInventory, pruneStaleTradeInbox, rolloverTradeCounter, runCpuTrades, runDraftDayTrades } from "../trades";
 import { runHousekeeping } from "../housekeeping";
 import { refreshCpuStaff } from "../staff";
-import { runPsychology } from "../psychology";
+import { closeExpiredDemands, runPsychology } from "../psychology";
 import { fireCpuHeadCoaches, runCoachCarousel, tickCoachContracts } from "../coaches";
 import { applyUserGmFiring, ensureOwners, isPendingForcedMove, stampSeasonExpectedWins } from "../owner";
 import { runHofInduction, tickHofCareerLabels } from "../hallOfFame";
@@ -70,7 +70,7 @@ export const OFFSEASON_STEPS: Record<string, OffseasonStep> = {
   "offseason-final": {
     phase: "offseason-final",
     title: "Roster Cutdown",
-    description: "Fifth-year option and tagged-player extension on the desk. Camp may hold 90 and plays three preseason games; then Start the Season cuts to 53. It stays disabled while the club is over the cap.",
+    description: "Fifth-year option and tagged-player extension on the desk. Camp may hold 90 and plays three preseason games; then Start the Season begins the year. A roster that is not a legal 53 gets a cutdown plan to review first. It stays disabled while the club is over the cap.",
     action: "Start the Season",
   },
 };
@@ -139,6 +139,7 @@ export function runFreeAgencyOpen(state: GameState): void {
   // Not a June-1 split and not a carry of in-season cuts or trades.
   reapplyRetirementDead(state);
   const expiring = watchUserClub(state, "expiry", () => expireContracts(state));
+  closeExpiredDemands(state, expiring);
 
   // CPU teams get first crack at retaining their own expiring players.
   const byTeam = new Map<number, typeof expiring>();
@@ -256,10 +257,57 @@ export function enterCampAfterDraft(state: GameState, rng: Rng): number {
 }
 
 /**
+ * The user's club can start the season as it stands: exactly 53 active and
+ * every position minimum met. The cap is a separate gate (`hubAdvanceBlock`).
+ */
+export function userCutdownLegal(state: GameState): boolean {
+  const teamId = state.userTeamId;
+  if (rosterCount(state, teamId) !== ROSTER_LIMIT) return false;
+  for (const pos of Object.keys(POSITION_MIN) as Position[]) {
+    if (positionCount(state, teamId, pos) < POSITION_MIN[pos]) return false;
+  }
+  return true;
+}
+
+/**
+ * The cutdown to a legal 53 for the user's club. Playtest 2 (2026-12-08,
+ * N1): this used to run unseen inside Start the Season. The hub now runs it
+ * on a copy (`planRosterRepair(state, "cutdown")`) and shows the moves
+ * before anything changes; this function is that plan. A legal roster is
+ * left exactly as it is: no practice-squad fold, no draw.
+ *
+ * When it does run, a healthy player still on IR from last season comes off
+ * IR first and competes for the 53 (playtest 1 minor 14), and the surplus
+ * cut prefers a non-quarterback and never thins the QB room below the
+ * floor (`userWorstSurplus`).
+ */
+export function runUserCutdown(state: GameState, rng: Rng): void {
+  if (userCutdownLegal(state)) return;
+  const teamId = state.userTeamId;
+  for (const p of state.players) {
+    if (p.teamId === teamId && p.status === "ir" && !p.retired && !p.prospect && p.injuryWeeks <= 0) {
+      activateFromIr(state, p.id);
+    }
+  }
+  reconcileRoster(state, teamId, rng, ROSTER_LIMIT, true);
+}
+
+export interface FinalizeOptions {
+  /**
+   * Run the user's cutdown and post-carryover cap cover. True for headless
+   * runs, where nobody else will. The hub passes false: the user has
+   * already reviewed and applied the cutdown plan, or chose to leave his
+   * roster as it is, and the game does not cut or sign for him.
+   */
+  userCutdown?: boolean;
+}
+
+/**
  * Close out the offseason: undrafted players hit the pool, every roster is
  * brought to a legal 53 under the cap, and the calendar rolls to next season.
  */
-export function finalizeOffseason(state: GameState): void {
+export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}): void {
+  const userCutdown = opts.userCutdown ?? true;
   const TIME = typeof process !== "undefined" && process.env.WAIVER_TIME === "1";
   if (TIME) console.time("finalizeOffseason");
   const rng = new Rng(state.rngState);
@@ -290,11 +338,8 @@ export function finalizeOffseason(state: GameState): void {
     reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true);
   }
   runCpuVoidYears(state);
-  // The cutdown to a legal 53: the game's cuts and signings for the user.
-  watchUserClub(state, "cutdown", () => {
-    foldPracticeSquad(state, state.userTeamId);
-    reconcileRoster(state, state.userTeamId, rng, ROSTER_LIMIT, true);
-  });
+  // The cutdown to a legal 53 for the user: the same plan the hub reviews.
+  if (userCutdown) watchUserClub(state, "cutdown", () => runUserCutdown(state, rng));
 
   // Close the league-year trade counter after cutdown (the last
   // executeTrade window of the year). Drift snapshots after this
@@ -358,7 +403,9 @@ export function finalizeOffseason(state: GameState): void {
       // Last flag: post-carryover hole. A saving release, else the smallest
       // hit that covers it. The user seat still returns inside.
       if (t.id === state.userTeamId) {
-        watchUserClub(state, "cap", () => reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true));
+        // The hub leaves this to the user: an over-cap book blocks the
+        // preseason advance with the overage named.
+        if (userCutdown) watchUserClub(state, "cap", () => reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true));
       } else reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
     }
   }
@@ -380,7 +427,7 @@ export function finalizeOffseason(state: GameState): void {
  * calls, stepped in `offseasonContinueStepper` so the hub can paint.
  * Returns a human-readable description of what just happened.
  */
-export function advanceOffseason(state: GameState): string {
+export function advanceOffseason(state: GameState, opts: FinalizeOptions = {}): string {
   if (state.forcedMove?.retired) {
     return "You retired from the chair. The save remains.";
   }
@@ -426,7 +473,7 @@ export function advanceOffseason(state: GameState): string {
     case "offseason-final":
       // Three preseason weeks in camp, then the cut (docs/preseason-games-design-2026-10-20.md).
       if (preseasonWeeksLeft(state) > 0) return playPreseasonWeek(state);
-      finalizeOffseason(state);
+      finalizeOffseason(state, opts);
       runPsychology(state);
       return `${state.season} preseason begins`;
 

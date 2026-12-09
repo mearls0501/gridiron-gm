@@ -61,6 +61,7 @@ const CAUSE_LABEL: Record<string, string> = {
   gameday: "Gameday inactives",
   autofix: "Auto-fix you applied",
   autofill: "Auto-fill you applied",
+  cutdownplan: "Cutdown plan you applied",
 };
 
 const k$ = (n: number | undefined) => formatMoney((n ?? 0) * 1000);
@@ -221,6 +222,8 @@ function endText(e: LedgerEntry, club: (id: number | undefined) => string): stri
     case "report": return "he reported after the four-week clock without a new deal";
     case "traded": return `traded to ${club(e.t)}`;
     case "released": return "he was released";
+    case "expired": return "his contract expired and he left as a free agent";
+    case "left": return `he left and signed with ${club(e.t)}`;
     case "retired": return "he retired";
     default: return "closed";
   }
