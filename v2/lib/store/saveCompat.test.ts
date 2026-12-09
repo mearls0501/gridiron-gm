@@ -234,6 +234,10 @@ function step(s: GameState): void {
   else advance(s);
   ensureJerseyNumbers(s);
   maybeRetireNumbersForHallOfFame(s);
+  for (const t of s.teams) {
+    const nums = s.players.filter((p) => p.teamId === t.id && typeof p.number === "number").map((p) => p.number);
+    assert.equal(new Set(nums).size, nums.length, `${s.season} ${s.phase}: ${t.abbr} has no duplicate jersey numbers`);
+  }
 }
 
 /** Through the next phase transition; in season, three weeks. */

@@ -189,6 +189,43 @@ function snapshot(state: GameState): string {
 }
 
 {
+  // Visual review 2026-12-09: three #77s on one roster. A trade, claim or
+  // re-sign carries the old number onto the new club, and the store pass
+  // kept every holder of a legal number, not just the first one.
+  const st = newGame({ seed: 20261209 });
+  const club = st.userTeamId;
+  const ol = st.players
+    .filter((p) => p.teamId === club && (p.pos === "OT" || p.pos === "OG" || p.pos === "C"))
+    .sort((x, y) => x.id - y.id)
+    .slice(0, 3);
+  assert.equal(ol.length, 3);
+  for (const p of ol) p.number = 77;
+  const qbs = st.players.filter((p) => p.teamId === club && p.pos === "QB").sort((x, y) => x.id - y.id);
+  qbs[1].number = qbs[0].number;
+  const rng = st.rngState;
+  ensureJerseyNumbers(st);
+  for (const t of st.teams) {
+    const nums = clubNumbers(st, t.id);
+    assert.equal(new Set(nums).size, nums.length, `${t.abbr} has no duplicate numbers after the pass`);
+  }
+  assert.equal(ol[0].number, 77, "the lowest id keeps the shared number");
+  assert.notEqual(ol[1].number, 77);
+  assert.notEqual(ol[2].number, 77);
+  for (const p of [...ol, ...qbs]) assert.equal(isLegalJersey(p.pos, p.number!), true);
+  assert.equal(st.rngState, rng, "repair draws no parent RNG");
+  const again = snapshot(st);
+  ensureJerseyNumbers(st);
+  assert.equal(snapshot(st), again, "the pass is idempotent");
+  const twin = newGame({ seed: 20261209 });
+  for (const p of twin.players.filter((x) => ol.some((o) => o.id === x.id))) p.number = 77;
+  const twinQbs = twin.players.filter((p) => p.teamId === club && p.pos === "QB").sort((x, y) => x.id - y.id);
+  twinQbs[1].number = twinQbs[0].number;
+  ensureJerseyNumbers(twin);
+  assert.equal(snapshot(twin), again, "the repair is deterministic");
+  ok("the store pass repairs duplicate numbers on one roster");
+}
+
+{
   const a = newGame({ seed: 27 });
   const b = newGame({ seed: 27 });
   assert.deepEqual(
