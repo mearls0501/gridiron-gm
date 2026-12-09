@@ -52,7 +52,7 @@ import {
   boardGrade,
   boardLean,
   consensusGrade,
-  consensusValue,
+  consensusValues,
   gradeContext,
   prospectReports,
   prospectTraits,
@@ -156,16 +156,16 @@ export default function DraftPage() {
   const pool = useMemo<Player[]>(() => {
     if (!state) return [];
     if (state.draft) return draftBoard(state, "board");
-    return state.players
-      .filter(
-        (p) =>
-          p.prospect &&
-          p.draftClassSeason === state.season &&
-          p.teamId === null &&
-          !p.retired
-      )
-      // Same public consensus order as draftBoard() — never the legacy band.
-      .sort((a, b) => consensusValue(state, b) - consensusValue(state, a) || a.id - b.id);
+    const scouting = state.players.filter(
+      (p) =>
+        p.prospect &&
+        p.draftClassSeason === state.season &&
+        p.teamId === null &&
+        !p.retired
+    );
+    // Same public consensus order as draftBoard() — never the legacy band.
+    const value = consensusValues(state, scouting);
+    return scouting.sort((a, b) => value.get(b.id)! - value.get(a.id)! || a.id - b.id);
     // rev changes on every mutation; the state object itself is mutated in place.
   }, [state, rev]);
 

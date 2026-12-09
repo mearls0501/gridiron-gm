@@ -14,7 +14,7 @@ import { appendPickOwners, dropSpentInboxOffers, ensurePickInventory, executeTra
 import { TradeAsset, TradeOffer } from "../types";
 import { consensusScore, cpuExpectedView, cpuProspectView, cpuSchemeFitBelief, generateProspectProfile, riskDiscount } from "../scouting";
 import { creditUserDraft } from "../scoutStaff";
-import { consensusValue } from "../scouting-reports";
+import { consensusValues } from "../scouting-reports";
 import { NEUTRAL_SHARE, share } from "../staff";
 import { playerById, rosterMoved, teamPool } from "../rosterIndex";
 
@@ -937,7 +937,8 @@ export function draftBoard(state: GameState, sortBy: "board" | "pos" = "board"):
   // Public consensus order — the same value the Consensus column ranks by,
   // centred on `consensusScore`, the CPU's anchor. Never the legacy
   // `scoutedOvr*` band: `makePick` wipes it, and it is not what clubs draft on.
-  const value = new Map(pool.map((p) => [p.id, consensusValue(state, p)]));
+  // Display only: the CPU never reads this order.
+  const value = consensusValues(state, pool);
   const boardScore = (p: Player) => value.get(p.id) ?? 0;
   const sorted = pool.slice().sort((a, b) => {
     if (sortBy === "pos" && a.pos !== b.pos) return a.pos.localeCompare(b.pos);
