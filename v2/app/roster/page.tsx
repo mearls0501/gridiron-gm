@@ -473,7 +473,7 @@ export default function RosterPage() {
             head={head}
             pack
             sticky="last"
-            cols={["key", "key", "sm", "sm", "key", "lg", "key", "lg", ...(showCamp ? ["lg" as const] : []), "sm", "key"]}
+            cols={["key", "sm", "sm", "sm", "key", "lg", "key", "lg", ...(showCamp ? ["lg" as const] : []), "sm", "key"]}
           >
             {rows.map((p) => {
               const dead = deadMoney(p.contract);
@@ -546,7 +546,7 @@ export default function RosterPage() {
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1 whitespace-nowrap max-sm:flex-col max-sm:items-end max-sm:gap-0.5">
                         {canDesignateIr(p) && (
                           <Button
                             size="sm"

@@ -321,7 +321,7 @@ export default function StaffPage() {
       {hiring && mine && (() => {
         const incumbent = staffSlot(team, hiring);
         return (
-          <div ref={marketRef} className="scroll-mt-4 min-w-0">
+          <div ref={marketRef} className="scroll-mt-28 min-w-0">
           <Card
             title={`${incumbent ? "Replace" : "Hire"} the ${ROLE_TITLE[hiring]}`}
             subtitle={

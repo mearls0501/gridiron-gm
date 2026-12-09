@@ -1327,7 +1327,7 @@ export default function DraftPage() {
         </Card>
       )}
 
-      <div id="big-board" className="scroll-mt-4 min-w-0">
+      <div id="big-board" className="scroll-mt-28 min-w-0">
       <Card
         title={d ? "Big board" : draftYearLabel(state.season)}
         subtitle={`${rows.length} of ${pool.length} prospects · grades are your department's opinion, not the truth`}
@@ -1515,6 +1515,8 @@ export default function DraftPage() {
                   </Cell>
                   <Cell>
                     <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                      {/* On a phone during the live draft the row is for picking; Scout and Room wait. */}
+                      <span className={cx("contents", d && !d.complete && "max-sm:hidden")}>
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1543,6 +1545,7 @@ export default function DraftPage() {
                       >
                         Room
                       </Button>
+                      </span>
                       {d && !d.complete && (
                         <Button
                           size="sm"

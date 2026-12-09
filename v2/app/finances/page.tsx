@@ -238,7 +238,7 @@ export default function FinancesPage() {
         ) : (
           <Table
             head={["Player", "Pos", "Age", "OVR", "Cap Hit", "Base", "Bonus", "Yrs", "Void", "Dead if Cut", "Save if Cut", ""]}
-            cols={["key", "sm", "sm", "key", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
+            cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
             sticky="last"
           >
             {rows.map((p) => {
@@ -275,7 +275,7 @@ export default function FinancesPage() {
                     {formatMoney(savings)}
                   </Cell>
                   <Cell>
-                    <div className="flex flex-wrap gap-1 justify-end max-sm:w-44">
+                    <div className="flex gap-1 justify-end max-sm:flex-col max-sm:items-end">
                       <ContractProposalButton
                         kind="offer"
                         playerId={p.id}
