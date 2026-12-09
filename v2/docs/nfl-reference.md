@@ -803,10 +803,14 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
 - **Retirement acceleration.** Added 2026-09-27 (Wave 4.2 Packet 3,
   Matt SIGNED). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13: when a
   player retires, unamortized signing bonus accelerates into the club's
-  cap. This sim charges `deadMoney` — remaining proration (void-year
-  remainder included) plus remaining guaranteed base, the same figure a
-  waiver clear already uses — at `runProgression`, before the contract
-  is cleared. `clearDeadCap` at FA open still wipes prior-year dead.
+  cap. This sim charges remaining proration (void-year remainder
+  included) plus the guaranteed base of the seasons he has not played
+  (`retirementDeadMoney`) at `runProgression`, before the contract is
+  cleared. Retirement runs at the recap, after the league year's games,
+  so that year's base is already paid and is not charged again; from the
+  next league year on this is the same figure a waiver clear uses
+  (`deadMoney`). The code charged the bonus alone from 2026-11-14 until
+  Matt's 2026-12-09 decision to match this paragraph. `clearDeadCap` at FA open still wipes prior-year dead.
   The same retirement figure is re-posted immediately after that wipe
   so it sits on the new league year (the opening-day book
   `drift.deadMoneyPct` reads), matching where void-year acceleration
