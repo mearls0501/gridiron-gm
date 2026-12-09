@@ -383,8 +383,14 @@ function downloadJson(fileName: string, value: unknown): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;
+  // Same as exportSave: the link must be in the document and the URL must
+  // outlive click(), or iOS Safari and Firefox can drop the download.
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
