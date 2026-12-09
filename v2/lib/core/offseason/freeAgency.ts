@@ -223,6 +223,8 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
         1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.05 : -0.03) +
         (belowFloor ? 0.30 : 0);
       const apy = negotiatedApy(state, teamId, player, priceMult * eagerness);
+      // The same floor the user's bid faces: below it he will not listen.
+      if (!meetsAskingFloor(state, player, apy)) continue;
       const years = contractYears(player, fo, posture);
       const probe = makeContract(rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
       const hit = capHit(probe);
@@ -410,6 +412,19 @@ function bidCapHit(state: GameState, bid: FaBid): number {
 
 export interface BidResult { ok: boolean; reason?: string }
 
+/** Share of his asking price below which a free agent will not listen. */
+export const FA_ASKING_FLOOR = 0.92;
+
+/**
+ * One floor for every club. The user's bid was refused below 92% of asking
+ * while a CPU club's opening and wave bids had no floor at all (round 4's
+ * 0.8 price multiplier took some to under 40% of asking). CPU counter-bids
+ * on a user target already used this rule.
+ */
+export function meetsAskingFloor(state: GameState, p: Player, apy: number): boolean {
+  return apy >= askingPrice(state, p) * FA_ASKING_FLOOR;
+}
+
 /**
  * Place or replace the user's bid on a free agent.
  *
@@ -428,7 +443,7 @@ export function placeUserBid(
 
   const bid = bidFor(state.userTeamId, p, years, apy);
   const asking = askingPrice(state, p);
-  if (bid.apy < asking * 0.92) {
+  if (!meetsAskingFloor(state, p, bid.apy)) {
     return { ok: false, reason: `${p.lastName} will not listen below ${formatMoney(asking)} per year.` };
   }
 
@@ -604,7 +619,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       const years = contractYears(p, fo, posture);
       const rival = bidFor(id, p, years, apy);
       if (bidCapHit(state, rival) > teamCap(state, id).space) continue;
-      if (rival.apy < askingPrice(state, p) * 0.92) continue;
+      if (!meetsAskingFloor(state, p, rival.apy)) continue;
       rivals.push(rival);
     }
 
