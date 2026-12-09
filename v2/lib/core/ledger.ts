@@ -1,4 +1,5 @@
 import { capHit } from "./select";
+import { contractApy } from "./contractApy";
 import { CoachingStaff, Contract, GameState, LedgerEntry, LedgerKind, Phase, POSITIONS, STARTERS } from "./types";
 
 /**
@@ -207,15 +208,6 @@ export interface ClubSnapshot {
   };
 }
 
-function dealApy(c: Contract | null): number {
-  if (!c || c.yearsRemaining <= 0) return 0;
-  const base = c.baseSalary.slice(0, c.yearsRemaining).reduce((a, b) => a + b, 0);
-  const elapsed = Math.max(0, c.years - c.yearsRemaining);
-  const left = Math.max(0, Math.min(c.bonusProrationYears - elapsed, c.yearsRemaining));
-  const annual = c.bonusProrationYears > 0 ? c.signingBonus / c.bonusProrationYears : 0;
-  return Math.round((base + annual * left) / c.yearsRemaining);
-}
-
 /**
  * The terms of a deal. Leaves out who carries which weeks (`weeksBefore`)
  * and the playoff-signing flag the year roll clears: neither is a decision.
@@ -254,7 +246,7 @@ export function snapshotClub(state: GameState, full = false): ClubSnapshot {
       years: c?.yearsRemaining ?? 0,
       voids: c?.voidYears ?? 0,
       hit: capHit(c),
-      apy: dealApy(c),
+      apy: contractApy(c),
     });
   }
   const snap: ClubSnapshot = {

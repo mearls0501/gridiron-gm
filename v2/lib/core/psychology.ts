@@ -3,6 +3,7 @@ import { marketApy } from "./generate";
 import { playerName } from "./ratings";
 import { Rng } from "./rng";
 import { recordLedger } from "./ledger";
+import { contractApy as dealApy } from "./contractApy";
 import { expiresAtRollover, formatMoney, isActiveRoster, startSeason } from "./select";
 import {
   GameState,
@@ -111,15 +112,9 @@ function childRng(seed: number, season: number, week: number, tag: string): Rng 
   return new Rng((h >>> 0) || 0x9e3779b9);
 }
 
-/** Remaining-deal APY. Same shape as the draft compensatory helper. */
+/** Remaining-deal APY on what is left of the deal (`contractApy` in contractApy.ts). */
 export function contractApy(p: Player): number {
-  const c = p.contract;
-  if (!c || c.yearsRemaining <= 0) return 0;
-  const base = c.baseSalary.slice(0, c.yearsRemaining).reduce((a, b) => a + b, 0);
-  const elapsed = Math.max(0, c.years - c.yearsRemaining);
-  const prorationYears = Math.max(0, Math.min(c.bonusProrationYears - elapsed, c.yearsRemaining));
-  const annual = c.bonusProrationYears > 0 ? c.signingBonus / c.bonusProrationYears : 0;
-  return Math.round((base + annual * prorationYears) / c.yearsRemaining);
+  return dealApy(p.contract);
 }
 
 export function marketValue(state: GameState, p: Player): number {
