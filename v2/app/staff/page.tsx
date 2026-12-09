@@ -147,6 +147,10 @@ export default function StaffPage() {
   const [hiring, setHiring] = useState<CoachRole | null>(null);
   const [review, setReview] = useState<{ plan: CoachChangePlan; rev: number } | null>(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
+  const marketRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hiring) marketRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [hiring]);
   useEffect(() => {
     if (review && !reviewDialog.current?.open) reviewDialog.current?.showModal();
   }, [review]);
@@ -313,36 +317,11 @@ export default function StaffPage() {
         ))}
       </div>
 
-      {mine && (
-        <Card
-          title="College scouting"
-          subtitle="Five people. Lenses and leans, not grades. Accuracy is the scouting share of the staff budget."
-        >
-          <div className="space-y-3">
-            {(() => {
-              const records = scoutRecords(state);
-              return userScouts(state).map((scout) => {
-              const record = records.find((r) => r.scoutId === scout.id);
-              return (
-                <div key={scout.id} className="border-b border-[var(--color-line-soft)] pb-3 last:border-0 last:pb-0">
-                  <div className="text-sm font-medium">{scout.name}</div>
-                  <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                    {roleWord(scout)} · {leanWord(scout.lean)} · {lensWord(scout)}
-                  </div>
-                  <div className="text-xs text-[var(--color-faint)] mt-1">
-                    {record ? scoutRecordText(record) : "No draft picks on file."}
-                  </div>
-                </div>
-              );
-            });
-            })()}
-          </div>
-        </Card>
-      )}
-
+      {/* The market opens right under the chairs and scrolls into view. */}
       {hiring && mine && (() => {
         const incumbent = staffSlot(team, hiring);
         return (
+          <div ref={marketRef} className="scroll-mt-4 min-w-0">
           <Card
             title={`${incumbent ? "Replace" : "Hire"} the ${ROLE_TITLE[hiring]}`}
             subtitle={
@@ -380,8 +359,36 @@ export default function StaffPage() {
               call-sheet overrides included. Salary is cash, not cap.
             </p>
           </Card>
+          </div>
         );
       })()}
+
+      {mine && (
+        <Card
+          title="College scouting"
+          subtitle="Five people. Lenses and leans, not grades. Accuracy is the scouting share of the staff budget."
+        >
+          <div className="space-y-3">
+            {(() => {
+              const records = scoutRecords(state);
+              return userScouts(state).map((scout) => {
+              const record = records.find((r) => r.scoutId === scout.id);
+              return (
+                <div key={scout.id} className="border-b border-[var(--color-line-soft)] pb-3 last:border-0 last:pb-0">
+                  <div className="text-sm font-medium">{scout.name}</div>
+                  <div className="text-xs text-[var(--color-muted)] mt-0.5">
+                    {roleWord(scout)} · {leanWord(scout.lean)} · {lensWord(scout)}
+                  </div>
+                  <div className="text-xs text-[var(--color-faint)] mt-1">
+                    {record ? scoutRecordText(record) : "No draft picks on file."}
+                  </div>
+                </div>
+              );
+            });
+            })()}
+          </div>
+        </Card>
+      )}
 
       {review && mine && (
         <dialog
@@ -406,6 +413,7 @@ export default function StaffPage() {
                 {review.plan.hired ? `First season coaching: ${review.plan.hired.hiredSeason}.` : ""}
               </p>
               <CoachComparison
+                compact
                 team={team}
                 role={review.plan.role}
                 rows={[
