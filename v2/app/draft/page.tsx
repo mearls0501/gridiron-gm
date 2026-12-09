@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { Rng } from "@/lib/core/rng";
 import { playerName } from "@/lib/core/ratings";
@@ -455,6 +455,38 @@ export default function DraftPage() {
     "",
   ];
 
+  // While the draft is live the focus list waits below the clock, so the pick comes first.
+  const focusCard = (
+      <Card
+        title="Focus list"
+        subtitle={`${focusIds(state).length} of ${FOCUS_CAP}. It stays until you take a name off. Taking him off leaves the file.`}
+      >
+        {focusIds(state).length === 0 ? (
+          <p className="text-sm text-[var(--color-muted)]">
+            Pin a name from the war room. During the season the desk puts a few of them on film, and that film counts against the two-study cap.
+          </p>
+        ) : (
+          <ul className="space-y-1.5">
+            {focusIds(state).map((id) => {
+              const p = byId.get(id);
+              if (!p) return null;
+              const scout = coveringScout(state, p);
+              return (
+                <li key={id} className="flex items-center gap-2 text-sm">
+                  <PlayerLink p={p} />
+                  <PosBadge pos={p.pos} />
+                  <span className="text-xs text-[var(--color-faint)] truncate">
+                    {scout.name} · {leanWord(scout.lean)}
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={() => pinFocus(p)}>Remove</Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+  );
+
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Draft</h1>
@@ -561,37 +593,11 @@ export default function DraftPage() {
         </Card>
       )}
 
-      <Card
-        title="Focus list"
-        subtitle={`${focusIds(state).length} of ${FOCUS_CAP}. It stays until you take a name off. Taking him off leaves the file.`}
-      >
-        {focusIds(state).length === 0 ? (
-          <p className="text-sm text-[var(--color-muted)]">
-            Pin a name from the war room. During the season the desk puts a few of them on film, and that film counts against the two-study cap.
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {focusIds(state).map((id) => {
-              const p = byId.get(id);
-              if (!p) return null;
-              const scout = coveringScout(state, p);
-              return (
-                <li key={id} className="flex items-center gap-2 text-sm">
-                  <PlayerLink p={p} />
-                  <PosBadge pos={p.pos} />
-                  <span className="text-xs text-[var(--color-faint)] truncate">
-                    {scout.name} · {leanWord(scout.lean)}
-                  </span>
-                  <Button size="sm" variant="ghost" onClick={() => pinFocus(p)}>Remove</Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
+      {!(d && !d.complete) && focusCard}
 
       {d && (
         <Card
+          className={myTurn && !d.complete ? "border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]" : undefined}
           title={
             d.complete
               ? "The draft is over"
@@ -626,7 +632,7 @@ export default function DraftPage() {
               </Button>
               <Button
                 size="sm"
-                variant="primary"
+                variant={myTurn ? "ghost" : "default"}
                 onClick={simAll}
                 disabled={d.complete || simming || busy || draftAlert !== null}
                 title={
@@ -640,6 +646,26 @@ export default function DraftPage() {
             </div>
           }
         >
+          {!d.complete && myTurn && onClock && (
+            <div
+              className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-dim)]/40 px-3 py-2.5"
+              data-on-the-clock
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold tnum">Pick #{onClock.pick} is yours · Round {onClock.round}</div>
+                <div className="text-xs text-[var(--color-muted)]">
+                  Choose a prospect with Draft on the big board
+                  {(d.clockOffers?.length ?? 0) > 0 ? ", or review a trade-down call below" : ""}.
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                onClick={() => document.getElementById("big-board")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                Make your pick ↓
+              </Button>
+            </div>
+          )}
           {!d.complete && confirmSimAll && finishCap && (
             <div
               role="group"
@@ -727,6 +753,8 @@ export default function DraftPage() {
           </div>
         </Card>
       )}
+
+      {d && !d.complete && focusCard}
 
       {d && (simming || draftTape.length > 0) && (
         <Card
@@ -865,7 +893,7 @@ export default function DraftPage() {
                     <div className="text-[11px] text-[var(--color-faint)] mt-0.5">{o.rationale}</div>
                   </div>
                   {reviewOfferId !== o.id && (
-                    <Button size="sm" variant="primary" onClick={() => setReviewOfferId(o.id)}>
+                    <Button size="sm" onClick={() => setReviewOfferId(o.id)}>
                       Review
                     </Button>
                   )}
@@ -1299,6 +1327,7 @@ export default function DraftPage() {
         </Card>
       )}
 
+      <div id="big-board" className="scroll-mt-4 min-w-0">
       <Card
         title={d ? "Big board" : draftYearLabel(state.season)}
         subtitle={`${rows.length} of ${pool.length} prospects · grades are your department's opinion, not the truth`}
@@ -1567,6 +1596,7 @@ export default function DraftPage() {
           </div>
         )}
       </Card>
+      </div>
 
       {d && (
         <Card
@@ -1632,6 +1662,11 @@ function ClockOfferPanel({
 }) {
   const state = useGame((s) => s.state);
   useGame((s) => s.rev);
+  const panel = useRef<HTMLDivElement>(null);
+  // The review opens inline under its offer; bring it into view, not below the fold.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
   if (!state) return null;
   const view = buildClockOfferReview(state, offer);
   if (!view) return null;
@@ -1640,7 +1675,7 @@ function ClockOfferPanel({
   const label = (l: (typeof review.incoming)[number]) =>
     l.kind === "player" ? `${l.name} (${l.pos})` : l.label;
   return (
-    <div className="mt-2 border border-[var(--color-accent)] rounded-lg p-3 space-y-3 bg-[var(--color-surface-2)]">
+    <div ref={panel} className="mt-2 border border-[var(--color-accent)] rounded-lg p-3 space-y-3 bg-[var(--color-surface-2)] scroll-mt-20">
       <div className="text-sm font-semibold">
         Trade down{givingPick != null ? ` from #${givingPick}` : ""} with {partner?.abbr ?? "?"}
       </div>
