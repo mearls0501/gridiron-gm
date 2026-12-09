@@ -1,5 +1,6 @@
 "use client";
 
+import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ReactNode, useRef, useState } from "react";
@@ -410,7 +411,7 @@ export default function GamePage() {
             {t.city} {t.name}
           </div>
           <div className="text-xs text-[var(--color-faint)] uppercase tracking-wider">
-            {t.division}
+            {divisionName(t.division)}
           </div>
         </div>
         <div className={cx("text-2xl tnum ml-3", won ? "font-semibold" : "text-[var(--color-muted)]")}>

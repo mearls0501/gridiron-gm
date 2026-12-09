@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { Game, GameState, PlayoffRound, REGULAR_SEASON_WEEKS, weatherLabel } from "@/lib/core/types";
+import { Game, GameState, REGULAR_SEASON_WEEKS, weatherLabel } from "@/lib/core/types";
 import { computeRecords, recordString } from "@/lib/core/select";
 import { weekGames, userNextGame } from "@/lib/core/season/engine";
 import { preseasonFor } from "@/lib/core/preseason";
+import { roundLabel } from "@/lib/core/season/playoffs";
 import {
   Card, Cell, Empty, Pill, Row, Stat, Table, Tabs, TeamMark, cx,
 } from "@/components/ui";
@@ -17,13 +18,6 @@ import {
  */
 
 type Tab = "team" | "league";
-
-const ROUND_LABEL: Record<PlayoffRound, string> = {
-  WC: "Wild Card",
-  DIV: "Divisional",
-  CONF: "Conference",
-  SB: "Super Bowl",
-};
 
 /** Left-aligned header cell (Table right-aligns everything after column 0). */
 function L(label: string) {
@@ -69,7 +63,7 @@ function weekLabel(state: GameState, week: number): string {
   const g = state.games.find(
     (x) => x.season === state.season && x.week === week && x.playoffRound !== null
   );
-  return g && g.playoffRound ? ROUND_LABEL[g.playoffRound] : `Week ${week}`;
+  return g && g.playoffRound ? roundLabel(g.playoffRound) : `Week ${week}`;
 }
 
 export default function SchedulePage() {
@@ -232,7 +226,7 @@ export default function SchedulePage() {
                   return (
                     <Row key={g.id}>
                       <Cell align="left">
-                        <Pill tone="accent">{g.playoffRound ? ROUND_LABEL[g.playoffRound] : "—"}</Pill>
+                        <Pill tone="accent">{g.playoffRound ? roundLabel(g.playoffRound) : "—"}</Pill>
                       </Cell>
                       <Cell align="left">
                         <span className="flex items-center gap-2">

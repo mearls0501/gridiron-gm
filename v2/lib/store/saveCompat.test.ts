@@ -45,6 +45,7 @@ import { exportSaveText, importSave, listSaves, loadGame, saveGame } from "./sav
 import { migrateSave, saveVersionOf, SAVE_VERSION, SAVE_VERSION_KEY, UNVERSIONED_SAVE } from "./migrations";
 import { decodeSave, encodeSave } from "./codec";
 import { createFakeIndexedDb } from "./fakeIndexedDb";
+import { RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "../../test-fixtures/saves");
@@ -146,6 +147,23 @@ function invariants(s: GameState, when: string): string[] {
   return notes;
 }
 
+let renamedSaves = 0;
+
+/**
+ * No club carries a retired nickname and no news line names one or an old
+ * league term. Internal conference/division keys are not text and are skipped.
+ */
+function assertNoRetiredNames(s: GameState, when: string): void {
+  for (const t of s.teams) {
+    const old = RETIRED_TEAM_NAMES.find((r) => r.city === t.city && r.from === t.name);
+    assert.equal(old, undefined, `${when}: ${t.city} ${t.name} kept a retired name`);
+  }
+  for (const e of [...s.log, ...(s.sealedLive?.log ?? [])]) {
+    assert.equal(rebrandText(e.text), e.text, `${when}: news still reads "${e.text}"`);
+  }
+  if (when === "load") renamedSaves++;
+}
+
 /** Comparable text of a save: the encoded document minus storage identity. */
 function body(s: GameState): string {
   const doc = JSON.parse(exportSaveText(s)) as Record<string, unknown>;
@@ -242,7 +260,7 @@ function migrationUnitChecks(): void {
     teams: [{ id: 0, salaryPaidOut: null, rolloverDeadPending: 5 }],
   };
   assert.equal(migrateSave(v1), 1);
-  assert.equal(v1.saveVersion, 2);
+  assert.equal(v1.saveVersion, SAVE_VERSION);
   assert.deepEqual(v1.settings, { firingEnabled: true, pauseOnStartingQb: true, pauseOnStarterHoldout: false });
   assert.equal("developmentHistory" in v1, false);
   assert.deepEqual(v1.availabilityHistory, []);
@@ -261,6 +279,42 @@ function migrationUnitChecks(): void {
   migrateSave(optedIn);
   assert.deepEqual(optedIn.settings, { pauseOnStarterHoldout: true, pauseOnStartingQb: false });
   console.log("ok    migrateSave unit cases (unversioned, junk, newer build, 1→2, idempotent, opt-in kept)");
+
+  // 2 → 3: retired marks on clubs and news; internal keys and the user's own name kept.
+  const v2: Record<string, unknown> = {
+    saveVersion: 2,
+    name: "Hartford Whalers dynasty",
+    teams: [
+      { id: 0, city: "Hartford", name: "Whalers", conference: "AFC", division: "AFC East" },
+      { id: 1, city: "Minneapolis", name: "North Stars", conference: "NFC", division: "NFC North" },
+      { id: 2, city: "Boston", name: "Minutemen", conference: "AFC", division: "AFC East" },
+    ],
+    playoffs: { seeds: [{ teamId: 0, seed: 1, conference: "AFC" }] },
+    log: [
+      { season: 2026, week: 19, kind: "result", text: "Wild Card: Whalers beat North Stars 24-17" },
+      { season: 2026, week: 22, kind: "result", text: "Super Bowl: Los Angeles Stars beat the AFC's Las Vegas Aces" },
+      { season: 2026, week: 3, kind: "result", text: "Week 3: You beat Charlotte Cardinals 20-10" },
+    ],
+    sealedLive: { log: [{ season: 2026, week: 5, kind: "result", text: "Week 5: You lost to Memphis Kings 3-6" }] },
+  };
+  assert.equal(migrateSave(v2), 2);
+  assert.equal(v2.saveVersion, SAVE_VERSION);
+  assert.deepEqual((v2.teams as { name: string }[]).map((t) => t.name), ["Charter Oaks", "Voyageurs", "Minutemen"]);
+  assert.deepEqual((v2.teams as { division: string }[]).map((t) => t.division), ["AFC East", "NFC North", "AFC East"],
+    "division keys are internal and stay");
+  assert.deepEqual(v2.playoffs, { seeds: [{ teamId: 0, seed: 1, conference: "AFC" }] }, "seed conference keys stay");
+  assert.equal(v2.name, "Hartford Whalers dynasty", "the franchise name the user typed is kept");
+  assert.deepEqual((v2.log as { text: string }[]).map((e) => e.text), [
+    "Wild Card: Charter Oaks beat Voyageurs 24-17",
+    "Championship: Los Angeles Moguls beat the Frontier's Las Vegas Neon",
+    "Week 3: You beat Charlotte Crowns 20-10",
+  ]);
+  assert.equal((v2.sealedLive as { log: { text: string }[] }).log[0].text, "Week 5: You lost to Memphis Bluffs 3-6");
+  const v2again = structuredClone(v2);
+  v2again.saveVersion = 2;
+  migrateSave(v2again);
+  assert.deepEqual(v2again, v2, "2→3 is idempotent");
+  console.log("ok    migrateSave 2→3 renames retired clubs and news text, keeps internal keys and the user's name");
 }
 
 // ---------------------------------------------------------------------------
@@ -289,6 +343,7 @@ async function runFixture(f: Fixture): Promise<string> {
   assert.equal("pauseOn" in (s.settings ?? {}), false, "dead pauseOn flags dropped");
   if (hadHoldoutStop === null) filledHoldoutStop++;
   const notes = invariants(s, "load");
+  assertNoRetiredNames(s, "load");
 
   // 2. Store.load writes straight back; a reload must read the same franchise.
   await saveGame(s);
@@ -313,6 +368,7 @@ async function runFixture(f: Fixture): Promise<string> {
   // changed would be a franchise that differs after a page reload.
   const moved = play(s);
   notes.push(...invariants(s, "after advance"));
+  assertNoRetiredNames(s, "after advance");
   await saveGame(s);
   const back = (await loadGame(s.id))!;
   sameBody(back, asReaderSees(s), "advanced save → reload");
@@ -349,6 +405,8 @@ async function main(): Promise<void> {
   assert.ok(sources.size >= 6, "corpus spans every source commit");
   assert.ok(filledHoldoutStop > 0, "the corpus exercises migration 1→2 on pre-D7 saves");
   console.log(`ok    migration 1→2 filled the D7 holdout stop on ${filledHoldoutStop} pre-D7 saves`);
+  assert.ok(renamedSaves > 0, "the corpus exercises migration 2→3");
+  console.log(`ok    migration 2→3: ${renamedSaves} loads carry no retired club name or league term`);
   if (failed.length) throw new Error(`${failed.length}/${ran} saves failed: ${failed.join(", ")}`);
   console.log(`ok    save compatibility — ${ran} saves from ${sources.size} sources load, export/import, and advance`);
 }

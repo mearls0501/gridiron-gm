@@ -1,5 +1,6 @@
 "use client";
 
+import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ReactNode, useState } from "react";
@@ -324,7 +325,7 @@ export default function PlayerPage() {
             </div>
             <div className="text-xs text-[var(--color-muted)] mt-1 tnum">
               Age {p.age} · {p.yearsPro === 0 ? "Rookie" : `${p.yearsPro} year${p.yearsPro === 1 ? "" : "s"} pro`}
-              {team ? ` · ${team.division}` : ""}
+              {team ? ` · ${divisionName(team.division)}` : ""}
               {p.draftedRound !== null && p.draftedPick !== null
                 ? ` · Rd ${p.draftedRound}, pick ${p.draftedPick}`
                 : ""}

@@ -192,7 +192,7 @@ function takeChair(st: GameState, teamId: number): void {
     assert.equal(title.champion, true);
     assert.equal(title.runnerUp, false);
     assert.equal(title.record, "15-2");
-    assert.equal(title.finish, "1st in AFC West");
+    assert.equal(title.finish, "1st in Frontier West");
     assert.equal(title.championId, kc);
     assert.equal(title.pending, false);
     assert.deepEqual(
@@ -216,7 +216,7 @@ function takeChair(st: GameState, teamId: number): void {
     assert.equal(second.champion, false);
     assert.equal(second.runnerUp, true);
     assert.equal(second.record, "12-5");
-    assert.equal(second.finish, "1st in NFC East");
+    assert.equal(second.finish, "1st in Heritage East");
     assert.equal(second.championId, hou);
     assert.deepEqual(
       second.awards.map((a) => [a.key, a.player?.id, a.teamId]),
@@ -251,7 +251,7 @@ function takeChair(st: GameState, teamId: number): void {
     const view = presentFranchiseHistory(st);
     assert.equal(view.city, "Kansas City");
     stampedStay(view);
-    legacyFollowsChair(view, "15-2", "1st in AFC West");
+    legacyFollowsChair(view, "15-2", "1st in Frontier West");
   }
 
   takeChair(st, bal);
@@ -261,7 +261,7 @@ function takeChair(st: GameState, teamId: number): void {
     const view = presentFranchiseHistory(st);
     assert.equal(view.city, "Baltimore");
     stampedStay(view);
-    legacyFollowsChair(view, "6-11", "1st in NFC East");
+    legacyFollowsChair(view, "6-11", "1st in Heritage East");
   }
 
   takeChair(st, sf);
@@ -271,7 +271,7 @@ function takeChair(st: GameState, teamId: number): void {
     const view = presentFranchiseHistory(st);
     assert.equal(view.city, "San Francisco");
     stampedStay(view);
-    legacyFollowsChair(view, "4-13", "2nd in NFC West");
+    legacyFollowsChair(view, "4-13", "2nd in Heritage West");
     assert.equal(year(view, 2026).record, "15-2", "KC's title year does not become SF's 4-13");
     assert.equal(year(view, 2027).runnerUp, true, "BAL's runner-up pill survives the move to SF");
   }
@@ -297,7 +297,7 @@ function takeChair(st: GameState, teamId: number): void {
   assert.equal(view.years[0]!.champion, false);
   assert.equal(view.championships, 0);
   assert.equal(view.years[0]!.record, "0-0");
-  assert.match(view.years[0]!.finish ?? "", /AFC West/);
+  assert.match(view.years[0]!.finish ?? "", /Frontier West/);
   const mvp = view.years[0]!.awards.find((a) => a.key === "mvp");
   assert.equal(mvp?.player?.id, qb.id);
   assert.equal(mvp?.teamId, st.userTeamId);
