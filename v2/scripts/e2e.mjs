@@ -16,7 +16,7 @@
  *
  *   node scripts/e2e.mjs [baseUrl]
  */
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import {
   checkDraftBoard,
   checkFinancesDesk,
@@ -42,6 +42,9 @@ import {
 } from "./e2e-desks.mjs";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
+// PW_BROWSER=webkit|firefox runs the same suite in Safari's or Firefox's engine.
+const browserType = { chromium, firefox, webkit }[process.env.PW_BROWSER || "chromium"];
+if (!browserType) throw new Error(`PW_BROWSER must be chromium, firefox or webkit (got ${process.env.PW_BROWSER})`);
 
 const ROUTES = [
   "/", "/roster", "/week", "/depth-chart", "/schedule", "/standings", "/stats",
@@ -59,8 +62,8 @@ function fail(msg) {
 }
 
 async function main() {
-  const browser = await chromium.launch({
-    executablePath: process.env.PW_CHROMIUM || undefined,
+  const browser = await browserType.launch({
+    executablePath: browserType === chromium ? process.env.PW_CHROMIUM || undefined : undefined,
   });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
