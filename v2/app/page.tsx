@@ -30,6 +30,7 @@ import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, isHarsh, weatherLabel, type GameSta
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { DecisionInbox } from "@/components/DecisionInbox";
+import { BetaBanner } from "@/components/BetaBanner";
 import { buildActionItems } from "@/lib/core/season/briefing";
 import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { presentSeasonReview } from "@/lib/view/seasonReview";
@@ -121,6 +122,7 @@ export default function Hub() {
 
   return (
     <div className="space-y-4">
+      <BetaBanner />
       {/* ---- Action bar ---------------------------------------------------- */}
       <Card padded={false} className="overflow-visible">
         <div className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">

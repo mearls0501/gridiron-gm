@@ -28,6 +28,11 @@ const nextConfig: NextConfig = {
   // lint step can only print "ESLint must be installed". Types are still
   // checked; `tsc --noEmit` runs in the gate.
   eslint: { ignoreDuringBuilds: true },
+  // Closed beta: no page should be indexed. Paired with robots.txt
+  // (app/robots.ts) and the robots meta in app/layout.tsx.
+  async headers() {
+    return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
+  },
   async redirects() {
     return [
       { source: "/season-review", destination: "/recap", permanent: false },

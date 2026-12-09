@@ -1,0 +1,57 @@
+name: Beta bug report
+description: Something in the game is broken or wrong. You need a GitHub account; issues here are public.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Gridiron GM. Before you fill this in, open **Settings → Report a Problem** in the game and press **Download Bug Report**. It saves one file with your save, the game version and recent errors. Attach it at the bottom of this form.
+
+        Issues on this project are public, so leave out anything private.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What were you doing just before it happened?
+      placeholder: |
+        1. On the Hub in Week 6...
+        2. Clicked...
+        3. Saw...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: "e.g. iPhone 15, Safari 18 / Windows 11, Chrome 131"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      description: Shown in Settings under This League → Game version.
+      placeholder: "e.g. 86612a7 · production"
+    validations:
+      required: true
+  - type: textarea
+    id: report-file
+    attributes:
+      label: Bug report file
+      description: Drag the file from Settings → Report a Problem → Download Bug Report into this box. If GitHub refuses it, zip it first. If you can't attach it, say why.
+    validations:
+      required: false

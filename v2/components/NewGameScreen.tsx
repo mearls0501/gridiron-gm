@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { FRANCHISES, DIVISIONS, divisionName } from "@/lib/core/names";
 import { GameState } from "@/lib/core/types";
 import { Button, Card, cx } from "./ui";
 import { importSave } from "@/lib/store/save";
+import { PRIVACY_LINE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
 
 /**
  * First-run screen. A new franchise is created entirely in the browser — there
@@ -43,6 +45,12 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           <h1 className="text-3xl font-bold tracking-tight">Gridiron GM</h1>
           <p className="text-sm text-[var(--color-muted)] mt-1.5">
             Take over a franchise. Draft, sign, scheme, and win.
+          </p>
+          <p className="text-xs text-[var(--color-muted)] mt-2">
+            {PRIVACY_LINE}{" "}
+            <Link href={PRIVACY_PAGE} className="text-[var(--color-accent)] hover:underline whitespace-nowrap">
+              Privacy
+            </Link>
           </p>
         </div>
 

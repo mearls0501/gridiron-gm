@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { toastDismissApplies } from "@/lib/store/simToast";
-import { forcedMoveKeepsRoute, showNewGameScreen } from "@/lib/view/newGameRoute";
+import { forcedMoveKeepsRoute, isStandaloneRoute, showNewGameScreen } from "@/lib/view/newGameRoute";
 import { computeRecords, recordString, formatMoney } from "@/lib/core/select";
 import { screenCap } from "@/lib/view/resignStep";
 import { isPendingForcedMove } from "@/lib/core/owner";
@@ -130,6 +130,17 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-sm text-[var(--color-muted)]">Loading…</div>
       </div>
+    );
+  }
+
+  if (!state && isStandaloneRoute(pathname)) {
+    return (
+      <main className="max-w-3xl mx-auto px-4 py-6 animate-in">
+        <Link href="/" className="tap inline-flex items-center text-xs text-[var(--color-muted)] hover:text-[var(--color-text)] mb-4">
+          ← Gridiron GM
+        </Link>
+        {children}
+      </main>
     );
   }
 
