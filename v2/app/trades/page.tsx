@@ -19,6 +19,7 @@ import { capHit, formatMoney, teamRoster } from "@/lib/core/select";
 import {
   PickOwnership,
   Player,
+  POSITIONS,
   TRADE_DEADLINE_WEEK,
   TradeAsset,
   TradeOffer,
@@ -52,6 +53,7 @@ import {
   Row,
   Stat,
   Table,
+  Tabs,
   TeamMark,
 } from "@/components/ui";
 
@@ -739,10 +741,19 @@ function SidePanel({
     [state, rev, teamId]
   );
 
+  const [view, setView] = useState<"players" | "picks">("players");
+  const [pos, setPos] = useState<string>("ALL");
+  const [query, setQuery] = useState("");
+
   if (!state) return null;
   const team = state.teams[teamId];
   const keys = new Set(selected.map(assetKey));
   const chosen = selected.length;
+  const positions = POSITIONS.filter((x) => roster.some((p) => p.pos === x));
+  const q = query.trim().toLowerCase();
+  const shown = roster.filter(
+    (p) => (pos === "ALL" || p.pos === pos) && (!q || playerName(p).toLowerCase().includes(q))
+  );
 
   return (
     <Card
@@ -755,9 +766,48 @@ function SidePanel({
       subtitle={`${roster.length} players · ${picks.length} picks${chosen > 0 ? ` · ${chosen} selected` : ""}`}
       padded={false}
     >
-      <div className="max-h-[420px] overflow-y-auto">
-        <Table head={["Player", "Pos", "Age", teamId === state.userTeamId ? "OVR" : "Scouted", "Cap Hit"]}>
-          {roster.map((p) => {
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-[var(--color-line-soft)]">
+        <Tabs
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "players", label: `Players · ${roster.length}` },
+            { value: "picks", label: `Picks · ${picks.length}` },
+          ]}
+        />
+        {view === "players" && (
+          <>
+            <select
+              aria-label={`${team.abbr} position`}
+              value={pos}
+              onChange={(e) => setPos(e.target.value)}
+              className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1.5 text-sm outline-none focus:border-[var(--color-accent)] cursor-pointer"
+            >
+              <option value="ALL">All positions</option>
+              {positions.map((x) => (
+                <option key={x} value={x}>{x}</option>
+              ))}
+            </select>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search players…"
+              aria-label={`Search ${team.abbr} players`}
+              className="flex-1 min-w-[8rem] bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)]"
+            />
+          </>
+        )}
+      </div>
+      {/* Phone: the page scrolls, not a box inside it. Wider screens get a tall box. */}
+      <div className="sm:max-h-[min(70vh,720px)] sm:overflow-y-auto">
+        {view === "players" && (shown.length === 0 ? (
+          <Empty title="No players match" hint="Try another position or clear the search." />
+        ) : (
+        <Table
+          head={["Player", "Pos", "Age", teamId === state.userTeamId ? "OVR" : "Scouted", "Cap Hit"]}
+          cols={["key", "key", "sm", "key", "key"]}
+        >
+          {shown.map((p) => {
             const a: TradeAsset = { kind: "player", playerId: p.id };
             const on = keys.has(assetKey(a));
             return (
@@ -789,12 +839,9 @@ function SidePanel({
             );
           })}
         </Table>
+        ))}
 
-        <div className="px-4 py-2 border-y border-[var(--color-line-soft)] text-[11px] uppercase tracking-wider text-[var(--color-faint)] bg-[var(--color-surface-2)]">
-          Draft picks
-        </div>
-
-        {picks.length === 0 ? (
+        {view === "picks" && (picks.length === 0 ? (
           <Empty title="No picks owned" hint="Every selection has been traded away." />
         ) : (
           <Table head={["Pick", "Round", "Slot from"]}>
@@ -839,7 +886,7 @@ function SidePanel({
               );
             })}
           </Table>
-        )}
+        ))}
       </div>
     </Card>
   );

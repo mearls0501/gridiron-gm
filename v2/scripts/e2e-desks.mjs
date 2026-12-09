@@ -986,6 +986,9 @@ export async function checkTradeReview(page, base, { fail, ok }) {
   }
 
   const sendCard = page.locator("section").filter({ hasText: "— you send" });
+  // Players and picks sit on separate tabs in each side's panel.
+  const picksTab = sendCard.getByRole("button", { name: /^Picks/ });
+  if (await picksTab.count()) await picksTab.click();
   const ownPicks = sendCard.getByRole("row").filter({ hasText: /Own$/ });
   const n = await ownPicks.count();
   if (!n) {
