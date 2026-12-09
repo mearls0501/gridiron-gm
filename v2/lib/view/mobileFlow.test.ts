@@ -4,7 +4,8 @@
  *
  * Covers: column priority for phone tables and the scroll cue; the shared
  * phase action (hub, This Week, Season Review) and where the postseason card
- * goes in the offseason; Season Review in the nav.
+ * goes in the offseason; Season Review in the nav; routine ledger rows
+ * folded into one line per season.
  *
  * Run: npx tsx lib/view/mobileFlow.test.ts
  */
@@ -13,6 +14,7 @@ import { hiddenColumns, MAX_HIDEABLE_COLUMN, scrollEdges } from "./tableColumns"
 import { newGame } from "../core/newGame";
 import { OFFSEASON_STEPS } from "../core/offseason";
 import { phaseActionPlan, postseasonCardMode, seasonReviewInNav } from "./phaseAction";
+import { groupLedgerRows, presentLedger, type LedgerRowView } from "./ledger";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -111,6 +113,62 @@ test("Season Review is in the nav only while it is the live phase", () => {
   assert.equal(seasonReviewInNav("offseason-recap"), true);
   assert.equal(seasonReviewInNav("offseason-tag"), false);
   assert.equal(seasonReviewInNav("regular"), false);
+});
+
+// ---------------------------------------------------------------------------
+// 8. Decision ledger: routine gameday rows fold into one line per season
+// ---------------------------------------------------------------------------
+
+function row(key: string, campaign: number, when: string, by: "You" | "Game", routine: boolean): LedgerRowView {
+  return {
+    key, campaign, when, by, cause: by === "Game" ? "Gameday inactives" : null,
+    group: routine ? "gameday" : "roster", text: key, note: null, players: [], routine,
+  };
+}
+
+test("routine rows fold into one line per season, at the newest one's place", () => {
+  // Newest first, as presentLedger returns them.
+  const rows = [
+    row("s2-wk3-scratch", 2027, "Week 3", "Game", true),
+    row("s2-sign", 2027, "Week 2", "You", false),
+    row("s2-wk2-scratch", 2027, "Week 2", "Game", true),
+    row("s2-wk1-scratch", 2027, "Week 1", "Game", true),
+    row("s1-trade", 2026, "Week 8", "You", false),
+    row("s1-wk7-scratch", 2026, "Week 7", "Game", true),
+    row("s1-wk6-scratch", 2026, "Week 6", "Game", true),
+  ];
+  const items = groupLedgerRows(rows);
+  assert.deepEqual(items.map((i) => (i.kind === "row" ? i.row.key : i.key)), [
+    "routine-2027", "s2-sign", "s1-trade", "routine-2026",
+  ]);
+  const g = items[0];
+  assert.ok(g.kind === "routine");
+  assert.equal(g.rows.length, 3);
+  assert.equal(g.span, "Week 1 to Week 3");
+  assert.match(g.label, /3 times/);
+});
+
+test("your own moves and non-routine game moves are never folded", () => {
+  const rows = [row("a", 2026, "Week 1", "You", false), row("b", 2026, "Week 1", "Game", false)];
+  assert.deepEqual(groupLedgerRows(rows).map((i) => i.kind), ["row", "row"]);
+});
+
+test("a season with one routine row keeps it as a plain row", () => {
+  const items = groupLedgerRows([row("only", 2026, "Week 4", "Game", true)]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, "row");
+});
+
+test("presentLedger flags only the game's gameday rows as routine", () => {
+  const st = structuredClone(base);
+  st.ledger = [
+    { s: st.season, ph: 1, w: 3, k: "inactives", a: 1, c: "gameday", p: [st.players[0].id] },
+    { s: st.season, ph: 1, w: 3, k: "cut", p: [st.players[1].id] },
+  ] as typeof st.ledger;
+  const view = presentLedger(st, { season: "all", group: "all", by: "all" });
+  const byText = new Map(view.rows.map((r) => [r.group, r.routine]));
+  assert.equal(byText.get("gameday"), true);
+  assert.equal(byText.get("roster"), false);
 });
 
 console.log(`mobileFlow: ${passed} passed`);

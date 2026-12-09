@@ -181,6 +181,9 @@ export default function HistoryPage() {
               L("Awards"),
               L("Leaders"),
             ]}
+            // Phone: one compact row per season, awards as a short line under
+            // the record. The Awards and Leaders columns show from 640px.
+            cols={["key", "key", "key", "key", "sm", "sm"]}
           >
             {view.years.map((y) => {
               const champ = state.teams[y.championId];
@@ -199,6 +202,11 @@ export default function HistoryPage() {
                   </Cell>
                   <Cell align="left" className="tnum">
                     {y.record ?? "—"}
+                    {y.awards.length > 0 && (
+                      <span className="sm:hidden block text-[11px] text-[var(--color-faint)] whitespace-normal">
+                        {y.awards.map((a) => a.player ? `${a.label} ${a.player.lastName}` : a.label).join(" · ")}
+                      </span>
+                    )}
                   </Cell>
                   <Cell align="left" className="text-[var(--color-muted)]">
                     {y.finish ?? "—"}
