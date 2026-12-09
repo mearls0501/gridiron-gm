@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { autoSortDepthChart, depthList, markDepthManual } from "@/lib/core/generate";
 import {
@@ -60,6 +60,18 @@ export default function DepthChartPage() {
   const apply = useGame((s) => s.apply);
 
   const [side, setSide] = useState<Side>("all");
+  // `?player=` (Review cover / Review role on the hub): that player's position,
+  // scrolled into view with his row marked.
+  const [focusId, setFocusId] = useState<number | null>(null);
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("player"));
+    if (id) setFocusId(id);
+  }, []);
+  const focusPos = focusId !== null ? state?.players.find((p) => p.id === focusId)?.pos ?? null : null;
+  useEffect(() => {
+    if (!focusPos) return;
+    requestAnimationFrame(() => document.getElementById(`depth-${focusPos}`)?.scrollIntoView({ block: "start" }));
+  }, [focusPos]);
 
   const chart = useMemo<{ pos: Position; players: Player[] }[]>(() => {
     if (!state) return [];
@@ -158,8 +170,8 @@ export default function DepthChartPage() {
           {sections.map(({ pos, players }) => {
             const starters = STARTERS[pos];
             return (
+              <div key={pos} id={`depth-${pos}`} className="scroll-mt-4 min-w-0">
               <Card
-                key={pos}
                 title={pos}
                 subtitle={`${players.length} player${players.length === 1 ? "" : "s"} · ${starterCountLabel(starters)}`}
                 padded={false}
@@ -177,6 +189,7 @@ export default function DepthChartPage() {
                             </span>
                             <PlayerLink p={p} className="font-medium" />
                             {i < starters && <Pill tone="accent">ST</Pill>}
+                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="warn">Selected</Pill></span>}
                             {p.injuryWeeks > 0 && (
                               <Pill tone="bad">
                                 {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
@@ -224,6 +237,7 @@ export default function DepthChartPage() {
                   </Table>
                 )}
               </Card>
+              </div>
             );
           })}
         </div>

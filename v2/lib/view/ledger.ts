@@ -190,8 +190,10 @@ export function describeLedgerEntry(state: GameState, e: LedgerEntry, lk: Lookup
       return e.c === "claim" ? `Withdrew the waiver claim on ${one}` : `Withdrew the bid for ${one}`;
     case "bidWon":
       return `Won ${one} in free agency · ${n[0]} yr · ${k$(n[1])}/yr`;
-    case "bidLost":
-      return `Lost ${one} to ${club(e.t)}${n.length ? ` (${n[0]} yr · ${k$(n[1])}/yr)` : ""}`;
+    case "bidLost": {
+      const why = bidLostReason(state, e, club);
+      return `Lost ${one} to ${club(e.t)}${n.length ? ` (${n[0]} yr · ${k$(n[1])}/yr)` : ""}${why ? ` · ${why}` : ""}`;
+    }
     case "holdout":
       return `${one} began a holdout · ${reasonText(e.c)}`;
     case "request":
@@ -205,6 +207,43 @@ export function describeLedgerEntry(state: GameState, e: LedgerEntry, lk: Lookup
     case "fired":
       return `The owner fired you as ${club(e.t)} general manager`;
   }
+}
+
+/**
+ * Why a free-agent bid was lost, from what the ledger holds: the winner's
+ * terms on this row and your last bid row for him before it. The wave's
+ * appeal figures are not stored, so a loss to less money is named, not
+ * re-scored.
+ */
+export function bidLostReason(
+  state: GameState, e: LedgerEntry, club: (id: number | undefined) => string,
+): string | null {
+  if (e.k !== "bidLost") return null;
+  const abbr = club(e.t);
+  // No terms: a CPU club signed him in its own round before your bid was answered.
+  if (!e.n?.length) return `${abbr} signed him before your bid was answered`;
+  const list = state.ledger ?? [];
+  const id = e.p?.[0];
+  let at = list.indexOf(e);
+  if (at < 0) at = list.length;
+  let yours: LedgerEntry | undefined;
+  for (let j = at - 1; j >= 0; j--) {
+    const r = list[j];
+    if (r.s !== e.s) break;
+    if (r.k === "bid" && !r.a && r.p?.[0] === id) { yours = r; break; }
+  }
+  if (!yours?.n || yours.n.length < 2) return null;
+  const mine = yours.n[1], theirs = e.n[1];
+  if (theirs > mine) return `outbid: ${abbr} offered ${k$(theirs)}/yr to your ${k$(mine)}/yr`;
+  const more = mine > theirs ? `your ${k$(mine - theirs)}/yr more` : "the same money";
+  return `he chose ${abbr} over ${more} (he weighs money up front and the club's last-season record, not salary alone)`;
+}
+
+/** Ledger rows that name this player; the player page links to them. */
+export function ledgerCountFor(state: GameState, playerId: number): number {
+  let n = 0;
+  for (const e of state.ledger ?? []) if (e.p?.includes(playerId) || e.q?.includes(playerId)) n++;
+  return n;
 }
 
 function reasonText(c: string | undefined): string {
@@ -259,6 +298,13 @@ export function settledBy(state: GameState, end: LedgerEntry): LedgerEntry | nul
   return null;
 }
 
+/** Why a game row happened ("Auto-fix you applied", "Cutdown to 53", …). Null for your own moves. */
+export function ledgerCause(e: LedgerEntry): string | null {
+  if (!e.a) return null;
+  return CAUSE_LABEL[(e.c ?? "").split(":")[0]]
+    ?? (e.k === "fired" ? "Owner" : e.k.startsWith("hold") || e.k.startsWith("request") ? "Locker room" : "Game");
+}
+
 export interface LedgerRowView {
   key: string;
   campaign: number;
@@ -284,7 +330,7 @@ export function ledgerRowView(state: GameState, e: LedgerEntry, index: number, l
     }
   }
   const ids = [...(e.p ?? []), ...(e.q ?? [])];
-  const cause = e.a ? (CAUSE_LABEL[(e.c ?? "").split(":")[0]] ?? (e.k === "fired" ? "Owner" : e.k.startsWith("hold") || e.k.startsWith("request") ? "Locker room" : "Game")) : null;
+  const cause = ledgerCause(e);
   return {
     key: `${index}`,
     campaign: campaignOf(e),
@@ -355,6 +401,8 @@ export interface DecisionOutcomeView {
   key: string;
   when: string;
   by: "You" | "Game";
+  /** The ledger's cause label for a game row, e.g. "Auto-fix you applied". */
+  cause: string | null;
   decision: string;
   outcome: string;
   players: Player[];
@@ -409,6 +457,7 @@ export function presentDecisionOutcomes(state: GameState, season: number): Decis
       key: `${i}`,
       when: ledgerWhen(e),
       by: e.a ? "Game" : "You",
+      cause: ledgerCause(e),
       decision: describeLedgerEntry(state, e, lk),
       outcome: parts.join(" · ") || "—",
       players,

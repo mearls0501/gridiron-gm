@@ -5,7 +5,9 @@ import { useGame } from "@/lib/store/game";
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
 import {
   CONTRACT_PROPOSAL_ACTION,
+  pendingMessage,
   planContractProposal,
+  restructureReleaseNote,
   type ContractProposalKind,
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
@@ -15,7 +17,7 @@ import { Button } from "./ui";
 const EXPLAIN: Record<ContractProposalKind, string> = {
   offer: "Sends the club's number. The new deal replaces the current one as soon as you confirm.",
   "meet-asking": "Pays his asking price (never under the club's number). The new deal replaces the current one as soon as you confirm.",
-  restructure: "Turns this year's base salary into signing bonus. Room now comes from charges moved into later years, and releasing him gets more expensive.",
+  restructure: "Turns this year's base salary into signing bonus. Room now comes from charges moved into later years.",
   void: "Adds accounting-only years so the leftover bonus spreads further. No extra playing seasons; the remainder lands as dead cap when the real term ends.",
   "tag-extension": "Replaces the 1-year tag tender with the July 15 multi-year deal shown here.",
 };
@@ -79,10 +81,15 @@ export function ContractProposalButton({
           className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto space-y-4 text-left whitespace-normal"
         >
           <h2 id={titleId} className="font-semibold">Review {action.toLowerCase()} · {proposal.plan.name}</h2>
-          <p className="text-sm text-[var(--color-muted)]">{EXPLAIN[kind]}</p>
+          <p className="text-sm text-[var(--color-muted)]">
+            {EXPLAIN[kind]}
+            {kind === "restructure" && proposal.plan.ok && (
+              <> {restructureReleaseNote(proposal.plan.before, proposal.plan.after, state)}</>
+            )}
+          </p>
           {proposal.plan.ok ? (
             <>
-              <p className="text-sm">{proposal.plan.message}.</p>
+              <p className="text-sm">{pendingMessage(proposal.plan.message)}.</p>
               <ContractFinancials
                 state={state}
                 before={proposal.plan.before}

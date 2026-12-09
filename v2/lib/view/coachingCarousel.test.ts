@@ -186,8 +186,9 @@ function blankYear(st: GameState, season: number, winsFor: (teamId: number) => n
     { role: "oc", years: 4, yearsRemaining: 2, hiredSeason: 2027 },
     2026,
   );
-  assert.equal(hired.value, "4 yr");
-  assert.equal(hired.sub, "4 year deal · full term");
+  // The term the hire review showed (coachHireYears = yearsRemaining), not the market body's original years.
+  assert.equal(hired.value, "2 yr");
+  assert.equal(hired.sub, "2 year deal · full term");
   const head = coachTermLabel(
     { role: "hc", years: 4, yearsRemaining: 2, hiredSeason: 2027 },
     2026,
@@ -243,6 +244,11 @@ console.log("ok    coaching carousel");
   assert.ok(adopted.coachMarket!.some((c) => c.id === incumbent.id), "the fired incumbent goes to the market");
   assert.deepEqual(plan.hired, live.teams[uid].coaches!.oc, "the dialog's hire is the real hire");
   assert.equal(plan.hired!.yearsRemaining, coachHireYears(chosen, "oc"), "comparison term = hired term");
+  assert.equal(
+    coachTermLabel(adopted.teams[uid].coaches!.oc!, adopted.season).value,
+    `${coachHireYears(chosen, "oc")} yr`,
+    "the staff card shows the term the hire review showed",
+  );
   assert.deepEqual(
     resolvedCoach(st.teams[uid], "oc", plan.hired!),
     effectiveCoach(adopted.teams[uid]),

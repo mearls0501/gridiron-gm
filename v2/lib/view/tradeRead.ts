@@ -2,6 +2,16 @@
 export const OVERPAYING_LINE = "You're overpaying — try a smaller sweetener.";
 
 /**
+ * The overpaying line for the deal on the table. "Sweetener" only makes sense
+ * when you are sending something on top of the main piece; with a single
+ * asset going out, the room is on the other side of the deal.
+ */
+export function overpayingLine(sending: number): string {
+  if (sending >= 2) return OVERPAYING_LINE;
+  return "You're overpaying — ask for more in return.";
+}
+
+/**
  * The other club's read, in the language a GM would actually get.
  *
  * `scale` is the total value of both packages in that club's currency,

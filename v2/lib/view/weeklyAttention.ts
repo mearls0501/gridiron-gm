@@ -1,4 +1,5 @@
 import { GameState, Player, PsychReason, STARTERS, TRADE_DEADLINE_WEEK } from "../core/types";
+import type { ActionItem } from "../core/season/briefing";
 import { positionOrders } from "../core/depthChart";
 import { hasUpcomingUserGame, availabilityReason } from "../core/franchiseContext";
 import {
@@ -7,6 +8,10 @@ import {
 import { isActiveRoster } from "../core/select";
 import { tradeWindowOpen } from "../core/trades";
 import { isOnBye } from "../core/season/engine";
+import { LEDGER_PHASES } from "../core/ledger";
+import { unavailableDemandStarters } from "../core/psychology";
+import { playerName } from "../core/ratings";
+import { describeLedgerEntry, settledBy } from "./ledger";
 
 /**
  * One open holdout or trade request on the user's club, as the weekly desk
@@ -104,4 +109,69 @@ export function reportedThisWeek(state: GameState): Player[] {
     !p.psychology?.holdout && p.psychology?.autoReportedSeason === state.season &&
     p.psychology.filedSeason === state.season && p.psychology.filedWeek !== undefined &&
     state.week === Math.max(1, p.psychology.filedWeek) + HOLDOUT_AUTO_REPORT_WEEKS);
+}
+
+/**
+ * Why a Hub sim stopped here, for the hub (the toast is gone after a few
+ * seconds). The opt-in stop (`pauseOnStarterHoldout`, #284) fires after the
+ * step in which a holdout newly keeps a starter out, so the hub names the
+ * starters whose holdout was filed this week and sits them now. Null when
+ * the setting is off or no such starter exists. Pure.
+ */
+export function holdoutPauseNote(state: GameState): string | null {
+  if (state.settings?.pauseOnStarterHoldout !== true) return null;
+  if (state.phase !== "regular" && state.phase !== "playoffs") return null;
+  const out = unavailableDemandStarters(state);
+  const fresh = state.players.filter((p) => out.has(p.id)
+    && p.psychology?.filedSeason === state.season && p.psychology?.filedWeek === state.week);
+  if (fresh.length === 0) return null;
+  const who = fresh.length === 1
+    ? `your starting ${fresh[0].pos} ${playerName(fresh[0])} began a holdout`
+    : `${fresh.length} starters began holding out (${fresh.map((p) => `${p.pos} ${playerName(p)}`).join(", ")})`;
+  return `The sim stopped here because ${who}. You asked it to pause when a starter begins a holdout (Settings).`;
+}
+
+/** A holdout or trade request that ended at this step, from the decision ledger. */
+export interface DemandEnding {
+  playerId: number;
+  text: string;
+}
+
+/**
+ * Holdouts and trade requests on the user's club that ended at the current
+ * step (this week in season, this phase in the offseason), sourced from the
+ * ledger rows the demand writer records. Clock-driven auto-reports are left
+ * to `reportedThisWeek`. Pure.
+ */
+export function demandEndingsNow(state: GameState): DemandEnding[] {
+  const ph = LEDGER_PHASES.indexOf(state.phase);
+  const week = state.phase === "regular" || state.phase === "playoffs" ? state.week : 0;
+  const out: DemandEnding[] = [];
+  for (const e of state.ledger ?? []) {
+    if (e.k !== "holdoutEnd" && e.k !== "requestEnd") continue;
+    if (e.s !== state.season || e.ph !== ph || e.w !== week || e.c === "report") continue;
+    const id = e.p?.[0];
+    if (id === undefined) continue;
+    const by = settledBy(state, e);
+    out.push({
+      playerId: id,
+      text: `${describeLedgerEntry(state, e)}${by ? ` (after your move: ${describeLedgerEntry(state, by)})` : ""}.`,
+    });
+  }
+  return out;
+}
+
+/**
+ * How the inbox groups `buildActionItems`: decisions (urgent first, demand
+ * summaries dropped when per-player rows replace them), what Play Week does
+ * itself, and the scouting calendar, which is never urgent and sits after
+ * the decisions. Pure.
+ */
+export function splitInbox(items: ActionItem[], perPlayerDemands: boolean): {
+  choices: ActionItem[]; automatic: ActionItem[]; calendar: ActionItem[];
+} {
+  const calendar = items.filter((a) => !a.automatic && a.category === "scouting");
+  const choices = items.filter((a) => !a.automatic && a.category !== "scouting" && !(perPlayerDemands && a.category === "demand"));
+  const automatic = items.filter((a) => a.automatic);
+  return { choices, automatic, calendar };
 }

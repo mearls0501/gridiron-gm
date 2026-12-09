@@ -14,6 +14,7 @@ import { attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from
 import { boardGrade, consensusGrade, gradeContext, scoutedSchemeFit, verdictFor } from "@/lib/core/scouting-reports";
 import { isFutureProspect } from "@/lib/core/futureClass";
 import { draftYearLabel } from "@/lib/view/draftYear";
+import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectTesting } from "@/lib/view/scoutFog";
 import { capHit, deadMoney, formatMoney } from "@/lib/core/select";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
@@ -231,6 +232,7 @@ export default function PlayerPage() {
 
   const team = p.teamId !== null ? state.teams[p.teamId] : null;
   const isUserPlayer = p.teamId === state.userTeamId;
+  const ledgerRows = ledgerCountFor(state, p.id);
   const injured = p.injuryWeeks > 0;
   const weights = POSITION_WEIGHTS[p.pos];
   const key = relevantAttrs(p.pos)
@@ -272,7 +274,18 @@ export default function PlayerPage() {
                 : "Unsigned free agent"}
           </p>
         </div>
-        {isUserPlayer && <Pill tone="accent">Your roster</Pill>}
+        <div className="flex flex-wrap items-center gap-3">
+          {ledgerRows > 0 && (
+            <Link
+              href={`/history?player=${p.id}#ledger`}
+              className="text-xs text-[var(--color-accent)] hover:underline"
+              data-player-ledger-link
+            >
+              Decision ledger ({ledgerRows}) →
+            </Link>
+          )}
+          {isUserPlayer && <Pill tone="accent">Your roster</Pill>}
+        </div>
       </div>
 
       <Card>

@@ -20,7 +20,7 @@ import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
 import { staffChairFlags } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
 import { userGameOutlook } from "../franchiseContext";
-import { projectedRoomAfterRookies } from "../offseason/contracts";
+import { expiringPlayers, isFranchiseTagged, projectedRoomAfterRookies } from "../offseason/contracts";
 // View read on the owner model (`ownerCardPace` / `ownerCardVerdict`); it
 // imports core only, so there is no cycle back into this module.
 import { jobSecurityRead } from "../../view/jobSecurity";
@@ -404,12 +404,33 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     });
   }
 
+  // Tag window: the expiring contracts are the decision of the phase. The
+  // Re-sign card lists them; the inbox names them so it is not empty.
+  if (state.phase === "offseason-tag") {
+    const expiring = expiringPlayers(state, state.userTeamId)
+      .filter((p) => !isFranchiseTagged(state, p.id))
+      .sort((a, b) => presentedOvr(b.pos, b.ovr) - presentedOvr(a.pos, a.ovr) || a.id - b.id);
+    if (expiring.length > 0) {
+      const shown = expiring.slice(0, 4).map((p) => `${playerName(p)} (${p.pos})`);
+      const rest = expiring.length - shown.length;
+      action.push({
+        label: `${expiring.length} expiring contract${expiring.length === 1 ? "" : "s"}: re-sign or let them walk`,
+        detail: `${shown.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}. Offer or Meet asking on the Re-sign list; Continue sends the rest to free agency.`,
+        href: "/#resign",
+        urgent: false,
+        category: "roster",
+      });
+    }
+  }
+
   // Draft class against cap room. Nothing fixes the user's book at camp
   // (#288), so rookie deals that do not fit block Roster Cutdown.
   if (state.phase === "offseason-fa" || state.phase === "offseason-draft") {
     const rookies = projectedRoomAfterRookies(state, state.userTeamId);
     if (rookies.bill > 0 && rookies.roomAfter < 0) {
-      const picks = `${rookies.picks} pick${rookies.picks === 1 ? "" : "s"}`;
+      // Compensatory picks are awarded when the draft opens; the FA figure is before them.
+      const picks = `${rookies.picks} pick${rookies.picks === 1 ? "" : "s"}`
+        + (state.phase === "offseason-fa" ? " (before any compensatory picks)" : "");
       action.push({
         label: `Draft class puts you ${formatMoney(-rookies.roomAfter)} over the cap`,
         detail: `Your ${picks} will sign rookie deals worth about ${formatMoney(rookies.bill)} this season; `
@@ -446,7 +467,9 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
       ? `The window decides what you can learn. Miss it and that information does not exist this cycle.`
       : `Available now: last looks at the board. The 30-visit cap does not reset here.`,
     href: "/draft",
-    urgent: cal.window === "privateVisits" && cal.visitsRemaining <= 8,
+    // A standing calendar note, not a decision due this week: never urgent.
+    // The inbox lists it under the scouting calendar, after the decisions.
+    urgent: false,
     category: "scouting",
   });
 

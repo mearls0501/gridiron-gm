@@ -16,6 +16,7 @@ import {
   activateFromInactive, canSit, fillGamedayInactives, gamedayInactiveView, isSat, scratchCandidates, sitPlayer,
 } from "@/lib/core/inactives";
 import { presentNewsText } from "@/lib/view/draftYear";
+import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { userGameOutlook } from "@/lib/core/franchiseContext";
 import {
   AGGRESSION_AGGRESSIVE, AGGRESSION_CONSERVATIVE, PASS_LEAN_PASS, PASS_LEAN_RUN,
@@ -119,7 +120,7 @@ export default function WeekPage() {
         <Card title="Around the League" padded={false}>
           <div className="divide-y divide-[var(--color-line-soft)]">
             {b.headlines.map((h, i) => (
-              <div key={i} className="px-4 py-2.5 text-sm"><NewsText text={presentNewsText(h)} /></div>
+              <div key={i} className="px-4 py-2.5 text-sm"><NewsText text={presentNewsText(presentNewsRatings(state, h))} /></div>
             ))}
           </div>
         </Card>

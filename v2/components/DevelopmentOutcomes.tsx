@@ -58,6 +58,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
                 <p className="text-xs text-[var(--color-muted)] flex flex-wrap items-center gap-2">
                   <span>{d.when}</span>
                   <Pill tone={d.by === "You" ? "accent" : "warn"}>{d.by === "You" ? "You" : "Game"}</Pill>
+                  {d.cause && <span>{d.cause}</span>}
                 </p>
                 <p className="mt-1">{d.decision}</p>
                 <p className="mt-1 text-xs"><span className="text-[var(--color-muted)]">Then: </span>{d.outcome}</p>
