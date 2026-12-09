@@ -13,6 +13,7 @@ import {
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
 import { ContractFinancials } from "./ContractFinancials";
+import { TagReview } from "./TagReview";
 import { Button } from "./ui";
 
 const EXPLAIN: Record<ContractProposalKind, string> = {
@@ -20,6 +21,7 @@ const EXPLAIN: Record<ContractProposalKind, string> = {
   "meet-asking": "Pays his asking price (never under the club's number). The new deal replaces the current one as soon as you confirm.",
   restructure: "Turns this year's base salary into signing bonus. Room now comes from charges moved into later years.",
   void: "Adds accounting-only years so the leftover bonus spreads further. No extra playing seasons; the remainder lands as dead cap when the real term ends.",
+  tag: "Uses this year's one exclusive franchise tag. He will play next season on a 1-year tender instead of entering free agency.",
   "tag-extension": "Replaces the 1-year tag tender with the July 15 multi-year deal shown here.",
 };
 
@@ -94,13 +96,21 @@ export function ContractProposalButton({
           {proposal.plan.ok ? (
             <>
               <p className="text-sm">{pendingMessage(proposal.plan.message)}.</p>
-              <ContractFinancials
-                state={state}
-                before={proposal.plan.before}
-                after={proposal.plan.after}
-                roomBefore={proposal.plan.roomBefore}
-                roomAfter={proposal.plan.roomAfter}
-              />
+              {proposal.plan.tag ? (
+                <TagReview
+                  tag={proposal.plan.tag}
+                  roomBefore={proposal.plan.roomBefore}
+                  roomAfter={proposal.plan.roomAfter}
+                />
+              ) : (
+                <ContractFinancials
+                  state={state}
+                  before={proposal.plan.before}
+                  after={proposal.plan.after}
+                  roomBefore={proposal.plan.roomBefore}
+                  roomAfter={proposal.plan.roomAfter}
+                />
+              )}
               {proposal.plan.rookieWarning && (
                 <p role="status" className="text-sm text-[var(--color-warn)]" data-rookie-bill-warning>
                   {proposal.plan.rookieWarning}

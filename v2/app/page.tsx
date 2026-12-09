@@ -19,12 +19,11 @@ import { firstHubSteps, showStartHere, type GuideStepId } from "@/lib/view/first
 import { GUIDE_EVENT, markGuideStep, readGuideSeen } from "@/lib/view/guideProgress";
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
-  applyFifthYearOption, applyFranchiseTag, clubFranchiseTaggedPlayer,
+  applyFifthYearOption, clubFranchiseTaggedPlayer,
   declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary,
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
-import { Rng } from "@/lib/core/rng";
 import { incomingOffersOnTheTable } from "@/lib/core/trades";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
@@ -391,21 +390,7 @@ export default function Hub() {
                         )}
                       </Cell>
                       <Cell>
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            apply((s) => {
-                              const rng = new Rng(s.rngState);
-                              const r = applyFranchiseTag(s, s.userTeamId, p.id, rng, "comingYear");
-                              s.rngState = rng.state;
-                              return r.ok
-                                ? `${p.firstName} ${p.lastName} is franchise-tagged`
-                                : r.reason;
-                            })
-                          }
-                        >
-                          Tag
-                        </Button>
+                        <ContractProposalButton kind="tag" playerId={p.id} label="Tag" />
                       </Cell>
                     </Row>
                   );

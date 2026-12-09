@@ -110,6 +110,23 @@ function own(st: ReturnType<typeof newGame>) {
   save("resign", st);
 }
 
+// Hub franchise-tag desk: tag window with a planted expiring player.
+{
+  const st = loaded(newGame({ seed: 1344531619 }));
+  st.phase = "offseason-tag";
+  const p = own(st).filter((x) => unique(st, x)).sort((a, b) => a.ovr - b.ovr || a.id - b.id)[1];
+  p.age = 27;
+  p.contract!.yearsRemaining = 1;
+  p.contract!.baseSalary = [p.contract!.baseSalary[0] ?? LEAGUE_MINIMUM];
+  const plan = planContractProposal(st, "tag", p.id);
+  if (!plan.ok) throw new Error("franchise-tag fixture: " + plan.message);
+  meta.franchise = {
+    id: p.id, name: nameOf(p), contract: plan.after, rngState: plan.state!.rngState,
+    tender: plan.tag!.tender, leagueYear: plan.tag!.leagueYear,
+  };
+  save("franchise", st);
+}
+
 // Hub tag-extension desk: a tagged player on the July 15 window.
 {
   const st = loaded(newGame({ seed: 1 }));
@@ -293,6 +310,28 @@ try {
         applied: (s) => JSON.stringify(contractOf(s, m.id)) === JSON.stringify(m.contract),
       });
     assert.deepEqual(contractOf(after, m.id), m.contract);
+  }
+
+  // ---- Hub franchise-tag desk -----------------------------------------------
+  await load("franchise");
+  await visit("/");
+  {
+    const m = meta.franchise;
+    const tenderM = `\\$${(m.tender / 1e6).toFixed(m.tender >= 1e7 ? 1 : 2)}M`; // formatMoney
+    const after = await reviewCycle(`hub franchise tag · ${m.name}`,
+      () => row(m.name).getByRole("button", { name: "Tag", exact: true }).click(), {
+        expect: [
+          /Review franchise tag/, /one exclusive franchise tag/, /Tags .+ — 1yr at /, /1-year tender/,
+          new RegExp(`Cap charge, ${m.leagueYear} league year`), new RegExp(`Cap room, ${m.leagueYear} league year`),
+          new RegExp(tenderM), /asking .* a year to re-sign/, /will not walk/, /July 15/,
+        ],
+        confirm: "Confirm franchise tag",
+        applied: (s) => !!s.franchiseTags?.some((t) => t.playerId === m.id),
+      });
+    assert.deepEqual(contractOf(after, m.id), m.contract, "franchise tag: saved contract = previewed contract");
+    assert.equal(after.rngState, m.rngState, "franchise tag: the RNG draw is the previewed one");
+    await page.getByText(/is\s+tagged/).first().waitFor();
+    ok("franchise tag: the desk shows him tagged after Confirm");
   }
 
   // ---- Hub tag-extension desk -----------------------------------------------

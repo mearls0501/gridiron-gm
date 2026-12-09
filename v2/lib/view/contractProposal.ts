@@ -1,6 +1,6 @@
 /**
  * Contract review dialogs: Offer, Meet asking, Restructure, Void years, the
- * July 15 tag extension, and free-agent bids/signings.
+ * franchise tag, the July 15 tag extension, and free-agent bids/signings.
  *
  * Every preview runs the real writer on a `structuredClone` of the live
  * franchise. What the dialog shows is the copy after the write, so the
@@ -18,8 +18,11 @@ import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../
 import { capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
   addVoidYearsPreview,
+  applyFranchiseTag,
   applyRestructure,
   applyTagExtension,
+  comingYearCapHit,
+  extensionAskingApy,
   applyVoidYears,
   restructurePreview,
   signPlayer,
@@ -29,13 +32,14 @@ import { placeUserBid } from "../core/offseason/freeAgency";
 import { screenCap } from "./resignStep";
 import { rookieBillSigningWarning } from "./rookieBill";
 
-export type ContractProposalKind = "offer" | "meet-asking" | "restructure" | "void" | "tag-extension";
+export type ContractProposalKind = "offer" | "meet-asking" | "restructure" | "void" | "tag" | "tag-extension";
 
 export const CONTRACT_PROPOSAL_ACTION: Record<ContractProposalKind, string> = {
   offer: "Offer",
   "meet-asking": "Meet asking",
   restructure: "Restructure",
   void: "Add void years",
+  tag: "Franchise tag",
   "tag-extension": "Tag extension",
 };
 
@@ -68,6 +72,14 @@ export function runContractWriter(
       message: `Added ${preview.add} void year${preview.add === 1 ? "" : "s"} to ${name} — saved ${formatMoney(preview.savings)} this season`,
     };
   }
+  if (kind === "tag") {
+    // The hub's Tag button: parent stream, coming-year meter (`tagWindowCap`).
+    const rng = new Rng(s.rngState);
+    const r = applyFranchiseTag(s, teamId, playerId, rng, "comingYear");
+    s.rngState = rng.state;
+    if (!r.ok) return { ok: false, message: r.reason ?? "That player could not be tagged." };
+    return { ok: true, message: `${name} is franchise-tagged — 1yr at ${formatMoney(p.contract?.baseSalary[0] ?? 0)}` };
+  }
   // Tag extension draws its contract from the parent stream, as the Hub did.
   const rng = new Rng(s.rngState);
   const r = applyTagExtension(s, teamId, playerId, rng);
@@ -91,6 +103,7 @@ export function pendingMessage(message: string): string {
     [/^Restructured (.+)$/, (rest) => `Restructures ${rest}`],
     [/^Added (.+)$/, (rest) => `Adds ${rest}`],
     [/^Signed (.+)$/, (rest) => `Signs ${rest}`],
+    [/^(.+) is franchise-tagged — (.+)$/, (name, rest) => `Tags ${name} — ${rest}`],
     [/^Bid submitted for (.+?)\. Advance the market to see if it holds\.$/,
       (rest) => `Places a bid for ${rest}. Advance the market after confirming to see if it holds.`],
   ];
@@ -277,6 +290,42 @@ export interface ContractProposalPlan {
   roomAfter: number;
   /** Draft class this room still has to pay (`rookieBillSigningWarning`). */
   rookieWarning: string | null;
+  /** Franchise tag only: the tender as the writer wrote it on the copy. */
+  tag: TagPreview | null;
+}
+
+/**
+ * What the franchise-tag review shows, all read from the copy the writer
+ * tagged. The charge is his line on the tag-window meter (`comingYearCapHit`),
+ * the same meter `roomBefore` / `roomAfter` come from (`screenCap`).
+ */
+export interface TagPreview {
+  /** One-year tender salary. */
+  tender: number;
+  /** His cap charge in the coming league year once tagged. */
+  charge: number;
+  /** The league year that charge lands in (`capLeagueYear`). */
+  leagueYear: number;
+  /** 1 = first tag, 2 = second consecutive, 3 = third. */
+  consecutive: number;
+  /** His re-sign ask before the tag and on the tagged copy. */
+  askBefore: number;
+  askAfter: number;
+}
+
+function tagPreview(state: GameState, copy: GameState, playerId: number): TagPreview | null {
+  const live = state.players.find((x) => x.id === playerId);
+  const p = copy.players.find((x) => x.id === playerId);
+  const entry = copy.franchiseTags?.find((t) => t.season === copy.season && t.playerId === playerId);
+  if (!live || !p?.contract || !entry) return null;
+  return {
+    tender: p.contract.baseSalary[0] ?? 0,
+    charge: comingYearCapHit(copy, p),
+    leagueYear: capLeagueYear(copy),
+    consecutive: entry.consecutiveTags ?? 1,
+    askBefore: extensionAskingApy(state, state.userTeamId, live),
+    askAfter: extensionAskingApy(copy, copy.userTeamId, p),
+  };
 }
 
 /** Run the real writer on a copy. Live state and `rngState` are untouched. */
@@ -301,6 +350,7 @@ export function planContractProposal(
     roomBefore,
     roomAfter,
     rookieWarning: result.ok ? rookieBillSigningWarning(state, roomBefore, roomAfter) : null,
+    tag: result.ok && kind === "tag" ? tagPreview(state, copy, playerId) : null,
   };
 }
 
