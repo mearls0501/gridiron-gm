@@ -5,20 +5,12 @@ import { normaliseBudget, staffBudget } from "../core/staff";
 import { useGame } from "./game";
 import { drainDraftNight } from "./draftNight";
 import { loadGame, saveGame } from "./save";
+import { createFakeIndexedDb } from "./fakeIndexedDb";
 
-const stores = new Map<string, Map<IDBValidKey, unknown>>([["saves", new Map()], ["meta", new Map()]]);
+const fakeDb = createFakeIndexedDb();
 const originalDb = Object.getOwnPropertyDescriptor(globalThis,"indexedDB");
 const originalFrame = Object.getOwnPropertyDescriptor(globalThis,"requestAnimationFrame");
-function request(action:()=>unknown): IDBRequest {
-  const r={} as IDBRequest;
-  queueMicrotask(()=>{try {Object.assign(r,{result:action()});r.onsuccess?.call(r,new Event("success"));} catch(error) {Object.assign(r,{error});r.onerror?.call(r,new Event("error"));}});
-  return r;
-}
-const db={close(){},transaction(name:string){const data=stores.get(name)!;return {objectStore(){return {
-  get:(id:IDBValidKey)=>request(()=>structuredClone(data.get(id))),
-  put:(value:{id?:string},key?:IDBValidKey)=>request(()=>{const id=key??value.id!;data.set(id,structuredClone(value));return id;}),
-};}};}};
-Object.defineProperty(globalThis,"indexedDB",{configurable:true,value:{open:()=>request(()=>db)}});
+fakeDb.install();
 Object.defineProperty(globalThis,"requestAnimationFrame",{configurable:true,value:(fn:FrameRequestCallback)=>{queueMicrotask(()=>fn(0));return 1;}});
 
 async function main() {

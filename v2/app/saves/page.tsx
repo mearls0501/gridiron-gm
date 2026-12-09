@@ -6,7 +6,7 @@ import { Button, Card, Empty, Pill, TeamMark } from "@/components/ui";
 import { PHASE_LABEL } from "@/components/Shell";
 import { GameState } from "@/lib/core/types";
 import { computeRecords, recordString } from "@/lib/core/select";
-import { exportSave, importSave, mergeSaveList, saveGame } from "@/lib/store/save";
+import { exportSave, importSave, mergeSaveList } from "@/lib/store/save";
 
 /**
  * Save management. Export/import exists so a franchise is never trapped in one
@@ -27,9 +27,8 @@ export default function SavesPage() {
         setDisk(rows);
         const live = useGame.getState().state;
         if (live && !rows.some((row) => row.id === live.id)) {
-          void saveGame(live).catch((err) => {
-            setError(err instanceof Error ? err.message : "Could not save. Your progress may be lost.");
-          });
+          // Through the save queue: tracked as pending, failures reported there.
+          void useGame.getState().saveNow();
         }
       })
       .catch((err) => {

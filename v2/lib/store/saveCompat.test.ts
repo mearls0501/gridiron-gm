@@ -44,58 +44,20 @@ import { runOffseasonContinue } from "./offseasonContinue";
 import { exportSaveText, importSave, listSaves, loadGame, saveGame } from "./save";
 import { migrateSave, saveVersionOf, SAVE_VERSION, SAVE_VERSION_KEY, UNVERSIONED_SAVE } from "./migrations";
 import { decodeSave, encodeSave } from "./codec";
+import { createFakeIndexedDb } from "./fakeIndexedDb";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "../../test-fixtures/saves");
 const QUICK = process.argv.includes("quick");
 
 // ---------------------------------------------------------------------------
-// In-memory IndexedDB (same contract as saveIdentity.test.ts)
+// In-memory IndexedDB (fakeIndexedDb.ts, shared with the other store tests)
 // ---------------------------------------------------------------------------
 
-const stores = new Map<string, Map<IDBValidKey, unknown>>([["saves", new Map()], ["meta", new Map()]]);
+const fakeDb = createFakeIndexedDb();
+const stores = fakeDb.stores;
 const originalDb = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
-function request(action: () => unknown): IDBRequest {
-  const req = {} as IDBRequest;
-  queueMicrotask(() => {
-    try {
-      Object.assign(req, { result: action() });
-      req.onsuccess?.call(req, new Event("success"));
-    } catch (error) {
-      Object.assign(req, { error });
-      req.onerror?.call(req, new Event("error"));
-    }
-  });
-  return req;
-}
-const db = {
-  close() {},
-  transaction(name: string) {
-    const data = stores.get(name)!;
-    return {
-      objectStore() {
-        const keyOf = (value: { id?: string }, key?: IDBValidKey) => key ?? value.id!;
-        return {
-          get: (key: IDBValidKey) => request(() => structuredClone(data.get(key))),
-          getAllKeys: () => request(() => [...data.keys()]),
-          delete: (key: IDBValidKey) => request(() => { data.delete(key); }),
-          put: (value: { id?: string }, key?: IDBValidKey) => request(() => {
-            const id = keyOf(value, key);
-            data.set(id, structuredClone(value));
-            return id;
-          }),
-          add: (value: { id?: string }) => request(() => {
-            const id = keyOf(value);
-            if (data.has(id)) throw new DOMException("Key already exists", "ConstraintError");
-            data.set(id, structuredClone(value));
-            return id;
-          }),
-        };
-      },
-    };
-  },
-};
-Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: { open: () => request(() => db) } });
+fakeDb.install();
 
 // ---------------------------------------------------------------------------
 // Corpus

@@ -1,0 +1,82 @@
+"use client";
+
+import { useEffect } from "react";
+import { flushSaves, savePending, useGame } from "@/lib/store/game";
+
+/**
+ * Keeps the last action from being lost when the tab goes away.
+ *
+ * - While a write is pending (and only then), `beforeunload` asks the browser
+ *   to confirm leaving. Firefox aborts an uncommitted IndexedDB write on
+ *   unload; the prompt holds the page open long enough for it to commit. With
+ *   nothing pending there is no listener at all, so navigation stays smooth
+ *   and the page stays eligible for the back/forward cache.
+ * - `visibilitychange` → hidden and `pagehide` flush the queue: a write
+ *   waiting behind the running one goes straight after it.
+ * - `<html data-save-pending>` mirrors the state for tests and debugging.
+ */
+export function useSaveGuard(): void {
+  const pending = useGame((s) => s.savePending);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (pending) root.dataset.savePending = "1";
+    else delete root.dataset.savePending;
+    if (!pending) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!savePending()) return;
+      e.preventDefault();
+      // Older Chrome and Safari still need returnValue set.
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (savePending()) void flushSaves();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
+}
+
+/** Shown while another tab owns the franchise. */
+export function ReadOnlyBanner() {
+  const readOnly = useGame((s) => s.readOnly);
+  const reason = useGame((s) => s.readOnlyReason);
+  const busy = useGame((s) => s.busy);
+  const takeOver = useGame((s) => s.takeOver);
+  if (!readOnly) return null;
+  return (
+    <div
+      role="alert"
+      data-read-only
+      className="border-b border-[var(--color-line)] bg-[var(--color-surface-2)]"
+    >
+      <div className="max-w-[1400px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <span className="flex-1 min-w-[14rem]">
+          {reason === "taken-over"
+            ? "Another tab took this franchise over. This tab is read-only: nothing you do here is saved."
+            : "This franchise is open in another tab. This tab is read-only so the two cannot overwrite each other."}
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void takeOver()}
+          className="border rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer border-[var(--color-accent)] text-[var(--color-text)] bg-[var(--color-accent-dim)] disabled:opacity-60"
+        >
+          {busy ? "Taking over…" : "Take over here"}
+        </button>
+      </div>
+    </div>
+  );
+}

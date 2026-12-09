@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/lib/store/game";
 import { Button, Card, TeamMark } from "@/components/ui";
 import { PHASE_LABEL } from "@/components/Shell";
-import { downloadBugReport, exportSave } from "@/lib/store/save";
+import { downloadBugReport, exportSave, readBackupSummary, type BackupSummary } from "@/lib/store/save";
+import { persistenceLabel, persistenceState } from "@/lib/store/persist";
+import { describeBackup } from "@/components/backupLabel";
 import { buildLabel } from "@/lib/view/bugReport";
 import { encodeSave } from "@/lib/store/codec";
 import { defaultSettings } from "@/lib/core/types";
@@ -18,12 +20,26 @@ import { defaultSettings } from "@/lib/core/types";
  */
 export default function SettingsPage() {
   const router = useRouter();
-  const { state, apply, remove } = useGame();
+  const { state, apply, remove, persistState, requestPersist, restorePrevious, readOnly } = useGame();
   const [name, setName] = useState(state?.name ?? "");
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [note, setNote] = useState("");
   const [reporting, setReporting] = useState(false);
+  const [backup, setBackup] = useState<BackupSummary | null | "none" | "loading">(null);
+  const [restoring, setRestoring] = useState(false);
+
+  // Read where storage stands without prompting; asking is the button below.
+  useEffect(() => {
+    if (persistState) return;
+    let dead = false;
+    void persistenceState().then((st) => {
+      if (!dead && !useGame.getState().persistState) useGame.setState({ persistState: st });
+    });
+    return () => {
+      dead = true;
+    };
+  }, [persistState]);
 
   // Measured from the encoded (on-disk) form, which is what IndexedDB stores.
   const sizeMb = useMemo(() => {
@@ -178,6 +194,72 @@ export default function SettingsPage() {
           <Button variant="ghost" onClick={() => router.push("/saves")}>
             Manage Saves
           </Button>
+        </div>
+        <div className="mt-4 space-y-1" data-storage-state={persistState ?? "checking"}>
+          <div className="text-xs text-[var(--color-muted)]">Browser storage</div>
+          <div className="text-sm">{persistenceLabel(persistState)}</div>
+          {persistState === "best-effort" && (
+            <div className="pt-1 space-y-1">
+              <Button variant="ghost" onClick={() => void requestPersist()}>
+                Ask the Browser to Keep Saves
+              </Button>
+              <p className="text-xs text-[var(--color-muted)]">
+                Some browsers ask you; others decide on their own (Safari keeps storage for an app added to the home screen).
+                If it says no, keep exporting a save file now and then.
+              </p>
+            </div>
+          )}
+        </div>
+        <div className="mt-4 space-y-2">
+          <div className="text-xs text-[var(--color-muted)]">Previous save</div>
+          <p className="text-xs text-[var(--color-muted)]">
+            Every save keeps the copy it replaced. If something went wrong in your last move, you can go back one save.
+          </p>
+          {backup === null || backup === "loading" ? (
+            <Button
+              variant="ghost"
+              disabled={backup === "loading" || readOnly}
+              onClick={() => {
+                setBackup("loading");
+                readBackupSummary(state.id).then(
+                  (b) => setBackup(b ?? "none"),
+                  () => setBackup("none"),
+                );
+              }}
+            >
+              Restore Previous Save…
+            </Button>
+          ) : backup === "none" ? (
+            <p className="text-sm">There is no earlier save for this franchise yet.</p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm">
+                Go back to the save from {describeBackup(backup)}? The current save becomes the backup, so you can undo this.
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="danger"
+                  disabled={restoring}
+                  onClick={() => {
+                    setRestoring(true);
+                    void restorePrevious(state.id)
+                      .then((ok) => {
+                        if (!ok) useGame.getState().setError("There was no previous save to restore.");
+                      })
+                      .finally(() => {
+                        setRestoring(false);
+                        setBackup(null);
+                      });
+                  }}
+                >
+                  {restoring ? "Restoring…" : "Restore It"}
+                </Button>
+                <Button variant="ghost" disabled={restoring} onClick={() => setBackup(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </Card>
 
