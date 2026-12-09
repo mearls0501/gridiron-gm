@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { FRANCHISES, DIVISIONS } from "@/lib/core/names";
 import { GameState } from "@/lib/core/types";
@@ -20,6 +20,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   const [advanced, setAdvanced] = useState(false);
   const [seedText, setSeedText] = useState("");
   const [firing, setFiring] = useState(true);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   // Blank means "surprise me". Anything numeric is used verbatim, so a friend
   // entering the same seed gets the identical league, draft classes and all.
@@ -31,6 +32,9 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   useEffect(() => {
     void saves().then(setExisting);
   }, [saves]);
+  // Same guard as the Saves page: a save whose club can't be read is
+  // skipped rather than crashing the picker (the crash screen's way out).
+  const readable = existing.filter((s) => s.teams?.[s.userTeamId]);
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
@@ -42,32 +46,34 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           </p>
         </div>
 
-        {existing.length > 0 && (
+        {readable.length > 0 && (
           <Card title="Continue">
             <div className="space-y-2">
-              {existing.slice(0, 4).map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => void load(s.id).then(onDone)}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] transition-colors text-left cursor-pointer"
-                >
-                  <span
-                    className="w-8 h-8 rounded flex items-center justify-center text-[11px] font-bold shrink-0"
-                    style={{ background: s.teams[s.userTeamId].primary, color: s.teams[s.userTeamId].secondary }}
+              {readable
+                .slice(0, 4)
+                .map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => void load(s.id).then(onDone)}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] transition-colors text-left cursor-pointer"
                   >
-                    {s.teams[s.userTeamId].abbr}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium truncate">{s.name}</span>
-                    <span className="block text-xs text-[var(--color-muted)] tnum">
-                      {s.teams[s.userTeamId].city} {s.teams[s.userTeamId].name} · {s.season}
+                    <span
+                      className="w-8 h-8 rounded flex items-center justify-center text-[11px] font-bold shrink-0"
+                      style={{ background: s.teams[s.userTeamId].primary, color: s.teams[s.userTeamId].secondary }}
+                    >
+                      {s.teams[s.userTeamId].abbr}
                     </span>
-                  </span>
-                  <span className="text-xs text-[var(--color-faint)] shrink-0">
-                    {new Date(s.updatedAt).toLocaleDateString()}
-                  </span>
-                </button>
-              ))}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium truncate">{s.name}</span>
+                      <span className="block text-xs text-[var(--color-muted)] tnum">
+                        {s.teams[s.userTeamId].city} {s.teams[s.userTeamId].name} · {s.season}
+                      </span>
+                    </span>
+                    <span className="text-xs text-[var(--color-faint)] shrink-0">
+                      {new Date(s.updatedAt).toLocaleDateString()}
+                    </span>
+                  </button>
+                ))}
             </div>
           </Card>
         )}
@@ -109,6 +115,8 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
                     .map(({ f, i }) => (
                       <button
                         key={f.abbr}
+                        type="button"
+                        aria-pressed={teamId === i}
                         onClick={() => setTeamId(i)}
                         className={cx(
                           "flex items-center gap-2 px-2 py-2 rounded-lg border text-left transition-colors cursor-pointer",
@@ -150,6 +158,8 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
 
           <div className="mt-4">
             <button
+              type="button"
+              aria-expanded={advanced}
               onClick={() => setAdvanced(!advanced)}
               className="text-xs text-[var(--color-faint)] hover:text-[var(--color-muted)] cursor-pointer"
             >
@@ -180,30 +190,41 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           </div>
 
           <div className="flex items-center gap-2 mt-5">
-            <label className="text-xs text-[var(--color-muted)] hover:text-[var(--color-text)] cursor-pointer px-3 py-2">
+            {/* A real button opens the picker: a display:none input inside a
+                label can't take keyboard focus. */}
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => fileRef.current?.click()}
+              className="text-xs text-[var(--color-muted)] hover:text-[var(--color-text)] cursor-pointer px-3 py-2"
+            >
               {importing ? "Importing…" : "Import save"}
-              <input
-                type="file"
-                accept="application/json"
-                className="hidden"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  setImporting(true);
-                  try {
-                    const s = await importSave(f);
-                    await load(s.id);
-                    onDone?.();
-                  } catch (err) {
-                    useGame.getState().setError(
-                      err instanceof Error ? err.message : "That file could not be imported."
-                    );
-                  } finally {
-                    setImporting(false);
-                  }
-                }}
-              />
-            </label>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setImporting(true);
+                try {
+                  const s = await importSave(f);
+                  await load(s.id);
+                  onDone?.();
+                } catch (err) {
+                  useGame.getState().setError(
+                    err instanceof Error ? err.message : "That file could not be imported."
+                  );
+                } finally {
+                  setImporting(false);
+                  e.target.value = "";
+                }
+              }}
+            />
           </div>
 
           {error && <p className="text-xs text-[var(--color-bad)] mt-3">{error}</p>}

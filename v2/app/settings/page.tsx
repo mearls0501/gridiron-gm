@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useGame } from "@/lib/store/game";
 import { Button, Card, TeamMark } from "@/components/ui";
 import { PHASE_LABEL } from "@/components/Shell";
-import { exportSave } from "@/lib/store/save";
+import { downloadBugReport, exportSave } from "@/lib/store/save";
+import { buildLabel } from "@/lib/view/bugReport";
 import { encodeSave } from "@/lib/store/codec";
 import { defaultSettings } from "@/lib/core/types";
 
@@ -21,6 +22,8 @@ export default function SettingsPage() {
   const [name, setName] = useState(state?.name ?? "");
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [note, setNote] = useState("");
+  const [reporting, setReporting] = useState(false);
 
   // Measured from the encoded (on-disk) form, which is what IndexedDB stores.
   const sizeMb = useMemo(() => {
@@ -90,6 +93,7 @@ export default function SettingsPage() {
               ["Created", new Date(state.createdAt).toLocaleDateString()],
               ["Last saved", new Date(state.updatedAt).toLocaleString()],
               ["Save size", sizeMb == null ? "—" : `${sizeMb.toFixed(1)} MB on disk`],
+              ["Game version", buildLabel()],
             ] as const
           ).map(([label, value]) => (
             <div key={label} className="flex items-center justify-between px-4 py-2.5">
@@ -173,6 +177,38 @@ export default function SettingsPage() {
           </Button>
           <Button variant="ghost" onClick={() => router.push("/saves")}>
             Manage Saves
+          </Button>
+        </div>
+      </Card>
+
+      <Card
+        title="Report a Problem"
+        subtitle="Downloads one file with this save, the game version, your browser and the last errors the game logged. Nothing is sent anywhere; attach the file to your bug report."
+      >
+        <label className="block">
+          <span className="text-xs text-[var(--color-muted)]">What happened? (optional, goes in the file)</span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            maxLength={4000}
+            className="mt-1 w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+          />
+        </label>
+        <div className="mt-2">
+          <Button
+            variant="primary"
+            disabled={reporting}
+            onClick={() => {
+              setReporting(true);
+              void downloadBugReport(state, note)
+                .catch((e) =>
+                  useGame.getState().setError(e instanceof Error ? e.message : "Could not build the report.")
+                )
+                .finally(() => setReporting(false));
+            }}
+          >
+            {reporting ? "Building…" : "Download Bug Report"}
           </Button>
         </div>
       </Card>

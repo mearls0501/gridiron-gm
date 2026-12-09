@@ -9,8 +9,13 @@ import { forcedMoveKeepsRoute, showNewGameScreen } from "@/lib/view/newGameRoute
 import { computeRecords, recordString, formatMoney } from "@/lib/core/select";
 import { screenCap } from "@/lib/view/resignStep";
 import { isPendingForcedMove } from "@/lib/core/owner";
+import { installErrorCapture } from "@/lib/view/bugReport";
 import { cx, TeamMark } from "./ui";
 import { NewGameScreen } from "./NewGameScreen";
+
+// Module scope, not an effect: a crash in the shell's first render happens
+// before any effect runs, and the bug report should still carry it.
+installErrorCapture();
 
 /**
  * App shell: navigation, phase banner, and the guard that keeps every screen
