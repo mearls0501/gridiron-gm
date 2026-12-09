@@ -203,6 +203,21 @@ details.help > summary:hover { color: var(--color-text); }
   .rtable[data-hide-tablet~="16"] tr > :nth-child(16) { display: none; }
 }
 
+/*
+ * Review dialogs: Cancel / Confirm stay on screen however long the review
+ * is. The footer sticks to the bottom of the dialog's own scroll and bleeds
+ * to its edges (the dialogs use p-5).
+ */
+.dialog-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -1.25rem -1.25rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line-soft);
+}
+
 /* Fingers need more room than a cursor does. */
 @media (pointer: coarse) {
   button, select, .tap { min-height: 40px; min-width: 40px; }

@@ -80,7 +80,7 @@ export function RosterRepairButton({
           {stale && (
             <p className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and plan the repair again.</p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={close}>Cancel</Button>
             <Button
               variant="primary"

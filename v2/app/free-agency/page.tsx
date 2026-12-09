@@ -710,7 +710,7 @@ export default function FreeAgencyPage() {
           {review.rev !== rev && (
             <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={closeReview}>Cancel</Button>
             <Button
               variant="primary"
