@@ -9,6 +9,8 @@ import { forcedMoveKeepsRoute, showNewGameScreen } from "@/lib/view/newGameRoute
 import { computeRecords, recordString, formatMoney } from "@/lib/core/select";
 import { screenCap } from "@/lib/view/resignStep";
 import { isPendingForcedMove } from "@/lib/core/owner";
+import type { GameState } from "@/lib/core/types";
+import { seasonReviewInNav } from "@/lib/view/phaseAction";
 import { installErrorCapture } from "@/lib/view/bugReport";
 import { cx, TeamMark } from "./ui";
 import { NewGameScreen } from "./NewGameScreen";
@@ -77,10 +79,18 @@ export const PHASE_LABEL: Record<string, string> = {
 
 /** Play the Game exists only while there is a game to play; it joins "Now". */
 function navGroups(phase: string): NavGroup[] {
-  if (phase !== "regular") return NAV_GROUPS;
-  return NAV_GROUPS.map((g) =>
-    g.title === "Now" ? { ...g, links: [...g.links, { href: "/play", label: "Play the Game" }] } : g
-  );
+  if (phase === "regular") {
+    return NAV_GROUPS.map((g) =>
+      g.title === "Now" ? { ...g, links: [...g.links, { href: "/play", label: "Play the Game" }] } : g
+    );
+  }
+  // Season Review is the live phase: it joins "Now" so it is never only one hub link away.
+  if (seasonReviewInNav(phase as GameState["phase"])) {
+    return NAV_GROUPS.map((g) =>
+      g.title === "Now" ? { ...g, links: [...g.links, { href: "/recap", label: "Season Review" }] } : g
+    );
+  }
+  return NAV_GROUPS;
 }
 
 export function Shell({ children }: { children: ReactNode }) {

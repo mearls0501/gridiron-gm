@@ -2,12 +2,17 @@
  * Mobile and flow pass (visual review 2026-12-09). View only: every helper
  * here reads the save, or plain numbers, and writes nothing.
  *
- * Covers: column priority for phone tables and the scroll cue.
+ * Covers: column priority for phone tables and the scroll cue; the shared
+ * phase action (hub, This Week, Season Review) and where the postseason card
+ * goes in the offseason; Season Review in the nav.
  *
  * Run: npx tsx lib/view/mobileFlow.test.ts
  */
 import assert from "node:assert/strict";
 import { hiddenColumns, MAX_HIDEABLE_COLUMN, scrollEdges } from "./tableColumns";
+import { newGame } from "../core/newGame";
+import { OFFSEASON_STEPS } from "../core/offseason";
+import { phaseActionPlan, postseasonCardMode, seasonReviewInNav } from "./phaseAction";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -52,6 +57,60 @@ test("scroll cue: which edge has more columns behind it", () => {
   assert.deepEqual(scrollEdges(510, 900, 390), { left: true, right: false }, "at the end: left only");
   assert.deepEqual(scrollEdges(-12, 900, 390), { left: false, right: true }, "Safari overscroll clamps");
   assert.deepEqual(scrollEdges(509.6, 900, 390), { left: true, right: false }, "sub-pixel end counts as the end");
+});
+
+// ---------------------------------------------------------------------------
+// 2-3. One phase action for every phase page; the postseason card steps aside
+// ---------------------------------------------------------------------------
+
+const base = newGame({ seed: 20261209 });
+
+test("preseason: Start the Season, behind a confirm, no sim menu", () => {
+  assert.equal(base.phase, "preseason");
+  const plan = phaseActionPlan(base);
+  assert.equal(plan.label, "Start the Season");
+  assert.equal(plan.confirm, true);
+  assert.equal(plan.simMenu, false);
+  assert.equal(plan.startsSeason, false);
+});
+
+test("regular season: Play Week N straight away, with the sim menu", () => {
+  const st = structuredClone(base);
+  st.phase = "regular";
+  st.week = 3;
+  const plan = phaseActionPlan(st);
+  assert.match(plan.label, /^(Play Week 3|Advance Week 3 \(Bye\))$/);
+  assert.equal(plan.confirm, false);
+  assert.equal(plan.simMenu, true);
+});
+
+test("every offseason step: its own Continue label, behind a confirm", () => {
+  for (const phase of ["offseason-recap", "offseason-tag", "offseason-fa", "offseason-draft"] as const) {
+    const st = structuredClone(base);
+    st.phase = phase;
+    const plan = phaseActionPlan(st);
+    assert.equal(plan.label, OFFSEASON_STEPS[phase].action, phase);
+    assert.equal(plan.confirm, true, phase);
+    assert.equal(plan.simMenu, false, phase);
+  }
+  const recap = structuredClone(base);
+  recap.phase = "offseason-recap";
+  assert.equal(phaseActionPlan(recap).label, "Continue to the Franchise Tag");
+});
+
+test("the postseason card is full in season, one line at Season Review, gone after", () => {
+  assert.equal(postseasonCardMode("regular"), "full");
+  assert.equal(postseasonCardMode("playoffs"), "full");
+  assert.equal(postseasonCardMode("offseason-recap"), "compact");
+  for (const p of ["offseason-tag", "offseason-fa", "offseason-draft", "offseason-final", "preseason"] as const) {
+    assert.equal(postseasonCardMode(p), "none", p);
+  }
+});
+
+test("Season Review is in the nav only while it is the live phase", () => {
+  assert.equal(seasonReviewInNav("offseason-recap"), true);
+  assert.equal(seasonReviewInNav("offseason-tag"), false);
+  assert.equal(seasonReviewInNav("regular"), false);
 });
 
 console.log(`mobileFlow: ${passed} passed`);
