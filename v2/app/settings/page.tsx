@@ -13,6 +13,7 @@ import { buildLabel } from "@/lib/view/bugReport";
 import { encodeSave } from "@/lib/store/codec";
 import { defaultSettings } from "@/lib/core/types";
 import { BETA_PAGE, BUG_REPORT_URL, PRIVACY_NOTE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
+import { markGuideStep } from "@/lib/view/guideProgress";
 
 /**
  * Franchise settings. Everything here operates on the loaded save — the
@@ -186,11 +187,21 @@ export default function SettingsPage() {
       </Card>
 
       <Card
+        title="Help"
+        subtitle="Plain definitions for the cap, contract, roster and draft terms the game uses."
+      >
+        <Link href="/glossary" className="text-sm text-[var(--color-accent)] hover:underline" data-glossary-link>
+          Open the glossary →
+        </Link>
+      </Card>
+
+      <div id="save-data" className="scroll-mt-20">
+      <Card
         title="Save Data"
         subtitle="Saves live in this browser and write automatically after every action. Export a file to keep a backup or move devices."
       >
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => exportSave(state)}>
+          <Button variant="primary" onClick={() => { exportSave(state); markGuideStep(state.id, "backup"); }}>
             Export Save File
           </Button>
           <Button variant="ghost" onClick={() => router.push("/saves")}>
@@ -264,6 +275,7 @@ export default function SettingsPage() {
           )}
         </div>
       </Card>
+      </div>
 
       <Card
         title="Report a Problem"

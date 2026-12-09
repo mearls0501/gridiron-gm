@@ -27,6 +27,7 @@ import {
   Tabs, Help } from "@/components/ui";
 import { DEPTH_CHART_HELP, starterCountLabel } from "@/lib/view/depthChartCopy";
 import { presentedOvr } from "@/lib/core/ratings";
+import { Term } from "@/components/Term";
 
 /**
  * Editable depth chart.
@@ -118,7 +119,7 @@ export default function DepthChartPage() {
     <div className="space-y-4">
       <h1 className="sr-only">Depth Chart</h1>
       <Card
-        title="Depth Chart"
+        title={<Term k="depthChart">Depth Chart</Term>}
         subtitle={`${team.city} ${team.name} — ${team.depthChartManual ? "your order at edited positions" : "auto-sorted by rating"}`}
         actions={
           <Button

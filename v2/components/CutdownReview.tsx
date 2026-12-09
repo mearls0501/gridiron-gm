@@ -6,6 +6,7 @@ import { useGame } from "@/lib/store/game";
 import { formatMoney } from "@/lib/core/select";
 import { adoptPlannedState, type RosterRepairPlan } from "@/lib/view/rosterRepair";
 import { Button } from "./ui";
+import { Term } from "./Term";
 
 /**
  * Start the Season with an illegal roster (playtest 2, 2026-12-08, N1).
@@ -75,7 +76,7 @@ export function CutdownReview({
         </p>
       )}
       <p className="text-xs text-[var(--color-muted)]">
-        Released players pass waivers first; unclaimed ones may land on your practice squad.
+        Released players pass <Term k="waivers">waivers</Term> first; unclaimed ones may land on your <Term k="practiceSquad">practice squad</Term>.
       </p>
       {stale && (
         <p className="text-sm text-[var(--color-bad)]">The franchise changed. Close this and start the season again.</p>

@@ -85,7 +85,7 @@ export function Button({
 }
 
 export function Stat({ label, value, sub, tone }: {
-  label: string; value: ReactNode; sub?: ReactNode; tone?: "good" | "bad" | "warn";
+  label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "good" | "bad" | "warn";
 }) {
   const toneClass =
     tone === "good" ? "text-[var(--color-good)]"

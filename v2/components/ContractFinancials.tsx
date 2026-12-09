@@ -2,6 +2,15 @@ import { Contract, GameState } from "@/lib/core/types";
 import { formatMoney } from "@/lib/core/select";
 import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
 import { Cell, Row, Table } from "./ui";
+import { Term } from "./Term";
+import type { GlossaryKey } from "@/lib/view/glossary";
+
+/** Review-dialog rows that open a glossary definition. */
+const LINE_TERM: Record<string, GlossaryKey | undefined> = {
+  "Bonus still to charge": "signingBonus",
+  "Guaranteed left": "guarantees",
+  "Dead money if released now": "deadMoney",
+};
 
 /**
  * Before / after for one contract decision: value left, base, bonus, guarantees,
@@ -52,7 +61,7 @@ export function ContractFinancials({
         </Row>
         {lines.map(([label, x, y]) => (
           <Row key={label}>
-            <Cell align="left">{label}</Cell>
+            <Cell align="left">{LINE_TERM[label] ? <Term k={LINE_TERM[label]}>{label}</Term> : label}</Cell>
             <Cell>{money(x)}</Cell>
             <Cell>{money(y)}</Cell>
           </Row>

@@ -29,6 +29,7 @@ import {
   userScouts,
 } from "@/lib/core/scoutStaff";
 import { formatMoney } from "@/lib/core/select";
+import { Term } from "@/components/Term";
 import {
   Button, Card, Cell, Empty, Pill, Row, Stat, Table, TeamMark,
 } from "@/components/ui";
@@ -265,7 +266,7 @@ export default function StaffPage() {
           actions={<Pill tone={seatTone}>{job.firingEnabled ? cardSeat : "firing off"}</Pill>}
         >
           <div className="grid gap-2 sm:grid-cols-4 mb-3">
-            <Stat label="Patience" value={job.owner.patience.toFixed(2)} sub={patienceScaleLabel()} />
+            <Stat label={<Term k="ownerPatience">Patience</Term>} value={job.owner.patience.toFixed(2)} sub={patienceScaleLabel()} />
             <Stat
               label="Weighted wins"
               value={pace.weightedWins.toFixed(1)}

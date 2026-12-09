@@ -23,6 +23,7 @@ import {
 import { PRIVATE_VISIT_CAP } from "@/lib/core/scouting";
 import { Player, StaffBudget } from "@/lib/core/types";
 import { UNCOMMITTED_BUDGET_WARNING } from "@/lib/view/budgetLeave";
+import { Term } from "@/components/Term";
 import {
   Button, Card, Cell, cx, Empty, OvrBadge, Pill, PosBadge, Row, Stat, Table,
 } from "@/components/ui";
@@ -245,7 +246,7 @@ export default function FrontOfficePage() {
     <div className="space-y-4">
       <h1 className="sr-only">Front Office</h1>
       <Card
-        title="Staff Budget"
+        title={<Term k="staffBudget">Staff Budget</Term>}
         subtitle={`${STAFF_POINTS} points a season. Every club gets the same hundred — what separates you from them is where they go.`}
         actions={
           dirty ? (

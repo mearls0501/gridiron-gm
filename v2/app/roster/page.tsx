@@ -36,6 +36,7 @@ import {
 } from "@/lib/core/rosterStatus";
 import { rosterCapView } from "@/lib/view/rosterCap";
 import { screenCap, screenCapHit } from "@/lib/view/resignStep";
+import { Term } from "@/components/Term";
 import {
   Bar,
   Button,
@@ -254,7 +255,7 @@ export default function RosterPage() {
 
       {wire.length > 0 && desk && (
         <Card
-          title="Waivers"
+          title={<Term k="waivers">Waivers</Term>}
           subtitle={
             desk.rosterFull
               ? `${wire.length} on the wire · ${desk.toClaim} fits`
@@ -375,7 +376,7 @@ export default function RosterPage() {
 
       {clip.cutdown && (
         <Card
-          title="Cutdown"
+          title={<Term k="cutdown">Cutdown</Term>}
           subtitle={`${clip.label} camp roster — cut ${clip.overSeason} to reach the 53-man season roster`}
         >
           <p className="text-sm text-[var(--color-muted)]">
@@ -585,7 +586,7 @@ export default function RosterPage() {
       </Card>
 
       <Card
-        title="Injured Reserve"
+        title={<Term k="injuredReserve">Injured Reserve</Term>}
         subtitle={`${irList.length} on IR · does not count against ${clip.cap}`}
         padded={false}
       >
@@ -635,14 +636,14 @@ export default function RosterPage() {
       </Card>
 
       <Card
-        title="Practice Squad"
+        title={<Term k="practiceSquad">Practice Squad</Term>}
         subtitle={`${psList.length} of 16 · does not count against ${clip.cap}`}
         padded={false}
       >
         {psList.length === 0 ? (
           <Empty title="Practice squad is empty" hint="Place extras here after cutdown, or during the season, instead of only releasing them." />
         ) : (
-          <Table head={["Player", "Pos", "#", "OVR", "Elevations", ""]} cols={["key", "key", "sm", "key", "sm", "key"]} sticky="last">
+          <Table head={["Player", "Pos", "#", "OVR", <Term key="elev" k="elevation">Elevations</Term>, ""]} cols={["key", "key", "sm", "key", "sm", "key"]} sticky="last">
             {psList.map((p) => (
               <Row key={p.id}>
                 <Cell align="left"><PlayerLink p={p} className="font-medium" /></Cell>

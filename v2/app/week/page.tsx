@@ -20,6 +20,7 @@ import {
 import { presentNewsText } from "@/lib/view/draftYear";
 import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { userGameOutlook } from "@/lib/core/franchiseContext";
+import { Term } from "@/components/Term";
 import {
   AGGRESSION_AGGRESSIVE, AGGRESSION_CONSERVATIVE, PASS_LEAN_PASS, PASS_LEAN_RUN,
   callSheetView, setCallSheet,
@@ -316,7 +317,7 @@ export default function WeekPage() {
           const shown = showAllInactives ? actives : shortList;
           return (
             <Card
-              title="Gameday Inactives"
+              title={<Term k="gamedayInactives">Gameday Inactives</Term>}
               subtitle={`${gameday.cap} actives this week${gameday.eightOl ? ` · 8 OL (${gameday.ol})` : ` · ${gameday.ol} OL`} · sit at least ${gameday.need}. Injured on the 53 already count.`}
               padded={false}
               actions={
