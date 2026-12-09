@@ -5,7 +5,7 @@
  * Covers: column priority for phone tables and the scroll cue; the shared
  * phase action (hub, This Week, Season Review) and where the postseason card
  * goes in the offseason; Season Review in the nav; routine ledger rows
- * folded into one line per season.
+ * folded into one line per season; the first hub's "Start here" steps.
  *
  * Run: npx tsx lib/view/mobileFlow.test.ts
  */
@@ -15,6 +15,7 @@ import { newGame } from "../core/newGame";
 import { OFFSEASON_STEPS } from "../core/offseason";
 import { phaseActionPlan, postseasonCardMode, seasonReviewInNav } from "./phaseAction";
 import { groupLedgerRows, presentLedger, type LedgerRowView } from "./ledger";
+import { firstHubSteps, SCOUTING_CALENDAR_HELP } from "./firstHub";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -169,6 +170,35 @@ test("presentLedger flags only the game's gameday rows as routine", () => {
   const byText = new Map(view.rows.map((r) => [r.group, r.routine]));
   assert.equal(byText.get("gameday"), true);
   assert.equal(byText.get("roster"), false);
+});
+
+// ---------------------------------------------------------------------------
+// 10. First hub: a short, non-urgent "Start here"
+// ---------------------------------------------------------------------------
+
+test("a new franchise's preseason hub lists where to look first", () => {
+  const steps = firstHubSteps(base);
+  assert.ok(steps);
+  assert.ok(steps.length >= 3 && steps.length <= 5, "short");
+  assert.deepEqual(steps.slice(0, 2).map((s) => s.href), ["/roster", "/depth-chart"]);
+  for (const s of steps) assert.ok(s.label && s.detail, "every step says what and why");
+});
+
+test("Start here leaves once a season is archived or the season starts", () => {
+  const later = structuredClone(base);
+  later.history = [{ season: later.season } as (typeof later.history)[number]];
+  assert.equal(firstHubSteps(later), null, "second preseason");
+  const started = structuredClone(base);
+  started.phase = "regular";
+  assert.equal(firstHubSteps(started), null, "week 1");
+});
+
+test("the scouting calendar note is explained in plain words", () => {
+  const text = SCOUTING_CALENDAR_HELP.join(" ");
+  assert.match(text, /windows/);
+  assert.match(text, /30 private visits/);
+  assert.match(text, /two-study/);
+  assert.match(text, /not urgent|None of it is urgent/);
 });
 
 console.log(`mobileFlow: ${passed} passed`);

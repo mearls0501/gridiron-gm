@@ -9,7 +9,8 @@ import { tradeWindowOpen } from "@/lib/core/trades";
 import {
   demandEndingsNow, demandLevers, holdoutPauseNote, reportedThisWeek, splitInbox, weeklyDemands, type WeeklyDemand,
 } from "@/lib/view/weeklyAttention";
-import { Card, Empty, cx } from "@/components/ui";
+import { Card, Empty, Help, cx } from "@/components/ui";
+import { SCOUTING_CALENDAR_HELP } from "@/lib/view/firstHub";
 import { ContractProposalButton } from "./ContractProposalButton";
 
 /**
@@ -131,6 +132,9 @@ function CalendarRows({ items }: { items: ActionItem[] }) {
     <div className="border-t border-[var(--color-line-soft)]" data-inbox-calendar>
       <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]">Scouting calendar · not urgent</h3>
       <ActionRows items={items} quiet />
+      <Help label="What the scouting calendar means" className="px-4 pb-3">
+        {SCOUTING_CALENDAR_HELP.map((line) => <p key={line}>{line}</p>)}
+      </Help>
     </div>
   );
 }

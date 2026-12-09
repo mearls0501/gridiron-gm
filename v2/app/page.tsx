@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { claimableWaivers } from "@/lib/view/waiverDesk";
 import { offseasonPhaseCopy } from "@/lib/view/phaseCopy";
@@ -15,6 +15,7 @@ import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/sea
 import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { PhaseAction } from "@/components/PhaseAction";
 import { postseasonCardMode } from "@/lib/view/phaseAction";
+import { firstHubSteps } from "@/lib/view/firstHub";
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
   applyFifthYearOption, applyFranchiseTag, clubFranchiseTaggedPlayer,
@@ -61,6 +62,12 @@ export default function Hub() {
   const simLabel = useGame((s) => s.simLabel);
   const [carouselAll, setCarouselAll] = useState(false);
   const [resignOvrDesc, setResignOvrDesc] = useState(true);
+  const [startHidden, setStartHidden] = useState(false);
+  const saveId = state?.id;
+  useEffect(() => {
+    if (!saveId) return;
+    try { setStartHidden(window.localStorage.getItem(`gg-start-here-hidden:${saveId}`) === "1"); } catch { /* storage blocked */ }
+  }, [saveId]);
 
   const derived = useMemo(() => {
     if (!state) return null;
@@ -105,6 +112,11 @@ export default function Hub() {
   const resignWalk = hubResignWalkWarning(state);
   const firing = seasonReviewFiringWarning(state);
   const postseasonMode = postseasonCardMode(state.phase);
+  const startSteps = firstHubSteps(state);
+  const hideStart = () => {
+    setStartHidden(true);
+    try { window.localStorage.setItem(`gg-start-here-hidden:${state.id}`, "1"); } catch { /* storage blocked: hide for this visit */ }
+  };
 
   return (
     <div className="space-y-4">
@@ -170,6 +182,35 @@ export default function Hub() {
           </div>
         )}
       </Card>
+
+      {startSteps && !startHidden && (
+        <Card
+          title="Start here"
+          subtitle="A new front office. Nothing below is urgent; look around, then start the season when you are ready."
+          actions={
+            <Button size="sm" variant="ghost" onClick={hideStart}>Hide</Button>
+          }
+          padded={false}
+        >
+          <ol className="divide-y divide-[var(--color-line-soft)]" data-start-here>
+            {startSteps.map((step, i) => (
+              <li key={step.href}>
+                <Link
+                  href={step.href}
+                  className="flex items-start gap-3 px-4 py-2.5 hover:bg-[var(--color-surface-2)] transition-colors"
+                >
+                  <span className="text-xs tnum text-[var(--color-faint)] w-4 shrink-0 mt-0.5">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{step.label}</span>
+                    <span className="block text-xs text-[var(--color-muted)]">{step.detail}</span>
+                  </span>
+                  <span className="text-xs text-[var(--color-faint)] shrink-0" aria-hidden>→</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
 
       {/* The phase action leads; the playoff result follows it (one line at Season Review, gone after). */}
       {postseasonMode !== "none" && <PostseasonStatus state={state} compact={postseasonMode === "compact"} />}
