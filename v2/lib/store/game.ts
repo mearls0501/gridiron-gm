@@ -16,6 +16,7 @@ import {
   saveFailureMessage,
   restoreBackup,
   setLastSaveId,
+  type SaveSummary,
 } from "./save";
 import { createSaveQueue } from "./saveQueue";
 import { browserTabLockDeps, createTabLock, type ReadOnlyReason, type TabLock, type TabLockStatus } from "./tabLock";
@@ -227,7 +228,8 @@ interface Store {
   startNew: (opts: NewGameOptions) => Promise<void>;
   load: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  saves: () => Promise<GameState[]>;
+  /** List rows only; see `listSaves` for `onProgress`. */
+  saves: (onProgress?: (rows: SaveSummary[]) => void) => Promise<SaveSummary[]>;
   /** Write the live franchise now (through the queue). */
   saveNow: () => Promise<void>;
   /** Take the franchise over from another tab, then reread it from disk. */
@@ -513,7 +515,7 @@ export const useGame = create<Store>((set, get) => ({
     set({ rev: get().rev + 1 });
   },
 
-  saves: () => listSaves(),
+  saves: (onProgress) => listSaves(onProgress),
 
   async saveNow() {
     const s = get().state;

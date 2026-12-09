@@ -137,7 +137,7 @@ export function encodeSave(state: GameState): EncodedSave {
 /**
  * Rehydrates `raw` in place. Runs the versioned migrations first (a document
  * without `saveVersion` is version 1) and strips the field, so every reader —
- * `loadGame`, `importSave`, `listSaves` — gets the same normalised shape.
+ * `loadGame`, `importSave`, `exportStoredSave` — gets the same normalised shape.
  */
 export function decodeSave(raw: EncodedSave): GameState {
   migrateSave(raw);

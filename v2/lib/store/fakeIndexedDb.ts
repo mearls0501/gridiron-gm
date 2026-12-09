@@ -7,6 +7,12 @@
  * handler, `oncomplete` fires once every request has settled, and a failed
  * request aborts the whole transaction so none of its writes land (a
  * transaction is all-or-nothing, which is what makes the backup slot safe).
+ *
+ * It also models the open/upgrade handshake: the database has a version, an
+ * `open` at a higher one fires `onupgradeneeded` (where the store may create
+ * object stores), and an `open` at a lower one fails with `VersionError`, as a
+ * browser does. By default it starts at version 1 with `saves` and `meta`,
+ * the database the shipped build has been creating.
  */
 
 type Row = unknown;
@@ -16,19 +22,47 @@ export interface FakeIndexedDb {
   stores: FakeStores;
   /** Every write that reached a committed transaction, in order. */
   log: string[];
+  /** The writes of each committed transaction, one entry per transaction. */
+  commits: string[][];
+  /** Every read request (`get saves <key>`, `getAllKeys meta`), in order. */
+  reads: string[];
+  /** The version each `open` asked for, in order. */
+  opens: number[];
+  /** The database's current version. */
+  version(): number;
   /** Make the next `put`/`add` into `store` fail with this DOMException name. */
   failNextWrite(store: string, name: string): void;
   install(): void;
   uninstall(): void;
 }
 
-export function createFakeIndexedDb(storeNames: readonly string[] = ["saves", "meta"]): FakeIndexedDb {
+export interface FakeIndexedDbOptions {
+  /** The version the database is already at (0: it does not exist yet). */
+  version?: number;
+}
+
+export function createFakeIndexedDb(
+  storeNames: readonly string[] = ["saves", "meta"],
+  opts: FakeIndexedDbOptions = {},
+): FakeIndexedDb {
   const stores: FakeStores = new Map(storeNames.map((n) => [n, new Map()]));
   const log: string[] = [];
+  const commits: string[][] = [];
+  const reads: string[] = [];
+  const opens: number[] = [];
+  let version = opts.version ?? 1;
   const failing = new Map<string, string>();
   const original = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
 
   const db = {
+    objectStoreNames: {
+      contains: (name: string) => stores.has(name),
+    },
+    createObjectStore(name: string) {
+      if (stores.has(name)) throw new DOMException(`Store ${name} exists`, "ConstraintError");
+      stores.set(name, new Map());
+      return {};
+    },
     onversionchange: null as unknown,
     onclose: null as unknown,
     close() {},
@@ -87,8 +121,14 @@ export function createFakeIndexedDb(storeNames: readonly string[] = ["saves", "m
               return id;
             });
           return {
-            get: (key: IDBValidKey) => request(() => structuredClone(read(key))),
-            getAllKeys: () => request(() => keys()),
+            get: (key: IDBValidKey) => request(() => {
+              reads.push(`get ${name} ${String(key)}`);
+              return structuredClone(read(key));
+            }),
+            getAllKeys: () => request(() => {
+              reads.push(`getAllKeys ${name}`);
+              return keys();
+            }),
             delete: (key: IDBValidKey) => request(() => {
               overlay.set(key, DELETED);
               pendingLog.push(`delete ${name} ${String(key)}`);
@@ -114,6 +154,7 @@ export function createFakeIndexedDb(storeNames: readonly string[] = ["saves", "m
             }
           }
           log.push(...pendingLog);
+          if (pendingLog.length) commits.push([...pendingLog]);
           t.oncomplete?.(new Event("complete"));
         }));
       };
@@ -143,10 +184,21 @@ export function createFakeIndexedDb(storeNames: readonly string[] = ["saves", "m
     },
   };
 
-  function openRequest(): IDBOpenDBRequest {
+  function openRequest(_name: string, requested?: number): IDBOpenDBRequest {
     const req = {} as IDBOpenDBRequest;
+    const want = requested ?? Math.max(version, 1);
+    opens.push(want);
     queueMicrotask(() => {
+      if (want < version) {
+        Object.assign(req, { error: new DOMException("The requested version is less than the existing version.", "VersionError") });
+        req.onerror?.call(req, new Event("error"));
+        return;
+      }
       Object.assign(req, { result: db });
+      if (want > version) {
+        version = want;
+        req.onupgradeneeded?.call(req, new Event("upgradeneeded") as IDBVersionChangeEvent);
+      }
       req.onsuccess?.call(req, new Event("success"));
     });
     return req;
@@ -155,6 +207,10 @@ export function createFakeIndexedDb(storeNames: readonly string[] = ["saves", "m
   return {
     stores,
     log,
+    commits,
+    reads,
+    opens,
+    version: () => version,
     failNextWrite(store, name) {
       failing.set(store, name);
     },

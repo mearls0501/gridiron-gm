@@ -4,9 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { FRANCHISES, DIVISIONS, divisionName } from "@/lib/core/names";
-import { GameState } from "@/lib/core/types";
 import { Button, Card, cx } from "./ui";
-import { importSave } from "@/lib/store/save";
+import { importSave, type SaveSummary } from "@/lib/store/save";
 import { PRIVACY_LINE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
 
 /**
@@ -17,7 +16,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   const { startNew, load, saves, busy, error } = useGame();
   const [teamId, setTeamId] = useState(0);
   const [name, setName] = useState("My Franchise");
-  const [existing, setExisting] = useState<GameState[]>([]);
+  const [existing, setExisting] = useState<SaveSummary[]>([]);
   const [importing, setImporting] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [seedText, setSeedText] = useState("");
@@ -31,12 +30,21 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
     : undefined;
   const seedInvalid = seedText.trim().length > 0 && parsedSeed === undefined;
 
+  // Summary rows only (see `listSaves`): the picker never decodes a save.
   useEffect(() => {
-    void saves().then(setExisting);
+    let dead = false;
+    const show = (rows: SaveSummary[]) => {
+      if (!dead) setExisting(rows);
+    };
+    saves(show).then(show, () => show([]));
+    return () => {
+      dead = true;
+    };
   }, [saves]);
   // Same guard as the Saves page: a save whose club can't be read is
   // skipped rather than crashing the picker (the crash screen's way out).
-  const readable = existing.filter((s) => s.teams?.[s.userTeamId]);
+  // An older save still being summarised shows as a placeholder.
+  const readable = existing.filter((s) => s.team || s.pending);
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
@@ -63,23 +71,26 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
                   <button
                     key={s.id}
                     onClick={() => void load(s.id).then(onDone)}
+                    aria-busy={s.pending ? true : undefined}
                     className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] transition-colors text-left cursor-pointer"
                   >
                     <span
                       className="w-8 h-8 rounded flex items-center justify-center text-[11px] font-bold shrink-0"
-                      style={{ background: s.teams[s.userTeamId].primary, color: s.teams[s.userTeamId].secondary }}
+                      style={s.team ? { background: s.team.primary, color: s.team.secondary } : undefined}
                     >
-                      {s.teams[s.userTeamId].abbr}
+                      {s.team?.abbr ?? ""}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium truncate">{s.name}</span>
                       <span className="block text-xs text-[var(--color-muted)] tnum">
-                        {s.teams[s.userTeamId].city} {s.teams[s.userTeamId].name} · {s.season}
+                        {s.team ? `${s.team.city} ${s.team.name} · ${s.season}` : "Older save: reading its details once…"}
                       </span>
                     </span>
-                    <span className="text-xs text-[var(--color-faint)] shrink-0">
-                      {new Date(s.updatedAt).toLocaleDateString()}
-                    </span>
+                    {s.team && (
+                      <span className="text-xs text-[var(--color-faint)] shrink-0">
+                        {new Date(s.updatedAt).toLocaleDateString()}
+                      </span>
+                    )}
                   </button>
                 ))}
             </div>
