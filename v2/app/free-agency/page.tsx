@@ -669,7 +669,7 @@ export default function FreeAgencyPage() {
           ref={reviewDialog}
           onCancel={() => setReview(null)}
           aria-labelledby="fa-review-title"
-          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto space-y-4 text-left whitespace-normal"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h overflow-y-auto space-y-4 text-left whitespace-normal"
         >
           <h2 id="fa-review-title" className="font-semibold">
             Review {review.plan.bidding ? "bid" : "signing"} · {review.name}

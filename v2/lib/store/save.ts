@@ -86,16 +86,62 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+/**
+ * One connection per page, reopened if the browser closes it. Opening a
+ * connection for every write added a round trip before the write could even
+ * start, and that is time a reload can land in. Keyed on the factory so a
+ * test that swaps `indexedDB` out gets a fresh connection.
+ */
+let cached: { factory: IDBFactory | undefined; db: Promise<IDBDatabase> } | null = null;
+
+function connection(): Promise<IDBDatabase> {
+  const factory = typeof indexedDB === "undefined" ? undefined : indexedDB;
+  if (cached && cached.factory === factory) return cached.db;
+  const entry = {
+    factory,
+    db: openDb().then(
+      (db) => {
+        const drop = () => {
+          if (cached === entry) cached = null;
+        };
+        // A newer build upgrading the database, or the browser clearing site
+        // data: let go so the other side is not blocked, reopen next time.
+        db.onversionchange = () => {
+          drop();
+          db.close();
+        };
+        db.onclose = drop;
+        return db;
+      },
+      (err) => {
+        if (cached === entry) cached = null;
+        throw err;
+      },
+    ),
+  };
+  cached = entry;
+  return entry.db;
+}
+
+/** Run `fn` with a live connection, reopening once if the cached one has closed. */
+async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await connection();
+  try {
+    return await fn(db);
+  } catch (err) {
+    if (err instanceof Error && err.name === "InvalidStateError" && cached) {
+      cached = null;
+      return fn(await connection());
+    }
+    throw err;
+  }
+}
+
 function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return openDb().then(
+  return withDb(
     (db) =>
       new Promise<T>((resolve, reject) => {
         let settled = false;
-        const ok = (value: T) => {
-          if (settled) return;
-          settled = true;
-          resolve(value);
-        };
         const fail = (err: unknown) => {
           if (settled) return;
           settled = true;
@@ -108,16 +154,32 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
           req = fn(t.objectStore(store));
         } catch (err) {
           // put()/add() can throw synchronously (quota, clone); keep the name.
-          db.close();
           fail(err);
           return;
         }
-        req.onsuccess = () => ok(req.result);
+        let value: T;
+        req.onsuccess = () => {
+          value = req.result;
+          // Reads settle now; a write is not durable until the transaction commits.
+          if (mode === "readonly" && !settled) {
+            settled = true;
+            resolve(value);
+          }
+        };
         req.onerror = () => fail(req.error ?? new Error("Save operation failed."));
-        t.onabort = () => fail(t.error ?? new Error("Save operation failed."));
-        t.oncomplete = () => db.close();
+        t.onabort = () => fail(t.error ?? req.error ?? new Error("Save operation failed."));
+        t.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve(value);
+        };
       })
   );
+}
+
+/** Meta key of a franchise's backup slot: the save as it was before the last write. */
+export function backupKey(id: string): string {
+  return `backup:${id}`;
 }
 
 /**
@@ -144,19 +206,91 @@ export interface SaveSummary {
   updatedAt: number;
 }
 
-async function writeGame(state: GameState, insert: boolean): Promise<void> {
+/**
+ * Write one franchise in a single transaction:
+ *
+ *   1. read the copy on disk,
+ *   2. keep it in the backup slot (`meta`, `backup:<id>`),
+ *   3. replace the main copy,
+ *   4. remember it as the last-opened franchise.
+ *
+ * Requests in one transaction run in order and commit together, so the
+ * backup is written before the main copy is replaced, and a write that fails
+ * part way leaves both exactly as they were. One slot per franchise: each
+ * write replaces the previous backup (saves run 6–20 MB).
+ *
+ * `keepBackup` leaves the slot alone. The store passes it after an action
+ * threw half way, so the save from before that action survives the writes
+ * that follow it.
+ */
+function writeDocument(id: string, document: EncodedSave, insert: boolean, keepBackup: boolean): Promise<void> {
+  return withDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        let failure: unknown = null;
+        let t: IDBTransaction;
+        try {
+          t = db.transaction([STORE, META], "readwrite");
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        const saves = t.objectStore(STORE);
+        const meta = t.objectStore(META);
+        const replace = () => {
+          try {
+            const req = insert ? saves.add(document) : saves.put(document);
+            req.onerror = () => {
+              failure = req.error;
+            };
+            meta.put(id, "lastSaveId");
+            // Ask for the commit now rather than when the event loop drains.
+            (t as IDBTransaction & { commit?: () => void }).commit?.();
+          } catch (err) {
+            // put()/add() can throw synchronously (quota, clone); keep the name.
+            failure = err;
+            try {
+              t.abort();
+            } catch {
+              // Already finished.
+            }
+          }
+        };
+        if (insert || keepBackup) {
+          replace();
+        } else {
+          const previous = saves.get(id);
+          previous.onsuccess = () => {
+            if (previous.result) meta.put(previous.result, backupKey(id));
+            replace();
+          };
+        }
+        t.oncomplete = () => resolve();
+        t.onabort = () => {
+          const err = failure ?? t.error;
+          reject(err instanceof Error ? err : new Error("Save operation failed."));
+        };
+      })
+  );
+}
+
+async function writeGame(state: GameState, insert: boolean, keepBackup = false): Promise<void> {
   ensureCoaches(state);
   ensureOwners(state);
   state.updatedAt = Date.now();
   // The JSON round trip is still here on purpose: it strips anything the
   // structured-clone algorithm would choke on before it reaches the store.
   const document = JSON.parse(JSON.stringify(encodeSave(state)));
-  await tx(STORE, "readwrite", (s) => insert ? s.add(document) : s.put(document));
-  await tx(META, "readwrite", (s) => s.put(state.id, "lastSaveId"));
+  await writeDocument(state.id, document, insert, keepBackup);
 }
 
-export async function saveGame(state: GameState): Promise<void> {
-  await writeGame(state, false);
+export interface SaveGameOptions {
+  /** Leave the backup slot as it is (see `writeDocument`). */
+  keepBackup?: boolean;
+}
+
+export async function saveGame(state: GameState, opts: SaveGameOptions = {}): Promise<void> {
+  await writeGame(state, false, opts.keepBackup === true);
 }
 
 /** Storage identity is independent of the deterministic league seed. */
@@ -169,6 +303,87 @@ export async function createSave(state: GameState): Promise<void> {
     state.id = previousId;
     throw error;
   }
+}
+
+/** Mark a franchise as the one to reopen, without rewriting it. */
+export async function setLastSaveId(id: string): Promise<void> {
+  await tx(META, "readwrite", (s) => s.put(id, "lastSaveId"));
+}
+
+/** What the backup slot holds, without decoding the whole save. */
+export interface BackupSummary {
+  id: string;
+  name: string;
+  season: number | null;
+  phase: string | null;
+  week: number | null;
+  updatedAt: number | null;
+}
+
+function summarise(raw: EncodedSave, id: string): BackupSummary {
+  const r = raw as unknown as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return {
+    id,
+    name: typeof r.name === "string" ? r.name : "Franchise",
+    season: num(r.season),
+    phase: typeof r.phase === "string" ? r.phase : null,
+    week: num(r.week),
+    updatedAt: num(r.updatedAt),
+  };
+}
+
+export async function readBackupSummary(id: string): Promise<BackupSummary | null> {
+  const raw = await tx<EncodedSave | undefined>(META, "readonly", (s) => s.get(backupKey(id)));
+  return raw ? summarise(raw, id) : null;
+}
+
+/**
+ * Put the backup back as the main save. The two swap in one transaction, so
+ * the copy being replaced becomes the new backup and a restore can itself be
+ * undone. Resolves false when there is no backup. The caller must stop any
+ * pending write first, or it would land on top of the restored copy.
+ */
+export async function restoreBackup(id: string): Promise<boolean> {
+  return withDb(
+    (db) =>
+      new Promise<boolean>((resolve, reject) => {
+        let restored = false;
+        let failure: unknown = null;
+        let t: IDBTransaction;
+        try {
+          t = db.transaction([STORE, META], "readwrite");
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        const saves = t.objectStore(STORE);
+        const meta = t.objectStore(META);
+        const backup = meta.get(backupKey(id));
+        backup.onsuccess = () => {
+          const doc = backup.result as (EncodedSave & { id?: unknown }) | undefined;
+          if (!doc || doc.id !== id) return;
+          const current = saves.get(id);
+          current.onsuccess = () => {
+            try {
+              if (current.result) meta.put(current.result, backupKey(id));
+              else meta.delete(backupKey(id));
+              saves.put(doc);
+              meta.put(id, "lastSaveId");
+              restored = true;
+            } catch (err) {
+              failure = err;
+              t.abort();
+            }
+          };
+        };
+        t.oncomplete = () => resolve(restored);
+        t.onabort = () => {
+          const err = failure ?? t.error;
+          reject(err instanceof Error ? err : new Error("Could not restore the previous save."));
+        };
+      })
+  );
 }
 
 export async function loadGame(id: string): Promise<GameState | null> {
@@ -197,6 +412,8 @@ export async function listSaves(): Promise<GameState[]> {
 
 export async function deleteSave(id: string): Promise<void> {
   await tx(STORE, "readwrite", (s) => s.delete(id));
+  // The backup goes with it: one slot per franchise, none for a deleted one.
+  await tx(META, "readwrite", (s) => s.delete(backupKey(id)));
 }
 
 export async function lastSaveId(): Promise<string | null> {

@@ -14,6 +14,7 @@ import { seasonReviewInNav } from "@/lib/view/phaseAction";
 import { installErrorCapture } from "@/lib/view/bugReport";
 import { cx, TeamMark } from "./ui";
 import { NewGameScreen } from "./NewGameScreen";
+import { ReadOnlyBanner, useSaveGuard } from "./SaveGuard";
 
 // Module scope, not an effect: a crash in the shell's first render happens
 // before any effect runs, and the bug report should still carry it.
@@ -98,6 +99,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [navOpen, setNavOpen] = useState(false);
+  useSaveGuard();
 
   useEffect(() => {
     void bootstrap();
@@ -255,6 +257,7 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
+      <ReadOnlyBanner />
 
       <main className="max-w-[1400px] mx-auto px-4 py-5 animate-in">{children}</main>
 

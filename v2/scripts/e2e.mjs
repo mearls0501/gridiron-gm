@@ -198,13 +198,18 @@ async function main() {
       recordOneLine: !!record && record.getClientRects().length === 1,
       recordNowrap: !!record && getComputedStyle(record).whiteSpace === "nowrap",
       scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
     };
   });
   if (!phone.menuVisible) fail("phone nav @390: Menu button is not visible");
   else if (!phone.barHidden) fail("phone nav @390: the desktop bar is still showing");
   else if (!phone.recordOneLine || !phone.recordNowrap || !phone.recordText) {
     fail(`phone nav @390: record is not one line (${phone.recordText})`);
-  } else if (phone.scrollWidth !== 390) fail(`hub @390 scrollWidth ${phone.scrollWidth}`);
+  } else if (phone.scrollWidth > phone.clientWidth) {
+    // Desktop WebKit keeps 10px for a scrollbar, so the page can be narrower
+    // than 390. What matters is that it does not scroll sideways.
+    fail(`hub @390 scrolls horizontally (scrollWidth ${phone.scrollWidth} > clientWidth ${phone.clientWidth})`);
+  }
   else console.log(`  ok    phone nav collapsed at 390px, record "${phone.recordText}" on one line`);
   await page.getByRole("button", { name: /^Menu$/ }).click();
   await page.waitForTimeout(150);
@@ -213,16 +218,21 @@ async function main() {
     if (!menu || getComputedStyle(menu).display === "none") return ["menu did not open"];
     const found = [...menu.querySelectorAll("a")].map((a) => a.textContent.trim());
     const missing = labels.filter((l) => !found.includes(l)).map((l) => `missing ${l}`);
-    const wide = document.documentElement.scrollWidth !== 390 ? [`scrollWidth ${document.documentElement.scrollWidth}`] : [];
+    const { scrollWidth, clientWidth } = document.documentElement;
+    const wide = scrollWidth > clientWidth ? [`scrolls horizontally (scrollWidth ${scrollWidth} > clientWidth ${clientWidth})`] : [];
     return [...missing, ...wide];
   }, NAV_LABELS);
   if (opened.length) fail(`phone menu @390: ${opened.join(", ")}`);
   else console.log("  ok    phone menu lists every nav label at 390px");
   await page.goto(BASE + "/stats", { waitUntil: "networkidle" });
   await page.waitForTimeout(300);
-  const statsWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-  if (statsWidth !== 390) fail(`/stats @390 scrollWidth ${statsWidth}`);
-  else console.log("  ok    /stats scrollWidth is 390 at 390px");
+  const statsWidth = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  if (statsWidth.scroll > statsWidth.client) {
+    fail(`/stats @390 scrolls horizontally (scrollWidth ${statsWidth.scroll} > clientWidth ${statsWidth.client})`);
+  } else console.log("  ok    /stats does not scroll horizontally at 390px");
   await page.setViewportSize({ width: 1440, height: 900 });
 
   const report = {

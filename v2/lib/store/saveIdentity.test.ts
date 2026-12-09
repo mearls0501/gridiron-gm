@@ -1,56 +1,14 @@
 import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
+import { createFakeIndexedDb } from "./fakeIndexedDb";
 import { createSave, importSave, listSaves, loadGame, saveFailureMessage, saveGame } from "./save";
 
 // The storage contract used here is also exercised against real IndexedDB in the browser.
-const stores = new Map<string, Map<IDBValidKey, unknown>>([
-  ["saves", new Map()], ["meta", new Map()],
-]);
+const fakeDb = createFakeIndexedDb();
 const originalDb = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
 const originalClock = Date.now;
 const originalUuid = crypto.randomUUID;
-function request(action: () => unknown): IDBRequest {
-  const req = {} as IDBRequest;
-  queueMicrotask(() => {
-    try {
-      Object.assign(req, { result: action() });
-      req.onsuccess?.call(req, new Event("success"));
-    } catch (error) {
-      Object.assign(req, { error });
-      req.onerror?.call(req, new Event("error"));
-    }
-  });
-  return req;
-}
-const db = {
-  close() {},
-  transaction(name: string) {
-    const data = stores.get(name)!;
-    return {
-      objectStore() {
-        const keyOf = (value: { id?: string }, key?: IDBValidKey) => key ?? value.id!;
-        return {
-          get: (key: IDBValidKey) => request(() => structuredClone(data.get(key))),
-          getAllKeys: () => request(() => [...data.keys()]),
-          put: (value: { id?: string }, key?: IDBValidKey) => request(() => {
-            const id = keyOf(value, key);
-            data.set(id, structuredClone(value));
-            return id;
-          }),
-          add: (value: { id?: string }) => request(() => {
-            const id = keyOf(value);
-            if (data.has(id)) throw new DOMException("Key already exists", "ConstraintError");
-            data.set(id, structuredClone(value));
-            return id;
-          }),
-        };
-      },
-    };
-  },
-};
-Object.defineProperty(globalThis, "indexedDB", {
-  configurable: true, value: { open: () => request(() => db) },
-});
+fakeDb.install();
 Date.now = () => 1_760_000_000_000;
 
 async function main() {

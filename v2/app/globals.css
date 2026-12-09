@@ -59,6 +59,17 @@ html, body {
 @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .animate-up { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
 
+/*
+ * Review dialogs. 85vh on iOS Safari is measured with the toolbar hidden, so
+ * a tall dialog's Confirm button could sit under the toolbar. dvh follows the
+ * toolbar; browsers without it keep the vh value. (@supports, not two
+ * declarations: the CSS minifier folds those into the dvh one alone.)
+ */
+.dialog-h { max-height: 85vh; }
+@supports (height: 100dvh) {
+  .dialog-h { max-height: 85dvh; }
+}
+
 /* Pin checkbox paint to the CSS box — native widgets can miss the hit target. */
 input[type="checkbox"] {
   -webkit-appearance: none;

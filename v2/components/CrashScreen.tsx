@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { downloadBugReport, exportRawLastSave, forgetLastSave } from "@/lib/store/save";
+import {
+  downloadBugReport,
+  exportRawLastSave,
+  forgetLastSave,
+  lastSaveId,
+  readBackupSummary,
+  type BackupSummary,
+} from "@/lib/store/save";
+import { describeBackup } from "./backupLabel";
 import { buildLabel, recordError } from "@/lib/view/bugReport";
 
 /**
@@ -15,6 +23,8 @@ import { buildLabel, recordError } from "@/lib/view/bugReport";
  */
 export function CrashScreen({ error, reset }: { error: Error & { digest?: string }; reset?: () => void }) {
   const [status, setStatus] = useState<string | null>(null);
+  /** The backup offered for restore, once the player has asked for it. */
+  const [backup, setBackup] = useState<BackupSummary | null>(null);
 
   useEffect(() => {
     recordError("boundary", [error], typeof window === "undefined" ? "" : window.location.pathname);
@@ -64,6 +74,20 @@ export function CrashScreen({ error, reset }: { error: Error & { digest?: string
             type="button"
             className={btn}
             onClick={() =>
+              run("Looking for the previous save", async () => {
+                const id = useGame.getState().state?.id ?? (await lastSaveId());
+                const found = id ? await readBackupSummary(id) : null;
+                if (!found) throw new Error("There is no previous save for this franchise.");
+                setBackup(found);
+              })
+            }
+          >
+            Restore Previous Save
+          </button>
+          <button
+            type="button"
+            className={btn}
+            onClick={() =>
               run("Opening the franchise list", async () => {
                 await forgetLastSave();
                 window.location.assign("/");
@@ -73,6 +97,38 @@ export function CrashScreen({ error, reset }: { error: Error & { digest?: string
             Open a Different Franchise
           </button>
         </div>
+        {backup && (
+          <div className="rounded-lg border border-[var(--color-line)] p-3 space-y-2" data-restore-confirm>
+            <p className="text-sm">
+              Go back to the save from {describeBackup(backup)}? The save that crashed becomes the backup, so you can undo this.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className={btn}
+                onClick={() =>
+                  run("Restoring", async () => {
+                    const ok = await useGame.getState().restorePrevious(backup.id);
+                    if (!ok) {
+                      throw new Error(
+                        useGame.getState().readOnly
+                          ? "This franchise is open in another tab. Restore it from there."
+                          : "There is no previous save for this franchise.",
+                      );
+                    }
+                    // Start clean from the restored copy.
+                    window.location.assign("/");
+                  })
+                }
+              >
+                Restore It
+              </button>
+              <button type="button" className={btn} onClick={() => setBackup(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         {status && <p className="text-xs text-[var(--color-muted)]" role="status">{status}</p>}
         <p className="text-xs text-[var(--color-faint)]">
           The bug report holds this save, the game version and the recent errors. It stays on your device until you send it.

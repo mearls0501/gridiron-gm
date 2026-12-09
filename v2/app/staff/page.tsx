@@ -395,7 +395,7 @@ export default function StaffPage() {
           ref={reviewDialog}
           onCancel={() => setReview(null)}
           aria-labelledby="coach-review-title"
-          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-4xl max-h-[85vh] overflow-y-auto space-y-4 text-left whitespace-normal"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-4xl dialog-h overflow-y-auto space-y-4 text-left whitespace-normal"
         >
           <h2 id="coach-review-title" className="font-semibold">
             {review.plan.hired
