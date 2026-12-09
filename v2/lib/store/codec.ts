@@ -4,6 +4,7 @@ import {
 import {
   blankPlayerGameStat, blankSeasonLine, blankTeamGameStats,
 } from "../core/season/stats";
+import { migrateSave, SAVE_VERSION, SAVE_VERSION_KEY } from "./migrations";
 
 /**
  * Save codec: sparse stat rows.
@@ -117,6 +118,10 @@ function decodeBoxScore(raw: unknown): BoxScore {
  */
 export type EncodedSave = Record<string, unknown>;
 
+/**
+ * The document written to IndexedDB and to an exported file. It carries
+ * `saveVersion` (see `migrations.ts`); the live state never does.
+ */
 export function encodeSave(state: GameState): EncodedSave {
   return {
     ...state,
@@ -125,10 +130,18 @@ export function encodeSave(state: GameState): EncodedSave {
       ...g,
       boxScore: g.boxScore ? encodeBoxScore(g.boxScore) : null,
     })),
+    [SAVE_VERSION_KEY]: SAVE_VERSION,
   };
 }
 
+/**
+ * Rehydrates `raw` in place. Runs the versioned migrations first (a document
+ * without `saveVersion` is version 1) and strips the field, so every reader —
+ * `loadGame`, `importSave`, `listSaves` — gets the same normalised shape.
+ */
 export function decodeSave(raw: EncodedSave): GameState {
+  migrateSave(raw);
+  delete raw[SAVE_VERSION_KEY];
   const state = raw as unknown as GameState;
   for (const p of state.players ?? []) {
     p.stats = (p.stats ?? []).map(decodeSeasonLine);

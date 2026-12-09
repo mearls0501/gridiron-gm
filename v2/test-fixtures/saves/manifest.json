@@ -1,0 +1,419 @@
+{
+ "generated-2026-12-08.jsonl.br": [
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-camp-wk1",
+   "bytes": 6989119,
+   "sha256": "6679aa55db00749671d07068fb13d1acb973ad6d441a389219b44a2403159e40"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-cutdown",
+   "bytes": 6876302,
+   "sha256": "b1de060c8c7d81b289387f7d2c61b0d75d8c1d22d6f86eb49de9fca109402d3f"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-draft",
+   "bytes": 6713864,
+   "sha256": "a71c160e94a78d2c121ff473914b7add3a993b2143521b373ad5614bfe56b424"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-fa",
+   "bytes": 6655794,
+   "sha256": "29771a7d20e188e48b6a4c56de3d0d62b92b77a8f513a6350d94cf30f74a7fef"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-playoffs",
+   "bytes": 6780020,
+   "sha256": "19d3401e2ab3f26bcb6ac33ce0441b29275ed89e74a28746fc76c31048fb8217"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-preseason",
+   "bytes": 2594916,
+   "sha256": "169ab312e77a84f6700d61bbccbc0b0c0d4eaa3f6beb70d4350e8b2ebec173a4"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-regular-wk9",
+   "bytes": 4718867,
+   "sha256": "a84277b18fbf69c60fd8c1c9d19fa6ce13b0d288f41fa20a502564fadad3866c"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-season-review",
+   "bytes": 6692069,
+   "sha256": "d52bafe5de62c502a1bead5fff0cf58f30ad1e8e508df65476b1d3fa32b496f8"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s1-tag",
+   "bytes": 6713288,
+   "sha256": "1f3018f9ab6c992e9141441da4f3ed27a0cbace20c4c6d80236a8e407380680a"
+  },
+  {
+   "source": "696dea1",
+   "pr": "#267",
+   "label": "s2-preseason",
+   "bytes": 4004303,
+   "sha256": "36e0686214885cb93d3357d943d7d9f79d88c1c97c04ef969084eb31ee0d8bd0"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-camp-wk1",
+   "bytes": 6932002,
+   "sha256": "0554f938350d8916acdd5e20870893baef0172ceba6edcc01ae63b96403121bb"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-cutdown",
+   "bytes": 6814640,
+   "sha256": "f60c5d1c6c4beb88e6a2dd4cd805d1dbd9a9fe9f94c13223edef2c85e88c1e55"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-draft",
+   "bytes": 6652322,
+   "sha256": "d08eedeaa05e9a90eb71dbb33eab379f193daa2789a231425998ce688c85379f"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-fa",
+   "bytes": 6596912,
+   "sha256": "0925786075dffaaf735d6f43fcf2a8333984fcb3dfed49e1c68b0a239918b80e"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-playoffs",
+   "bytes": 6782616,
+   "sha256": "13c94b9fa857835d5239f032db49dce896ebe8c45ddf6af50cebd3e34940de00"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-preseason",
+   "bytes": 2594916,
+   "sha256": "9b10f97255cccb608bb39ddc0d8b1f9d28ba5f30a8835b8e0591eeb6b0cdf16e"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-regular-wk9",
+   "bytes": 4706616,
+   "sha256": "550f2e4b16c465927cede298d34d3d2be28d65bd303862d178a3d3c5a58ddb3f"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-season-review",
+   "bytes": 6630585,
+   "sha256": "4dafe5f055c40f8c6a29d5cfcf1f2e2cf76ec53c28ea5c0734e989916d43fe43"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s1-tag",
+   "bytes": 6653082,
+   "sha256": "3b8d969bd2f15f09efb6e1d00b0ad11d3b67e87f42e8ec26f7762d8affb8f807"
+  },
+  {
+   "source": "de0e1bb",
+   "pr": "#277",
+   "label": "s2-preseason",
+   "bytes": 3953337,
+   "sha256": "9b7338f4df68352288cc4f8f7b9ad9978adf70bbd67436a357329b5f50b29a22"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-camp-wk1",
+   "bytes": 6965983,
+   "sha256": "a795e842d93dcef55dc65a4c6623d7754f3d639c24e4bbd8616663877509a33e"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-cutdown",
+   "bytes": 6848621,
+   "sha256": "f2e03089f4e1f6c7dd7b4de4b57903aa2f420543886db5af2979d9b620a98ac6"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-draft",
+   "bytes": 6686303,
+   "sha256": "e64cdc09ab23911591dc54ef3b536398e5c2ab7b7e99bc899f20524fb1caf94c"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-fa",
+   "bytes": 6630893,
+   "sha256": "0570d145740195b326346a9f37fbcaaf672f5a03a075a5bbed4e9da96ff0950e"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-playoffs",
+   "bytes": 6787012,
+   "sha256": "0fdf638ef8055a6b34efae589f6fc86dabda261e2766fd1a349148d7384ae8b2"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-preseason",
+   "bytes": 2594946,
+   "sha256": "02e53a88ddbed142f1b44206805b983ac3efe041f34809095f784626c1743159"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-regular-wk9",
+   "bytes": 4710923,
+   "sha256": "109279319108c4af848732e88fd7cf04a83363ca04574afa58be4791dc4b19cb"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-season-review",
+   "bytes": 6634989,
+   "sha256": "cd81ff613da742da6e444bfac6b14ecf0fd042c179fe90f1054f49800d9e770f"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s1-tag",
+   "bytes": 6687063,
+   "sha256": "0eb352a6d03f4ba481b3b86db9d3c8488bac48571a08a0242397a115254c1b14"
+  },
+  {
+   "source": "09866cd",
+   "pr": "#286",
+   "label": "s2-preseason",
+   "bytes": 3987318,
+   "sha256": "0cd1b5fdb805d3b34f3aba5e4935ebab99b34b0d5066bc5d7f5fd54a532fe4d6"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-camp-wk1",
+   "bytes": 7006535,
+   "sha256": "48e1de87ccd281d92b64ee672843425640ea9de0e14198f288c7852427550641"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-cutdown",
+   "bytes": 6887577,
+   "sha256": "9a97eb8f585d57d3eecf776c3835fcd294da2b8237547e2770a10cc8b593f311"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-draft",
+   "bytes": 6725044,
+   "sha256": "beb9a6fbca22d9c9784d6ea1548b8bd32f1c58c55966285a5feba53ff9e19d16"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-fa",
+   "bytes": 6669380,
+   "sha256": "d91042b3fc9743067fe82b66dd6b81c6258338f8fe9222732ae19377d8c8b706"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-playoffs",
+   "bytes": 6792255,
+   "sha256": "4a3f7dd3c363cb6b75aa9a7b8f46d25e79719b9f724d23a32f807814ea633ae0"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-preseason",
+   "bytes": 2594946,
+   "sha256": "4a45b2e53ec2cbae0162e462eb64bcdfc133260c12a41e0a51151adb004272d8"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-regular-wk9",
+   "bytes": 4713260,
+   "sha256": "0db7a7874bf2f37657bdf8f6a3cc8701f8a2405e2ffa1ccd128c05f2aa353349"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-season-review",
+   "bytes": 6674660,
+   "sha256": "a35182a1b793ca10a3d74bde9655f708a37be29d290a75f215e33999d88be963"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s1-tag",
+   "bytes": 6725398,
+   "sha256": "0e0739d3a7139ac876eae18a3b124be9542c5cca500fa2edbfc6816145e3785b"
+  },
+  {
+   "source": "6c6b18a",
+   "pr": "#287",
+   "label": "s2-preseason",
+   "bytes": 4004587,
+   "sha256": "c5c967ea5903e5742a549aea6c6acbb06654b391dc41429c0845ae2f0cec5156"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-camp-wk1",
+   "bytes": 7012272,
+   "sha256": "18ecfb61cba6526b1e032ca17bff3291adda03d6b6dcab69cce68d8663b552a4"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-cutdown",
+   "bytes": 6893314,
+   "sha256": "7a7e4678d0bebde711ff3cc0f09918d8db2ced4748992010996678d4b9b1bbc2"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-draft",
+   "bytes": 6729940,
+   "sha256": "357e5ccd08aba204b185837867a3d34a722c59c4be7207794d05e9571d51a6d3"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-fa",
+   "bytes": 6674276,
+   "sha256": "01ce369ef296b01322dd8b0ed49072d18b8dd38acee53c350fdc159f80204b5b"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-playoffs",
+   "bytes": 6796497,
+   "sha256": "f93801d592af238ec40054b6c08c8264c8b6f1b4aa28fad5ddf2cd3735f7e89a"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-preseason",
+   "bytes": 2594946,
+   "sha256": "436295345bab7a8105ba9e6f9f349c79395e1ab78424c187bfb2d6b84b2d1669"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-regular-wk9",
+   "bytes": 4715874,
+   "sha256": "defacfe8863c7820760e8b271c65c1b6bc005383ac44ff5e30464a97d954bf77"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-season-review",
+   "bytes": 6679286,
+   "sha256": "41746d0f5bfcf1049a06fb37dac02ed4fe342316247a30cf1a59c13c5cfb3285"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s1-tag",
+   "bytes": 6730172,
+   "sha256": "92637fb3201a2e4db256abf033cf8659f54ea266c20f0f94e3ce377c053b1bb4"
+  },
+  {
+   "source": "79bf5ec",
+   "pr": "#293",
+   "label": "s2-preseason",
+   "bytes": 4010881,
+   "sha256": "e9e60af3ccc1e232dea03098d33642dbe8117ecd5ec4405bf7be7af5d311393a"
+  },
+  {
+   "source": "saveVersion-2",
+   "pr": "this PR",
+   "label": "s1-preseason",
+   "bytes": 2594962,
+   "sha256": "c701bef6b2cb49e7ef293794456d12bd3c6c0c91f7682c0649fff4ca5962b1d3"
+  },
+  {
+   "source": "saveVersion-2",
+   "pr": "this PR",
+   "label": "s1-regular-wk9",
+   "bytes": 4715890,
+   "sha256": "93beb220ae6621ce64918e62252dcfd3bf308f0ec51351105fb526f73d0dc776"
+  },
+  {
+   "source": "saveVersion-2",
+   "pr": "this PR",
+   "label": "s1-tag",
+   "bytes": 6730188,
+   "sha256": "50c239806ef709c998a74b8ca526f546e5231824961b99ec20d832f10c4428c2"
+  }
+ ],
+ "playtest-09866cd-2026-12-06.jsonl.br": [
+  {
+   "source": "playtest-09866cd",
+   "pr": "#286",
+   "label": "save-s1-preseason-after-moves-playtest-cleveland-2026",
+   "bytes": 2640558,
+   "sha256": "f8db76fc5633e7b13d8b9a7f1629b8b7c3743fff71eb2ddc71ce1c7d6d836d82"
+  },
+  {
+   "source": "playtest-09866cd",
+   "pr": "#286",
+   "label": "save-s1-season-review-playtest-cleveland-2026",
+   "bytes": 6683551,
+   "sha256": "11e77ec54e10c468313c7f8ce41da5310c5ea2ecb30b41bedcd1dad3170dc058"
+  },
+  {
+   "source": "playtest-09866cd",
+   "pr": "#286",
+   "label": "save-s2-cutdown-ready-playtest-cleveland-2026",
+   "bytes": 7057434,
+   "sha256": "bdcbcedb0d7ea571e03c6613610499f6392e194e8054a5c8478fd1b467796f86"
+  },
+  {
+   "source": "playtest-09866cd",
+   "pr": "#286",
+   "label": "save-s2-fired-forced-move-playtest-cleveland-2027",
+   "bytes": 8080419,
+   "sha256": "6fef20b638152080bbfadc396d9c64620f065ad7be37b452c6ff65e0a9e5e4eb"
+  },
+  {
+   "source": "playtest-09866cd",
+   "pr": "#286",
+   "label": "save-s2-season-review-playtest-cleveland-2027",
+   "bytes": 8020182,
+   "sha256": "00fa1f1bb46ff6fc615d8893bbeab4d4111fa5667e281a2b024002f9ac6b36dd"
+  },
+  {
+   "source": "playtest-09866cd",
+   "pr": "#286",
+   "label": "save-s3-end-regular-season-playtest-cleveland-2028",
+   "bytes": 9027385,
+   "sha256": "004e93c71ca7d4383cf38bc2eb7ed0bc96df1e2c73f36745ad27b1061bdee23a"
+  }
+ ]
+}

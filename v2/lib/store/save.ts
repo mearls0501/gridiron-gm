@@ -25,6 +25,8 @@ import { buildBugReport, bugReportFileName, recentErrors } from "../view/bugRepo
  * out of stat rows on the way out and puts them back on the way in. A
  * 20-season franchise is 12 MB on disk instead of 34 MB. Nothing above this
  * module ever sees an encoded save: `loadGame` and `importSave` migrate.
+ * `decodeSave` runs the versioned steps in `migrations.ts` (the document's
+ * `saveVersion`); `migrate` below runs the structural backfills every load.
  * `listSaves` decodes each row for the Saves page; the live franchise is
  * merged in by the page and is already migrated.
  */
@@ -165,8 +167,10 @@ export async function lastSaveId(): Promise<string | null> {
 }
 
 /**
- * Forward-migrate an older save. Right now there is only one version, but the
- * hook exists so a future change can't strand someone's franchise.
+ * Structural backfills, run on every load after `decodeSave` has applied the
+ * versioned migrations (`migrations.ts`). Everything here is idempotent and
+ * version-independent. A change that needs to know which build wrote the
+ * save belongs in `migrations.ts` instead.
  */
 export function migrate(state: GameState): GameState {
   rebuildRegularSeasonStats(state);
@@ -309,8 +313,13 @@ export function migrate(state: GameState): GameState {
 // Export / import — a franchise should never be trapped in one browser.
 // ---------------------------------------------------------------------------
 
+/** The text of an exported save file: the same encoded document IndexedDB holds. */
+export function exportSaveText(state: GameState): string {
+  return JSON.stringify(encodeSave(state));
+}
+
 export function exportSave(state: GameState): void {
-  const blob = new Blob([JSON.stringify(encodeSave(state))], { type: "application/json" });
+  const blob = new Blob([exportSaveText(state)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -397,14 +406,21 @@ export async function downloadBugReport(state: GameState | null, note = ""): Pro
   downloadJson(bugReportFileName(name), report);
 }
 
-export async function importSave(file: File): Promise<GameState> {
-  const text = await file.text();
+/**
+ * Parse an exported save file into a loaded franchise, through the same
+ * versioned migrations and backfills as `loadGame`. Does not store it.
+ */
+export function readSaveFile(text: string): GameState {
   const parsed = JSON.parse(text) as EncodedSave;
   if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
     throw new Error("That file is not a Gridiron GM save.");
   }
   // A file exported before the codec landed is dense, which decodes to itself.
-  const state = migrate(decodeSave(parsed));
+  return migrate(decodeSave(parsed));
+}
+
+export async function importSave(file: File): Promise<GameState> {
+  const state = readSaveFile(await file.text());
   await createSave(state);
   return state;
 }
