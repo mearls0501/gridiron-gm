@@ -509,8 +509,11 @@ export function hireCoach(
   person.role = role;
   person.teamId = teamId;
   person.hiredSeason = firstSeasonCoaching(state);
-  const band = COACH_CONTRACT[role];
-  if (person.yearsRemaining < 1) person.yearsRemaining = band.yearsLo;
+  // A new deal, not the market body's leftover term: at least the role's
+  // minimum, so a hire cannot leave at the very next review.
+  const term = userHireTerm(person, role);
+  person.years = term;
+  person.yearsRemaining = term;
   if (!team.coaches) team.coaches = {};
   team.coaches[role] = person;
   uniquifyPersonName(state, person);
@@ -519,6 +522,16 @@ export function hireCoach(
     text: `The ${team.city} ${team.name} hired ${person.name} as ${roleLabel(role)}.`,
   });
   return { ok: true };
+}
+
+/**
+ * Years a user hire signs for: the role's minimum term (`COACH_CONTRACT`
+ * `yearsLo`), or the market body's remaining term when that is longer.
+ * The market body's remainder alone could be one year, and a one-year
+ * hire expires at the next recap. No draw.
+ */
+export function userHireTerm(person: Pick<CoachPerson, "yearsRemaining">, role: CoachRole): number {
+  return Math.max(person.yearsRemaining, COACH_CONTRACT[role].yearsLo);
 }
 
 export function roleLabel(role: CoachRole): string {
