@@ -303,6 +303,38 @@ function viewOf(
   ok("user-GM fire is a forced move; arrival is rebuild");
 }
 
+// The club he leaves is a CPU club now: its open chairs are filled when he
+// accepts, not a season later at the next recap.
+{
+  const st = newGame({ seed: 57 });
+  ensureOwners(st);
+  st.settings = { ...(st.settings!), firingEnabled: true };
+  st.teams[st.userTeamId].owner!.patience = 0.35;
+  st.teams[st.userTeamId].gmHiredSeason = st.season - 2;
+  plantGradedYear(st, st.season - 2, (id) => (id === st.userTeamId ? 3 : 12), () => 10);
+  plantGradedYear(st, st.season - 1, (id) => (id === st.userTeamId ? 3 : 12), () => 10);
+  const from = st.userTeamId;
+  const left = st.teams[from];
+  // Three coordinators and the head coach gone, as after a bad year.
+  for (const role of ["hc", "oc", "dc", "stc"] as const) delete left.coaches![role];
+  const move = applyUserGmFiring(st);
+  assert.ok(move);
+  const chair = move!.openChairs[0];
+  const arrivingStaff = JSON.stringify(st.teams[chair].coaches);
+  const rngBefore = st.rngState;
+  assert.equal(acceptGmChair(st, chair).ok, true);
+  for (const role of ["hc", "oc", "dc", "stc"] as const) {
+    const person = left.coaches?.[role];
+    assert.ok(person, `${role} chair filled at the club he left`);
+    assert.equal(person!.teamId, from);
+    assert.equal(person!.role, role);
+    assert.ok(person!.yearsRemaining >= 1);
+  }
+  assert.equal(JSON.stringify(st.teams[chair].coaches), arrivingStaff, "the club he joins keeps its staff");
+  assert.equal(st.rngState, rngBefore, "child stream only");
+  ok("accepting a new chair fills the vacated club's coaching chairs");
+}
+
 {
   const st = newGame({ seed: 56 });
   ensureOwners(st);

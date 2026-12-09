@@ -681,6 +681,34 @@ export function runCoachCarousel(state: GameState): CarouselEvent[] {
   return events;
 }
 
+/**
+ * The club a GM just left is a CPU club now. The carousel ran at the recap
+ * while it was still his, so its open chairs were skipped and would sit empty
+ * until the next recap. Fill them now, with the carousel's own hire
+ * (`fillCpuChair`): the market first, a minted coach when the market has none
+ * for that role. Head coach first, then the coordinators, then the
+ * coordinator top-up, the same order as `runCoachCarousel`. No poach: the
+ * user's new staff is not raided on his way in.
+ *
+ * Child stream keyed (seed, season, week, 'coaches-gm-move-<teamId>'), so
+ * the parent `rngState` and the carousel's own stream do not move.
+ */
+export function fillVacatedCpuChairs(state: GameState, teamId: number): CarouselEvent[] {
+  if (teamId === state.userTeamId) return [];
+  const team = state.teams[teamId];
+  if (!team) return [];
+  ensureCoaches(state);
+  const rng = childRng(state.seed, state.season, state.week, `coaches-gm-move-${teamId}`);
+  const events: CarouselEvent[] = [];
+  for (const role of COACH_ROLES) {
+    if (team.coaches?.[role]) continue;
+    const hired = fillCpuChair(state, team, role, rng);
+    if (hired) events.push(hired);
+  }
+  if (events.length > 0) topUpCoordinatorMarket(state);
+  return events;
+}
+
 function poachUserOc(state: GameState, hiring: Team, rng: Rng): CarouselEvent | null {
   const user = state.teams[state.userTeamId];
   const oc = user?.coaches?.oc;
