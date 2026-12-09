@@ -51,11 +51,11 @@ export const WHATS_NEW: BetaItem[] = [
   },
   {
     title: "Review before you commit",
-    detail: "Contract offers, coach hires, trades and the preseason cutdown open a review showing the cap effect and every move before you confirm.",
+    detail: "Contract offers, coach hires, trades and the preseason cutdown open a review showing the cap effect and every move, written as what Confirm will do.",
   },
   {
     title: "No more silent roster changes",
-    detail: "The game no longer signs or cuts players for you behind a bare Confirm. Camp fill, Auto-fix and Start the Season list each move first.",
+    detail: "The game no longer signs or cuts players for you behind a bare Confirm. Camp fill, Auto-fix and Start the Season list each move first, and Start the Season is one step. Auto-fix only says you are compliant when you are.",
   },
   {
     title: "Postseason card",
@@ -102,6 +102,10 @@ export const WHATS_NEW: BetaItem[] = [
     detail: "Saves from earlier beta builds load and keep playing. Export a backup from Settings or Saves, and import it from Saves or the new-game screen. Storage errors now say what went wrong.",
   },
   {
+    title: "Playtest fixes",
+    detail: "Signing a player no longer drops an injured starter down the depth chart. A tagged player's extension is judged on the net cap change. Free-agent departures are logged as leaving, not trades. A healthy player left on injured reserve is flagged in every phase. The bids table shows the real guarantee, coach terms match everywhere, and playoff rounds use full names.",
+  },
+  {
     title: "Roster housekeeping",
     detail: "Preseason waiver claims, injured-reserve returns, kicker and punter handling, and a roster-repair preview.",
   },
@@ -117,15 +121,7 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   // Being worked on.
   {
     status: "fixing",
-    text: "On phones, wide tables (Roster, Finances, Free Agency, the draft board, Standings) hide columns and buttons off the right edge with no scroll hint. Swipe the table sideways.",
-  },
-  {
-    status: "fixing",
-    text: "On phones, depth-chart arrows and some review-dialog Confirm buttons can sit off-screen.",
-  },
-  {
-    status: "fixing",
-    text: "Review dialogs describe the result in the past tense before you confirm. Nothing has happened until you press Confirm.",
+    text: "On phones, wide tables (Roster, Finances, Free Agency, the draft board, Standings) hide columns and buttons off the right edge with no scroll hint. Swipe the table sideways. Depth-chart arrows and some review-dialog Confirm buttons can also sit off-screen.",
   },
   {
     status: "fixing",
@@ -137,15 +133,15 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   },
   {
     status: "fixing",
-    text: "Save safety: an error halfway through an action can save a half-finished change, two tabs on the same save overwrite each other, and some browsers (Safari especially) can clear site storage. Play in one tab and export a backup often.",
+    text: "Save safety: an error halfway through an action can save a half-finished change, two tabs on the same save overwrite each other, and some browsers (Safari especially) can clear site storage. Play in one tab and export a backup from Settings often.",
   },
   {
     status: "fixing",
-    text: "Display bugs: time of possession can read 27:60, a retired player's page can look like a free agent's, and the restructure dialog's cash and bonus figures may be wrong.",
+    text: "Display bugs: time of possession can read 27:60, a retired player's page can look like a free agent's, the restructure dialog's cash and bonus figures may be wrong, and two players can share a jersey number.",
   },
   {
     status: "fixing",
-    text: "Some generated player names match real NFL players.",
+    text: "Some team names and league terms (Super Bowl, Pro Bowl, AFC and NFC) are borrowed from real leagues.",
   },
   // Known, not yet scheduled.
   {
@@ -154,31 +150,19 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   },
   {
     status: "known",
-    text: "During free agency, Auto-fix can say your roster is in compliance while you are still short of players or heading over the cap.",
-  },
-  {
-    status: "known",
-    text: "Signing a player can re-sort your depth chart and drop an injured starter down it. Check the depth chart after signings.",
-  },
-  {
-    status: "known",
     text: "CPU clubs can win free agents with bids below the 92%-of-asking floor you face.",
   },
   {
     status: "known",
-    text: "A cheaper extension for a tagged player can be blocked while you are over the cap, even though it would save money.",
-  },
-  {
-    status: "known",
-    text: "Small mismatches: a free-agent departure can be logged as a trade, the bids table's Guarantee column shows only the signing bonus, a coach's contract length can differ between the hire review and the Staff page, and two players can share a jersey number.",
-  },
-  {
-    status: "known",
-    text: "The franchise tag applies with no review step, and the rookie-bill estimate leaves out compensatory picks.",
+    text: "The franchise tag applies as soon as you press Tag, with no review step.",
   },
   {
     status: "known",
     text: "No tutorial or glossary yet. Terms like cap hold, practice squad and franchise tag are not explained in the game.",
+  },
+  {
+    status: "known",
+    text: "Some generated player names match real NFL players.",
   },
 ];
 
@@ -187,5 +171,4 @@ export const HOW_TO_REPORT: string[] = [
   "Open Settings and find Report a Problem. Say what happened in the box (optional), then press Download Bug Report. It saves one file with your save, the game version and recent errors.",
   "Open a bug report on GitHub and attach that file. You need a free GitHub account. Reports there are public, so leave out anything private.",
   "Include the steps that led to it, what you expected, your device and browser, and the game version from Settings.",
-  "No GitHub account? Send the file to whoever invited you to the beta.",
 ];
