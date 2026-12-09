@@ -31,6 +31,7 @@ import {
   runCoachCarousel,
   specialTeamsRating,
   staffChairFlags,
+  staffVacancyItem,
   staffSlot,
   tickCoachContracts,
   vacantDcYards,
@@ -504,6 +505,9 @@ function marketRoleCount(st: GameState, role: CoachRole): number {
   assert.match(hub, /<DecisionInbox/);
   assert.match(hub, /buildActionItems\(state\)/);
   assert.match(briefing, /staffChairFlags\(team\)/);
+  const one = staffVacancyItem([emptyHeadCoachFlag(user)!]);
+  assert.equal(one?.label, "Head coach chair is empty", "a single empty chair keeps its own wording");
+  assert.equal(staffVacancyItem([]), null);
   ok("an empty head coach chair is a hub notice with a hire prompt");
 }
 
