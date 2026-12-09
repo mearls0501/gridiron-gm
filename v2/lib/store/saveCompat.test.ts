@@ -1,0 +1,393 @@
+/**
+ * Save compatibility: every save an older build wrote loads on this build,
+ * keeps playing, and survives a Settings export → import.
+ *
+ * The corpus is real saves, not hand-built ones (`test-fixtures/saves/`):
+ *   - generated-2026-12-08: one seed played headlessly at 696dea1 (#267),
+ *     de0e1bb (#277), 09866cd (#286), 6c6b18a (#287) and 79bf5ec (#293), saved
+ *     at preseason, week 9, playoffs, Season Review, tag window, FA, draft,
+ *     cutdown, camp week 1 and season-2 preseason; plus three saves written by
+ *     this build (saveVersion 2).
+ *   - playtest-09866cd-2026-12-06: the six Settings exports from the Port D
+ *     browser playtest (trades, holdouts, a firing and a forced move).
+ *
+ * For each save, through the app's own code (`loadGame` / `saveGame` /
+ * `importSave` over an in-memory IndexedDB):
+ *   1. the versioned migration reads the right `saveVersion` and fills what
+ *      it owns;
+ *   2. it loads, and a save → reload is byte-stable;
+ *   3. Settings export → import gives back the same franchise, and importing
+ *      the original old file gives the same franchise as loading it;
+ *   4. it advances through its next phase transition (a few weeks in season);
+ *   5. invariants hold before and after: no NaN/Infinity anywhere in the
+ *      state, finite cap numbers, rosters within the phase limit (short or
+ *      over-cap clubs are reported, not failed).
+ *
+ * Run: npx tsx lib/store/saveCompat.test.ts [quick]
+ * `quick` (npm test and the fast gate) runs one save per source; the full gate
+ * runs the whole corpus.
+ */
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { advance } from "../core/season/engine";
+import { advanceOffseason } from "../core/offseason";
+import { acceptGmChair, isPendingForcedMove } from "../core/owner";
+import { capHit, practiceSquadCount, rosterCount, teamCap } from "../core/select";
+import { GameState, PRACTICE_SQUAD_LIMIT, ROSTER_LIMIT, rosterLimit } from "../core/types";
+import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
+import { ensureScouting } from "../core/scouting";
+import { runOffseasonContinue } from "./offseasonContinue";
+import { exportSaveText, importSave, listSaves, loadGame, saveGame } from "./save";
+import { migrateSave, saveVersionOf, SAVE_VERSION, SAVE_VERSION_KEY, UNVERSIONED_SAVE } from "./migrations";
+import { decodeSave, encodeSave } from "./codec";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURES = path.join(HERE, "../../test-fixtures/saves");
+const QUICK = process.argv.includes("quick");
+
+// ---------------------------------------------------------------------------
+// In-memory IndexedDB (same contract as saveIdentity.test.ts)
+// ---------------------------------------------------------------------------
+
+const stores = new Map<string, Map<IDBValidKey, unknown>>([["saves", new Map()], ["meta", new Map()]]);
+const originalDb = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+function request(action: () => unknown): IDBRequest {
+  const req = {} as IDBRequest;
+  queueMicrotask(() => {
+    try {
+      Object.assign(req, { result: action() });
+      req.onsuccess?.call(req, new Event("success"));
+    } catch (error) {
+      Object.assign(req, { error });
+      req.onerror?.call(req, new Event("error"));
+    }
+  });
+  return req;
+}
+const db = {
+  close() {},
+  transaction(name: string) {
+    const data = stores.get(name)!;
+    return {
+      objectStore() {
+        const keyOf = (value: { id?: string }, key?: IDBValidKey) => key ?? value.id!;
+        return {
+          get: (key: IDBValidKey) => request(() => structuredClone(data.get(key))),
+          getAllKeys: () => request(() => [...data.keys()]),
+          delete: (key: IDBValidKey) => request(() => { data.delete(key); }),
+          put: (value: { id?: string }, key?: IDBValidKey) => request(() => {
+            const id = keyOf(value, key);
+            data.set(id, structuredClone(value));
+            return id;
+          }),
+          add: (value: { id?: string }) => request(() => {
+            const id = keyOf(value);
+            if (data.has(id)) throw new DOMException("Key already exists", "ConstraintError");
+            data.set(id, structuredClone(value));
+            return id;
+          }),
+        };
+      },
+    };
+  },
+};
+Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: { open: () => request(() => db) } });
+
+// ---------------------------------------------------------------------------
+// Corpus
+// ---------------------------------------------------------------------------
+
+interface ManifestEntry { source: string; pr: string; label: string; bytes: number; sha256: string }
+interface Fixture { archive: string; source: string; pr: string; label: string; text: string }
+
+function* readArchive(file: string, manifest: ManifestEntry[]): Generator<Fixture> {
+  const buf = zlib.brotliDecompressSync(fs.readFileSync(path.join(FIXTURES, file)), {
+    params: { [zlib.constants.BROTLI_DECODER_PARAM_LARGE_WINDOW]: 1 },
+  });
+  let start = 0;
+  let i = 0;
+  while (start < buf.length) {
+    let end = buf.indexOf(10, start);
+    if (end < 0) end = buf.length;
+    const line = buf.subarray(start, end).toString("utf8");
+    start = end + 1;
+    const head = line.slice(0, line.indexOf(',"save":'));
+    const meta = JSON.parse(`${head}}`) as { source: string; pr: string; label: string };
+    const text = line.slice(head.length + ',"save":'.length, -1);
+    const want = manifest[i++];
+    assert.ok(want, `${file}: more saves than the manifest lists`);
+    assert.deepEqual([meta.source, meta.label], [want.source, want.label], `${file}: manifest order`);
+    assert.equal(crypto.createHash("sha256").update(text).digest("hex"), want.sha256, `${file} ${want.label}: sha256`);
+    yield { archive: file, ...meta, text };
+  }
+  assert.equal(i, manifest.length, `${file}: archive is missing saves the manifest lists`);
+}
+
+/** Quick tier (npm test, fast gate): one save per source, each a different phase. */
+const QUICK_SET = new Set([
+  "696dea1/s1-tag", "de0e1bb/s1-regular-wk9", "09866cd/s1-cutdown", "6c6b18a/s1-playoffs",
+  "79bf5ec/s2-preseason", "saveVersion-2/s1-preseason",
+  "playtest-09866cd/save-s2-fired-forced-move-playtest-cleveland-2027",
+]);
+
+// ---------------------------------------------------------------------------
+// Checks
+// ---------------------------------------------------------------------------
+
+/** First NaN / Infinity anywhere in the state, or null. */
+function nonFinite(v: unknown, at = "$", seen = new Set<object>()): string | null {
+  if (typeof v === "number") return Number.isFinite(v) ? null : `${at} = ${v}`;
+  if (!v || typeof v !== "object" || seen.has(v)) return null;
+  seen.add(v);
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const bad = nonFinite(v[i], `${at}[${i}]`, seen);
+      if (bad) return bad;
+    }
+    return null;
+  }
+  for (const [k, x] of Object.entries(v)) {
+    const bad = nonFinite(x, `${at}.${k}`, seen);
+    if (bad) return bad;
+  }
+  return null;
+}
+
+/** Hard invariants fail; soft ones are returned as notes. */
+function invariants(s: GameState, when: string): string[] {
+  const notes: string[] = [];
+  const bad = nonFinite(s);
+  assert.equal(bad, null, `${when}: non-finite number ${bad}`);
+  assert.ok(Number.isInteger(s.season) && Number.isInteger(s.week), `${when}: season/week`);
+  assert.equal(typeof s.settings?.pauseOnStartingQb, "boolean", `${when}: settings.pauseOnStartingQb`);
+  assert.equal(typeof s.settings?.pauseOnStarterHoldout, "boolean", `${when}: settings.pauseOnStarterHoldout`);
+  assert.equal(SAVE_VERSION_KEY in s, false, `${when}: saveVersion must not reach the live state`);
+  const limit = rosterLimit(s.phase);
+  for (const t of s.teams) {
+    const cap = teamCap(s, t.id);
+    for (const [k, v] of Object.entries(cap)) assert.ok(Number.isFinite(v), `${when}: team ${t.id} cap.${k} = ${v}`);
+    const n = rosterCount(s, t.id);
+    assert.ok(n <= limit, `${when}: team ${t.abbr} has ${n} active, limit ${limit} in ${s.phase}`);
+    assert.ok(practiceSquadCount(s, t.id) <= PRACTICE_SQUAD_LIMIT, `${when}: team ${t.abbr} practice squad`);
+    if ((s.phase === "regular" || s.phase === "playoffs") && n < ROSTER_LIMIT) {
+      notes.push(`${t.abbr} ${n}/53`);
+    }
+    if (cap.space < 0) notes.push(`${t.abbr} over cap ${(cap.space / 1e6).toFixed(1)}M`);
+  }
+  for (const p of s.players) {
+    if (p.contract) assert.ok(Number.isFinite(capHit(p.contract)), `${when}: player ${p.id} cap hit`);
+  }
+  return notes;
+}
+
+/** Comparable text of a save: the encoded document minus storage identity. */
+function body(s: GameState): string {
+  const doc = JSON.parse(exportSaveText(s)) as Record<string, unknown>;
+  delete doc.id;
+  delete doc.updatedAt;
+  return JSON.stringify(doc);
+}
+
+/**
+ * The live state with the catch-ups `migrate` applies on load and the live
+ * game applies lazily: a contract signed in play has no `voidYears` (= 0), and
+ * the scouting calendar syncs to the phase whenever it is read.
+ */
+function asReaderSees(s: GameState): GameState {
+  const copy = decodeSave(JSON.parse(exportSaveText(s)));
+  for (const p of copy.players) if (p.contract && p.contract.voidYears === undefined) p.contract.voidYears = 0;
+  ensureScouting(copy);
+  return copy;
+}
+
+/** Equal bodies, or a failure naming the first differing path. */
+function sameBody(a: GameState, b: GameState, what: string): void {
+  const x = body(a);
+  const y = body(b);
+  if (x === y) return;
+  assert.fail(`${what}: differs at ${firstDiff(JSON.parse(x), JSON.parse(y), "$")}`);
+}
+
+function firstDiff(x: unknown, y: unknown, at: string): string {
+  if (JSON.stringify(x) === JSON.stringify(y)) return "";
+  if (x && y && typeof x === "object" && typeof y === "object") {
+    const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+    for (const k of keys) {
+      const d = firstDiff((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k], `${at}.${k}`);
+      if (d) return d;
+    }
+  }
+  return `${at}: ${JSON.stringify(x)?.slice(0, 80)} vs ${JSON.stringify(y)?.slice(0, 80)}`;
+}
+
+/**
+ * The app's next step, as the store's Advance / Hub Continue takes it,
+ * including the jersey pass the store runs after every step (`game.ts`).
+ */
+function step(s: GameState): void {
+  if (s.phase === "offseason-fa" || s.phase === "offseason-draft") runOffseasonContinue(s);
+  else if (s.phase.startsWith("offseason")) advanceOffseason(s);
+  else advance(s);
+  ensureJerseyNumbers(s);
+  maybeRetireNumbersForHallOfFame(s);
+}
+
+/** Through the next phase transition; in season, three weeks. */
+function play(s: GameState): string {
+  if (isPendingForcedMove(s)) {
+    const r = acceptGmChair(s, s.forcedMove!.openChairs[0]);
+    assert.ok(r.ok, `take an open chair: ${r.reason}`);
+  }
+  const from = `${s.season} ${s.phase} w${s.week}`;
+  if (s.phase === "regular") {
+    for (let i = 0; i < 3 && s.phase === "regular"; i++) step(s);
+  } else {
+    const phase = s.phase;
+    for (let i = 0; i < 8 && s.phase === phase; i++) step(s);
+    assert.notEqual(s.phase, phase, `${from}: did not leave ${phase}`);
+    // A new league year must also kick off.
+    if (s.phase === "preseason") step(s);
+  }
+  return `${from} -> ${s.season} ${s.phase} w${s.week}`;
+}
+
+// ---------------------------------------------------------------------------
+// Migrations, on synthetic documents (shapes the corpus does not contain)
+// ---------------------------------------------------------------------------
+
+function migrationUnitChecks(): void {
+  // Unversioned = 1; junk = 1; a newer build's number is kept and nothing runs.
+  assert.equal(saveVersionOf({}), UNVERSIONED_SAVE);
+  assert.equal(saveVersionOf({ saveVersion: "2" }), UNVERSIONED_SAVE);
+  const future = { saveVersion: SAVE_VERSION + 5, settings: {} as Record<string, unknown> };
+  assert.equal(migrateSave(future), SAVE_VERSION + 5);
+  assert.equal(future.saveVersion, SAVE_VERSION + 5);
+  assert.deepEqual(future.settings, {}, "a newer save is not rewritten by an older build");
+
+  // 1 → 2.
+  const v1: Record<string, unknown> = {
+    settings: { firingEnabled: true, pauseOn: { tradeOffer: true } },
+    developmentHistory: "corrupt", availabilityHistory: [], ledger: { bad: 1 }, developmentReview: 3,
+    players: [{ id: 1, irSeason: null, contract: { weeksBefore: null, yearsRemaining: 1 } }],
+    teams: [{ id: 0, salaryPaidOut: null, rolloverDeadPending: 5 }],
+  };
+  assert.equal(migrateSave(v1), 1);
+  assert.equal(v1.saveVersion, 2);
+  assert.deepEqual(v1.settings, { firingEnabled: true, pauseOnStartingQb: true, pauseOnStarterHoldout: false });
+  assert.equal("developmentHistory" in v1, false);
+  assert.deepEqual(v1.availabilityHistory, []);
+  assert.equal("ledger" in v1, false);
+  assert.equal("developmentReview" in v1, false);
+  assert.deepEqual(v1.players, [{ id: 1, contract: { yearsRemaining: 1 } }]);
+  assert.deepEqual(v1.teams, [{ id: 0, rolloverDeadPending: 5 }]);
+  // Idempotent: running it again (a rolled-back build stamped it 1) changes nothing.
+  const again = structuredClone(v1);
+  again.saveVersion = 1;
+  migrateSave(again);
+  assert.deepEqual(again, v1);
+
+  // A user who opted in keeps the opt-in.
+  const optedIn: Record<string, unknown> = { settings: { pauseOnStarterHoldout: true, pauseOnStartingQb: false } };
+  migrateSave(optedIn);
+  assert.deepEqual(optedIn.settings, { pauseOnStarterHoldout: true, pauseOnStartingQb: false });
+  console.log("ok    migrateSave unit cases (unversioned, junk, newer build, 1→2, idempotent, opt-in kept)");
+}
+
+// ---------------------------------------------------------------------------
+// Corpus run
+// ---------------------------------------------------------------------------
+
+/** Pre-D7 saves (no holdout stop) the 1→2 migration filled. */
+let filledHoldoutStop = 0;
+
+async function runFixture(f: Fixture): Promise<string> {
+  const doc = JSON.parse(f.text) as Record<string, unknown>;
+  const wantVersion = f.source === "saveVersion-2" ? 2 : UNVERSIONED_SAVE;
+  assert.equal(saveVersionOf(doc), wantVersion, "saveVersion read from the file");
+  const settings = (doc.settings ?? {}) as Record<string, unknown>;
+  const hadHoldoutStop = typeof settings.pauseOnStarterHoldout === "boolean" ? settings.pauseOnStarterHoldout : null;
+  const hadQbStop = typeof settings.pauseOnStartingQb === "boolean" ? settings.pauseOnStartingQb : null;
+
+  // 1. Load as the store does after a page refresh: the document is in IndexedDB.
+  stores.get("saves")!.clear();
+  stores.get("saves")!.set(String(doc.id), doc);
+  const loaded = await loadGame(String(doc.id));
+  assert.ok(loaded, "loadGame found the save");
+  const s = loaded!;
+  assert.equal(s.settings?.pauseOnStarterHoldout, hadHoldoutStop ?? false, "D7 holdout stop: kept, or off");
+  assert.equal(s.settings?.pauseOnStartingQb, hadQbStop ?? true, "QB stop: kept, or on");
+  assert.equal("pauseOn" in (s.settings ?? {}), false, "dead pauseOn flags dropped");
+  if (hadHoldoutStop === null) filledHoldoutStop++;
+  const notes = invariants(s, "load");
+
+  // 2. Store.load writes straight back; a reload must read the same franchise.
+  await saveGame(s);
+  const stored = stores.get("saves")!.get(s.id) as Record<string, unknown>;
+  assert.equal(stored[SAVE_VERSION_KEY], SAVE_VERSION, "a save written by this build carries saveVersion");
+  const reloaded = await loadGame(s.id);
+  sameBody(reloaded!, s, "save → reload");
+  // Codec round trip on the live object, without the store.
+  assert.ok(JSON.stringify(encodeSave(decodeSave(JSON.parse(JSON.stringify(encodeSave(s)))))) ===
+    JSON.stringify(encodeSave(s)), "encode → decode → encode is stable");
+
+  // 3. Settings backup: export this build's file and import it; import the old file too.
+  const exported = await importSave(new File([exportSaveText(s)], "backup.json", { type: "application/json" }));
+  assert.notEqual(exported.id, s.id, "an import is a new save");
+  sameBody(exported, s, "export → import");
+  const imported = await importSave(new File([f.text], "old.json", { type: "application/json" }));
+  sameBody(imported, s, "import of the old file vs load of the old save");
+  assert.ok((await listSaves()).length >= 3, "the Saves page lists every copy");
+
+  // 4. Keep playing, then save and reload once more. A refresh may only apply
+  // the two lazy catch-ups every reader already applies; anything else it
+  // changed would be a franchise that differs after a page reload.
+  const moved = play(s);
+  notes.push(...invariants(s, "after advance"));
+  await saveGame(s);
+  const back = (await loadGame(s.id))!;
+  sameBody(back, asReaderSees(s), "advanced save → reload");
+  await saveGame(back);
+  sameBody((await loadGame(s.id))!, back, "reload is a fixed point");
+  stores.get("saves")!.clear();
+  return `${moved}${notes.length ? `  [${notes.length} notes: ${notes.slice(0, 3).join(", ")}${notes.length > 3 ? ", …" : ""}]` : ""}`;
+}
+
+async function main(): Promise<void> {
+  migrationUnitChecks();
+  const manifest = JSON.parse(fs.readFileSync(path.join(FIXTURES, "manifest.json"), "utf8")) as Record<string, ManifestEntry[]>;
+  const archives = Object.keys(manifest).sort();
+  assert.ok(archives.length >= 2, "corpus archives present");
+  let ran = 0;
+  const failed: string[] = [];
+  const sources = new Set<string>();
+  for (const archive of archives) {
+    for (const f of readArchive(archive, manifest[archive])) {
+      const key = `${f.source}/${f.label}`;
+      if (QUICK && !QUICK_SET.has(key)) continue;
+      sources.add(f.source);
+      try {
+        const line = await runFixture(f);
+        console.log(`ok    ${key} (${f.pr}) ${line}`);
+      } catch (e) {
+        failed.push(key);
+        console.log(`FAIL  ${key} (${f.pr}) ${(e as Error).message}`);
+      }
+      ran++;
+    }
+  }
+  if (QUICK) assert.equal(ran, QUICK_SET.size, "quick set: every listed save is in the corpus");
+  assert.ok(sources.size >= 6, "corpus spans every source commit");
+  assert.ok(filledHoldoutStop > 0, "the corpus exercises migration 1→2 on pre-D7 saves");
+  console.log(`ok    migration 1→2 filled the D7 holdout stop on ${filledHoldoutStop} pre-D7 saves`);
+  if (failed.length) throw new Error(`${failed.length}/${ran} saves failed: ${failed.join(", ")}`);
+  console.log(`ok    save compatibility — ${ran} saves from ${sources.size} sources load, export/import, and advance`);
+}
+
+void main().finally(() => {
+  if (originalDb) Object.defineProperty(globalThis, "indexedDB", originalDb);
+  else Reflect.deleteProperty(globalThis, "indexedDB");
+}).catch((error) => { console.error(error); process.exitCode = 1; });
