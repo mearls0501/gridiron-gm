@@ -10,6 +10,7 @@ import {
   blankRecordBook, careerRecords, CAREER_KEYS, CAREER_LABEL, CareerKey,
   franchiseCareerRecords, LeaderEntry, seasonRecords,
 } from "@/lib/core/season/records";
+import { isRetiredPlayer } from "@/lib/view/retiredPlayer";
 import {
   Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Table, Tabs, TeamMark,
 } from "@/components/ui";
@@ -67,9 +68,9 @@ export default function RecordsPage() {
     return id === null ? null : state!.teams[id] ?? null;
   }
 
-  function TeamCell({ id }: { id: number | null }) {
+  function TeamCell({ id, retired }: { id: number | null; retired?: boolean }) {
     const t = teamOf(id);
-    return t ? <TeamMark team={t} size={20} /> : <Pill>FA</Pill>;
+    return t ? <TeamMark team={t} size={20} /> : <Pill>{retired ? "RET" : "FA"}</Pill>;
   }
 
   function when(season: number, week: number) {
@@ -146,7 +147,7 @@ export default function RecordsPage() {
                 <Cell align="left" className="text-[var(--color-faint)]">{i + 1}</Cell>
                 <Cell align="left">
                   <span className="flex items-center gap-2 min-w-0">
-                    <TeamCell id={e.teamId} />
+                    <TeamCell id={e.teamId} retired={isRetiredPlayer(e.player)} />
                     <PosBadge pos={e.player.pos} />
                     <PlayerLink p={e.player} className="min-w-0" />
                   </span>
