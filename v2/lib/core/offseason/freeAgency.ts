@@ -7,7 +7,7 @@ import {
   FaBid, FaState, GameState, LEAGUE_MINIMUM, Player, POSITION_TARGET, Position, ROSTER_LIMIT, STARTERS,
 } from "../types";
 import { capHit, formatMoney, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
-import { askingPrice, negotiatedApy, suggestedYears } from "./contracts";
+import { askingPrice, negotiatedApy, rookieBillsByTeam, suggestedYears } from "./contracts";
 import {
   FrontOffice, Posture, SPEND_FLOOR, evaluate, frontOffice, spendBudget, teamOutlook,
 } from "../frontOffice";
@@ -171,6 +171,7 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
   const teamOrder = shuffled.sort((a, b) => floorRank.get(a)! - floorRank.get(b)!);
 
   const claimed = claimedIds(state);
+  const rookies = cpuRookieHold(state);
 
   for (const teamId of teamOrder) {
     const pending = pendingLoad(state, teamId, rng);
@@ -228,7 +229,8 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       const years = contractYears(player, fo, posture);
       const probe = makeContract(rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
       const hit = capHit(probe);
-      const space = cap.space - load.hit;
+      // Room the club's own draft class will need is not for spending now.
+      const space = cap.space - load.hit - rookies(teamId);
 
       // Hard cap discipline: never exceed available space, and stay inside the
       // club's own budget rather than the league maximum.
@@ -251,6 +253,21 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
   }
 }
 
+/**
+ * A CPU club's own projected rookie bill (`rookieBillsByTeam`, the figure
+ * #293 holds back for the user), withheld at each CPU free-agency cap check
+ * so the class it drafts next still fits. Zero for the user's club, whose
+ * hold is `userFaCampHold`. Read once per call, on first use; no draw.
+ */
+function cpuRookieHold(state: GameState): (teamId: number) => number {
+  let bills: Map<number, number> | null = null;
+  return (teamId) => {
+    if (teamId === state.userTeamId) return 0;
+    bills ??= rookieBillsByTeam(state);
+    return bills.get(teamId) ?? 0;
+  };
+}
+
 /** Land the highest live bid on each still-available player. */
 function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
   const fa = ensureFaState(state);
@@ -268,6 +285,7 @@ function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
     winners.push(bids[0]);
   }
   winners.sort((a, b) => a.teamId - b.teamId || a.playerId - b.playerId);
+  const rookies = cpuRookieHold(state);
 
   for (const bid of winners) {
     const player = playerById(state, bid.playerId);
@@ -277,7 +295,7 @@ function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
     const probe = contractForBid(state, bid, rng);
     const hit = capHit(probe);
     const cap = teamCap(state, bid.teamId);
-    if (hit > cap.space) continue;
+    if (hit > cap.space - rookies(bid.teamId)) continue;
 
     player.teamId = bid.teamId;
     rosterMoved(state);
@@ -582,6 +600,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
   const fa = state.fa;
 
   const pending = fa ? fa.bids.filter((b) => b.teamId === state.userTeamId) : [];
+  const rookies = cpuRookieHold(state);
   for (const userBid of pending) {
     const p = playerById(state, userBid.playerId);
     if (!p || p.teamId !== null || p.retired) continue;
@@ -618,7 +637,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       const apy = negotiatedApy(state, id, p, eagerness * 1.05);
       const years = contractYears(p, fo, posture);
       const rival = bidFor(id, p, years, apy);
-      if (bidCapHit(state, rival) > teamCap(state, id).space) continue;
+      if (bidCapHit(state, rival) > teamCap(state, id).space - rookies(id)) continue;
       if (!meetsAskingFloor(state, p, rival.apy)) continue;
       rivals.push(rival);
     }
@@ -632,7 +651,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
 
     const contract = makeContract(rng, winner.apy, winner.years, state.season,
       defaultGuaranteedYears(winner.apy, winner.years));
-    if (capHit(contract) > teamCap(state, winner.teamId).space) continue;
+    if (capHit(contract) > teamCap(state, winner.teamId).space - rookies(winner.teamId)) continue;
 
     p.teamId = winner.teamId;
     rosterMoved(state);

@@ -2,7 +2,7 @@ import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer, marketApy, positionalCeiling } from "../generate";
 import {
-  CAMP_ROSTER_LIMIT, Contract, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
+  CAMP_ROSTER_LIMIT, Contract, DraftPick, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, POSITIONS, rosterLimit,
 } from "../types";
@@ -1529,26 +1529,51 @@ export interface RookieBill {
  * so this equals the charge the picks put on the cap when they are made.
  */
 export function projectedRookieBill(state: GameState, teamId = state.userTeamId): RookieBill {
-  const phase = state.phase;
-  if (phase !== "offseason-tag" && phase !== "offseason-fa" && phase !== "offseason-draft") {
-    return { picks: 0, bill: 0 };
+  const picks = unmadeDraftPicks(state).filter((p) => p.teamId === teamId);
+  return { picks: picks.length, bill: rookieHits(state, picks) };
+}
+
+/**
+ * `projectedRookieBill(state, id).bill` for every club, from one preview of
+ * the board. CPU free agency holds this back at its cap checks
+ * (`freeAgency.ts`) so the class it is about to draft still fits. No draw.
+ */
+export function rookieBillsByTeam(state: GameState): Map<number, number> {
+  const byTeam = new Map<number, DraftPick[]>();
+  for (const pick of unmadeDraftPicks(state)) {
+    const arr = byTeam.get(pick.teamId) ?? [];
+    arr.push(pick);
+    byTeam.set(pick.teamId, arr);
   }
+  const out = new Map<number, number>();
+  for (const [teamId, picks] of byTeam) out.set(teamId, rookieHits(state, picks));
+  return out;
+}
+
+/** Every club's picks still to be made this draft (see `projectedRookieBill`). */
+function unmadeDraftPicks(state: GameState): DraftPick[] {
+  const phase = state.phase;
+  if (phase !== "offseason-tag" && phase !== "offseason-fa" && phase !== "offseason-draft") return [];
   // draft.ts imports trades.ts, which imports this module. A top-level import
   // cycles. The preview is only needed when someone asks for the bill.
   const draft = require("./draft") as typeof import("./draft");
   const live = phase === "offseason-draft" && state.draft && state.draft.season === state.season
     ? state.draft
     : null;
-  if (live?.complete) return { picks: 0, bill: 0 };
-  const picks = live
-    ? live.picks.filter((p, i) => i >= live.onClock && p.playerId === null && p.teamId === teamId)
-    : draft.previewDraftPicks(state, state.season).filter((p) => p.teamId === teamId);
+  if (live?.complete) return [];
+  return live
+    ? live.picks.filter((p, i) => i >= live.onClock && p.playerId === null)
+    : draft.previewDraftPicks(state, state.season);
+}
+
+function rookieHits(state: GameState, picks: readonly DraftPick[]): number {
+  const draft = require("./draft") as typeof import("./draft");
   const rng = new Rng(1);
-  let rookieHits = 0;
+  let hits = 0;
   for (const pick of picks) {
-    rookieHits += capHit(draft.rookieContract(state, pick.round, rng, pick.pick));
+    hits += capHit(draft.rookieContract(state, pick.round, rng, pick.pick));
   }
-  return { picks: picks.length, bill: rookieHits };
+  return hits;
 }
 
 /** Room now (the `screenCap` meter) and what is left once the rookie bill lands. */
