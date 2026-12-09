@@ -179,10 +179,18 @@ function rollContract(k: Contract): void {
 
 export interface ContractTotals {
   yearsRemaining: number;
-  /** Base still to be paid plus the signing bonus. */
+  /** Value left on the deal: base still to be paid plus bonus not yet charged. */
   totalCash: number;
+  /** Base salary still to be paid. */
+  baseLeft: number;
+  /**
+   * Signing bonus not yet charged to the cap (`remainingBonusProration`).
+   * Not `c.signingBonus`: a restructure re-prorates the bonus by grossing that
+   * field up over the years already charged, so the raw field counts those
+   * years twice. For a new deal the two are the same number.
+   */
   signingBonus: number;
-  /** Guaranteed base still owed plus the signing bonus. */
+  /** Guaranteed base still owed plus the bonus not yet charged. */
   guaranteed: number;
   /** Dead cap if he were released today. */
   deadNow: number;
@@ -192,13 +200,32 @@ export function contractTotals(c: Contract | null): ContractTotals | null {
   if (!c) return null;
   const base = c.baseSalary.reduce((a, b) => a + b, 0);
   const gBase = c.baseSalary.slice(0, c.guaranteedYears).reduce((a, b) => a + b, 0);
+  const bonusLeft = Math.round(remainingBonusProration(c));
   return {
     yearsRemaining: c.yearsRemaining,
-    totalCash: Math.round(base + c.signingBonus),
-    signingBonus: c.signingBonus,
-    guaranteed: Math.round(gBase + c.signingBonus),
+    totalCash: Math.round(base + bonusLeft),
+    baseLeft: Math.round(base),
+    signingBonus: bonusLeft,
+    guaranteed: Math.round(gBase + bonusLeft),
     deadNow: deadMoney(c),
   };
+}
+
+/**
+ * One line for the restructure review: how much base becomes bonus, and that
+ * the value left on the deal does not change. Read from the two contracts the
+ * dialog already shows.
+ */
+export function restructureSummary(before: Contract | null, after: Contract | null): string {
+  const a = contractTotals(before), b = contractTotals(after);
+  if (!a || !b) return "";
+  const moved = a.baseLeft - b.baseLeft;
+  const drift = b.totalCash - a.totalCash;
+  const same = Math.abs(drift) < 1000;
+  return `${formatMoney(moved)} of base salary becomes bonus. `
+    + (same
+      ? `The value left on his deal stays ${formatMoney(b.totalCash)}; the bonus is charged evenly over the years left, which frees room this season.`
+      : `The value left on his deal goes ${formatMoney(a.totalCash)} → ${formatMoney(b.totalCash)}.`);
 }
 
 /**

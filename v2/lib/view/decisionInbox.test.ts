@@ -206,9 +206,15 @@ function firstWeek(st: GameState, bye: boolean): number {
   delete st.teams[st.userTeamId].coaches!.oc;
   delete st.teams[st.userTeamId].coaches!.hc;
   const staff = items(st).filter((a) => a.category === "staff");
-  assert.deepEqual(staff.map((a) => a.href), ["/staff", "/staff"]);
-  assert.match(staff[0].label, /Head coach/, "head coach first, as staffChairFlags orders it");
-  ok("vacant chairs come from staffChairFlags");
+  // Visual review 2026-12-09: four quiet per-chair notes read as routine.
+  // Empty chairs are now one urgent item, head coach named first.
+  assert.deepEqual(staff.map((a) => a.href), ["/staff"]);
+  assert.match(staff[0].label, /^2 coaching chairs are empty \(HC, OC\)$/, "head coach first, as staffChairFlags orders it");
+  assert.equal(staff[0].urgent, true, "an empty chair is urgent");
+  delete st.teams[st.userTeamId].coaches!.dc;
+  delete st.teams[st.userTeamId].coaches!.stc;
+  assert.match(items(st).find((a) => a.category === "staff")!.label, /^4 coaching chairs are empty/);
+  ok("vacant chairs come from staffChairFlags, as one urgent item");
 }
 
 // ---- Urgent first, briefing agrees, reads are pure -------------------------

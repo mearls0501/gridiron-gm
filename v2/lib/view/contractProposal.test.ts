@@ -24,7 +24,7 @@ import { openFaBidding, runFreeAgencyOpen } from "../core/offseason";
 import { capHit, deadMoney } from "../core/select";
 import { adoptPlannedState } from "./rosterRepair";
 import {
-  chargeSchedule, contractTotals, planContractProposal, planFreeAgentOffer,
+  chargeSchedule, contractTotals, planContractProposal, planFreeAgentOffer, restructureSummary,
 } from "./contractProposal";
 import { screenCap } from "./resignStep";
 
@@ -119,6 +119,25 @@ const rngBefore = st.rngState;
     assert.deepEqual(plain(after), plain(live), `${kind}: confirm = the live writer`);
     assert.ok(plan.roomAfter > plan.roomBefore, `${kind} frees room now`);
   }
+  // Visual review 2026-12-09: a restructure moves base into bonus and leaves
+  // the value left on the deal alone. The dialog used to add the raw
+  // `signingBonus` field, which a mid-contract restructure grosses up over
+  // the years already charged, so "Total cash" rose by the converted amount
+  // times elapsed/spread. The cap charges themselves were always right.
+  const mid = own(st).find((x) => x.contract!.years > x.contract!.yearsRemaining
+    && restructurePreview(st, st.userTeamId, x).ok);
+  assert.ok(mid, "need a mid-contract restructure target");
+  const rp = planContractProposal(st, "restructure", mid.id);
+  const moved = restructurePreview(st, st.userTeamId, mid).convert;
+  const tb = contractTotals(rp.before)!, ta = contractTotals(rp.after)!;
+  assert.ok(Math.abs(ta.totalCash - tb.totalCash) <= 1, `value left unchanged (${tb.totalCash} → ${ta.totalCash})`);
+  assert.equal(tb.baseLeft - ta.baseLeft, moved, "base left drops by the converted amount");
+  assert.ok(Math.abs(ta.signingBonus - tb.signingBonus - moved) <= 1, "bonus to charge rises by the converted amount");
+  const sumCharges = (c: Contract | null) => chargeSchedule(c, st).reduce((n, r) => n + r.cap, 0);
+  assert.ok(Math.abs(sumCharges(rp.after) - sumCharges(rp.before)) <= 2, "writer: total cap charges unchanged");
+  assert.match(restructureSummary(rp.before, rp.after), /stays/);
+  ok("restructure dialog totals: value left unchanged, base → bonus by the converted amount");
+
   // Void years: the schedule ends on the acceleration the roll books as dead.
   const p = own(st).find((x) => addVoidYearsPreview(st, st.userTeamId, x).ok)!;
   const plan = planContractProposal(st, "void", p.id);

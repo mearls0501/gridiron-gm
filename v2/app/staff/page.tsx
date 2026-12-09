@@ -9,6 +9,7 @@ import {
 } from "@/lib/core/types";
 import {
   COACH_ROLES,
+  coachInFinalYear,
   ensureCoaches,
   staffSlot,
 } from "@/lib/core/coaches";
@@ -55,6 +56,8 @@ function CoachCard({
   role,
   season,
   canEdit,
+  own,
+  primaryHire,
   onFire,
   onHire,
 }: {
@@ -62,6 +65,10 @@ function CoachCard({
   role: CoachRole;
   season: number;
   canEdit: boolean;
+  /** The user's own club: its chairs are never refilled for him. */
+  own: boolean;
+  /** The first empty chair gets the one primary Hire. */
+  primaryHire: boolean;
   onFire: () => void;
   onHire: () => void;
 }) {
@@ -80,22 +87,29 @@ function CoachCard({
   return (
     <Card
       title={ROLE_TITLE[role]}
-      subtitle={person ? person.name : "Vacant"}
+      subtitle={person ? person.name : "No one in this chair"}
+      className={!person ? "ring-1 ring-[var(--color-bad)]" : undefined}
       actions={
-        canEdit ? (
-          person ? (
-            <div className="flex flex-wrap gap-1 justify-end">
+        <div className="flex flex-wrap items-center gap-1 justify-end">
+          {!person && <Pill tone="bad">Vacant</Pill>}
+          {own && person && coachInFinalYear(person) && <Pill tone="warn">Final year</Pill>}
+          {canEdit && (person ? (
+            <>
               <Button size="sm" onClick={onHire}>Compare &amp; replace</Button>
               <Button size="sm" variant="danger" onClick={onFire}>Fire</Button>
-            </div>
+            </>
           ) : (
-            <Button size="sm" variant="primary" onClick={onHire}>Hire</Button>
-          )
-        ) : undefined
+            <Button size="sm" variant={primaryHire ? "primary" : "default"} onClick={onHire}>Hire</Button>
+          ))}
+        </div>
       }
     >
       {!person || !term ? (
-        <Empty title="This chair is empty" hint="Hire from the market." />
+        <p className="text-sm text-[var(--color-bad)]" data-vacant-chair={role}>
+          {role === "hc"
+            ? "No head coach. Hire one from the market."
+            : "This chair is empty. It costs the club on the field every game until you hire."}
+        </p>
       ) : (
         <div className="space-y-3">
           <div className={fields.scheme ? "grid gap-2 sm:grid-cols-3" : "grid gap-2 sm:grid-cols-2"}>
@@ -103,6 +117,12 @@ function CoachCard({
             <Stat label="Salary" value={formatMoney(person.salary)} sub="cash / year · not cap" />
             {fields.scheme && <Stat label="Scheme" value={schemeName(person.scheme)} />}
           </div>
+          {own && coachInFinalYear(person) && (
+            <p className="text-xs text-[var(--color-warn)]" data-final-year={role}>
+              His contract ends at Season Review and coaches are not re-signed. Hire a replacement
+              then, or the chair stays empty.
+            </p>
+          )}
           <div className={fields.dials.length > 4 ? "grid grid-cols-3 gap-2 text-center sm:grid-cols-6" : "grid grid-cols-2 gap-2 text-center sm:grid-cols-4"}>
             {dials.map(([k, v]) => (
               <div key={k} className="rounded-lg border border-[var(--color-line-soft)] bg-[var(--color-surface-2)] px-2 py-2">
@@ -182,6 +202,7 @@ export default function StaffPage() {
 
   if (!state || !team) return null;
   void rev;
+  const vacant = COACH_ROLES.filter((role) => !staffSlot(team, role));
   const lastSeasonWins =
     state.phase === "regular" ? archivedPriorWins(state, teamId) : job?.recentWins ?? null;
 
@@ -267,6 +288,15 @@ export default function StaffPage() {
         </Card>
       )}
 
+      {mine && vacant.length > 0 && (
+        <p role="status" className="text-sm text-[var(--color-bad)]" data-staff-vacancies>
+          {vacant.length === 1
+            ? `The ${ROLE_TITLE[vacant[0]]} chair is empty.`
+            : `${vacant.length} coaching chairs are empty.`}{" "}
+          Your club&apos;s chairs are not refilled for you. Hire from the market below.
+        </p>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         {COACH_ROLES.map((role) => (
           <CoachCard
@@ -275,6 +305,8 @@ export default function StaffPage() {
             season={state.season}
             person={staffSlot(team, role)}
             canEdit={mine && !busy}
+            own={mine}
+            primaryHire={role === vacant[0]}
             onFire={() => openReview(role, null)}
             onHire={() => setHiring(role)}
           />

@@ -329,6 +329,34 @@ export function staffChairFlags(team: Team): StaffChairFlag[] {
   return flags;
 }
 
+const CHAIR_SHORT: Record<CoachRole, string> = { hc: "HC", oc: "OC", dc: "DC", stc: "ST" };
+
+/**
+ * One urgent hub item for every empty chair on the user's staff. Read-only.
+ *
+ * The carousel refills CPU chairs the moment they open; the user's chairs
+ * are interactive only (`runCoachCarousel`), and there is no coach re-sign,
+ * so an expiring coordinator leaves his chair empty at Season Review until
+ * the GM hires. Four separate quiet flags read as routine; this is one
+ * decision, ranked with the others that cost games.
+ */
+export function staffVacancyItem(flags: StaffChairFlag[]): { label: string; detail: string } | null {
+  if (flags.length === 0) return null;
+  if (flags.length === 1) return { label: flags[0].message, detail: flags[0].detail };
+  const coords = flags.filter((f) => f.role !== "hc").length;
+  return {
+    label: `${flags.length} coaching chairs are empty (${flags.map((f) => CHAIR_SHORT[f.role]).join(", ")})`,
+    detail: coords > 0
+      ? `Each empty coordinator chair costs the club on the field every game until it is filled. Hire from the staff market.`
+      : "Hire from the staff market.",
+  };
+}
+
+/** Last contract year: the chair empties at the next Season Review. */
+export function coachInFinalYear(person: Pick<CoachPerson, "yearsRemaining">): boolean {
+  return person.yearsRemaining <= 1;
+}
+
 export function sameCoachDials(a: Coach, b: Coach): boolean {
   return (
     a.offense === b.offense &&

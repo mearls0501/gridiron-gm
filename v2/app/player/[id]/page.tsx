@@ -16,6 +16,7 @@ import { isFutureProspect } from "@/lib/core/futureClass";
 import { draftYearLabel } from "@/lib/view/draftYear";
 import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectTesting } from "@/lib/view/scoutFog";
+import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
 import { capHit, deadMoney, formatMoney } from "@/lib/core/select";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
 import { askingPrice } from "@/lib/core/offseason/contracts";
@@ -245,13 +246,17 @@ export default function PlayerPage() {
   const seasons = p.stats.slice().sort((a, b) => a.season - b.season);
   const totals = careerTotals(p);
   const known = knowsTrueRatings(state, p);
-  const fog = !p.prospect && !known;
+  // A retired player is out of the league for good: no market, no scouting.
+  const retired = isRetiredPlayer(p);
+  const career = retiredSummary(p);
+  const lastClub = career?.lastTeamId != null ? state.teams[career.lastTeamId] ?? null : null;
+  const fog = !p.prospect && !known && !retired;
   const future = isFutureProspect(state, p);
   const testing = p.prospect && p.profile ? prospectTesting(state, p) : null;
   const scheme = p.prospect && !future ? scoutedSchemeFit(state, p) : null;
   const scouted = fog ? veteranIntel(state, p) : null;
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
-  const showNumber = typeof p.number === "number" && !unsignedFa;
+  const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
   const shownOvr = presentedOvr(p.pos, p.ovr);
   const shownPot = presentedPot(p.pos, p.ovr, p.pot);
   const tier = known ? ovrTier(shownOvr) : null;
@@ -269,9 +274,11 @@ export default function PlayerPage() {
               ? future
                 ? `${draftYearLabel(p.draftClassSeason ?? state.season)} — not scoutable yet`
                 : draftYearLabel(p.draftClassSeason ?? state.season)
-              : team
-                ? `${team.city} ${team.name}`
-                : "Unsigned free agent"}
+              : retired
+                ? retiredLine(state, p)
+                : team
+                  ? `${team.city} ${team.name}`
+                  : "Unsigned free agent"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -294,7 +301,7 @@ export default function PlayerPage() {
             <TeamMark team={team} size={48} />
           ) : (
             <span className="inline-flex items-center justify-center w-12 h-12 rounded bg-[var(--color-surface-3)] text-[11px] font-semibold text-[var(--color-muted)]">
-              {p.prospect ? "DRAFT" : "FA"}
+              {p.prospect ? "DRAFT" : retired ? "RET" : "FA"}
             </span>
           )}
           <div className="min-w-0">
@@ -309,7 +316,7 @@ export default function PlayerPage() {
                 {p.firstName} {p.lastName}
               </span>
               {p.retired && <Pill tone="bad">Retired</Pill>}
-              {injured && (
+              {injured && !retired && (
                 <Pill tone="bad">
                   {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
                 </Pill>
@@ -344,6 +351,21 @@ export default function PlayerPage() {
                     </div>
                   </div>
                 )}
+              </>
+            ) : retired && career ? (
+              <>
+                <div className="text-right">
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
+                    Seasons
+                  </div>
+                  <div className="text-lg font-semibold tnum">{career.seasons}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
+                    Games
+                  </div>
+                  <div className="text-lg font-semibold tnum">{career.games}</div>
+                </div>
               </>
             ) : (
               <>
@@ -403,6 +425,13 @@ export default function PlayerPage() {
               sub={p.draftedRound !== null ? `Drafted Rd ${p.draftedRound}` : "Undrafted so far"}
             />
           </>
+        ) : retired && career ? (
+          <>
+            <Stat label="Retired" value={career.retiredSeason ?? "—"} sub="After this season" />
+            <Stat label="Last club" value={lastClub?.abbr ?? "—"} sub={lastClub ? `${lastClub.city} ${lastClub.name}` : undefined} />
+            <Stat label="Seasons" value={career.seasons} sub="With a game played" />
+            <Stat label="Games" value={career.games} sub={`${career.gamesStarted} started`} />
+          </>
         ) : fog && scouted ? (
           <>
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
@@ -420,6 +449,20 @@ export default function PlayerPage() {
         )}
       </div>
 
+      {retired && career ? (
+        <Card title="Career">
+          <p className="text-sm" data-retired-career>
+            {p.firstName} {p.lastName} retired
+            {career.retiredSeason !== null ? ` after the ${career.retiredSeason} season` : ""}
+            {lastClub ? `, last with the ${lastClub.city} ${lastClub.name}` : ""}. He played{" "}
+            {career.seasons} season{career.seasons === 1 ? "" : "s"} and {career.games} game
+            {career.games === 1 ? "" : "s"} ({career.gamesStarted} started).
+          </p>
+          <p className="text-xs text-[var(--color-muted)] mt-2">
+            Retired players cannot be signed, traded or scouted. His record stays in the book.
+          </p>
+        </Card>
+      ) : (
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Contract" className="lg:col-span-1">
           {future ? (
@@ -625,6 +668,7 @@ export default function PlayerPage() {
           )}
         </Card>
       </div>
+      )}
 
       <Card title="Career Statistics" subtitle={`${p.pos} splits`} padded={false}>
         {seasons.length === 0 ? (

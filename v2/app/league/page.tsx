@@ -119,7 +119,9 @@ export default function LeaguePage() {
         </div>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Stacked, not side by side: Season History has five columns and
+          clipped its ROY names in a half-width card at 1440. */}
+      <div className="grid gap-4">
         <Card title="Recent Activity" subtitle="Newest first" padded={false}>
           {feed.length === 0 ? (
             <Empty

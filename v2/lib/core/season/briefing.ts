@@ -17,7 +17,7 @@ import {
   isHoldoutInactive, psychologyView, tradeRequestDetail,
 } from "../psychology";
 import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
-import { staffChairFlags } from "../coaches";
+import { staffChairFlags, staffVacancyItem } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
 import { userGameOutlook } from "../franchiseContext";
 import { expiringPlayers, isFranchiseTagged, projectedRoomAfterRookies } from "../offseason/contracts";
@@ -319,8 +319,10 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     );
   }
 
-  for (const flag of staffChairFlags(team)) {
-    action.push({ label: flag.message, detail: flag.detail, href: flag.href, urgent: false, category: "staff" });
+  // Empty chairs are one urgent decision, not a list of quiet notes.
+  const vacancy = staffVacancyItem(staffChairFlags(team));
+  if (vacancy) {
+    action.push({ label: vacancy.label, detail: vacancy.detail, href: "/staff", urgent: true, category: "staff" });
   }
 
   const offers = incomingOffersOnTheTable(state);
