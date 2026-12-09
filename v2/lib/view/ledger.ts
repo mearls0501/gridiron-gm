@@ -74,6 +74,13 @@ export function ledgerWhen(e: LedgerEntry): string {
   return label;
 }
 
+type Lookup = ReturnType<typeof lookup>;
+
+/**
+ * Name and club lookups for rendering rows. Builds a map over every player in
+ * the save, so a caller rendering many rows builds it once and passes it in:
+ * a long career holds ~10,000 players and the ledger up to 2,500 rows.
+ */
 function lookup(state: GameState) {
   const byId = new Map(state.players.map((p) => [p.id, p]));
   const name = (id: number) => {
@@ -100,8 +107,8 @@ function schemeName(id: string | undefined): string {
 }
 
 /** One sentence for a row. */
-export function describeLedgerEntry(state: GameState, e: LedgerEntry): string {
-  const { names, name, club } = lookup(state);
+export function describeLedgerEntry(state: GameState, e: LedgerEntry, lk: Lookup = lookup(state)): string {
+  const { names, name, club } = lk;
   const one = e.p?.[0] !== undefined ? name(e.p[0]) : "a player";
   const n = e.n ?? [];
   const game = !!e.a;
@@ -262,12 +269,12 @@ export interface LedgerRowView {
   players: Player[];
 }
 
-export function ledgerRowView(state: GameState, e: LedgerEntry, index: number): LedgerRowView {
-  const { byId } = lookup(state);
+export function ledgerRowView(state: GameState, e: LedgerEntry, index: number, lk: Lookup = lookup(state)): LedgerRowView {
+  const { byId } = lk;
   let note: string | null = null;
   if (e.k === "holdoutEnd" || e.k === "requestEnd") {
     const by = settledBy(state, e);
-    if (by) note = `Your move on record: ${describeLedgerEntry(state, by)} (${by.s} · ${ledgerWhen(by)}).`;
+    if (by) note = `Your move on record: ${describeLedgerEntry(state, by, lk)} (${by.s} · ${ledgerWhen(by)}).`;
     else if (e.c === "report") note = "The four-week clock ended it; no new deal was signed.";
     else if (e.c === "role" || e.c === "paid" || e.c === "both") {
       note = "No move of yours on this player is on record since the filing; the change came from the depth chart or the market.";
@@ -282,7 +289,7 @@ export function ledgerRowView(state: GameState, e: LedgerEntry, index: number): 
     by: e.a ? "Game" : "You",
     cause,
     group: LEDGER_GROUP[e.k],
-    text: describeLedgerEntry(state, e),
+    text: describeLedgerEntry(state, e, lk),
     note,
     players: ids.map((id) => byId.get(id)).filter((p): p is Player => !!p).slice(0, 8),
   };
@@ -308,6 +315,7 @@ export function presentLedger(state: GameState, filter: LedgerFilter): LedgerVie
   const list = state.ledger ?? [];
   const seasons = [...new Set(list.map(campaignOf))].sort((a, b) => b - a);
   const rows: LedgerRowView[] = [];
+  const lk = lookup(state);
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
     if (filter.season !== "all" && campaignOf(e) !== filter.season) continue;
@@ -315,7 +323,7 @@ export function presentLedger(state: GameState, filter: LedgerFilter): LedgerVie
     if (filter.by === "You" && e.a) continue;
     if (filter.by === "Game" && !e.a) continue;
     if (filter.player != null && !(e.p?.includes(filter.player) || e.q?.includes(filter.player))) continue;
-    rows.push(ledgerRowView(state, e, i));
+    rows.push(ledgerRowView(state, e, i, lk));
   }
   return {
     seasons,
@@ -365,7 +373,8 @@ function usage(p: Player, season: number, teamId: number, mine: boolean): string
  */
 export function presentDecisionOutcomes(state: GameState, season: number): DecisionOutcomeView[] {
   const list = state.ledger ?? [];
-  const { byId } = lookup(state);
+  const lk = lookup(state);
+  const { byId } = lk;
   const report = outcomeReports(state).find((r) => r.season === season);
   const dev = new Map((report?.players ?? []).map((r) => [r.playerId, r]));
   const user = state.userTeamId;
@@ -391,13 +400,13 @@ export function presentDecisionOutcomes(state: GameState, season: number): Decis
       parts.push(end ? `Ended ${end.s} · ${ledgerWhen(end)}: ${endText(end, (t) => state.teams[t!]?.abbr ?? "another club")}` : "Still open on record");
     } else if (e.k === "holdoutEnd" || e.k === "requestEnd") {
       const by = settledBy(state, e);
-      parts.push(by ? `After your move: ${describeLedgerEntry(state, by)}` : "No move of yours on record since the filing");
+      parts.push(by ? `After your move: ${describeLedgerEntry(state, by, lk)}` : "No move of yours on record since the filing");
     }
     out.push({
       key: `${i}`,
       when: ledgerWhen(e),
       by: e.a ? "Game" : "You",
-      decision: describeLedgerEntry(state, e),
+      decision: describeLedgerEntry(state, e, lk),
       outcome: parts.join(" · ") || "—",
       players,
     });
