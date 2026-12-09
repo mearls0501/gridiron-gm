@@ -4,7 +4,7 @@ import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
 import { Cell, Row, Table } from "./ui";
 
 /**
- * Before / after for one contract decision: total cash, bonus, guarantees,
+ * Before / after for one contract decision: value left, base, bonus, guarantees,
  * cap-room change, dead money, and the charge schedule year by year.
  * `after` is the deal the real writer produced on a copy.
  */
@@ -30,9 +30,10 @@ export function ContractFinancials({
   const money = (v: number | undefined) => (v === undefined ? "—" : formatMoney(v));
   const cur = expiring ? undefined : a;
   const lines: [string, number | undefined, number | undefined][] = [
-    ["Total cash", cur?.totalCash, b?.totalCash],
-    ["Signing bonus", cur?.signingBonus, b?.signingBonus],
-    ["Guaranteed", cur?.guaranteed, b?.guaranteed],
+    ["Value left (base + bonus)", cur?.totalCash, b?.totalCash],
+    ["Base salary left", cur?.baseLeft, b?.baseLeft],
+    ["Bonus still to charge", cur?.signingBonus, b?.signingBonus],
+    ["Guaranteed left", cur?.guaranteed, b?.guaranteed],
     ["Dead money if released now", a?.deadNow, b?.deadNow],
   ];
   return (

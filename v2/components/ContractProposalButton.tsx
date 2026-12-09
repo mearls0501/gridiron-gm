@@ -8,6 +8,7 @@ import {
   pendingMessage,
   planContractProposal,
   restructureReleaseNote,
+  restructureSummary,
   type ContractProposalKind,
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
@@ -84,7 +85,10 @@ export function ContractProposalButton({
           <p className="text-sm text-[var(--color-muted)]">
             {EXPLAIN[kind]}
             {kind === "restructure" && proposal.plan.ok && (
-              <> {restructureReleaseNote(proposal.plan.before, proposal.plan.after, state)}</>
+              <>
+                {" "}{restructureSummary(proposal.plan.before, proposal.plan.after)}
+                {" "}{restructureReleaseNote(proposal.plan.before, proposal.plan.after, state)}
+              </>
             )}
           </p>
           {proposal.plan.ok ? (

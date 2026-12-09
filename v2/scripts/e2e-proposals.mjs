@@ -262,8 +262,8 @@ const contractOf = (s, id) => s.players.find((p) => p.id === id)?.contract ?? nu
 try {
   // ---- /finances: Offer, Meet asking, Restructure, Add void years ----------
   for (const [key, label, confirm, expect] of [
-    ["offer", "Offer", "Confirm offer", [/Review offer/, /Cap room/, /Total cash/, /Guaranteed/, /Dead money if released now/, /League year/]],
-    ["meet", "Meet asking", "Confirm meet asking", [/Review meet asking/, /asking price/, /Signing bonus/]],
+    ["offer", "Offer", "Confirm offer", [/Review offer/, /Cap room/, /Value left/, /Guaranteed/, /Dead money if released now/, /League year/]],
+    ["meet", "Meet asking", "Confirm meet asking", [/Review meet asking/, /asking price/, /Bonus still to charge/]],
     ["restructure", "Restructure", "Confirm restructure", [/Review restructure/, /later years/]],
     ["void", "Add void years", "Confirm add void years", [/Review add void years/, /void acceleration/]],
   ]) {
