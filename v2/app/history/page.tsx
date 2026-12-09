@@ -203,7 +203,7 @@ export default function HistoryPage() {
                   <Cell align="left" className="text-[var(--color-muted)]">
                     {y.finish ?? "—"}
                   </Cell>
-                  <Cell align="left">
+                  <Cell align="left" className="whitespace-nowrap">
                     {y.champion ? (
                       <Pill tone="good">Champion</Pill>
                     ) : y.runnerUp ? (
