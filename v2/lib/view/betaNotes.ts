@@ -106,6 +106,22 @@ export const WHATS_NEW: BetaItem[] = [
     detail: "Signing a player no longer drops an injured starter down the depth chart. A tagged player's extension is judged on the net cap change. Free-agent departures are logged as leaving, not trades. A healthy player left on injured reserve is flagged in every phase. The bids table shows the real guarantee, coach terms match everywhere, and playoff rounds use full names.",
   },
   {
+    title: "Phone-friendly screens",
+    detail: "Wide tables keep the key columns and buttons in view on phones, with a clear hint when there is more to scroll. Every phase page has the same Continue button, the draft shows clearly when you are on the clock, and review dialogs keep Confirm on screen.",
+  },
+  {
+    title: "Safer saves",
+    detail: "The game finishes saving before you leave the page, keeps a previous save you can restore from Settings or the crash screen, asks your browser to keep its storage, and lets only one tab play a franchise at a time.",
+  },
+  {
+    title: "Original league",
+    detail: "Every club and league term is now the game's own: the Frontier and Heritage Conferences, the Championship and All-Star honours.",
+  },
+  {
+    title: "Display fixes",
+    detail: "Time of possession, retired players' pages, restructure figures, jersey numbers and empty coaching chairs all show correctly.",
+  },
+  {
     title: "Roster housekeeping",
     detail: "Preseason waiver claims, injured-reserve returns, kicker and punter handling, and a roster-repair preview.",
   },
@@ -121,45 +137,25 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   // Being worked on.
   {
     status: "fixing",
-    text: "On phones, wide tables (Roster, Finances, Free Agency, the draft board, Standings) hide columns and buttons off the right edge with no scroll hint. Swipe the table sideways. Depth-chart arrows and some review-dialog Confirm buttons can also sit off-screen.",
+    text: "Long careers get slower to simulate, and Continue to Free Agency can pause for several seconds late in a career.",
   },
   {
     status: "fixing",
-    text: "Moving between phases can be awkward. This Week and Season Review have no Continue outside the regular season, and last season's playoff card stays on the Hub all offseason. Use the Hub to advance.",
-  },
-  {
-    status: "fixing",
-    text: "Long careers get slower to simulate and saves keep growing.",
-  },
-  {
-    status: "fixing",
-    text: "Save safety: an error halfway through an action can save a half-finished change, two tabs on the same save overwrite each other, and some browsers (Safari especially) can clear site storage. Play in one tab and export a backup from Settings often.",
-  },
-  {
-    status: "fixing",
-    text: "Display bugs: time of possession can read 27:60, a retired player's page can look like a free agent's, the restructure dialog's cash and bonus figures may be wrong, and two players can share a jersey number.",
-  },
-  {
-    status: "fixing",
-    text: "Some team names and league terms (Super Bowl, Pro Bowl, AFC and NFC) are borrowed from real leagues.",
-  },
-  // Known, not yet scheduled.
-  {
-    status: "known",
-    text: "CPU clubs can briefly be over the salary cap during camp. Trades with them may be refused until they get back under.",
-  },
-  {
-    status: "known",
-    text: "CPU clubs can win free agents with bids below the 92%-of-asking floor you face.",
-  },
-  {
-    status: "known",
     text: "The franchise tag applies as soon as you press Tag, with no review step.",
   },
   {
-    status: "known",
+    status: "fixing",
     text: "No tutorial or glossary yet. Terms like cap hold, practice squad and franchise tag are not explained in the game.",
   },
+  {
+    status: "fixing",
+    text: "CPU clubs can briefly be over the salary cap during camp. Trades with them may be refused until they get back under.",
+  },
+  {
+    status: "fixing",
+    text: "CPU clubs can win free agents with bids below the 92%-of-asking floor you face.",
+  },
+  // Known, not yet scheduled.
   {
     status: "known",
     text: "Some generated player names match real NFL players.",
