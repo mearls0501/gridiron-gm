@@ -7,6 +7,7 @@ import { PHASE_LABEL } from "@/components/Shell";
 import { GameState } from "@/lib/core/types";
 import { computeRecords, recordString } from "@/lib/core/select";
 import { exportSave, importSave, mergeSaveList } from "@/lib/store/save";
+import { markGuideStep } from "@/lib/view/guideProgress";
 
 /**
  * Save management. Export/import exists so a franchise is never trapped in one
@@ -117,7 +118,7 @@ export default function SavesPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => exportSave(state?.id === s.id ? state : s)}
+                      onClick={() => { exportSave(state?.id === s.id ? state : s); markGuideStep(s.id, "backup"); }}
                     >
                       Export
                     </Button>

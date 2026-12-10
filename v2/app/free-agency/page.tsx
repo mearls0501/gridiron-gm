@@ -27,6 +27,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import { ContractFinancials } from "@/components/ContractFinancials";
+import { Term } from "@/components/Term";
 import { bidGuaranteed, pendingMessage, planFreeAgentOffer, type FreeAgentPlan } from "@/lib/view/contractProposal";
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
 import { bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
@@ -292,7 +293,7 @@ export default function FreeAgencyPage() {
         />
         {faPhase && (
           <Stat
-            label="Market Wave"
+            label={<Term k="freeAgency">Market Wave</Term>}
             value={marketDone ? `${marketMax} / ${marketMax}` : `${Math.min(marketRound, marketMax)} / ${marketMax}`}
             sub={
               marketDone
@@ -554,7 +555,7 @@ export default function FreeAgencyPage() {
             }
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", "Asking", <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "key", "sm", "key"]} sticky="last">
+          <Table head={["Player", "Pos", "Age", "OVR", <Term key="ask" k="askingPrice">Asking</Term>, <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "key", "sm", "key"]} sticky="last">
             {visible.map((p) => {
               const asking = askingPrice(state, p);
               const lead = cpuBids.some((b) => b.playerId === p.id) || myBids.some((b) => b.playerId === p.id)

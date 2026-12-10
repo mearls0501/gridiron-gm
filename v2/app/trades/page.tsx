@@ -34,6 +34,7 @@ import {
 } from "@/lib/view/tradeBoard";
 import { overpayingLine, readOfMargin } from "@/lib/view/tradeRead";
 import { offerReason } from "@/lib/view/offerReason";
+import { Term } from "@/components/Term";
 import { buildOfferReview, OfferReview, ReviewLine } from "@/lib/view/tradeReview";
 import {
   CLOSED_WINDOW_ACTIONS,
@@ -635,7 +636,7 @@ function ReviewPanel({
           </span>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">Dead money</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]"><Term k="deadMoney">Dead money</Term></div>
           {formatMoney(cap.deadAdded)}
         </div>
         <div>

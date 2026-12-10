@@ -69,6 +69,7 @@ import { POSITIONS, Player, Position, ScoutingMethod, TradeOffer } from "@/lib/c
 import { rosterCapView } from "@/lib/view/rosterCap";
 import { draftFinishCap } from "@/lib/view/rookieBill";
 import { liveDraftGradePool, recentPickSlots } from "@/lib/view/scoutFog";
+import { Term } from "@/components/Term";
 import {
   Bar,
   Button,
@@ -458,7 +459,7 @@ export default function DraftPage() {
   // While the draft is live the focus list waits below the clock, so the pick comes first.
   const focusCard = (
       <Card
-        title="Focus list"
+        title={<Term k="focusList">Focus list</Term>}
         subtitle={`${focusIds(state).length} of ${FOCUS_CAP}. It stays until you take a name off. Taking him off leaves the file.`}
       >
         {focusIds(state).length === 0 ? (
@@ -520,7 +521,7 @@ export default function DraftPage() {
               sub={`${d.picks.filter((p) => p.playerId !== null).length} of ${d.picks.length} picks made`}
             />
             <Stat
-              label="Scouting window"
+              label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
               sub={`${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left`}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
@@ -536,7 +537,7 @@ export default function DraftPage() {
           <>
             <Stat label="Class Size" value={pool.length} sub={draftYearLabel(state.season)} />
             <Stat
-              label="Scouting window"
+              label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
               sub={`${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left`}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
@@ -714,7 +715,7 @@ export default function DraftPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {myUpcoming.map((p) => (
                     <Pill key={p.pick} tone={p.pick === onClock?.pick ? "accent" : "default"}>
-                      R{p.round} · #{p.pick}{p.compensatory ? " Comp" : ""}
+                      R{p.round} · #{p.pick}{p.compensatory ? <> <Term k="compensatoryPick">Comp</Term></> : ""}
                     </Pill>
                   ))}
                 </div>

@@ -15,7 +15,8 @@ import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/sea
 import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { PhaseAction } from "@/components/PhaseAction";
 import { postseasonCardMode } from "@/lib/view/phaseAction";
-import { firstHubSteps } from "@/lib/view/firstHub";
+import { firstHubSteps, showStartHere, type GuideStepId } from "@/lib/view/firstHub";
+import { GUIDE_EVENT, markGuideStep, readGuideSeen } from "@/lib/view/guideProgress";
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
   applyFifthYearOption, applyFranchiseTag, clubFranchiseTaggedPlayer,
@@ -49,6 +50,7 @@ import { presentNewsText } from "@/lib/view/draftYear";
 import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
+import { Term } from "@/components/Term";
 
 /**
  * The hub.
@@ -65,10 +67,15 @@ export default function Hub() {
   const [carouselAll, setCarouselAll] = useState(false);
   const [resignOvrDesc, setResignOvrDesc] = useState(true);
   const [startHidden, setStartHidden] = useState(false);
+  const [guideSeen, setGuideSeen] = useState<Set<GuideStepId>>(() => new Set());
   const saveId = state?.id;
   useEffect(() => {
     if (!saveId) return;
     try { setStartHidden(window.localStorage.getItem(`gg-start-here-hidden:${saveId}`) === "1"); } catch { /* storage blocked */ }
+    const sync = () => setGuideSeen(readGuideSeen(saveId));
+    sync();
+    window.addEventListener(GUIDE_EVENT, sync);
+    return () => window.removeEventListener(GUIDE_EVENT, sync);
   }, [saveId]);
 
   const derived = useMemo(() => {
@@ -114,7 +121,8 @@ export default function Hub() {
   const resignWalk = hubResignWalkWarning(state);
   const firing = seasonReviewFiringWarning(state);
   const postseasonMode = postseasonCardMode(state.phase);
-  const startSteps = firstHubSteps(state);
+  const startSteps = firstHubSteps(state, guideSeen);
+  const startDone = startSteps?.filter((s) => s.done).length ?? 0;
   const hideStart = () => {
     setStartHidden(true);
     try { window.localStorage.setItem(`gg-start-here-hidden:${state.id}`, "1"); } catch { /* storage blocked: hide for this visit */ }
@@ -186,25 +194,43 @@ export default function Hub() {
         )}
       </Card>
 
-      {startSteps && !startHidden && (
+      {startSteps && showStartHere(state, startSteps, startHidden) && (
         <Card
           title="Start here"
-          subtitle="A new front office. Nothing below is urgent; look around, then start the season when you are ready."
+          subtitle={
+            startDone === startSteps.length
+              ? "All done. Hide this whenever you like."
+              : `First season · ${startDone} of ${startSteps.length} done`
+          }
           actions={
             <Button size="sm" variant="ghost" onClick={hideStart}>Hide</Button>
           }
           padded={false}
         >
           <ol className="divide-y divide-[var(--color-line-soft)]" data-start-here>
-            {startSteps.map((step, i) => (
-              <li key={step.href}>
+            {startSteps.map((step) => (
+              <li key={step.id} data-guide-step={step.id} data-done={step.done || undefined}>
                 <Link
                   href={step.href}
+                  onClick={() => { if (step.id === "inbox") markGuideStep(state.id, "inbox"); }}
                   className="flex items-start gap-3 px-4 py-2.5 hover:bg-[var(--color-surface-2)] transition-colors"
                 >
-                  <span className="text-xs tnum text-[var(--color-faint)] w-4 shrink-0 mt-0.5">{i + 1}</span>
+                  <span
+                    className={cx(
+                      "mt-0.5 w-4 h-4 shrink-0 rounded-full border text-[10px] leading-none flex items-center justify-center",
+                      step.done
+                        ? "bg-[var(--color-good)] border-[var(--color-good)] text-[#06101f]"
+                        : "border-[var(--color-line)]"
+                    )}
+                    aria-hidden
+                  >
+                    {step.done ? "✓" : ""}
+                  </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{step.label}</span>
+                    <span className={cx("block text-sm font-medium", step.done && "text-[var(--color-muted)]")}>
+                      {step.label}
+                      <span className="sr-only">{step.done ? " (done)" : " (not done yet)"}</span>
+                    </span>
                     <span className="block text-xs text-[var(--color-muted)]">{step.detail}</span>
                   </span>
                   <span className="text-xs text-[var(--color-faint)] shrink-0" aria-hidden>→</span>
@@ -212,6 +238,10 @@ export default function Hub() {
               </li>
             ))}
           </ol>
+          <p className="px-4 py-2.5 text-xs text-[var(--color-muted)] border-t border-[var(--color-line-soft)]">
+            Skip any of it; nothing here blocks play. Stuck on a word? Tap any <span className="underline decoration-dotted underline-offset-2">dotted word</span> for a short definition, or open the{" "}
+            <Link href="/glossary" className="text-[var(--color-accent)] hover:underline">Glossary</Link>.
+          </p>
         </Card>
       )}
 
@@ -327,7 +357,7 @@ export default function Hub() {
           .sort((a, b) => presentedOvr(b.pos, b.ovr) - presentedOvr(a.pos, a.ovr) || a.id - b.id);
         return (
           <Card
-            title="Franchise Tag"
+            title={<Term k="franchiseTag">Franchise Tag</Term>}
             subtitle="One exclusive tag this year. Tagged player stays on a 1-year tender and is not in that FA wave."
           >
             {taggedPlayer ? (
@@ -391,7 +421,7 @@ export default function Hub() {
         return (
           <div id="resign" className="scroll-mt-4 min-w-0">
           <Card
-            title="Re-sign"
+            title={<Term k="reSign">Re-sign</Term>}
             subtitle="Every expiring player. Offer or Meet asking before Continue, or he walks."
           >
             {rows.length === 0 ? (
@@ -478,7 +508,7 @@ export default function Hub() {
         );
         return (
           <Card
-            title="Tag Extension"
+            title={<Term k="tagExtension">Tag Extension</Term>}
             subtitle="July 15 window. Convert the 1-year tender to a multi-year deal, or Skip and he plays the tag year."
           >
             {extended.length > 0 && (
@@ -540,7 +570,7 @@ export default function Hub() {
         );
         return (
           <Card
-            title="Fifth-Year Option"
+            title={<Term k="fifthYearOption">Fifth-Year Option</Term>}
             subtitle="First-rounders entering year 4 of the rookie deal. Pick up a guaranteed 5th year, or Decline and he hits FA after year 4."
           >
             {picked.length > 0 && (
@@ -607,6 +637,7 @@ export default function Hub() {
       })()}
 
       {/* ---- Decision inbox: the same list This Week shows ----------------- */}
+      <div id="inbox" className="scroll-mt-20">
       <DecisionInbox
         items={buildActionItems(state).action}
         state={state}
@@ -625,6 +656,7 @@ export default function Hub() {
           ) : undefined
         }
       />
+      </div>
 
       {claimableWaivers(state) > 0 && (
         <Card

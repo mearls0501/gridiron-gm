@@ -5,7 +5,8 @@
  * Covers: column priority for phone tables and the scroll cue; the shared
  * phase action (hub, This Week, Season Review) and where the postseason card
  * goes in the offseason; Season Review in the nav; routine ledger rows
- * folded into one line per season; the first hub's "Start here" steps.
+ * folded into one line per season; the first hub's "Start here" steps
+ * (since the glossary pass, a first-season checklist).
  *
  * Run: npx tsx lib/view/mobileFlow.test.ts
  */
@@ -180,17 +181,21 @@ test("a new franchise's preseason hub lists where to look first", () => {
   const steps = firstHubSteps(base);
   assert.ok(steps);
   assert.ok(steps.length >= 3 && steps.length <= 5, "short");
-  assert.deepEqual(steps.slice(0, 2).map((s) => s.href), ["/roster", "/depth-chart"]);
+  // The first-season checklist (lib/view/glossary.test.ts covers the ticks).
+  assert.deepEqual(steps.slice(0, 2).map((s) => s.href), ["/depth-chart", "/finances"]);
   for (const s of steps) assert.ok(s.label && s.detail, "every step says what and why");
 });
 
-test("Start here leaves once a season is archived or the season starts", () => {
+test("Start here leaves once a season is archived or the first season ends", () => {
   const later = structuredClone(base);
   later.history = [{ season: later.season } as (typeof later.history)[number]];
   assert.equal(firstHubSteps(later), null, "second preseason");
   const started = structuredClone(base);
   started.phase = "regular";
-  assert.equal(firstHubSteps(started), null, "week 1");
+  assert.ok(firstHubSteps(started), "the checklist runs through the first regular season");
+  const playoffs = structuredClone(base);
+  playoffs.phase = "playoffs";
+  assert.equal(firstHubSteps(playoffs), null, "playoffs");
 });
 
 test("the scouting calendar note is explained in plain words", () => {

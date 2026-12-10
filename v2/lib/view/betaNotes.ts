@@ -122,6 +122,10 @@ export const WHATS_NEW: BetaItem[] = [
     detail: "Time of possession, retired players' pages, restructure figures, jersey numbers and empty coaching chairs all show correctly.",
   },
   {
+    title: "Glossary and first-season guide",
+    detail: "Tap any dotted term (cap hold, practice squad, franchise tag and more) for a plain definition, or browse them all in the Glossary. A short checklist walks you through your first season.",
+  },
+  {
     title: "Roster housekeeping",
     detail: "Preseason waiver claims, injured-reserve returns, kicker and punter handling, and a roster-repair preview.",
   },
@@ -145,10 +149,6 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   },
   {
     status: "fixing",
-    text: "No tutorial or glossary yet. Terms like cap hold, practice squad and franchise tag are not explained in the game.",
-  },
-  {
-    status: "fixing",
     text: "CPU clubs can briefly be over the salary cap during camp. Trades with them may be refused until they get back under.",
   },
   {
@@ -158,7 +158,7 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   // Known, not yet scheduled.
   {
     status: "known",
-    text: "Some generated player names match real NFL players.",
+    text: "Some generated player names match real professional players.",
   },
 ];
 

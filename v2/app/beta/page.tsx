@@ -72,6 +72,7 @@ export default function BetaPage() {
             Send general feedback ↗
           </a>
           <Link href={PRIVACY_PAGE} className={linkCls}>Privacy</Link>
+          <Link href="/glossary" className={linkCls}>Glossary</Link>
         </div>
       </Card>
     </div>

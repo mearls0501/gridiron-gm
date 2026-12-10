@@ -12,6 +12,7 @@ import {
 import { Card, Empty, Help, cx } from "@/components/ui";
 import { SCOUTING_CALENDAR_HELP } from "@/lib/view/firstHub";
 import { ContractProposalButton } from "./ContractProposalButton";
+import { Term } from "@/components/Term";
 
 /**
  * The shared decision inbox. The hub and This Week render the same
@@ -80,10 +81,10 @@ export function DecisionInbox({
             </div>
           )}
           {state && holdouts.length > 0 && (
-            <DemandGroup title={`Holdouts · ${holdouts.length}`} state={state} rows={holdouts} />
+            <DemandGroup title={<><Term k="holdout">Holdouts</Term> · {holdouts.length}</>} state={state} rows={holdouts} />
           )}
           {state && fresh.length > 0 && (
-            <DemandGroup title={`New trade requests · ${fresh.length}`} state={state} rows={fresh} />
+            <DemandGroup title={<>New <Term k="tradeRequest">trade requests</Term> · {fresh.length}</>} state={state} rows={fresh} />
           )}
           {state && ongoing.length > 0 && (
             <details
@@ -130,7 +131,7 @@ function CalendarRows({ items }: { items: ActionItem[] }) {
   if (items.length === 0) return null;
   return (
     <div className="border-t border-[var(--color-line-soft)]" data-inbox-calendar>
-      <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]">Scouting calendar · not urgent</h3>
+      <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]"><Term k="scoutingCalendar">Scouting calendar</Term> · not urgent</h3>
       <ActionRows items={items} quiet />
       <Help label="What the scouting calendar means" className="px-4 pb-3">
         {SCOUTING_CALENDAR_HELP.map((line) => <p key={line}>{line}</p>)}
@@ -167,7 +168,7 @@ function ActionRows({ items, quiet = false }: { items: ActionItem[]; quiet?: boo
   );
 }
 
-function DemandGroup({ title, state, rows }: { title: string; state: GameState; rows: WeeklyDemand[] }) {
+function DemandGroup({ title, state, rows }: { title: ReactNode; state: GameState; rows: WeeklyDemand[] }) {
   return (
     <div className="border-b border-[var(--color-line-soft)]" data-demand-group={rows[0]?.kind}>
       <h3 className="px-4 pt-3 text-sm font-medium">{title}</h3>

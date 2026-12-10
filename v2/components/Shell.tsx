@@ -12,6 +12,8 @@ import { isPendingForcedMove } from "@/lib/core/owner";
 import type { GameState } from "@/lib/core/types";
 import { seasonReviewInNav } from "@/lib/view/phaseAction";
 import { installErrorCapture } from "@/lib/view/bugReport";
+import { guideStepForPath } from "@/lib/view/firstHub";
+import { markGuideStep } from "@/lib/view/guideProgress";
 import { cx, TeamMark } from "./ui";
 import { NewGameScreen } from "./NewGameScreen";
 import { ReadOnlyBanner, useSaveGuard } from "./SaveGuard";
@@ -108,6 +110,13 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setNavOpen(false);
   }, [pathname]);
+
+  // First-season guide: opening the depth chart or finances ticks its step.
+  const saveId = state?.id;
+  useEffect(() => {
+    const step = guideStepForPath(pathname);
+    if (step) markGuideStep(saveId, step);
+  }, [pathname, saveId]);
 
   useEffect(() => {
     if (!state) return;

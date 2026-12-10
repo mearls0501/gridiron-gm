@@ -20,6 +20,7 @@ import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { POSITION_GROUP, POSITIONS, Player } from "@/lib/core/types";
 import { presentedOvr } from "@/lib/core/ratings";
 import { screenCap, screenCapHit } from "@/lib/view/resignStep";
+import { Term } from "@/components/Term";
 import {
   Bar,
   Button,
@@ -100,9 +101,9 @@ export default function FinancesPage() {
     <div className="space-y-4">
       <h1 className="sr-only">Finances</h1>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Stat label="Salary Cap" value={formatMoney(cap.cap)} sub={`${state.season} season`} />
+        <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${state.season} season`} />
         <Stat
-          label="Carryover"
+          label={<Term k="carryover">Carryover</Term>}
           value={formatMoney(cap.carryover)}
           sub={cap.carryover > 0 ? "Unused room from last year" : "None this season"}
         />
@@ -112,13 +113,13 @@ export default function FinancesPage() {
           sub={`${Math.round((cap.committed / cap.cap) * 100)}% of the cap`}
         />
         <Stat
-          label="Dead Money"
+          label={<Term k="deadMoney">Dead Money</Term>}
           value={formatMoney(cap.dead)}
           sub={cap.dead > 0 ? "Paid to players no longer here" : "None this season"}
           tone={cap.dead > 0 ? "warn" : undefined}
         />
         <Stat
-          label="Cap Space"
+          label={<Term k="capSpace">Cap Space</Term>}
           value={formatMoney(cap.space)}
           sub={cap.space < 0 ? "Over the cap" : `${cap.players} players under contract`}
           tone={cap.space < 0 ? "bad" : "good"}
@@ -130,7 +131,7 @@ export default function FinancesPage() {
           title={`Over the cap by ${formatMoney(-cap.space)}`}
           subtitle={
             restructureTargets.length > 0 || voidTargets.length > 0
-              ? `${restructureTargets.length} deal${restructureTargets.length === 1 ? "" : "s"} can convert base into bonus; ${voidTargets.length} can add void years.`
+              ? <>{restructureTargets.length} deal{restructureTargets.length === 1 ? "" : "s"} can <Term k="restructure">convert base into bonus</Term>; {voidTargets.length} can add void years.</>
               : "No multi-year deal has convertible base. Release someone on the roster."
           }
         >
@@ -237,7 +238,7 @@ export default function FinancesPage() {
           />
         ) : (
           <Table
-            head={["Player", "Pos", "Age", "OVR", "Cap Hit", "Base", "Bonus", "Yrs", "Void", "Dead if Cut", "Save if Cut", ""]}
+            head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Save if Cut", ""]}
             cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
             sticky="last"
           >
