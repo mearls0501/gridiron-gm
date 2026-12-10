@@ -126,6 +126,18 @@ export const WHATS_NEW: BetaItem[] = [
     detail: "Tap any dotted term (cap hold, practice squad, franchise tag and more) for a plain definition, or browse them all in the Glossary. A short checklist walks you through your first season.",
   },
   {
+    title: "Faster long careers",
+    detail: "Seasons simulate several times faster deep into a career, the Saves list opens instantly, and Continue to Free Agency shows its progress instead of freezing.",
+  },
+  {
+    title: "Franchise tag review",
+    detail: "Tagging a player now opens the same review as every other contract move: the tender, its cap charge, your room before and after, and what happens to the player.",
+  },
+  {
+    title: "Draft consensus that reads the market",
+    detail: "Consensus now discounts a quarterback when few clubs drafting would start him, so it tracks where players actually go. Tap Consensus in the draft room for the details.",
+  },
+  {
     title: "Roster housekeeping",
     detail: "Preseason waiver claims, injured-reserve returns, kicker and punter handling, and a roster-repair preview.",
   },
@@ -139,14 +151,6 @@ export interface KnownIssue {
 
 export const KNOWN_ISSUES: KnownIssue[] = [
   // Being worked on.
-  {
-    status: "fixing",
-    text: "Long careers get slower to simulate, and Continue to Free Agency can pause for several seconds late in a career.",
-  },
-  {
-    status: "fixing",
-    text: "The franchise tag applies as soon as you press Tag, with no review step.",
-  },
   {
     status: "fixing",
     text: "CPU clubs can briefly be over the salary cap during camp. Trades with them may be refused until they get back under.",
