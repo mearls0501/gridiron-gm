@@ -12,6 +12,7 @@ import { isSat } from "../inactives";
 import { emergencyQuarterback } from "../emergencyQb";
 import { effectiveCoach, type SimOpts, type SnapInfo } from "../callSheet";
 import { coordinatorPlayYards, vacantStcFgDelta, vacantStcPuntDelta } from "../coaches";
+import { teamPool } from "../rosterIndex";
 
 /**
  * Drive-and-play simulation.
@@ -99,7 +100,7 @@ const blankPlayerStat = blankPlayerGameStat;
  * cares about, and pre-sorting here would change its tie-breaking.
  */
 function healthyRosterFor(state: GameState, team: Team): Player[] {
-  return state.players.filter(
+  return teamPool(state, team.id).filter(
     (p) => p.teamId === team.id && !p.retired && !p.prospect && p.injuryWeeks <= 0 &&
       p.status !== "ir" && p.status !== "ps" && !isSat(team, p.id)
   );

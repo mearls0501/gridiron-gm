@@ -16,6 +16,7 @@ import { consensusScore, cpuExpectedView, cpuProspectView, cpuSchemeFitBelief, g
 import { creditUserDraft } from "../scoutStaff";
 import { consensusValue } from "../scouting-reports";
 import { NEUTRAL_SHARE, share } from "../staff";
+import { playerById, rosterMoved, teamPool } from "../rosterIndex";
 
 /**
  * Draft class generation, scouting and the draft itself.
@@ -216,7 +217,7 @@ export function initialScoutingPass(state: GameState, season: number, parent: Rn
  * starting jobs at that position, or replacement level if there is nobody.
  */
 function startersAt(state: GameState, teamId: number, pos: Position): number {
-  const group = state.players
+  const group = teamPool(state, teamId)
     .filter((p) => p.teamId === teamId && p.pos === pos && !p.retired && !p.prospect)
     .map((p) => p.ovr)
     .sort((a, b) => b - a);
@@ -231,7 +232,7 @@ export function canScout(_state: GameState, _teamId: number): boolean {
 }
 
 export function spendScouting(state: GameState, _teamId: number, playerId: number, rng: Rng): boolean {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p || !p.prospect) return false;
   scoutProspect(p, 22, rng);
   return true;
@@ -564,7 +565,7 @@ export function initDraft(state: GameState, rng: Rng): DraftState {
 }
 
 export function availableProspects(state: GameState, season: number): Player[] {
-  return state.players.filter(
+  return teamPool(state, null).filter(
     (p) => p.prospect && p.draftClassSeason === season && p.teamId === null && !p.retired
   );
 }
@@ -687,10 +688,11 @@ export function makePick(state: GameState, playerId: number, rng: Rng): boolean 
   const pick = d.picks[d.onClock];
   if (!pick) return false;
 
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p || !p.prospect || p.teamId !== null) return false;
 
   p.teamId = pick.teamId;
+  rosterMoved(state);
   p.prospect = false;          // becomes a normal player — one namespace, always
   p.draftedRound = pick.round;
   p.draftedPick = pick.pick;
@@ -832,7 +834,7 @@ export function udfaContract(state: GameState, rng: Rng) {
 /** How many priority UDFAs this club has already signed from the live class. */
 export function udfaSignedCount(state: GameState, teamId: number): number {
   const season = state.draft?.season ?? state.season;
-  return state.players.filter(
+  return teamPool(state, teamId).filter(
     (p) =>
       p.teamId === teamId &&
       !p.prospect &&
@@ -847,11 +849,12 @@ export function signUdfa(state: GameState, teamId: number, playerId: number, rng
   const d = state.draft;
   if (!d || !d.complete) return false;
   if (udfaSignedCount(state, teamId) >= UDFA_SIGNINGS_MAX) return false;
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p || !p.prospect || p.teamId !== null) return false;
   if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) return false;
 
   p.teamId = teamId;
+  rosterMoved(state);
   p.prospect = false;
   p.contract = udfaContract(state, rng);
   assignJerseyOnJoin(state, p);

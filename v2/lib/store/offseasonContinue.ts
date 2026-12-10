@@ -1,7 +1,9 @@
 import { GameState } from "../core/types";
 import { Rng } from "../core/rng";
 import { settleWaivers } from "../core/waivers";
-import { FA_ROUNDS, runFaWave, runOffseasonTrades, enterCampAfterDraft } from "../core/offseason";
+import {
+  FA_ROUNDS, TAG_CLOSED, enterCampAfterDraft, runFaWave, runOffseasonTrades, tagCloseStages,
+} from "../core/offseason";
 import {
   DRAFT_UNTIL_USER_LIMIT,
   FULL_DRAFT_PICK_GUARD,
@@ -17,16 +19,17 @@ import {
   runDraftDayTradeAttempts,
 } from "../core/trades";
 import { draftFinishCap } from "../view/rookieBill";
+import { withRosterIndex } from "../core/rosterIndex";
 
 export type ContinueStep =
   | { done: false; label: string }
   | { done: true; message: string };
 
 /**
- * Hub Continue for free agency and the draft.
+ * Hub Continue for the tag window, free agency and the draft.
  *
- * One step is one wave, one slice of the pre-draft trade search, or one
- * draft slot. `runOffseasonContinue` drains it synchronously and must match
+ * One step is one stage of closing the tag window, one wave, one slice of
+ * the pre-draft trade search, or one draft slot. `runOffseasonContinue` drains it synchronously and must match
  * `advanceOffseason`. The store yields between steps. No new RNG draws.
  */
 
@@ -50,6 +53,7 @@ export function draftPickLabel(state: GameState): string {
 
 /** Label for the paint before the first step. */
 export function openingOffseasonLabel(state: GameState): string {
+  if (state.phase === "offseason-tag") return tagCloseStages(state)[0].label;
   if (state.phase === "offseason-draft") return draftPickLabel(state);
   if (state.fa?.complete) return FA_TRADES;
   const round = state.fa && state.fa.round >= 1 ? state.fa.round : 1;
@@ -70,6 +74,7 @@ export function offseasonContinueCapNote(s: GameState): { line: string; over: bo
 
 type Stage =
   | "prelude"
+  | "tag"
   | "waves"
   | "fa-trades"
   | "draft-open"
@@ -91,14 +96,31 @@ export function offseasonContinueStepper(s: GameState): () => ContinueStep {
   let tradeLeft = 0;
   let pickGuard = 0;
   let finished: ContinueStep | null = null;
+  let tagStages: ReturnType<typeof tagCloseStages> = [];
+  let tagNext = 0;
 
   const finish = (message: string): ContinueStep => {
     finished = { done: true, message };
     return finished;
   };
 
-  return () => {
+  const step = (): ContinueStep => {
     if (finished) return finished;
+
+    if (phase === "offseason-tag") {
+      if (stage === "prelude") {
+        settleWaivers(s);
+        pruneStaleTradeInbox(s);
+        tagStages = tagCloseStages(s);
+        stage = "tag";
+      }
+
+      if (stage === "tag") {
+        tagStages[tagNext++].run();
+        if (tagNext < tagStages.length) return { done: false, label: tagStages[tagNext].label };
+        return finish(TAG_CLOSED);
+      }
+    }
 
     if (phase === "offseason-fa") {
       if (stage === "prelude") {
@@ -193,6 +215,7 @@ export function offseasonContinueStepper(s: GameState): () => ContinueStep {
 
     return finish("");
   };
+  return () => withRosterIndex(s, step);
 }
 
 export function runOffseasonContinue(s: GameState): string {

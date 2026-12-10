@@ -3,6 +3,7 @@ import {
   PS_ELEVATIONS_PER_PLAYER, Player, rosterLimit,
 } from "./types";
 import { irCount, isActiveRoster, practiceSquadCount, rosterCount } from "./select";
+import { playerById } from "./rosterIndex";
 
 export interface RosterMoveResult {
   ok: boolean;
@@ -75,7 +76,7 @@ export function clearRosterSlot(p: Player): void {
 }
 
 export function designateIr(state: GameState, playerId: number): RosterMoveResult {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (!canDesignateIr(p)) {
     return { ok: false, reason: "Only an injured active player out at least 4 games can go on IR." };
@@ -94,7 +95,7 @@ export function designateIr(state: GameState, playerId: number): RosterMoveResul
 }
 
 export function activateFromIr(state: GameState, playerId: number): RosterMoveResult {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
   const reason = irActivationBlock(state, p);
   if (reason) return { ok: false, reason };
@@ -112,7 +113,7 @@ export function activateFromIr(state: GameState, playerId: number): RosterMoveRe
 }
 
 export function placeOnPs(state: GameState, playerId: number): RosterMoveResult {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.teamId === null || p.retired || p.prospect) {
     return { ok: false, reason: "Player is not on a roster." };
@@ -134,7 +135,7 @@ export function placeOnPs(state: GameState, playerId: number): RosterMoveResult 
 }
 
 export function elevateFromPs(state: GameState, playerId: number): RosterMoveResult {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.status !== "ps" || p.teamId === null) {
     return { ok: false, reason: "Player is not on the practice squad." };

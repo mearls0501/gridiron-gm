@@ -6,6 +6,7 @@ import { compareTeamsCore, leagueStandings } from "./season/standings";
 import { evaluate, teamOutlook, TeamOutlook } from "./frontOffice";
 import { POSITION_VALUE } from "./ratings";
 import { cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
+import { rosterMoved } from "./rosterIndex";
 
 const TIME = typeof process !== "undefined" && process.env.WAIVER_TIME === "1";
 let resolvePass = 0;
@@ -225,6 +226,7 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
   }
   if (rosterN(idx.bags[teamId]) >= hold) return false;
   p.teamId = teamId;
+  rosterMoved(state);
   clearRosterSlot(p);
   insertMember(idx, teamId, p);
   state.log.push({
@@ -253,6 +255,7 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
     space >= hit
   ) {
     p.teamId = originalTeamId;
+    rosterMoved(state);
     clearRosterSlot(p);
     const parked = placeOnPs(state, p.id);
     if (parked.ok) {
@@ -262,12 +265,14 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
     // The squad rejected him after he was marked active. Put him back on
     // the wire. Leaving teamId set counted him on the 53 and on waivers.
     p.teamId = null;
+    rosterMoved(state);
     clearRosterSlot(p);
   }
   const dead = entry.bookedAtCut ? deadMoney(p.contract) : 0;
   if (dead > 0) addDeadCap(state, originalTeamId, dead);
   p.contract = null;
   p.teamId = null;
+  rosterMoved(state);
   clearRosterSlot(p);
   state.log.push({
     season: state.season,

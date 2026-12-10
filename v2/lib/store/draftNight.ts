@@ -1,5 +1,6 @@
 import { GameState } from "../core/types";
 import { Rng } from "../core/rng";
+import { withRosterIndex } from "../core/rosterIndex";
 import {
   DRAFT_UNTIL_USER_LIMIT,
   FULL_DRAFT_PICK_GUARD,
@@ -51,7 +52,7 @@ export function draftNightStepper(s: GameState, mode: DraftNightMode): () => Dra
     return finished;
   };
 
-  return () => {
+  const step = (): DraftNightStep => {
     if (finished) return finished;
     const d = s.draft;
     if (!d) return finish("There is no draft in progress.");
@@ -88,6 +89,7 @@ export function draftNightStepper(s: GameState, mode: DraftNightMode): () => Dra
     const label = events.length ? tapeLabel(events[events.length - 1]) : "Simming… Draft";
     return { done: false, label, events };
   };
+  return () => withRosterIndex(s, step);
 }
 
 export function drainDraftNight(

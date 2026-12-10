@@ -11,6 +11,7 @@ import {
 import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./frontOffice";
 import { askingPrice } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
+import { playerById, rosterMoved, teamPool } from "./rosterIndex";
 
 /**
  * Trades.
@@ -298,7 +299,7 @@ export function assetValue(
   state: GameState, teamId: number, a: TradeAsset, posture: Posture
 ): number {
   if (a.kind === "player") {
-    const p = state.players.find((x) => x.id === a.playerId);
+    const p = playerById(state, a.playerId);
     return p ? playerTradeValue(state, teamId, p, posture) : 0;
   }
   const pick = findPick(state, a);
@@ -367,7 +368,7 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
   ] as [number, TradeAsset[]][]) {
     for (const a of assets) {
       if (a.kind === "player") {
-        const p = state.players.find((x) => x.id === a.playerId);
+        const p = playerById(state, a.playerId);
         if (!p) return { ok: false, reason: "A player in this deal no longer exists." };
         if (p.teamId !== teamId) {
           return { ok: false, reason: `${p.lastName} is not on that roster.` };
@@ -393,12 +394,12 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
   ] as [number, TradeAsset[], TradeAsset[]][]) {
     const leaving = out.filter((a) => {
       if (a.kind !== "player") return false;
-      const p = state.players.find((x) => x.id === a.playerId);
+      const p = playerById(state, a.playerId);
       return !!p && isActiveRoster(p);
     }).length;
     const arriving = incoming.filter((a) => {
       if (a.kind !== "player") return false;
-      const p = state.players.find((x) => x.id === a.playerId);
+      const p = playerById(state, a.playerId);
       return !!p && isActiveRoster(p);
     }).length;
     const after = rosterCount(state, teamId) - leaving + arriving;
@@ -416,13 +417,13 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
       const delta = new Map<Position, number>();
       for (const a of out) {
         if (a.kind !== "player") continue;
-        const p = state.players.find((x) => x.id === a.playerId)!;
+        const p = playerById(state, a.playerId)!;
         if (!isActiveRoster(p)) continue;
         delta.set(p.pos, (delta.get(p.pos) ?? 0) - 1);
       }
       for (const a of incoming) {
         if (a.kind !== "player") continue;
-        const p = state.players.find((x) => x.id === a.playerId)!;
+        const p = playerById(state, a.playerId)!;
         if (!isActiveRoster(p)) continue;
         delta.set(p.pos, (delta.get(p.pos) ?? 0) + 1);
       }
@@ -440,13 +441,13 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
     let change = 0;
     for (const a of out) {
       if (a.kind !== "player") continue;
-      const p = state.players.find((x) => x.id === a.playerId)!;
+      const p = playerById(state, a.playerId)!;
       change += Math.round(remainingBonusProration(p.contract)) + departingPaidOut(state, p.contract)
         - capHit(p.contract);
     }
     for (const a of incoming) {
       if (a.kind !== "player") continue;
-      const p = state.players.find((x) => x.id === a.playerId)!;
+      const p = playerById(state, a.playerId)!;
       change += arrivingCapHit(state, p.contract);
     }
     if (teamCap(state, teamId).space - change < 0) {
@@ -468,7 +469,7 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
     return;
   }
 
-  const p = state.players.find((x) => x.id === a.playerId);
+  const p = playerById(state, a.playerId);
   if (!p || p.teamId === null || !p.contract) return;
 
   // The club that paid the signing bonus keeps what is left of it, and the
@@ -482,6 +483,7 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
   // (docs/nfl-reference.md, "Trade cap accounting"); the bonus stays behind.
   p.contract = { ...p.contract, signingBonus: 0, bonusProrationYears: 0 };
   p.teamId = toTeamId;
+  rosterMoved(state);
 }
 
 /** Re-point every unexercised slot at its current owner after a mid-draft swap. */
@@ -507,7 +509,7 @@ export function resolveAsset(
   state: GameState, a: TradeAsset
 ): { kind: "player"; player: Player } | { kind: "pick"; pick: PickOwnership } | null {
   if (a.kind === "player") {
-    const player = state.players.find((x) => x.id === a.playerId);
+    const player = playerById(state, a.playerId);
     return player ? { kind: "player", player } : null;
   }
   const pick = findPick(state, a);
@@ -516,7 +518,7 @@ export function resolveAsset(
 
 export function describeAsset(state: GameState, a: TradeAsset): string {
   if (a.kind === "player") {
-    const p = state.players.find((x) => x.id === a.playerId);
+    const p = playerById(state, a.playerId);
     return p ? `${p.firstName} ${p.lastName} (${p.pos}, ${p.ovr})` : "a player";
   }
   const owner = state.teams[a.originalTeamId];
@@ -676,7 +678,7 @@ const MAX_NEEDS = 5;
  */
 function qualityPositionCount(state: GameState, teamId: number, pos: Position): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (
       p.teamId === teamId &&
       p.pos === pos &&
@@ -843,7 +845,7 @@ export function proposeTrade(
   if (
     rosterCount(state, fromTeamId) - give.filter((a) => {
       if (a.kind !== "player") return false;
-      const p = state.players.find((x) => x.id === a.playerId);
+      const p = playerById(state, a.playerId);
       return !!p && isActiveRoster(p);
     }).length + 1 > ROSTER_LIMIT
     && !state.phase.startsWith("offseason")
@@ -1292,7 +1294,7 @@ function incomingNeedsBody(state: GameState, fromTeamId: number, give: TradeAsse
   let leaving = 0;
   for (const a of give) {
     if (a.kind !== "player") continue;
-    const p = state.players.find((x) => x.id === a.playerId);
+    const p = playerById(state, a.playerId);
     if (p && isActiveRoster(p)) leaving++;
   }
   return rosterCount(state, fromTeamId) - leaving + 1 > ROSTER_LIMIT;
@@ -1311,7 +1313,7 @@ function reshapeUserOffer(
 ): TradeOffer | null {
   const got = base.get.find((a) => a.kind === "player");
   if (!got || got.kind !== "player") return null;
-  const target = state.players.find((p) => p.id === got.playerId);
+  const target = playerById(state, got.playerId);
   if (!target) return null;
   const { posture } = teamOutlook(state, base.fromTeamId);
 
@@ -1560,7 +1562,7 @@ export function acceptOffer(state: GameState, offerId: number): TradeCheck {
     state.tradeOffers = (state.tradeOffers ?? []).filter((o) => o.id !== offerId);
     const club = state.teams[offer.fromTeamId]?.abbr ?? "They";
     const hurt = offer.get
-      .map((a) => (a.kind === "player" ? state.players.find((p) => p.id === a.playerId) : undefined))
+      .map((a) => (a.kind === "player" ? playerById(state, a.playerId) : undefined))
       .find((p) => p && (p.injuryWeeks > 0 || p.status === "ir"));
     return {
       ok: false,

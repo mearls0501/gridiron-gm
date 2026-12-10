@@ -19,6 +19,7 @@ import {
   salaryCap, defaultSettings,
   MAX_CONTRACT_SHARE,
 } from "./types";
+import { teamPool } from "./rosterIndex";
 
 // ---------------------------------------------------------------------------
 // Attributes
@@ -474,7 +475,7 @@ export function compareDepth(a: Player, b: Player): number {
 }
 
 function rosterAt(state: GameState, team: Team, pos: Position): Player[] {
-  return state.players.filter((p) => p.teamId === team.id && !p.retired && p.pos === pos);
+  return teamPool(state, team.id).filter((p) => p.teamId === team.id && !p.retired && p.pos === pos);
 }
 
 function sortedAt(state: GameState, team: Team, pos: Position): Player[] {

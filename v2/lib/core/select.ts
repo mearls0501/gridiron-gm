@@ -2,13 +2,15 @@ import {
   GameState, Player, Position, Team, TeamRecord, Contract,
   REGULAR_SEASON_WEEKS, ROSTER_LIMIT, rosterLimit, salaryCap,
 } from "./types";
+import { playerById, teamPool } from "./rosterIndex";
 
 /**
  * Read-only queries over GameState.
  *
  * These build indexes on demand rather than caching on the state object, so a
- * save file stays pure data. Rosters are ~1,900 players — a linear scan is
- * sub-millisecond and not worth the invalidation bugs a cache would introduce.
+ * save file stays pure data. Inside the engine's steps the per-club helpers
+ * read `rosterIndex` buckets instead of the whole array, which by season 20
+ * is mostly retirees; outside them they scan, as they always did.
  */
 
 export function playerMap(state: GameState): Map<number, Player> {
@@ -18,7 +20,7 @@ export function playerMap(state: GameState): Map<number, Player> {
 }
 
 export function getPlayer(state: GameState, id: number): Player | undefined {
-  return state.players.find((p) => p.id === id);
+  return playerById(state, id);
 }
 
 export function getTeam(state: GameState, id: number): Team {
@@ -28,7 +30,7 @@ export function getTeam(state: GameState, id: number): Team {
 }
 
 export function teamRoster(state: GameState, teamId: number): Player[] {
-  return state.players.filter((p) => p.teamId === teamId && !p.retired && !p.prospect);
+  return teamPool(state, teamId).filter((p) => p.teamId === teamId && !p.retired && !p.prospect);
 }
 
 /** Missing `status` is active — old saves and new signings. */
@@ -38,7 +40,7 @@ export function isActiveRoster(p: Player): boolean {
 
 export function rosterCount(state: GameState, teamId: number): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p)) n++;
   }
   return n;
@@ -46,7 +48,7 @@ export function rosterCount(state: GameState, teamId: number): number {
 
 export function irCount(state: GameState, teamId: number): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && !p.retired && !p.prospect && p.status === "ir") n++;
   }
   return n;
@@ -54,7 +56,7 @@ export function irCount(state: GameState, teamId: number): number {
 
 export function practiceSquadCount(state: GameState, teamId: number): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && !p.retired && !p.prospect && p.status === "ps") n++;
   }
   return n;
@@ -66,7 +68,7 @@ export function isOnWaivers(state: GameState, playerId: number): boolean {
 }
 
 export function freeAgents(state: GameState): Player[] {
-  return state.players.filter(
+  return teamPool(state, null).filter(
     (p) => p.teamId === null && !p.retired && !p.prospect && !isOnWaivers(state, p.id)
   );
 }
@@ -77,7 +79,7 @@ export function draftClass(state: GameState, season: number): Player[] {
 
 export function positionCount(state: GameState, teamId: number, pos: Position): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && p.pos === pos && !p.retired && !p.prospect && isActiveRoster(p)) n++;
   }
   return n;
@@ -253,7 +255,7 @@ export function teamCap(state: GameState, teamId: number): CapSummary {
   const cap = salaryCap(state.season, startSeason(state));
   let committed = 0;
   let players = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId !== teamId || p.retired || p.prospect) continue;
     committed += capHit(p.contract);
     players++;
