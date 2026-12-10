@@ -45,9 +45,14 @@ export function Card({
 
 export function Button({
   children, onClick, href, variant = "default", size = "md", disabled, title, type = "button", className,
-  ariaExpanded, ariaHaspopup,
+  ariaExpanded, ariaHaspopup, pressed,
 }: {
   ariaExpanded?: boolean; ariaHaspopup?: "menu";
+  /**
+   * A toggle or one choice of a segmented set (run / balanced / pass). The
+   * chosen one is marked as selected (info), never as a primary action.
+   */
+  pressed?: boolean;
   children: ReactNode; onClick?: () => void; href?: string;
   variant?: "default" | "primary" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
@@ -70,7 +75,10 @@ export function Button({
   const sizes = { sm: "px-2.5 py-1 text-xs", md: "px-3.5 py-1.5 text-sm", lg: "px-5 py-2.5 text-sm" };
   const cls = cx(
     "border rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer",
-    variants[variant], sizes[size], className
+    pressed
+      ? "bg-[var(--color-info-bg)] border-[var(--color-accent)] text-[var(--color-text)] font-medium"
+      : variants[variant],
+    sizes[size], className
   );
   if (href && !disabled) {
     return (
@@ -87,6 +95,7 @@ export function Button({
       title={title}
       aria-expanded={ariaExpanded}
       aria-haspopup={ariaHaspopup}
+      aria-pressed={pressed}
       className={cls}
     >
       {children}

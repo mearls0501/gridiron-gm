@@ -268,7 +268,7 @@ export default function Hub() {
                   <Button
                     key={plan}
                     size="sm"
-                    variant={camp.userPlan === plan ? "primary" : "default"}
+                    pressed={camp.userPlan === plan}
                     onClick={() => apply((s) => { setUserPreseasonPlan(s, plan); return PRESEASON_PLAN_LABEL[plan]; })}
                   >
                     {PRESEASON_PLAN_LABEL[plan]}
@@ -776,7 +776,7 @@ export default function Hub() {
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     {(state.phase === "regular" || state.phase === "playoffs") && (
                       <Link href="/play">
-                        <Button size="sm" variant="primary">Play the Game</Button>
+                        <Button size="sm">Play the Game</Button>
                       </Link>
                     )}
                     <Link href="/depth-chart">

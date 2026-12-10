@@ -226,7 +226,7 @@ export default function WeekPage() {
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
-                      variant={lean === PASS_LEAN_RUN ? "primary" : "default"}
+                      pressed={lean === PASS_LEAN_RUN}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { passLean: PASS_LEAN_RUN });
                         return "Call sheet: run-heavy";
@@ -236,7 +236,7 @@ export default function WeekPage() {
                     </Button>
                     <Button
                       size="sm"
-                      variant={lean == null ? "primary" : "default"}
+                      pressed={lean == null}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { passLean: undefined });
                         return "Call sheet: coach mix";
@@ -246,7 +246,7 @@ export default function WeekPage() {
                     </Button>
                     <Button
                       size="sm"
-                      variant={lean === PASS_LEAN_PASS ? "primary" : "default"}
+                      pressed={lean === PASS_LEAN_PASS}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { passLean: PASS_LEAN_PASS });
                         return "Call sheet: pass-heavy";
@@ -264,7 +264,7 @@ export default function WeekPage() {
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
-                      variant={agg === AGGRESSION_CONSERVATIVE ? "primary" : "default"}
+                      pressed={agg === AGGRESSION_CONSERVATIVE}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { aggression: AGGRESSION_CONSERVATIVE });
                         return "Call sheet: conservative 4th downs";
@@ -274,7 +274,7 @@ export default function WeekPage() {
                     </Button>
                     <Button
                       size="sm"
-                      variant={agg == null ? "primary" : "default"}
+                      pressed={agg == null}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { aggression: undefined });
                         return "Call sheet: coach 4th downs";
@@ -284,7 +284,7 @@ export default function WeekPage() {
                     </Button>
                     <Button
                       size="sm"
-                      variant={agg === AGGRESSION_AGGRESSIVE ? "primary" : "default"}
+                      pressed={agg === AGGRESSION_AGGRESSIVE}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { aggression: AGGRESSION_AGGRESSIVE });
                         return "Call sheet: aggressive 4th downs";

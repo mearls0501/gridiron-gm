@@ -347,7 +347,7 @@ export default function StaffPage() {
                     person: c,
                     current: false,
                     action: (
-                      <Button size="sm" variant="primary" disabled={busy} onClick={() => openReview(hiring, c.id)}>
+                      <Button size="sm" disabled={busy} onClick={() => openReview(hiring, c.id)}>
                         {incumbent ? "Review" : "Hire"}
                       </Button>
                     ),

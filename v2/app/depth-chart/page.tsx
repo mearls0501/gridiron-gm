@@ -123,7 +123,6 @@ export default function DepthChartPage() {
         subtitle={`${team.city} ${team.name} — ${team.depthChartManual ? "your order at edited positions" : "auto-sorted by rating"}`}
         actions={
           <Button
-            variant="primary"
             size="sm"
             onClick={autoSort}
             title="Rank every position by overall rating, dropping injured players to the bottom"

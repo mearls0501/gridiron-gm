@@ -845,7 +845,7 @@ export default function DraftPage() {
                     <span className="text-[var(--color-muted)]">No deal — you cannot cover their price for this slot.</span>
                   )}
                 </span>
-                <Button size="sm" variant="primary" onClick={() => doMoveUp(price)} disabled={!price}>
+                <Button size="sm" onClick={() => doMoveUp(price)} disabled={!price}>
                   Move up to #{onClock?.pick}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={dismissDraftAlert}>
@@ -1162,7 +1162,7 @@ export default function DraftPage() {
                     <Button
                       key={t}
                       size="sm"
-                      variant={note.tier === t ? "primary" : "ghost"}
+                      variant="ghost" pressed={note.tier === t}
                       onClick={() => setNote(focus, { tier: note.tier === t ? undefined : t })}
                     >
                       T{t}
@@ -1172,21 +1172,21 @@ export default function DraftPage() {
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   <Button
                     size="sm"
-                    variant={note.watch ? "primary" : "ghost"}
+                    variant="ghost" pressed={note.watch}
                     onClick={() => setNote(focus, { watch: !note.watch })}
                   >
                     {note.watch ? "★ Watching" : "☆ Watch"}
                   </Button>
                   <Button
                     size="sm"
-                    variant={focusIds(state).includes(focus.id) ? "primary" : "ghost"}
+                    variant="ghost" pressed={focusIds(state).includes(focus.id)}
                     onClick={() => pinFocus(focus)}
                   >
                     {focusIds(state).includes(focus.id) ? "On the focus list" : "Add to focus"}
                   </Button>
                   <Button
                     size="sm"
-                    variant={note.avoid ? "primary" : "ghost"}
+                    variant="ghost" pressed={note.avoid}
                     onClick={() => setNote(focus, { avoid: !note.avoid })}
                   >
                     {note.avoid ? "✕ Do not draft" : "Do not draft"}
@@ -1551,7 +1551,6 @@ export default function DraftPage() {
                       {d && !d.complete && (
                         <Button
                           size="sm"
-                          variant="primary"
                           onClick={() => draftProspect(p)}
                           disabled={!myTurn}
                           title={
@@ -1566,7 +1565,6 @@ export default function DraftPage() {
                       {d && d.complete && !d.udfaDone && (
                         <Button
                           size="sm"
-                          variant="primary"
                           onClick={() => signPriority(p)}
                           disabled={udfaFull}
                           title={

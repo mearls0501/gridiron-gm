@@ -619,7 +619,7 @@ export default function FreeAgencyPage() {
                         <span className="text-xs text-[var(--color-muted)] tnum">
                           {Number.isFinite(total) && total > 0 ? formatMoney(total) : "—"} total
                         </span>
-                        <Button size="sm" variant="primary" onClick={() => submitOffer(p)}>
+                        <Button size="sm" onClick={() => submitOffer(p)}>
                           Offer
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setOffer(null)}>

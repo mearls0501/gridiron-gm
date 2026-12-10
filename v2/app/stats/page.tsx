@@ -505,7 +505,7 @@ export default function StatsPage() {
           {tab !== "team" && (
             <>
               <Button
-                variant={mine ? "primary" : "default"}
+                pressed={mine}
                 size="sm"
                 onClick={() => {
                   setMine(!mine);

@@ -343,8 +343,8 @@ export default function PlayPage() {
             Or call it yourself
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
-            <Button variant="primary" size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
+            <Button size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
+            <Button size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
             <Button size="lg" onClick={() => pick("auto", "Coach this snap")}>Coach this snap</Button>
             <span className="flex-1" />
             <Button variant="ghost" onClick={finish}>Let the coach finish</Button>

@@ -201,7 +201,7 @@ export default function SettingsPage() {
         subtitle="Saves live in this browser and write automatically after every action. Export a file to keep a backup or move devices."
       >
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => { exportSave(state); markGuideStep(state.id, "backup"); }}>
+          <Button onClick={() => { exportSave(state); markGuideStep(state.id, "backup"); }}>
             Export Save File
           </Button>
           <Button variant="ghost" onClick={() => router.push("/saves")}>
@@ -293,7 +293,6 @@ export default function SettingsPage() {
         </label>
         <div className="mt-2">
           <Button
-            variant="primary"
             disabled={reporting}
             onClick={() => {
               setReporting(true);

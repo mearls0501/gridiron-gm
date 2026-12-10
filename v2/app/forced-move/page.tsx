@@ -83,7 +83,7 @@ export default function ForcedMovePage() {
                         {t.owner?.name ?? "Owner"} · patience {t.owner?.patience.toFixed(2)} · {outlook.posture}
                       </div>
                     </div>
-                    <Button size="sm" variant="primary" onClick={() => takeChair(id)}>
+                    <Button size="sm" onClick={() => takeChair(id)}>
                       Take chair
                     </Button>
                   </div>
