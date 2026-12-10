@@ -139,9 +139,10 @@ export default function DepthChartPage() {
             <p>{DEPTH_CHART_HELP}</p>
           </Help>
           <div className="flex flex-wrap items-center gap-2">
-            <Pill tone="accent">Starter</Pill>
+            <span className="max-sm:hidden"><Pill tone="info">Starter</Pill></span>
+            <span className="sm:hidden inline-block w-2 h-2 rounded-full bg-[var(--color-info)]" aria-hidden />
             <span className="text-xs text-[var(--color-muted)]">
-              Highlighted rows are on the field for a normal snap.
+              Starters: highlighted rows are on the field for a normal snap.
             </span>
             {team.depthChartManual && (
               <>
@@ -214,7 +215,13 @@ export default function DepthChartPage() {
                         <Cell align="left" className="w-full max-w-0">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <PlayerLink p={p} className="font-medium min-w-0" />
-                            {i < starters && <span className="shrink-0"><Pill tone="info">Starter</Pill></span>}
+                            {i < starters && (
+                              // A phone keeps the name readable: a dot there, the word from sm up.
+                              <span className="shrink-0">
+                                <span className="sm:hidden inline-block w-2 h-2 rounded-full bg-[var(--color-info)]" title="Starter" role="img" aria-label="Starter" />
+                                <span className="max-sm:hidden"><Pill tone="info">Starter</Pill></span>
+                              </span>
+                            )}
                             {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="neutral">Selected</Pill></span>}
                           </div>
                           {/* Injury on its own line: a pill beside the name crushed it to a few letters. */}
