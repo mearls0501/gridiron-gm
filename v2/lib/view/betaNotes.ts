@@ -158,7 +158,7 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   // Known, not yet scheduled.
   {
     status: "known",
-    text: "Some generated player names match real NFL players.",
+    text: "Some generated player names match real professional players.",
   },
 ];
 
