@@ -30,6 +30,14 @@ const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
 let failures = 0;
 const ok = (m) => console.log("  ok    " + m);
 const fail = (m) => { failures++; console.log("  FAIL  " + m); };
+// A broken precondition (no full roster, a season that will not start) would
+// fail every later step for the same reason. Report the cause once and stop.
+const fatal = async (m) => {
+  fail(m);
+  console.log(`\nSTOPPED: later steps depend on this one\n${failures} INTERACTION FAILURES`);
+  await browser.close();
+  process.exit(1);
+};
 
 // PW_BROWSER=webkit|firefox runs the same suite in Safari's or Firefox's engine.
 const browserType = { chromium, firefox, webkit }[process.env.PW_BROWSER || "chromium"];
@@ -45,11 +53,34 @@ page.on("console", m => { if (m.type() === "error" && !/favicon/.test(m.text()))
 const text = () => page.evaluate(() => document.body.innerText);
 
 console.log("\n=== Interaction test ===\n");
-await page.goto(BASE, { waitUntil: "networkidle" });
-await page.waitForTimeout(400);
-await page.getByRole("button", { name: /Start Franchise/i }).click();
-await page.waitForTimeout(3000);
-ok("franchise created");
+// The main flow runs on one pinned league so a pass or a fail is a fact about
+// the build, not about which league "Start Franchise" happened to roll.
+// E2E_SEED=<n> reproduces another league; E2E_SEED=random restores the old
+// surprise-me behaviour. Random leagues are covered, non-blocking, at the end.
+// 1635896769 is a league whose free-agent pool has no punter: the old punter
+// filter found nothing to sign there, which is how a short roster cascaded
+// into six failures on roughly one random league in two hundred.
+const PINNED_SEED = "1635896769";
+const wantSeed = process.env.E2E_SEED === "random" ? "" : (process.env.E2E_SEED || PINNED_SEED);
+async function startFranchise(p, seed) {
+  await p.goto(BASE, { waitUntil: "networkidle" });
+  if (seed) {
+    await p.getByRole("button", { name: /Advanced/ }).click();
+    await p.getByPlaceholder("Leave blank for a random league").fill(seed);
+  }
+  await p.getByRole("button", { name: /Start Franchise/i }).click();
+  // The new-game screen goes away once the league is built and saved.
+  await p.getByRole("button", { name: /Start Franchise|Building the league/ }).waitFor({ state: "detached", timeout: 60000 }).catch(() => {});
+  await p.waitForTimeout(500);
+  await p.goto(BASE + "/settings", { waitUntil: "networkidle" });
+  const row = p.getByText("League seed", { exact: true });
+  try { await row.waitFor({ timeout: 10000 }); } catch { return null; }
+  return (await p.evaluate(() => document.body.innerText)).match(/League seed\s*(\d+)/)?.[1] ?? null;
+}
+const leagueSeed = await startFranchise(page, wantSeed);
+if (!leagueSeed) await fatal("franchise was not created (Settings shows no league seed)");
+if (wantSeed && leagueSeed !== wantSeed) await fatal(`league seed is ${leagueSeed}, expected the pinned ${wantSeed}`);
+ok(`franchise created (league seed ${leagueSeed}${wantSeed ? "" : ", random"})`);
 
 const report = { fail, ok };
 await checkStaffDesk(page, BASE, report);
@@ -104,38 +135,80 @@ if (await rel.count()) {
 // ---- Free agency: leading bid, unsigned jersey, then sign someone ----------
 await checkLeadingBid(page, BASE, report);
 await checkUnsignedFaNumber(page, BASE, report);
-await page.goto(BASE + "/free-agency", { waitUntil: "networkidle" });
-await page.waitForTimeout(700);
-// Filter to punters — the cheapest position — so the offer is affordable no
-// matter how much cap room the release above happened to cost. Signing the
-// priciest free agent on the board is legitimately refused by the engine.
-const pTab = page.getByRole("button", { name: /^P$/ }).first();
-if (await pTab.count()) { await pTab.click(); await page.waitForTimeout(500); }
-const signBtn = page.getByRole("button", { name: /^Sign$/i }).first();
-if (await signBtn.count()) {
-  await signBtn.click();
-  await page.waitForTimeout(400);
-  const submit = page.getByRole("button", { name: /^Offer$/i }).first();
-  if (!(await submit.count())) { fail("offer editor did not open"); }
-  else {
-    await submit.click();
-    // #279: Offer opens a review; the signing lands on Confirm signing.
-    const confirmSign = page.getByRole("dialog").getByRole("button", { name: "Confirm signing", exact: true });
-    try {
-      await confirmSign.waitFor({ timeout: 5000 });
-      if (await confirmSign.isEnabled()) await confirmSign.click();
-      else fail(`signing review refused: ${(await page.getByRole("dialog").innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
-    } catch {
-      fail("Offer did not open the signing review");
-    }
-  }
-  await page.waitForTimeout(1200);
+const rosterSize = async () => {
   await page.goto(BASE + "/roster", { waitUntil: "networkidle" });
-  await page.waitForTimeout(700);
-  const c = (await text()).match(/(\d+)\s*\/\s*53/);
-  if (c && Number(c[1]) === 53) ok("free agent signing works (back to 53)");
-  else fail(`roster is ${c?.[1]}/53 after signing — expected 53`);
-} else fail("no Sign button in free agency");
+  // Wait for the saved franchise to load rather than a fixed delay.
+  await page.waitForFunction(() => /\d+\s*\/\s*53/.test(document.body.innerText), null, { timeout: 10000 }).catch(() => {});
+  const m = (await text()).match(/(\d+)\s*\/\s*53/);
+  return m ? Number(m[1]) : null;
+};
+// Sign the cheapest free agent on the whole board. Filtering to one position
+// (the old punter filter) leaves nothing to sign on a league whose market has
+// no free agent at that position — seed 1635896769 has no punter at all — and
+// the cheapest player overall is always the one the cap can carry.
+async function signCheapestFreeAgent() {
+  await page.goto(BASE + "/free-agency", { waitUntil: "networkidle" });
+  const board = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Sign", exact: true }) });
+  try {
+    await board.first().waitFor({ timeout: 10000 });
+  } catch {
+    const t = await text();
+    return `no Sign button in free agency (${t.match(/No free agents[^\n]*|\d+ of \d+ available/)?.[0] ?? "board did not render"})`;
+  }
+  await page.getByRole("button", { name: "Asking price", exact: true }).click();
+  const showAll = page.getByRole("button", { name: /^Show all \d+ free agents$/ });
+  if (await showAll.count()) await showAll.click();
+  await page.waitForTimeout(300);
+  // Sorted by asking price, highest first: the last row is the cheapest.
+  // Pin the row by its player link: once Sign opens the editor, the row no
+  // longer matches the Sign filter above.
+  const cheapest = board.last();
+  const who = ((await cheapest.innerText()) || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const href = await cheapest.locator('a[href^="/player/"]').first().getAttribute("href");
+  const row = page.getByRole("row").filter({ has: page.locator(`a[href="${href}"]`) });
+  await row.getByRole("button", { name: "Sign", exact: true }).click();
+  const submit = row.getByRole("button", { name: "Offer", exact: true });
+  try { await submit.waitFor({ timeout: 5000 }); } catch { return `offer editor did not open for ${who}`; }
+  await submit.click();
+  // #279: Offer opens a review; the signing lands on Confirm signing.
+  const dialog = page.getByRole("dialog");
+  const confirmSign = dialog.getByRole("button", { name: "Confirm signing", exact: true });
+  try { await confirmSign.waitFor({ timeout: 5000 }); } catch { return `Offer did not open the signing review for ${who}`; }
+  if (!(await confirmSign.isEnabled())) {
+    const why = (await dialog.innerText()).replace(/\s+/g, " ").slice(0, 200);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    return `signing review refused the cheapest free agent (${who}): ${why}`;
+  }
+  await confirmSign.click();
+  await page.waitForTimeout(1200);
+  return null;
+}
+// The app's own repair when a signing is impossible: roster Auto-fill, through
+// its review. Keeps the season flow below meaningful instead of cascading.
+async function autoFillRoster() {
+  await page.goto(BASE + "/roster", { waitUntil: "networkidle" });
+  const fill = page.getByRole("button", { name: "Auto-fill roster", exact: true }).first();
+  try { await fill.waitFor({ timeout: 10000 }); } catch { return false; }
+  await fill.click();
+  const apply = page.getByRole("dialog").getByRole("button", { name: "Apply", exact: true });
+  try { await apply.waitFor({ timeout: 5000 }); } catch { return false; }
+  if (!(await apply.isEnabled())) return false;
+  await apply.click();
+  await page.waitForTimeout(1200);
+  return true;
+}
+{
+  const signErr = await signCheapestFreeAgent();
+  const size = await rosterSize();
+  if (!signErr && size === 53) ok("free agent signing works (cheapest on the board; back to 53)");
+  else {
+    fail(signErr ?? `roster is ${size}/53 after signing — expected 53`);
+    // Keep the rest of the run about the rest of the game.
+    const filled = (await autoFillRoster()) && (await rosterSize()) === 53;
+    if (filled) console.log("  note  roster refilled to 53 with Auto-fill so the season flow can continue");
+    else await fatal(`roster could not be brought back to 53 (signing and Auto-fill both failed; ${await rosterSize()}/53)`);
+  }
+}
 
 // ---- Scouting ---------------------------------------------------------------
 await page.goto(BASE + "/draft", { waitUntil: "networkidle" });
@@ -193,9 +266,9 @@ if (await room.count()) {
 await page.goto(BASE + "/", { waitUntil: "networkidle" });
 const start = page.getByRole("button", { name: /Start the Season/i });
 if ((await start.count()) && !(await start.isEnabled())) {
-  // Preseason blocks on roster issues (e.g. under 53). Say so instead of
-  // waiting out the click timeout.
-  fail(`Start the Season is disabled: ${(await text()).match(/Fix your roster[^\n]*|over the salary cap[^\n]*/i)?.[0] ?? "no reason shown"}`);
+  // Preseason blocks on roster issues (e.g. under 53). Say so and stop: the
+  // season, playoff and draft checks below would all fail behind it.
+  await fatal(`Start the Season is disabled: ${(await text()).match(/Fix your roster[^\n]*|over the salary cap[^\n]*/i)?.[0] ?? "no reason shown"}`);
 } else if (await start.count()) {
   await start.click(); await page.waitForTimeout(250);
   const c = page.getByRole("button", { name: /^Confirm$/ }); if (await c.count()) await c.click();
@@ -364,6 +437,30 @@ await page.waitForTimeout(400);
     if (/Downhill Run/.test(t3)) ok("an offensive identity can be installed");
     else fail("installing an identity did not stick");
   } else fail("no scheme options rendered");
+}
+
+// ---------------------------------------------------------------------------
+// Random-league smoke — NON-BLOCKING
+//
+// The pinned seed keeps the flow above deterministic; this keeps a little seed
+// variety. It builds one random league in a fresh context and checks that its
+// free-agent board offers a signable player. Anything wrong here is printed as
+// a note with the seed to reproduce (E2E_SEED=<seed>) and never fails the run.
+// ---------------------------------------------------------------------------
+if (process.env.E2E_SMOKE !== "0") {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const p2 = await ctx.newPage();
+  let seed = null;
+  try {
+    seed = await startFranchise(p2, "");
+    await p2.goto(BASE + "/free-agency", { waitUntil: "networkidle" });
+    const sign = p2.getByRole("button", { name: "Sign", exact: true });
+    await sign.first().waitFor({ timeout: 10000 });
+    console.log(`  smoke random league ${seed}: free agency has ${await sign.count()} Sign buttons (non-blocking)`);
+  } catch (e) {
+    console.log(`  smoke random league ${seed ?? "(not created)"}: no signable free agent shown — ${String(e?.message ?? e).split("\n")[0].slice(0, 120)} (non-blocking)`);
+  }
+  await ctx.close();
 }
 
 console.log(`\nconsole errors: ${errs.length}`);
