@@ -18,7 +18,7 @@ export default function PrivacyPage() {
           ))}
         </div>
         <p className="mt-4 text-sm">
-          <Link href={BETA_PAGE} className="text-[var(--color-info)] hover:underline">Beta notes and how to report a problem</Link>
+          <Link href={BETA_PAGE} className="text-link">Beta notes and how to report a problem</Link>
         </p>
       </Card>
     </div>

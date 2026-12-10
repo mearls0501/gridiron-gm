@@ -245,7 +245,7 @@ export default function Hub() {
           </ol>
           <p className="px-4 py-2.5 text-xs text-[var(--color-muted)] border-t border-[var(--color-line-soft)]">
             Skip any of it; nothing here blocks play. Stuck on a word? Tap any <span className="underline decoration-dotted underline-offset-2">dotted word</span> for a short definition, or open the{" "}
-            <Link href="/glossary" className="text-[var(--color-info)] hover:underline">Glossary</Link>.
+            <Link href="/glossary" className="text-link">Glossary</Link>.
           </p>
         </Card>
       )}
@@ -327,7 +327,7 @@ export default function Hub() {
                     No head-coach moves this offseason.
                   </p>
                 ) : (
-                  <div className="max-h-[320px] overflow-y-auto">
+                  <div className="max-h-[320px] overflow-y-auto" tabIndex={0}>
                     <Table head={["Club", "Move", "Chair", "Coach"]}>
                       {rows.map((m, i) => (
                         <Row key={`${m.action}-${m.role}-${m.club}-${m.coach}-${i}`}>
@@ -797,7 +797,7 @@ export default function Hub() {
               </div>
             </div>
           ) : userSeasonGames.length > 0 ? (
-            <Table head={["Wk", "Opp", ""]}>
+            <Table head={["Wk", "Opp", "Result"]}>
               {userSeasonGames.slice(-8).map((r) => {
                 const opp = state.teams[r.opponentId];
                 return (
@@ -913,7 +913,7 @@ export default function Hub() {
           {state.log.length === 0 ? (
             <Empty title="Nothing has happened yet" />
           ) : (
-            <div className="max-h-[320px] overflow-y-auto divide-y divide-[var(--color-line-soft)]">
+            <div className="max-h-[320px] overflow-y-auto divide-y divide-[var(--color-line-soft)]" tabIndex={0}>
               {state.log.slice(-40).reverse().map((e, i) => (
                 <div key={i} className="px-4 py-2 flex items-start gap-2.5">
                   <span

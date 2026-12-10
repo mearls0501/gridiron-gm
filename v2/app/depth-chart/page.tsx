@@ -179,7 +179,7 @@ export default function DepthChartPage() {
                 {players.length === 0 ? (
                   <Empty title={`No ${pos} on the roster`} hint="The simulation will borrow the best available body here." />
                 ) : (
-                  <Table head={["#", <span key="player" className="block text-left">Player</span>, "OVR", ""]}>
+                  <Table head={["#", "Player", "OVR", <span key="act" className="sr-only">Promote</span>]}>
                     {players.map((p, i) => (
                       <Row key={p.id} highlight={i < starters}>
                         {/* Reorder controls lead the row so a phone never clips them. */}
@@ -214,7 +214,7 @@ export default function DepthChartPage() {
                         <Cell align="left" className="w-full max-w-0">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <PlayerLink p={p} className="font-medium min-w-0" />
-                            {i < starters && <span className="shrink-0"><Pill tone="accent">ST</Pill></span>}
+                            {i < starters && <span className="shrink-0"><Pill tone="info">Starter</Pill></span>}
                             {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="neutral">Selected</Pill></span>}
                           </div>
                           {/* Injury on its own line: a pill beside the name crushed it to a few letters. */}

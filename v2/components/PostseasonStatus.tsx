@@ -127,7 +127,7 @@ export function PostseasonStatus({ state, compact = false }: {
               const w = home ? g.homeScore > g.awayScore : g.awayScore > g.homeScore;
               return (
                 <li key={g.id}>
-                  <Link href={`/game/${g.id}`} className="text-[var(--color-info)]">
+                  <Link href={`/game/${g.id}`} className="text-link">
                     {roundLabel(g.playoffRound!)} · {g.playoffRound === "SB" ? "Neutral" : home ? "Home" : "Away"} vs {opponent.city} · {w ? "W" : "L"} {home ? g.homeScore : g.awayScore}–{home ? g.awayScore : g.homeScore} →
                   </Link>
                 </li>
@@ -174,7 +174,7 @@ export function PostseasonStatus({ state, compact = false }: {
       {(moves.yours > 0 || moves.game > 0) && (
         <p className="text-xs text-[var(--color-muted)] mt-3" data-postseason-ledger>
           On record for {state.season}: {moves.yours} move{moves.yours === 1 ? "" : "s"} of yours and {moves.game} the game made for your club.{" "}
-          <Link href={`/history?season=${state.season}#ledger`} className="text-[var(--color-info)]">See them beside each other →</Link>
+          <Link href={`/history?season=${state.season}#ledger`} className="text-link">See them beside each other →</Link>
         </p>
       )}
 

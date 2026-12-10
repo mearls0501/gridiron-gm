@@ -14,6 +14,7 @@ import {
   Button, Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Stat, Table, Tabs, TeamMark, cx,
 } from "@/components/ui";
 import { fmtInt } from "@/lib/view/format";
+import { isRetiredPlayer } from "@/lib/view/retiredPlayer";
 
 /**
  * League leaders by category, with a toggle that narrows the same tables to the
@@ -249,7 +250,7 @@ export default function StatsPage() {
     const team = teamId !== null ? state!.teams[teamId] : null;
     return (
       <span className="flex items-center gap-2 min-w-0">
-        {team ? <TeamMark team={team} size={20} /> : <Pill>FA</Pill>}
+        {team ? <TeamMark team={team} size={20} /> : <Pill title={isRetiredPlayer(p) ? "Retired" : "Free agent"}>{isRetiredPlayer(p) ? "RET" : "FA"}</Pill>}
         <PosBadge pos={p.pos} />
         <PlayerLink p={p} className="min-w-0" />
       </span>

@@ -74,7 +74,7 @@ export default function WeekPage() {
         <Card title={step.title} subtitle={step.description}>
           <p className="text-sm text-[var(--color-muted)]">
             {step.action ? `${step.action} when the desk below is clear.` : "Continue when the desk below is clear."}{" "}
-            <Link href="/" className="text-[var(--color-info)] hover:underline">Open the Hub →</Link>
+            <Link href="/" className="text-link">Open the Hub →</Link>
           </p>
         </Card>
       )}
@@ -361,7 +361,7 @@ export default function WeekPage() {
                       {p.injuryWeeks > 0 && <Pill tone="warn">out</Pill>}
                       {sat && <Pill tone="neutral">inactive</Pill>}
                       {!sat && p.injuryWeeks <= 0 && suggested.has(p.id) && (
-                        <span className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">suggested</span>
+                        <Pill tone="neutral">Suggested</Pill>
                       )}
                       <span className="ml-auto">
                         {sat ? (

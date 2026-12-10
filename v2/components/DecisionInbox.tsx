@@ -62,7 +62,7 @@ export function DecisionInbox({
           {returns.length > 0 && (
             <div className="px-4 py-3 text-xs text-[var(--color-good)] border-b border-[var(--color-line-soft)]" data-reported>
               Reported this week: {returns.map(playerName).join(", ")}. The holdout has ended; other roster and injury restrictions still apply.{" "}
-              <Link href={`/history?player=${returns[0].id}#ledger`} className="text-[var(--color-info)] hover:underline">Why it ended →</Link>
+              <Link href={`/history?player=${returns[0].id}#ledger`} className="text-link">Why it ended →</Link>
             </div>
           )}
           {pauseNote && (
@@ -75,7 +75,7 @@ export function DecisionInbox({
               {endings.map((e, i) => (
                 <p key={`${e.playerId}:${i}`}>
                   Ended: {e.text}{" "}
-                  <Link href={`/history?player=${e.playerId}#ledger`} className="text-[var(--color-info)] hover:underline">History →</Link>
+                  <Link href={`/history?player=${e.playerId}#ledger`} className="text-link">History →</Link>
                 </p>
               ))}
             </div>
@@ -216,19 +216,19 @@ function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDeman
       <div className="flex flex-wrap gap-x-4 gap-y-2 items-center pt-1">
         {extend && <ContractProposalButton kind="meet-asking" playerId={p.id} label="Review extension" />}
         {pay && (
-          <Link href="/finances" className="text-[var(--color-info)] hover:underline">
+          <Link href="/finances" className="text-link">
             {holdout ? "Review contract" : "Review pay"} →
           </Link>
         )}
         {role && (
-          <Link href={`/depth-chart?player=${p.id}`} className="text-[var(--color-info)] hover:underline">
+          <Link href={`/depth-chart?player=${p.id}`} className="text-link">
             {holdout ? "Review cover" : "Review role"} →
           </Link>
         )}
         {tradeWindowOpen(state) && (
-          <Link href={`/trades?player=${p.id}`} className="text-[var(--color-info)] hover:underline">Explore trade →</Link>
+          <Link href={`/trades?player=${p.id}`} className="text-link">Explore trade →</Link>
         )}
-        <Link href={`/history?player=${p.id}#ledger`} className="text-[var(--color-info)] hover:underline">History →</Link>
+        <Link href={`/history?player=${p.id}#ledger`} className="text-link">History →</Link>
       </div>
       {!holdout && d.reasonKind !== null && (
         <p className="text-[var(--color-muted)]">

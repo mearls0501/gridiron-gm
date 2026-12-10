@@ -21,7 +21,7 @@ export function TagReview({
   const askSame = tag.askAfter === tag.askBefore;
   return (
     <div className="space-y-3 text-sm" data-tag-review>
-      <Table head={["", "Franchise tag"]}>
+      <Table head={[<span key="term" className="sr-only">Term</span>, "Franchise tag"]}>
         <Row>
           <Cell align="left">1-year tender</Cell>
           <Cell>{formatMoney(tag.tender)}</Cell>

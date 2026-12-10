@@ -73,10 +73,10 @@ export default function HistoryPage() {
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <Link href="/records" className="text-[var(--color-info)] hover:underline">
+          <Link href="/records" className="text-link">
             Record Book
           </Link>
-          <Link href="/league" className="text-[var(--color-info)] hover:underline">
+          <Link href="/league" className="text-link">
             League archive
           </Link>
         </div>

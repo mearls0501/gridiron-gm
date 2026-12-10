@@ -311,7 +311,7 @@ export default function SettingsPage() {
             href={BUG_REPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[var(--color-info)] hover:underline"
+            className="text-link"
           >
             Then open a bug report on GitHub ↗
           </a>
@@ -324,10 +324,10 @@ export default function SettingsPage() {
       <Card title="Beta">
         <p className="text-sm">{PRIVACY_NOTE}</p>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link href={BETA_PAGE} className="text-[var(--color-info)] hover:underline">
+          <Link href={BETA_PAGE} className="text-link">
             What&apos;s new and known issues
           </Link>
-          <Link href={PRIVACY_PAGE} className="text-[var(--color-info)] hover:underline">
+          <Link href={PRIVACY_PAGE} className="text-link">
             Privacy
           </Link>
         </div>

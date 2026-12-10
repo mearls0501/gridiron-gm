@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ReactNode, useEffect, useRef } from "react";
+import { Children, Fragment, ReactElement, ReactNode, isValidElement, useEffect, useRef } from "react";
 import { Player, Position, Team } from "@/lib/core/types";
 import { ovrTier } from "@/lib/core/ratings";
 import { ColumnPriority, hiddenColumns, scrollEdges } from "@/lib/view/tableColumns";
@@ -318,6 +318,33 @@ export function Empty({ title, hint, action }: { title: string; hint?: ReactNode
  */
 export type Align = "left" | "right" | "center";
 
+/** Flatten fragments so a row built from `<>…</>` helpers still exposes its cells. */
+function flatCells(children: ReactNode): ReactElement[] {
+  const out: ReactElement[] = [];
+  for (const c of Children.toArray(children)) {
+    if (!isValidElement(c)) continue;
+    if (c.type === Fragment) out.push(...flatCells((c.props as { children?: ReactNode }).children));
+    else out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Header alignment read from the first body row: a column whose cells are
+ * left-aligned gets a left-aligned header, so a header always sits over its
+ * data without every page repeating the alignment.
+ */
+function inferAlign(children: ReactNode): (Align | undefined)[] | undefined {
+  for (const r of flatCells(children)) {
+    const cells = flatCells((r.props as { children?: ReactNode }).children);
+    if (cells.length === 0 || !cells.some((c) => c.type === Cell)) continue;
+    return cells.map((c) =>
+      c.type === Cell ? ((c.props as { align?: Align }).align ?? "right") : undefined
+    );
+  }
+  return undefined;
+}
+
 /**
  * One table style. Header alignment follows the column: text columns left,
  * numbers right. By default the first column is left and the rest right;
@@ -325,8 +352,14 @@ export type Align = "left" | "right" | "center";
  * so its header sits over its data. An empty header is not allowed to be
  * blank for a screen reader: it gets a visually hidden label.
  */
-export function Table({ head, children, className, pack, cols, sticky, align }: {
+export function Table({ head, children, className, pack, cols, sticky, align, widths }: {
   head: ReactNode[]; children: ReactNode; className?: string; pack?: boolean;
+  /**
+   * Column widths for tables repeated down a page (eight divisions, one per
+   * position group), so W / L / OVR line up from card to card. A width is a
+   * floor; give the flexible column "100%" so it takes the slack.
+   */
+  widths?: (string | undefined)[];
   /** Per-column alignment for header AND cells (Cell's own `align` still wins for a cell). */
   align?: (Align | undefined)[];
   /**
@@ -339,6 +372,7 @@ export function Table({ head, children, className, pack, cols, sticky, align }: 
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const hidden = hiddenColumns(cols);
+  const inferred = align ? undefined : inferAlign(children);
 
   // A visible cue on whichever edge has more columns behind it.
   useEffect(() => {
@@ -378,12 +412,13 @@ export function Table({ head, children, className, pack, cols, sticky, align }: 
         <thead>
           <tr className="border-b border-[var(--color-line)]">
             {head.map((h, i) => {
-              const a = align?.[i] ?? (i === 0 ? "left" : "right");
+              const a = align?.[i] ?? inferred?.[i] ?? (i === 0 ? "left" : "right");
               const blank = h === "" || h === null || h === undefined || h === false;
               return (
                 <th
                   key={i}
                   scope="col"
+                  style={widths?.[i] ? { width: widths[i] } : undefined}
                   className={cx(
                     "text-[11px] uppercase tracking-wider text-[var(--color-faint)] font-medium py-2 px-2.5 whitespace-nowrap",
                     a === "left" ? "text-left" : a === "center" ? "text-center" : "text-right"

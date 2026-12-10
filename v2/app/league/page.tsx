@@ -130,7 +130,7 @@ export default function LeaguePage() {
               hint="Signings, injuries, results and milestones show up here as the season runs."
             />
           ) : (
-            <ul className="divide-y divide-[var(--color-line-soft)] max-h-[520px] overflow-y-auto">
+            <ul className="divide-y divide-[var(--color-line-soft)] max-h-[520px] overflow-y-auto" tabIndex={0}>
               {feed.map((e, i) => (
                 <li key={`${e.season}-${e.week}-${i}`} className="flex items-start gap-3 px-4 py-2.5">
                   <Pill tone={LOG_TONE[e.kind]}>{e.kind}</Pill>

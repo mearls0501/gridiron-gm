@@ -411,7 +411,7 @@ export default function PlayPage() {
       <div className="space-y-4 min-w-0">
       {view && view.drives.length > 0 && (
         <Card title="Drive Log" subtitle={`${view.drives.length} possessions`} padded={false}>
-          <div className="divide-y divide-[var(--color-line-soft)] max-h-56 overflow-y-auto">
+          <div className="divide-y divide-[var(--color-line-soft)] max-h-56 overflow-y-auto" tabIndex={0}>
             {view.drives.map((d) => {
               const t = state.teams[d.offenseId];
               const bar = driveBar(d);
@@ -445,7 +445,7 @@ export default function PlayPage() {
 
       {view && shownPlays.length > 0 && (
         <Card title="Play by Play" subtitle={`${shownPlays.length} snaps`} padded={false}>
-          <div className="divide-y divide-[var(--color-line-soft)] max-h-80 lg:max-h-[30rem] overflow-y-auto">
+          <div className="divide-y divide-[var(--color-line-soft)] max-h-80 lg:max-h-[30rem] overflow-y-auto" tabIndex={0}>
             {shownPlays.map((row, i) => (
               <div
                 key={i}

@@ -295,7 +295,7 @@ export default function SchedulePage() {
               {slate.length === 0 ? (
                 <Empty title="No games this week." />
               ) : (
-                <Table head={[L("Away"), "", L("Home"), "", "Status"]}>
+                <Table head={[L("Away"), <span key="as" className="sr-only">Away score</span>, L("Home"), <span key="hs" className="sr-only">Home score</span>, "Status"]}>
                   {slate.map((g) => {
                     const away = state.teams[g.awayId];
                     const home = state.teams[g.homeId];

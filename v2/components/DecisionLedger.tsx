@@ -145,7 +145,7 @@ function LedgerLine({ r, showSeason }: { r: LedgerRowView; showSeason: boolean }
       {r.players.length > 0 && (
         <p className="mt-1 text-xs flex flex-wrap gap-x-3 gap-y-1">
           {r.players.map((p) => (
-            <Link key={p.id} href={`/player/${p.id}`} className="text-[var(--color-info)] hover:underline">
+            <Link key={p.id} href={`/player/${p.id}`} className="text-link">
               {playerName(p)} →
             </Link>
           ))}

@@ -801,7 +801,7 @@ function SidePanel({
         )}
       </div>
       {/* Phone: the page scrolls, not a box inside it. Wider screens get a tall box. */}
-      <div className="sm:max-h-[min(70vh,720px)] sm:overflow-y-auto">
+      <div className="sm:max-h-[min(70vh,720px)] sm:overflow-y-auto" tabIndex={0}>
         {view === "players" && (shown.length === 0 ? (
           <Empty title="No players match" hint="Try another position or clear the search." />
         ) : (

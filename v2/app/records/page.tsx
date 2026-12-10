@@ -244,7 +244,7 @@ export default function RecordsPage() {
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {subtitleFor[tab]} · through {state.season}
             {" · "}
-            <Link href="/history" className="text-[var(--color-info)] hover:underline">
+            <Link href="/history" className="text-link">
               Franchise History
             </Link>
           </p>

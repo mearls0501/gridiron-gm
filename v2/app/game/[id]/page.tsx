@@ -440,7 +440,7 @@ export default function GamePage() {
                   <span className="flex items-center gap-2 min-w-0">
                     <PosBadge pos={p.pos} />
                     <PlayerLink p={p} className="min-w-0" />
-                    {s.started && <Pill>ST</Pill>}
+                    {s.started && <Pill tone="info" title="Started the game">Starter</Pill>}
                     {s.twoPtAtt > 0 && (
                       <Pill tone={s.twoPtMade > 0 ? "good" : "default"}>
                         2PT {s.twoPtMade}/{s.twoPtAtt}
@@ -646,7 +646,7 @@ export default function GamePage() {
       </div>
 
       <Card title="Team Stats" padded={false}>
-        <Table head={[L("Stat"), away.abbr, home.abbr]}>
+        <Table head={[L("Stat"), away.abbr, home.abbr]} widths={["100%", "7rem", "7rem"]} className="max-w-3xl">
           {COMPARISON.map((c) => {
             const diff = c.edge(box.away, box.home);
             return (
@@ -792,6 +792,7 @@ export default function GamePage() {
           <div
             ref={pbpScroller}
             className="divide-y divide-[var(--color-line-soft)] max-h-[32rem] xl:max-h-[calc(100vh-14rem)] overflow-y-auto"
+            tabIndex={0}
           >
             {(box.drives ?? []).length > 0
               ? (box.drives ?? []).map((d) => {

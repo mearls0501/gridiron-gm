@@ -72,7 +72,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
               {allDecisions ? "Show fewer decisions" : `Show all ${decisions.length} decisions`}
             </Button>
           )}
-          <Link href={`/history?season=${view.season}#ledger`} className="text-[var(--color-info)]">
+          <Link href={`/history?season=${view.season}#ledger`} className="text-link">
             Full decision ledger →
           </Link>
         </div>
@@ -136,7 +136,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
 
       <div className="mt-3 text-xs text-[var(--color-muted)]">
         {view.retention}{" "}
-        <Link href="/finances" className="text-[var(--color-info)]">Review retention costs →</Link>
+        <Link href="/finances" className="text-link">Review retention costs →</Link>
       </div>
     </Card>
   );

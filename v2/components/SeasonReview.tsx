@@ -163,7 +163,7 @@ function LeadersBlock({
     return <Empty title="No statistical leaders recorded." />;
   }
   return (
-    <Table head={["Category", "Player", ""]}>
+    <Table head={["Category", "Player", "Value"]}>
       {leaders.map((l) => {
         const team = teamOf(state, l.teamId);
         return (
