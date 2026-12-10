@@ -39,6 +39,7 @@ import {
   saveClock,
   waitForHubPhaseChange,
   waitForSaveClockChange,
+  waitForSaveSettled,
 } from "./e2e-desks.mjs";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
@@ -386,6 +387,8 @@ async function main() {
   let resignNoted = false;
   let reviewChecked = false;
   let outbidTried = false;
+  // Each advance label once: a repeat means the step was lost on the reload.
+  const advanceLabels = new Set();
   for (let i = 0; i < 15; i++) {
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
@@ -424,6 +427,13 @@ async function main() {
       resignNoted = true;
       await noteTagResignStep(page, report);
     }
+    if (/Play Preseason Week/i.test(label)) {
+      if (advanceLabels.has(label)) {
+        fail(`"${label}" came back after a reload: the week was not saved`);
+        break;
+      }
+      advanceLabels.add(label);
+    }
     const phaseBefore = await hubPhase(page);
     const yielded = /Finish the Draft|Continue to the Draft/i.test(label);
     await btn.click();
@@ -452,6 +462,12 @@ async function main() {
       }
     } else {
       await page.waitForTimeout(2500);
+    }
+    // visitAll() reloads the page: let the step's write commit first.
+    try {
+      await waitForSaveSettled(page);
+    } catch (e) {
+      fail(`offseason step ${i + 1}: ${e.message}`);
     }
     await checkPage(`[offseason step ${i + 1}] /`);
     steps++;

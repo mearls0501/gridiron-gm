@@ -564,6 +564,31 @@ export async function saveClock(page) {
 }
 
 /**
+ * Wait until no franchise write is pending (`<html data-save-pending>` gone,
+ * see components/SaveGuard.tsx). Call it after an action and before a full
+ * page load. Firefox aborts an IndexedDB write that has not committed when the
+ * page unloads; a person is held by the app's beforeunload prompt, but
+ * Playwright's Firefox dismisses that prompt and navigates anyway. Without
+ * this, `page.goto` right after Play Preseason Week threw the week away and
+ * the camp replayed Week 1 until the offseason loop ran out.
+ *
+ * The attribute is set by an effect after the render that shows the result,
+ * so it must read clear twice, a beat apart.
+ */
+export async function waitForSaveSettled(page, timeout = 60000) {
+  const pending = () => page.evaluate(() => document.documentElement.hasAttribute("data-save-pending"));
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    if (!(await pending())) {
+      await page.waitForTimeout(150);
+      if (!(await pending())) return;
+    }
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`a save was still pending after ${timeout}ms`);
+}
+
+/**
  * Wait until the saved franchise has moved past `before`. A fixed sleep after
  * Play Week / Sim Round / Continue raced the yielded sim under load: the next
  * page load read the save before the step was written, a week was silently
