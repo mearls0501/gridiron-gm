@@ -1,8 +1,8 @@
-import { AttrKey, ATTR_LABEL, GameState, Player, Position } from "./types";
+import { AttrKey, ATTR_LABEL, GameState, Player, Position, STARTERS } from "./types";
 import { POSITION_VALUE, relevantAttrs } from "./ratings";
 import { REPLACEMENT_OVR } from "./frontOffice";
 import { clamp } from "./rng";
-import { attrBand, getIntel, publicIntel } from "./scouting";
+import { attrBand, consensusScore, getIntel, publicIntel } from "./scouting";
 import {
   collegeRegion,
   coveringScout,
@@ -22,12 +22,15 @@ import { Scheme, SCHEMES, schemeFor } from "./staff";
  *
  * The board rank is the department's order of its own blends. Consensus is
  * the media's order of the public blends. Both ranks weight surplus ability
- * by the same square-root positional value the CPU board uses, so a kicker
- * does not sort with a quarterback of the same grade, plus a display-only
- * specialist discount so a kicker rarely grades inside two rounds. Consensus
- * is centred on `consensusScore`, the number CPU clubs anchor their draft
- * reads to, so the media board and the actual draft describe the same
- * market. They share a shade
+ * by the square-root positional value the CPU board uses, so a kicker does
+ * not sort with a quarterback of the same grade, plus a display-only
+ * specialist discount so a kicker rarely grades inside two rounds.
+ * Consensus also prices quarterback demand: the CPU only pays the QB premium
+ * to a man who would beat its starter, so the media board scales a QB by how
+ * many clubs would start him (`qbDemandFactor`). Consensus is centred on
+ * `consensusScore`, the number CPU clubs anchor their draft reads to, so the
+ * media board and the actual draft describe the same market. All of this is
+ * display only — no CPU decision reads `consensusValue`. They share a shade
  * vocabulary and nothing else, so a shallow file can disagree without
  * anyone printing OVR.
  *
@@ -68,6 +71,11 @@ export function sourceFor(state: GameState, p: Player): Source {
 // ---------------------------------------------------------------------------
 
 export interface GradeContext {
+  /**
+   * Starting-QB OVR of every club, by draft class season, as the media sees
+   * it when that class is graded. Built once per context.
+   */
+  qbIncumbents: Map<number, number[]>;
   /** Consensus rank by player id. 1 is the top of the media board. */
   market: Map<number, number>;
   /** Department rank by player id. 1 is the top of your board. */
@@ -106,13 +114,89 @@ function positionWeighted(
 export const SPECIALIST_BOARD_DISCOUNT: Partial<Record<Position, number>> = { K: 0.5, P: 0.5 };
 
 /**
+ * League QB demand the media prices in. A quarterback's consensus value is
+ * the full sqrt(POSITION_VALUE.QB) premium only when at least this many
+ * clubs (summed as partial starts) would put him ahead of their starter.
+ */
+export const QB_DEMAND_TARGET = 12;
+
+/**
+ * The starting-QB OVR of every club, as the public sees it before
+ * `season`'s draft. The class itself is excluded, so a QB drafted on draft
+ * night does not become an incumbent that re-prices his classmates — the
+ * board holds still through the draft. Same shape as the CPU's
+ * `startersAt`: the best non-prospect QB, or replacement level if none.
+ */
+export function qbIncumbents(state: GameState, season: number): number[] {
+  const best = new Map<number, number[]>();
+  for (const q of state.players) {
+    if (q.pos !== "QB" || q.retired || q.prospect || q.teamId == null) continue;
+    if (q.draftClassSeason === season) continue;
+    const list = best.get(q.teamId) ?? [];
+    list.push(q.ovr);
+    best.set(q.teamId, list);
+  }
+  const jobs = STARTERS.QB;
+  return state.teams.map((t) => {
+    const group = (best.get(t.id) ?? []).sort((a, b) => b - a);
+    return group.length < jobs ? REPLACEMENT_OVR : group[jobs - 1];
+  });
+}
+
+/**
+ * Display-only quarterback demand multiplier, in [1/sqrt(3.4), 1].
+ *
+ * The CPU board multiplies a QB by `startsHere` — clamp((ovr − incumbent +
+ * 6) / 12, 0, 1) — so a man who would not beat a club's starter is worth
+ * nothing to that club. The media board sums that same shape over every
+ * club, reading only public numbers (`consensusScore` against each starter),
+ * and scales the QB by demand / QB_DEMAND_TARGET. The floor is the premium
+ * itself: an unwanted QB sorts like a non-premium position, never below it.
+ */
+export function qbDemandFactor(state: GameState, p: Player, incumbents: readonly number[]): number {
+  const c = consensusScore(state, p);
+  let demand = 0;
+  for (const inc of incumbents) demand += clamp((c - inc + 6) / 12, 0, 1);
+  return Math.max(1 / Math.sqrt(POSITION_VALUE.QB), Math.min(1, demand / QB_DEMAND_TARGET));
+}
+
+function incumbentsFor(state: GameState, p: Player, cache: Map<number, number[]>): number[] {
+  const season = p.draftClassSeason ?? state.season;
+  let inc = cache.get(season);
+  if (!inc) {
+    inc = qbIncumbents(state, season);
+    cache.set(season, inc);
+  }
+  return inc;
+}
+
+/**
  * The public consensus value of a prospect — the number the media board is
  * ordered by. Centred on `consensusScore` (the CPU's anchor) through
- * `publicIntel`. The draft list, the consensus column and the future-class
- * sheet all sort by this one number.
+ * `publicIntel`, and QBs scaled by league demand (`qbDemandFactor`). The
+ * draft list, the consensus column and the future-class sheet all sort by
+ * this one number. Display only: CPU picks never read it.
+ *
+ * Pass `incumbents` (a context's `qbIncumbents`) when valuing many players;
+ * without it each QB rebuilds the league's starter list.
  */
-export function consensusValue(state: GameState, p: Player): number {
-  return positionWeighted(publicIntel(state, p), p.pos);
+export function consensusValue(
+  state: GameState,
+  p: Player,
+  incumbents: Map<number, number[]> = new Map(),
+): number {
+  const base = positionWeighted(publicIntel(state, p), p.pos);
+  if (p.pos !== "QB") return base;
+  return base * qbDemandFactor(state, p, incumbentsFor(state, p, incumbents));
+}
+
+/** Consensus value for every player in `pool`, sharing one starter list per class. */
+export function consensusValues(
+  state: GameState,
+  pool: readonly Player[],
+  incumbents: Map<number, number[]> = new Map(),
+): Map<number, number> {
+  return new Map(pool.map((p) => [p.id, consensusValue(state, p, incumbents)]));
 }
 
 function rankMap(pool: Player[], value: (p: Player) => number): Map<number, number> {
@@ -125,13 +209,18 @@ function rankMap(pool: Player[], value: (p: Player) => number): Map<number, numb
 /**
  * Build once per screen. Consensus ranks the public blends against each
  * other. Your board ranks the department's blends against each other.
- * Both use the CPU's positional weight. Ties break on player id so every
+ * Both use the CPU's positional weight; consensus also prices QB demand
+ * from one starter list per class, built here and held for the context.
+ * Ties break on player id so every
  * prospect has a slot to hang a judgment on — a shared shade is not a rank.
  * No draw. The parent RNG does not move.
  */
 export function gradeContext(state: GameState, pool: Player[]): GradeContext {
+  const qbIncumbents = new Map<number, number[]>();
+  const market = consensusValues(state, pool, qbIncumbents);
   return {
-    market: rankMap(pool, (q) => consensusValue(state, q)),
+    qbIncumbents,
+    market: rankMap(pool, (q) => market.get(q.id) ?? 0),
     department: rankMap(pool, (q) => positionWeighted(getIntel(state, q), q.pos)),
   };
 }
