@@ -1,5 +1,5 @@
 import baselines from "../docs/baselines.json";
-import { GameState } from "../lib/core/types";
+import { GameState, ScoringPlay } from "../lib/core/types";
 
 export interface Bound { target?: number; tol?: number; min?: number; max?: number }
 export function bandLimits(bound: Bound): { lo: number; hi: number } {
@@ -128,4 +128,34 @@ export function captureReceivingRank10(state: GameState): number {
   const ranked = [...yards.values()].filter(v => v > 0).sort((a, b) => b - a);
   if (ranked.length < 10) throw new Error("WR10 panel has fewer than ten receiving observations");
   return ranked[9];
+}
+
+
+/** One field-goal try, as the engine logged it (game.ts attemptFieldGoal). */
+export interface Kick { teamId: number; distance: number; made: boolean }
+const FG_LINE = / (\d+) yd field goal is (GOOD|NO GOOD|BLOCKED)$/;
+
+/**
+ * Every field-goal try in a box, from its scoring-play log. The engine records
+ * each try (made, missed or blocked) there with its distance, and the box's
+ * `longFg` keeps only the longest make per kicker-game. Measurement only.
+ */
+export function fieldGoalKicks(plays: readonly ScoringPlay[]): Kick[] {
+  const out: Kick[] = [];
+  for (const sp of plays) {
+    const m = FG_LINE.exec(sp.desc);
+    if (m) out.push({ teamId: sp.teamId, distance: Number(m[1]), made: m[2] === "GOOD" });
+  }
+  return out;
+}
+
+/** Made-FG mean distance and make rate over a set of tries. */
+export function madeFgSummary(kicks: readonly Kick[]): { att: number; made: number; meanMadeDist: number; makePct: number } {
+  const made = kicks.filter((k) => k.made);
+  return {
+    att: kicks.length,
+    made: made.length,
+    meanMadeDist: made.length ? made.reduce((n, k) => n + k.distance, 0) / made.length : NaN,
+    makePct: kicks.length ? (100 * made.length) / kicks.length : NaN,
+  };
 }
