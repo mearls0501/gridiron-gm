@@ -239,18 +239,43 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
 }
 
 /**
- * Unclaimed after one window: his old club may park him on its practice
+ * Unclaimed after one window: a CPU club may park him on its practice
  * squad; otherwise he is a free agent, always (NFL waiver overview), and the
  * guarantee left on his deal lands on that club. An entry from before the
  * bonus was booked at the cut clears with no charge, once.
  * docs/waiver-clearing-design-2026-10-23.md
+ *
+ * The user's club stashes only the men he waived with Place on PS
+ * (`entry.stash`). A plain Release is never stashed back on his practice
+ * squad (playtest 3, 2026-12-10, m2; playtest 1 polish 5): that stash was a
+ * signing he did not make, re-signing the man he had just cut onto his cap
+ * at full salary. A player you release clears to free agency like any
+ * other; you can sign him back yourself.
  */
+export function stashesOwnCut(state: GameState, entry: WaiverClaim): boolean {
+  return entry.originalTeamId !== state.userTeamId || entry.stash === true;
+}
+
+/**
+ * The user's Place on PS: waive him, and if he clears, keep him on the
+ * practice squad. Same cut (and the same cap rules) as Release.
+ */
+export function waiveToPracticeSquad(state: GameState, playerId: number): ReturnType<typeof cutPlayer> {
+  const res = cutPlayer(state, playerId);
+  if (res.ok) {
+    const entry = state.waivers?.find((w) => w.playerId === playerId);
+    if (entry) entry.stash = true;
+  }
+  return res;
+}
+
 function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: WaiverClaim): void {
   const originalTeamId = entry.originalTeamId;
   const hit = capHit(p.contract);
   const bag = idx.bags[originalTeamId];
   const space = spaceOf(state, bag, originalTeamId);
   if (
+    stashesOwnCut(state, entry) &&
     psN(bag) < PRACTICE_SQUAD_LIMIT &&
     space >= hit
   ) {
@@ -289,8 +314,8 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
  */
 export function resolveWaivers(state: GameState): boolean {
   if ((state.waivers ?? []).length === 0) return false;
-  // Claims awarded to the user, and the user's own cuts stashed back on his
-  // practice squad, are the game's moves for his club: record them.
+  // Claims awarded to the user, and the men he waived with Place on PS
+  // landing on his practice squad, are recorded on his ledger.
   return watchUserClub(state, "waivers", () => resolveWindow(state));
 }
 

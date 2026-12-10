@@ -7,6 +7,7 @@ import { formatMoney, rosterCount } from "../core/select";
 import { GameState, ROSTER_LIMIT, rosterLimit } from "../core/types";
 import { screenCap, screenCapHit } from "./resignStep";
 import { autoFixCompliance } from "./seasonStartGate";
+import { previewSeasonStart } from "../store/startSeason";
 
 /**
  * "fill": the roster page's Auto-fill (one-year minimums at short
@@ -27,9 +28,27 @@ export interface RosterRepairPlan {
   toast: string;
   /** The repaired book is legal: roster in range, cap not negative, the draft class fits. */
   compliant: boolean;
-  /** Cap space before and after, on the `screenCap` meter. */
+  /**
+   * Cap space before and after. `capBefore` is the meter the header shows
+   * (`screenCap`; in camp, the top-51 count). For "fill" and "fix",
+   * `capAfter` is on that meter too. For "cutdown" it is the room the
+   * season starts with (`seasonStart.space`), not the camp meter.
+   */
   capBefore: number;
   capAfter: number;
+  /**
+   * "cutdown" only: the plan applied and camp closed, read by the same
+   * code Start the Season runs (`previewSeasonStart`). Every contract
+   * counted, the cuts' dead money and the practice squad included.
+   */
+  seasonStart?: {
+    /** Cap space at the preseason door. */
+    space: number;
+    /** Active roster at the preseason door. */
+    roster: number;
+    /** Why the season would not start, or null. */
+    block: string | null;
+  };
 }
 
 /**
@@ -44,6 +63,7 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
   const rng = new Rng(proposed.rngState);
   let toast: string;
   let compliant: boolean;
+  let seasonStart: RosterRepairPlan["seasonStart"];
   const limit = mode === "cutdown" ? ROSTER_LIMIT : rosterLimit(proposed.phase);
   if (mode === "fill") {
     const filled = fillUserMinimum(proposed, teamId, rng);
@@ -65,11 +85,12 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
     proposed.rngState = rng.state;
     refreshUserDepthChart(proposed, proposed.teams[teamId]);
     const after = rosterCount(proposed, teamId);
-    const space = screenCap(proposed, teamId).space;
-    compliant = after === ROSTER_LIMIT && space >= 0;
+    const door = previewSeasonStart(proposed);
+    seasonStart = { space: door.cap.space, roster: door.roster, block: door.forcedMove ? null : door.block };
+    compliant = after === ROSTER_LIMIT && seasonStart.block === null;
     toast = compliant
       ? `Cutdown applied. Roster ${before} → ${after}/${ROSTER_LIMIT}`
-      : `Cutdown applied. Roster ${before} → ${after}/${ROSTER_LIMIT}; still not legal, fix it on /roster`;
+      : `Cuts applied. Roster ${before} → ${after}/${ROSTER_LIMIT}; the season cannot start yet. ${seasonStart.block ?? ""}`.trim();
   } else {
     reconcileRoster(proposed, teamId, rng);
     proposed.rngState = rng.state;
@@ -80,7 +101,7 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
   // The cap figure is the one the header and hub show (`screenCap`): in the
   // tag window that is the coming league year, not the closing one.
   const capBefore = screenCap(state, teamId).space;
-  const capAfter = screenCap(proposed, teamId).space;
+  const capAfter = seasonStart ? seasonStart.space : screenCap(proposed, teamId).space;
   return {
     mode,
     state: proposed,
@@ -90,6 +111,7 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
     compliant,
     capBefore,
     capAfter,
+    ...(seasonStart ? { seasonStart } : {}),
   };
 }
 

@@ -122,12 +122,14 @@ export function PhaseAction({ state }: { state: GameState }) {
   };
 
   // Start the Season from a finished camp: a roster that is not a legal 53
-  // gets the cutdown plan to review (N1); a legal one goes to the confirm.
+  // gets the cutdown plan to review (N1), and so does a legal one that
+  // would not clear the season-start cap check (playtest 3 M1); otherwise
+  // the confirm.
   const onPrimary = () => {
     if (plan.startsSeason) {
       try {
         const repair = planRosterRepair(state, "cutdown");
-        if (repair.changes.length > 0) {
+        if (repair.changes.length > 0 || !repair.compliant) {
           setCutdown({ plan: repair, rev });
           return;
         }

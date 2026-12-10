@@ -443,8 +443,31 @@ async function main() {
     if (await cutdownApply.count()) {
       const plan = await page.locator("[data-cutdown-review]").innerText();
       if (!/Nothing below has happened/.test(plan)) fail("cutdown review does not say the moves are pending");
-      else report.ok("Start the Season shows the cutdown plan before any move");
+      else if (!/When the season starts: [-−]?\$[\d.]+[MK]?/.test(plan)) fail("cutdown review does not show the season-start cap room");
+      else report.ok("Start the Season shows the cutdown plan and the season-start room before any move");
       await cutdownApply.click();
+    } else if (await page.locator("[data-cutdown-blocked]").count()) {
+      // Playtest 3 M1: a plan that cannot start the season says so and
+      // offers to stay in camp. Take that, restructure, and try again.
+      report.ok("Start the Season flags a season-start cap block before Apply");
+      const stay = page.getByRole("button", { name: /^Apply the plan, stay in camp$/ });
+      if (await stay.count()) await stay.click();
+      else await page.locator("[data-cutdown-review]").getByRole("button", { name: /^Cancel$/ }).click();
+      await page.waitForTimeout(400);
+      if (/^(Preseason|Regular Season)$/.test(await hubPhase(page))) fail("a blocked cutdown plan left camp");
+      await page.goto(BASE + "/finances", { waitUntil: "networkidle" });
+      await page.waitForTimeout(400);
+      const rest = page.getByRole("button", { name: /^Restructure$/ });
+      for (let r = 0; r < (await rest.count()); r++) {
+        if (!(await rest.nth(r).isEnabled())) continue;
+        await rest.nth(r).click();
+        const ok = page.getByRole("dialog").getByRole("button", { name: "Confirm restructure", exact: true });
+        await ok.waitFor({ timeout: 5000 });
+        if (await ok.isEnabled()) { await ok.click(); break; }
+        await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+      }
+      await waitForSaveSettled(page);
+      continue;
     }
     const confirm = page.getByRole("button", { name: /^Confirm$/ });
     if (await confirm.count()) await confirm.click();

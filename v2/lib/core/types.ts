@@ -1353,7 +1353,7 @@ export const GAME_RECORD_LABEL: Record<GameRecordKey, string> = {
 /**
  * One waived player awaiting the next claim window. Still on `state.players`
  * with `teamId` null; not a free agent until the window closes unclaimed
- * and the original club cannot stash him on its practice squad.
+ * and the original club does not stash him on its practice squad.
  */
 export interface WaiverClaim {
   playerId: number;
@@ -1366,6 +1366,13 @@ export interface WaiverClaim {
    * (`docs/waiver-clearing-design-2026-10-23.md`): it clears with no charge.
    */
   bookedAtCut?: boolean;
+  /**
+   * The user waived him to keep him: Place on PS on /roster. If he clears,
+   * he goes to the user's practice squad. A plain Release never sets it, so
+   * a player the user cut is not stashed back on his squad (playtest 3 m2).
+   * CPU clubs stash without it. Missing = false.
+   */
+  stash?: boolean;
 }
 
 /**

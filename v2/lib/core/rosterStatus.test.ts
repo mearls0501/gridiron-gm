@@ -219,13 +219,18 @@ function starterIds(st: ReturnType<typeof newGame>, teamId: number): number[] {
 }
 
 // Cutdown extras hit waivers first; unclaimed stash to PS (up to 16).
-{
+// A CPU club: the user's released extras are never stashed (playtest 3 m2,
+// below).
+for (const who of ["cpu", "user"] as const) {
   const st = newGame({ seed: 11 });
   st.phase = "offseason-final";
+  const club = who === "user" ? st.userTeamId : st.teams.find((t) => t.id !== st.userTeamId)!.id;
   const fas = st.players.filter((p) => p.teamId === null && !p.retired && !p.prospect);
   const rng = new Rng(st.rngState);
+  const n0 = rosterCount(st, club);
+  const ps0 = practiceSquadCount(st, club);
   for (let i = 0; i < 7; i++) {
-    fas[i].teamId = st.userTeamId;
+    fas[i].teamId = club;
     fas[i].pos = "WR";
     fas[i].ovr = 20;
     fas[i].pot = 20;
@@ -233,16 +238,23 @@ function starterIds(st: ReturnType<typeof newGame>, teamId: number): number[] {
     fas[i].draftedRound = null;
     fas[i].contract = makeContract(rng, LEAGUE_MINIMUM, 1, st.season, 0);
   }
-  assert.equal(rosterCount(st, st.userTeamId), 60);
-  reconcileRoster(st, st.userTeamId, rng, ROSTER_LIMIT, true);
-  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
-  assert.equal(practiceSquadCount(st, st.userTeamId), 0, "cutdown extras wait on waivers");
-  assert.equal((st.waivers ?? []).length, 7);
-  for (const w of st.waivers ?? []) {
-    assert.equal(isOnWaivers(st, w.playerId), true);
-  }
+  assert.equal(rosterCount(st, club), n0 + 7);
+  reconcileRoster(st, club, rng, ROSTER_LIMIT, true);
+  assert.equal(rosterCount(st, club), ROSTER_LIMIT);
+  assert.equal(practiceSquadCount(st, club), ps0, "cutdown extras wait on waivers");
+  const waived = (st.waivers ?? []).filter((w) => w.originalTeamId === club).map((w) => w.playerId);
+  assert.equal(waived.length, n0 + 7 - ROSTER_LIMIT);
+  for (const id of waived) assert.equal(isOnWaivers(st, id), true);
   resolveWaivers(st);
-  assert.equal(practiceSquadCount(st, st.userTeamId), 7);
+  if (who === "cpu") {
+    assert.equal(practiceSquadCount(st, club), ps0 + waived.length);
+  } else {
+    assert.equal(practiceSquadCount(st, club), ps0, "the user's released extras are not stashed on his PS");
+    for (const id of waived) {
+      const p = st.players.find((x) => x.id === id)!;
+      assert.notEqual(p.teamId, club, "a released extra is claimed elsewhere or a free agent");
+    }
+  }
   st.rngState = rng.state;
 }
 
