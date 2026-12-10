@@ -28,12 +28,14 @@ export function Card({
       )}
     >
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
-          <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold truncate">{title}</h2>}
-            {subtitle && <p className="text-xs text-[var(--color-muted)] mt-0.5 truncate">{subtitle}</p>}
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 border-b border-[var(--color-line-soft)]">
+          {/* Titles and subtitles wrap: they often carry the explanation. On a
+              phone a long title pushes the actions onto their own line. */}
+          <div className="min-w-0 flex-1 basis-56">
+            {title && <h2 className="text-sm font-semibold break-words">{title}</h2>}
+            {subtitle && <p className="text-xs text-[var(--color-muted)] mt-0.5 break-words">{subtitle}</p>}
           </div>
-          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
         </header>
       )}
       <div className={padded ? "p-4" : ""}>{children}</div>
@@ -51,11 +53,19 @@ export function Button({
   size?: "sm" | "md" | "lg";
   disabled?: boolean; title?: string; type?: "button" | "submit"; className?: string;
 }) {
+  /*
+   * One hierarchy everywhere:
+   *   primary  the one action a view exists for (at most one per view, usually the phase action)
+   *   default  secondary actions and row actions: filled surface, visible border
+   *   ghost    tertiary (Cancel, Show more, Dismiss): no fill, but a border and
+   *            link-coloured text so it still reads as something to press
+   *   danger   destructive
+   */
   const variants = {
     default: "bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] border-[var(--color-line)] text-[var(--color-text)]",
-    primary: "bg-[var(--color-accent)] hover:brightness-110 border-transparent text-[#06101f] font-semibold",
-    ghost: "bg-transparent hover:bg-[var(--color-surface-2)] border-transparent text-[var(--color-muted)] hover:text-[var(--color-text)]",
-    danger: "bg-transparent hover:bg-[#3a1d1d] border-[#4a2626] text-[var(--color-bad)]",
+    primary: "bg-[var(--color-accent)] hover:brightness-110 border-transparent text-[#06101f] font-semibold disabled:bg-[var(--color-surface-3)] disabled:text-[var(--color-muted)] disabled:border-[var(--color-line)] disabled:hover:brightness-100",
+    ghost: "bg-transparent hover:bg-[var(--color-surface-2)] border-[var(--color-line)] text-[var(--color-info)] hover:text-[var(--color-text)]",
+    danger: "bg-transparent hover:bg-[var(--color-danger-bg)] border-[#5a2c2c] text-[var(--color-danger)]",
   };
   const sizes = { sm: "px-2.5 py-1 text-xs", md: "px-3.5 py-1.5 text-sm", lg: "px-5 py-2.5 text-sm" };
   const cls = cx(
@@ -84,14 +94,34 @@ export function Button({
   );
 }
 
+/**
+ * Semantic tones (see the tokens in globals.css). `good` / `warn` / `bad` /
+ * `accent` are the older names for success / warning / danger / info.
+ */
+export type Tone =
+  | "success" | "warning" | "danger" | "info" | "neutral"
+  | "good" | "warn" | "bad" | "accent" | "default";
+
+function semantic(tone: Tone | undefined): "success" | "warning" | "danger" | "info" | "neutral" {
+  switch (tone) {
+    case "success": case "good": return "success";
+    case "warning": case "warn": return "warning";
+    case "danger": case "bad": return "danger";
+    case "info": case "accent": return "info";
+    default: return "neutral";
+  }
+}
+
+/** Text colour class for a tone; neutral is the surrounding text colour. */
+export function toneText(tone: Tone | undefined): string {
+  const t = semantic(tone);
+  return t === "neutral" ? "" : `text-[var(--color-${t})]`;
+}
+
 export function Stat({ label, value, sub, tone }: {
-  label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "good" | "bad" | "warn";
+  label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: Tone;
 }) {
-  const toneClass =
-    tone === "good" ? "text-[var(--color-good)]"
-    : tone === "bad" ? "text-[var(--color-bad)]"
-    : tone === "warn" ? "text-[var(--color-warn)]"
-    : "";
+  const toneClass = toneText(tone);
   return (
     <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">
       <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">{label}</div>
@@ -101,19 +131,21 @@ export function Stat({ label, value, sub, tone }: {
   );
 }
 
-export function Pill({ children, tone = "default" }: {
+/** One pill size everywhere; never wraps ("Runner-up" stays one word). */
+export function Pill({ children, tone = "default", title }: {
   children: ReactNode;
-  tone?: "default" | "good" | "bad" | "warn" | "accent";
+  tone?: Tone;
+  title?: string;
 }) {
   const tones = {
-    default: "bg-[var(--color-surface-3)] text-[var(--color-muted)]",
-    good: "bg-[#14351f] text-[var(--color-good)]",
-    bad: "bg-[#3a1d1d] text-[var(--color-bad)]",
-    warn: "bg-[#3a2f14] text-[var(--color-warn)]",
-    accent: "bg-[var(--color-accent-dim)] text-[var(--color-accent)]",
+    neutral: "bg-[var(--color-neutral-bg)] text-[var(--color-neutral)]",
+    success: "bg-[var(--color-success-bg)] text-[var(--color-success)]",
+    danger: "bg-[var(--color-danger-bg)] text-[var(--color-danger)]",
+    warning: "bg-[var(--color-warning-bg)] text-[var(--color-warning)]",
+    info: "bg-[var(--color-info-bg)] text-[var(--color-info)]",
   };
   return (
-    <span className={cx("inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium", tones[tone])}>
+    <span title={title} className={cx("inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium leading-4 whitespace-nowrap", tones[semantic(tone)])}>
       {children}
     </span>
   );
@@ -133,7 +165,7 @@ export function OvrBadge({ ovr, size = "md" }: { ovr: number | string; size?: "s
   return (
     <span
       className={cx(
-        "inline-flex items-center justify-center rounded font-semibold tnum",
+        "inline-flex items-center justify-center rounded font-semibold tnum whitespace-nowrap",
         colors[tier],
         size === "sm" ? "min-w-[26px] h-5 text-xs px-1" : "min-w-[32px] h-6 text-xs px-1.5"
       )}
@@ -145,7 +177,7 @@ export function OvrBadge({ ovr, size = "md" }: { ovr: number | string; size?: "s
 
 export function PosBadge({ pos }: { pos: Position }) {
   return (
-    <span className="inline-flex items-center justify-center min-w-[34px] h-5 rounded bg-[var(--color-surface-3)] text-[11px] font-semibold text-[var(--color-muted)]">
+    <span className="inline-flex items-center justify-center min-w-[34px] h-5 px-1 rounded bg-[var(--color-surface-3)] text-[11px] font-semibold text-[var(--color-muted)] whitespace-nowrap">
       {pos}
     </span>
   );
@@ -172,11 +204,29 @@ function contrast(a: string, b: string): number {
  * Below 20px three letters do not fit legibly, so the badge is a colour chip
  * with the secondary as a stripe and the abbreviation left to the text beside it.
  */
+/** Darken a #rrggbb colour by `f` (0..1) toward black. */
+function darken(hex: string, f: number): string {
+  const ch = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - f)));
+  return `#${ch.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * Letters and tile colour for a club badge that clear WCAG AA (4.5:1) at
+ * badge size: the secondary when it reads, else white or near-black,
+ * whichever reads better; a mid-tone primary that neither clears (white on
+ * a bright blue is ~4.3) is darkened a step at a time until white does.
+ */
+export function teamBadgeColors(primary: string, secondary: string): { bg: string; ink: string } {
+  if (contrast(primary, secondary) >= 4.5) return { bg: primary, ink: secondary };
+  const dark = "#0c0e12", white = "#ffffff";
+  if (contrast(primary, dark) >= 4.5 && contrast(primary, dark) >= contrast(primary, white)) return { bg: primary, ink: dark };
+  let bg = primary;
+  for (let i = 0; i < 12 && contrast(bg, white) < 4.5; i++) bg = darken(bg, 0.06);
+  return { bg, ink: white };
+}
+
 export function TeamMark({ team, size = 24 }: { team: Pick<Team, "abbr" | "primary" | "secondary">; size?: number }) {
-  const ink =
-    contrast(team.primary, team.secondary) >= 4.5
-      ? team.secondary
-      : luminance(team.primary) > 0.3 ? "#0c0e12" : "#ffffff";
+  const { bg, ink } = teamBadgeColors(team.primary, team.secondary);
   // A dark primary disappears into the page; give those a lighter edge.
   const edge = luminance(team.primary) < 0.03 ? "#4a5364" : `${team.secondary}55`;
   if (size < 20) {
@@ -194,12 +244,15 @@ export function TeamMark({ team, size = 24 }: { team: Pick<Team, "abbr" | "prima
       </span>
     );
   }
+  // Three letters need about 1.3x the height at small sizes: the tile grows
+  // wider rather than clipping the code ("NSH", "CMB").
+  const fontSize = Math.max(9, size * 0.36);
   return (
     <span
-      className="inline-flex items-center justify-center rounded font-bold shrink-0"
+      className="inline-flex items-center justify-center rounded font-bold shrink-0 whitespace-nowrap leading-none"
       style={{
-        width: size, height: size, background: team.primary,
-        color: ink, fontSize: Math.max(9, size * 0.36),
+        minWidth: size, height: size, padding: "0 2px", background: bg,
+        color: ink, fontSize, letterSpacing: "-0.02em",
         border: `1px solid ${edge}`,
       }}
     >
@@ -233,12 +286,18 @@ export function PlayerLink({ p, className }: { p: Player; className?: string }) 
   );
 }
 
-export function Empty({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+/**
+ * An empty state is one short line plus, when there is one, the action that
+ * fills it. Longer rules go behind a "How this works" disclosure, not on the page.
+ */
+export function Empty({ title, hint, action }: { title: string; hint?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="text-center py-12 px-4">
-      <p className="text-sm text-[var(--color-muted)]">{title}</p>
-      {hint && <p className="text-xs text-[var(--color-faint)] mt-1.5 max-w-sm mx-auto">{hint}</p>}
-      {action && <div className="mt-4">{action}</div>}
+    <div className="py-4 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-sm text-[var(--color-muted)]">{title}</p>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
+      {hint && <Help className="mt-1">{hint}</Help>}
     </div>
   );
 }
@@ -248,8 +307,19 @@ export function Empty({ title, hint, action }: { title: string; hint?: string; a
  * at their natural width beside the name and the last column (the row's
  * actions) takes the slack, so a row reads as one line and not as islands.
  */
-export function Table({ head, children, className, pack, cols, sticky }: {
+export type Align = "left" | "right" | "center";
+
+/**
+ * One table style. Header alignment follows the column: text columns left,
+ * numbers right. By default the first column is left and the rest right;
+ * pass `align` when a later column holds text (a player, an opponent, a note)
+ * so its header sits over its data. An empty header is not allowed to be
+ * blank for a screen reader: it gets a visually hidden label.
+ */
+export function Table({ head, children, className, pack, cols, sticky, align }: {
   head: ReactNode[]; children: ReactNode; className?: string; pack?: boolean;
+  /** Per-column alignment for header AND cells (Cell's own `align` still wins for a cell). */
+  align?: (Align | undefined)[];
   /**
    * Per-column priority (see `lib/view/tableColumns`): "sm" columns hide on a
    * phone, "lg" columns until desktop. Untagged columns always show.
@@ -269,6 +339,9 @@ export function Table({ head, children, className, pack, cols, sticky }: {
       const { left, right } = scrollEdges(el.scrollLeft, el.scrollWidth, el.clientWidth);
       el.toggleAttribute("data-more-left", left);
       el.toggleAttribute("data-more-right", right);
+      // A region that scrolls must be reachable by keyboard.
+      if (left || right) el.tabIndex = 0;
+      else el.removeAttribute("tabindex");
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
@@ -295,17 +368,22 @@ export function Table({ head, children, className, pack, cols, sticky }: {
       >
         <thead>
           <tr className="border-b border-[var(--color-line)]">
-            {head.map((h, i) => (
-              <th
-                key={i}
-                className={cx(
-                  "text-[11px] uppercase tracking-wider text-[var(--color-faint)] font-medium py-2 px-2.5 whitespace-nowrap",
-                  i === 0 ? "text-left" : "text-right"
-                )}
-              >
-                {h}
-              </th>
-            ))}
+            {head.map((h, i) => {
+              const a = align?.[i] ?? (i === 0 ? "left" : "right");
+              const blank = h === "" || h === null || h === undefined || h === false;
+              return (
+                <th
+                  key={i}
+                  scope="col"
+                  className={cx(
+                    "text-[11px] uppercase tracking-wider text-[var(--color-faint)] font-medium py-2 px-2.5 whitespace-nowrap",
+                    a === "left" ? "text-left" : a === "center" ? "text-center" : "text-right"
+                  )}
+                >
+                  {blank ? <span className="sr-only">{i === head.length - 1 && i > 0 ? "Actions" : `Column ${i + 1}`}</span> : h}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>{children}</tbody>
@@ -332,11 +410,16 @@ export function Row({ children, onClick, highlight }: {
   );
 }
 
+/** Numbers right and on one line; text left and free to wrap. */
 export function Cell({ children, align = "right", className }: {
-  children: ReactNode; align?: "left" | "right"; className?: string;
+  children: ReactNode; align?: Align; className?: string;
 }) {
   return (
-    <td className={cx("py-2 px-2.5 tnum", align === "left" ? "text-left" : "text-right", className)}>
+    <td className={cx(
+      "py-2 px-2.5 tnum",
+      align === "left" ? "text-left" : align === "center" ? "text-center" : "text-right whitespace-nowrap",
+      className
+    )}>
       {children}
     </td>
   );
@@ -346,7 +429,8 @@ export function Tabs<T extends string>({ value, onChange, options }: {
   value: T; onChange: (v: T) => void; options: { value: T; label: string }[];
 }) {
   return (
-    <div role="group" className="flex gap-1 bg-[var(--color-surface-2)] p-1 rounded-lg overflow-x-auto">
+    // Wraps onto a second line on a phone rather than hiding tabs off the edge.
+    <div role="group" className="flex flex-wrap gap-1 bg-[var(--color-surface-2)] p-1 rounded-lg">
       {options.map((o) => (
         <button
           key={o.value}
@@ -368,16 +452,17 @@ export function Tabs<T extends string>({ value, onChange, options }: {
 }
 
 export function Bar({ value, max = 99, tone = "accent" }: {
-  value: number; max?: number; tone?: "accent" | "good" | "warn" | "bad";
+  value: number; max?: number; tone?: Tone;
 }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  const t = semantic(tone);
   const colors = {
-    accent: "var(--color-accent)", good: "var(--color-good)",
-    warn: "var(--color-warn)", bad: "var(--color-bad)",
+    info: "var(--color-accent)", success: "var(--color-success)",
+    warning: "var(--color-warning)", danger: "var(--color-danger)", neutral: "var(--color-muted)",
   };
   return (
     <div className="h-1.5 w-full bg-[var(--color-surface-3)] rounded-full overflow-hidden">
-      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: colors[tone] }} />
+      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: colors[t] }} />
     </div>
   );
 }

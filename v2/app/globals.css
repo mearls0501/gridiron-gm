@@ -15,23 +15,49 @@
   --color-line: #2b313d;
   --color-line-soft: #21262f;
 
+  /* Text. Every text token clears WCAG AA (4.5:1) on bg, surface, surface-2
+     and surface-3; text and muted also clear it on accent-dim. */
   --color-text: #e6e9ef;
   --color-muted: #9aa4b6;
-  --color-faint: #8490a3;
+  --color-faint: #8c97aa;
 
+  /* The accent is a fill (primary button, focus ring, selected tab). For
+     accent-coloured TEXT use --color-info, which also reads on accent-dim. */
   --color-accent: #4c9aff;
   --color-accent-dim: #1f3a5f;
 
-  --color-good: #4ade80;
-  --color-warn: #fbbf24;
-  --color-bad: #f87171;
+  /*
+   * Semantic colours. One meaning each; pick by meaning, never by hue:
+   *   success  a good outcome or a target met (a win, a positive margin, "Claimed")
+   *   warning  needs attention soon (injured, low cap room, an expiring deal)
+   *   danger   a failure or a block (a loss, over the cap, fired, eliminated)
+   *   info     identity and status, no judgement (starter, you, selected)
+   *   neutral  zero, ties, labels and attribution
+   * Each has a -bg partner for pills; every pair clears 4.5:1.
+   */
+  --color-success: #4ade80;
+  --color-success-bg: #14351f;
+  --color-warning: #fbbf24;
+  --color-warning-bg: #3a2f14;
+  --color-danger: #fb8f8f;
+  --color-danger-bg: #3a1d1d;
+  --color-info: #7db4ff;
+  --color-info-bg: #1f3a5f;
+  --color-neutral: #9aa4b6;
+  --color-neutral-bg: #232833;
 
+  /* Older names for the same three meanings, kept so every page reads one set. */
+  --color-good: var(--color-success);
+  --color-warn: var(--color-warning);
+  --color-bad: var(--color-danger);
+
+  /* Player-quality ramp (OvrBadge) — a separate scale, not the semantic set. */
   --color-elite: #c4b5fd;
   --color-great: #7dd3fc;
   --color-ok: #86efac;
   --color-avg: #cbd5e1;
   --color-weak: #94a3b8;
-  --color-poor: #838b99;
+  --color-poor: #8f97a5;
 }
 
 * { box-sizing: border-box; }
@@ -44,6 +70,10 @@ html, body {
   margin: 0;
   padding: 0;
 }
+
+/* An inline link inside running text: underlined, so it is not told apart by colour alone. */
+.text-link { color: var(--color-info); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+.text-link:hover { color: var(--color-text); }
 
 /* Tabular numerals everywhere numbers are compared down a column. */
 .tnum { font-variant-numeric: tabular-nums; }
