@@ -172,7 +172,7 @@ function contrast(a: string, b: string): number {
  * Below 20px three letters do not fit legibly, so the badge is a colour chip
  * with the secondary as a stripe and the abbreviation left to the text beside it.
  */
-export function TeamMark({ team, size = 24 }: { team: Team; size?: number }) {
+export function TeamMark({ team, size = 24 }: { team: Pick<Team, "abbr" | "primary" | "secondary">; size?: number }) {
   const ink =
     contrast(team.primary, team.secondary) >= 4.5
       ? team.secondary

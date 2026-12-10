@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
-import { mergeSaveList } from "./save";
+import { buildSaveSummary, mergeSaveList } from "./save";
 
 {
   const live = newGame({ seed: 42 });
@@ -28,12 +28,15 @@ import { mergeSaveList } from "./save";
   stale.updatedAt = 10;
   const other = newGame({ seed: 7 });
   other.updatedAt = 90;
-  const rows = mergeSaveList(live, [stale, other]);
+  const rows = mergeSaveList(live, [buildSaveSummary(stale, 1234), buildSaveSummary(other, null)]);
   assert.equal(rows.length, 2);
   assert.equal(rows[0].id, other.id, "a newer other franchise sorts first");
   const current = rows.find((s) => s.id === live.id);
   assert.ok(current);
   assert.equal(current.week, 8, "the live week wins over the stale autosave");
+  assert.equal(current.sizeBytes, 1234, "the live row keeps the size of the copy on disk");
+  assert.equal(current.team?.abbr, live.teams[live.userTeamId].abbr);
+  assert.equal(current.record, "0-0");
 }
 
 {
