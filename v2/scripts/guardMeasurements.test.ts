@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { newGame } from "../lib/core/newGame";
 import { startRegularSeason } from "../lib/core/season/engine";
 import { blankPlayerGameStat, blankSeasonLine, blankTeamGameStats } from "../lib/core/season/stats";
-import { bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean, BYE_PANEL, BYE_SEASONS_PER_PANEL, byePanelSummary, captureByeRecord, WR_PANEL, receivingPanelMean, captureReceivingRank10 } from "./guardMeasurements";
+import { bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean, BYE_PANEL, BYE_SEASONS_PER_PANEL, byePanelSummary, captureByeRecord, WR_PANEL, receivingPanelMean, captureReceivingRank10, fieldGoalKicks, madeFgSummary } from "./guardMeasurements";
 import { compareCounts, GAME_THRESHOLDS, SEASON_THRESHOLDS, REFERENCE_GAMES } from "./milestoneComparisons";
 import { panelSeed, seedFor } from "./metrics";
 
@@ -172,4 +172,19 @@ assert.ok(Math.abs(compareCounts(0, 1, 4, 1).pValue - 0.125) < 1e-12, "independe
 assert.equal(compareCounts(4000, 80, 200, 4).pValue, 1, "large equal-rate counts avoid PMF underflow");
 assert.ok(Math.abs(compareCounts(11, 16, 16, 4).pValue - compareCounts(16, 4, 11, 16).pValue) < 1e-12);
 for (const args of [[-1,16,0,4], [1.5,16,0,4], [1,0,0,4], [1,16,0,NaN]]) assert.throws(() => compareCounts(...args as [number,number,number,number]));
-console.log("ok    guard measurements — locked home band, complete RB/WR/bye panels, REG evidence, finite NFL reference, exact comparisons, primary tackle rows");
+// Field-goal tries come out of the scoring log, one per try, misses and blocks included.
+{
+  const sp = (teamId: number, desc: string) => ({ q: 1, clock: 0, teamId, desc, homeScore: 0, awayScore: 0 });
+  const kicks = fieldGoalKicks([
+    sp(1, "Smith 52 yd field goal is GOOD"), sp(2, "Jones 47 yd field goal is NO GOOD"),
+    sp(1, "Smith 38 yd field goal is BLOCKED"), sp(1, "Smith 30 yd pass from Lee (Smith kick)"),
+    sp(2, "Van der Berg 19 yd field goal is GOOD"), sp(2, "Lee 12 yd run"),
+  ]);
+  assert.deepEqual(kicks, [
+    { teamId: 1, distance: 52, made: true }, { teamId: 2, distance: 47, made: false },
+    { teamId: 1, distance: 38, made: false }, { teamId: 2, distance: 19, made: true },
+  ]);
+  assert.deepEqual(madeFgSummary(kicks), { att: 4, made: 2, meanMadeDist: 35.5, makePct: 50 });
+  assert.ok(Number.isNaN(madeFgSummary([]).meanMadeDist) && Number.isNaN(madeFgSummary([]).makePct), "no tries is not a measurement");
+}
+console.log("ok    guard measurements — locked home band, complete RB/WR/bye panels, REG evidence, finite NFL reference, exact comparisons, primary tackle rows, FG tries from the scoring log");

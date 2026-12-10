@@ -22,6 +22,7 @@ import { autoSortDepthChart } from "../lib/core/generate";
 import { refreshOvr } from "../lib/core/ratings";
 import { setPlayedShadow, zeroPlayedShadow } from "../lib/core/coaches";
 import { emitAll, progress, seedFor } from "./metrics";
+import { lockedBand } from "./guardMeasurements";
 
 const SEASONS = Number(process.argv[2] ?? 5);
 
@@ -166,11 +167,11 @@ for (let s = 0; s < SEASONS; s++) {
   progress(`  season ${st.season} (${s + 1}/${SEASONS}) outliers=${cases.length}`);
 }
 
-function report(kind: Case["kind"], label: string): { pct: number; n: number } {
+function report(kind: Case["kind"], label: string): { pct: number; n: number; explained: number } {
   const list = cases.filter((c) => c.kind === kind);
   if (list.length === 0) {
     console.log(`\n${label}: none occurred`);
-    return { pct: 100, n: 0 };
+    return { pct: 100, n: 0, explained: 0 };
   }
   // A talent reason AND a second factor of any kind.
   const explained = list.filter((c) => c.quality.length >= 1 && c.reasons.length >= 2);
@@ -188,7 +189,7 @@ function report(kind: Case["kind"], label: string): { pct: number; n: number } {
   const best = list.slice().sort((a, b) => b.value - a.value)[0];
   console.log(`  biggest: ${best.detail}`);
   console.log(`           reasons: ${best.reasons.join(", ") || "NONE"}`);
-  return { pct, n: list.length };
+  return { pct, n: list.length, explained: explained.length };
 }
 
 console.log(`\n=== Outlier coherence across ${SEASONS} seasons ===`);
@@ -196,9 +197,11 @@ const rec = report("receiving", "200+ receiving yards");
 const rush = report("rushing", "150+ rushing yards");
 const pass = report("passing", "400+ passing yards");
 
+const explainedN = rec.explained + rush.explained + pass.explained;
+const outlierN = rec.n + rush.n + pass.n;
 const weighted =
   (rec.pct * rec.n + rush.pct * rush.n + pass.pct * pass.n) /
-  Math.max(1, rec.n + rush.n + pass.n);
+  Math.max(1, outlierN);
 
 // ---------------------------------------------------------------------------
 // Does shadow coverage actually erase a number one receiver?
@@ -332,8 +335,32 @@ const weighted =
   );
 }
 
-console.log(`\noverall: ${weighted.toFixed(1)}% of outlier games have at least two explaining factors`);
-const THRESHOLD = 85;
-console.log(weighted >= THRESHOLD ? "COHERENT" : `BELOW TARGET (${THRESHOLD}%)`);
-emitAll({ "coherence.outlierExplainedPct": weighted });
-process.exit(weighted >= THRESHOLD ? 0 : 1);
+console.log(`\noverall: ${weighted.toFixed(1)}% of outlier games have at least two explaining factors (${explainedN}/${outlierN})`);
+/**
+ * The 85% bar is a PANEL bar. The gate pools this harness's counts across the
+ * seed panel (sum of explained over sum of outliers, scripts/gate.ts) and
+ * grades that pool against `coherence.outlierExplainedPct` min 85 in
+ * docs/baselines.json. One seed is ~150 outlier games, so its rate carries a
+ * binomial sd near 2.7 points at 87%, and on unchanged code single seeds have
+ * read 82.0-93.4 (docs/gate-fail-ddc62bd-seed2-coherence.md; 84.76 on 5f2bdc7
+ * seed 1). Holding each seed to 85 failed the gate on a reshuffle.
+ *
+ * Each seed still has to clear a loose floor, so a run that is broken on its
+ * own cannot hide inside a healthy pool. 75 sits 7 points under the lowest
+ * single seed ever recorded (82.0) and about 4.4 binomial sd under the 5-seed
+ * pool (87.0), while a run whose outliers are not tied to talent reads far
+ * lower (see the PR for the perturbation run).
+ */
+const PER_SEED_FLOOR = 75;
+const PANEL_TARGET = lockedBand("coherence.outlierExplainedPct").lo;
+console.log(
+  weighted >= PANEL_TARGET ? "COHERENT"
+    : weighted >= PER_SEED_FLOOR ? `below the ${PANEL_TARGET}% panel bar on this seed alone; the gate grades the pooled panel`
+    : `BELOW PER-SEED FLOOR (${PER_SEED_FLOOR}%)`,
+);
+emitAll({
+  "coherence.outlierExplainedPct": weighted,
+  "coherence.outlierExplainedN": explainedN,
+  "coherence.outlierN": outlierN,
+});
+process.exit(weighted >= PER_SEED_FLOOR ? 0 : 1);

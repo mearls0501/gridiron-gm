@@ -341,9 +341,13 @@
       "nfl": 49,
       "note": "wind pushes teams to the run"
     },
+    "conditions.windFgP90Delta": {
+      "max": -2,
+      "note": "Wind shortens kicking range: 90th-percentile made FG distance, windy (>=20mph) minus dome, yards; graded on the panel mean. Replaces the per-seed longest-kick check, which tied 61 vs 61 on seed 3 at 5f2bdc7. Measured at 5f2bdc7: seeds 1-5 read -6/-6/-4/-3/-5 (mean -4.8), default seed -4. With the wind's kickRange and kickAccuracy terms removed the same panel reads -1/-1/0/-1/0 (mean -0.6). DIRECTIONAL FLOOR, NOT A MAGNITUDE LOCK."
+    },
     "coherence.outlierExplainedPct": {
       "min": 85,
-      "note": "outliers must have reasons, not just frequency"
+      "note": "outliers must have reasons, not just frequency. POOLED across the seed panel (sum explained / sum outliers, scripts/gate.ts POOLED); one seed is ~150 games and reads 82-93 on unchanged code. coherence.ts holds each seed to a looser 75 floor."
     },
     "coherence.eliteCbShadowDrop": {
       "min": 0.2,

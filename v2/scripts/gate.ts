@@ -130,6 +130,8 @@ const FAST: Step[] = [
   { name: "tackleshare", cmd: "npx", args: ["tsx", "lib/core/sim/tackleShare.test.ts"], exitGates: true },
   { name: "coveragetackle", cmd: "npx", args: ["tsx", "lib/core/sim/coverageTackle.test.ts"], exitGates: true },
   { name: "kickevents", cmd: "npx", args: ["tsx", "lib/core/sim/kickingEvents.test.ts"], exitGates: true },
+  // Fixed internal seeds (paired calm vs 32mph games); GG_SEED does not reach it.
+  { name: "windkicking", cmd: "npx", args: ["tsx", "scripts/windKicking.test.ts"], exitGates: true, ownsPanel: true },
   { name: "snapintent",   cmd: "npx", args: ["tsx", "lib/core/snapIntent.test.ts"], exitGates: true },
   { name: "livegame",     cmd: "npx", args: ["tsx", "lib/core/liveGame.test.ts"], exitGates: true },
   { name: "franchisetag", cmd: "npx", args: ["tsx", "lib/core/franchiseTag.test.ts"], exitGates: true },
@@ -255,6 +257,8 @@ const FULL: Step[] = [
   { name: "tackleshare", cmd: "npx", args: ["tsx", "lib/core/sim/tackleShare.test.ts"], exitGates: true },
   { name: "coveragetackle", cmd: "npx", args: ["tsx", "lib/core/sim/coverageTackle.test.ts"], exitGates: true },
   { name: "kickevents", cmd: "npx", args: ["tsx", "lib/core/sim/kickingEvents.test.ts"], exitGates: true },
+  // Fixed internal seeds (paired calm vs 32mph games); GG_SEED does not reach it.
+  { name: "windkicking", cmd: "npx", args: ["tsx", "scripts/windKicking.test.ts"], exitGates: true, ownsPanel: true },
   { name: "snapintent",   cmd: "npx", args: ["tsx", "lib/core/snapIntent.test.ts"], exitGates: true },
   { name: "livegame",     cmd: "npx", args: ["tsx", "lib/core/liveGame.test.ts"], exitGates: true },
   { name: "franchisetag", cmd: "npx", args: ["tsx", "lib/core/franchiseTag.test.ts"], exitGates: true },
@@ -404,6 +408,19 @@ function once(step: Step, seed: number): Promise<{ code: number; metrics: Record
 }
 
 /**
+ * Rates graded as a pooled k-of-n across the panel, not a mean of rates.
+ *
+ * careers.path2BurnInTop10PrPct: Packet 4, Matt SIGNED 2026-10-08.
+ * coherence.outlierExplainedPct: one seed is ~150 outlier games and reads
+ * 82-93 on unchanged code, so the 85 bar is a panel bar (all explained over
+ * all outliers). coherence.ts keeps a loose per-seed floor of its own.
+ */
+const POOLED: readonly { rate: string; num: string; den: string }[] = [
+  { rate: "careers.path2BurnInTop10PrPct", num: "careers.path2BurnInEvents", den: "careers.path2BurnInPopN" },
+  { rate: "coherence.outlierExplainedPct", num: "coherence.outlierExplainedN", den: "coherence.outlierN" },
+];
+
+/**
  * Run a step once per seed in the panel and average.
  *
  * Every metric used to be a single sample from a single seed, which meant a
@@ -412,9 +429,9 @@ function once(step: Step, seed: number): Promise<{ code: number; metrics: Record
  * sampling distribution, and the standard deviation it produces is what tells
  * a human whether a tolerance is tight enough to mean anything.
  *
- * One row is not a mean. After the average, `careers.path2BurnInTop10PrPct`
- * is replaced with 100 * sum(events) / sum(pop) across the seeds that emitted
- * both counts (Packet 4, Matt SIGNED 2026-10-08). No other name is read that way.
+ * Rows are not all means. After the average, each rate in POOLED is replaced
+ * with 100 * sum(num) / sum(den) across the seeds that emitted both counts.
+ * No other name is read that way.
  *
  * Seeds run sequentially inside a step so the whole panel does not land on the
  * machine at once. Steps still run in parallel with each other unless
@@ -452,31 +469,30 @@ function run(step: Step): Promise<Result> {
       spread[n] = vals.length > 1 ? Math.sqrt(varr) : 0;
     }
 
-    // Pooled k-of-n for the one signed burn-in band. The mean of per-seed
-    // rates is a different number (a seed with a small population weighs
-    // the same as a seed with a large one). Sum the counts, then divide.
-    // The rate's own ##M line must still have been emitted; this does not
-    // invent the metric. spread[name] stays the sd of the per-seed rates
-    // and is unused: the band is min/max, not tol.
-    const pooledRate = "careers.path2BurnInTop10PrPct";
-    const pooledNum = "careers.path2BurnInEvents";
-    const pooledDen = "careers.path2BurnInPopN";
-    if (names.has(pooledRate) && names.has(pooledNum) && names.has(pooledDen)) {
-      let num = 0;
-      let den = 0;
-      for (const r of runs) {
-        const k = r[pooledNum];
-        const pop = r[pooledDen];
-        if (!Number.isFinite(k) || !Number.isFinite(pop)) continue;
-        num += k;
-        den += pop;
+    // Pooled k-of-n. The mean of per-seed rates is a different number (a
+    // seed with a small population weighs the same as a seed with a large
+    // one). Sum the counts, then divide. The rate's own ##M line must still
+    // have been emitted; this does not invent the metric. spread[name] stays
+    // the sd of the per-seed rates and is unused: these bands are min/max,
+    // not tol.
+    for (const { rate, num: numName, den: denName } of POOLED) {
+      if (names.has(rate) && names.has(numName) && names.has(denName)) {
+        let num = 0;
+        let den = 0;
+        for (const r of runs) {
+          const k = r[numName];
+          const pop = r[denName];
+          if (!Number.isFinite(k) || !Number.isFinite(pop)) continue;
+          num += k;
+          den += pop;
+        }
+        metrics[rate] = den > 0 ? (100 * num) / den : 0;
+      } else if (names.has(rate)) {
+        // The graded read is the pool. Do not grade the mean of the rates
+        // when the counts are absent; dropping the rate makes the gate
+        // report it missing.
+        delete metrics[rate];
       }
-      metrics[pooledRate] = den > 0 ? (100 * num) / den : 0;
-    } else if (names.has(pooledRate)) {
-      // The signed read is the pool. Do not grade the mean of the rates
-      // when the counts are absent; dropping the rate makes the gate
-      // report it missing.
-      delete metrics[pooledRate];
     }
 
     resolve({ step, code: worstCode, metrics, spread, seeds: panel.length, ms: Date.now() - started, tail });
@@ -587,8 +603,8 @@ function printStepRow(r: Result, failures: string[]): void {
   // human which baselines are not yet measurements.
   // The gate compares the MEAN of the panel, so the relevant noise is the
   // standard error of that mean (sd / sqrt(n)), not the spread of one run.
-  // careers.path2BurnInTop10PrPct is the exception: pooled k-of-n, no tol,
-  // so it is not judged here.
+  // The POOLED rates are the exception: pooled k-of-n, no tol, so they are
+  // not judged here.
   // Getting this wrong over-flags: a metric with a wide per-run spread can
   // still have a perfectly stable mean once it is averaged.
   const fragile: string[] = [];

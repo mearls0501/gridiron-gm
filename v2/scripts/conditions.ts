@@ -10,7 +10,7 @@ import { newGame } from "../lib/core/newGame";
 import { advance } from "../lib/core/season/engine";
 import { GameState, isHarsh } from "../lib/core/types";
 import { emitAll, progress, seedFor } from "./metrics";
-import { insideBand, lockedBand } from "./guardMeasurements";
+import { insideBand, lockedBand, fieldGoalKicks, Kick, madeFgSummary } from "./guardMeasurements";
 
 const SEASONS = Number(process.argv[2] ?? 6);
 
@@ -28,11 +28,13 @@ interface Bucket {
   rushAtt: number;
   puntYds: number;
   punts: number;
+  /** Every field-goal try, one row per kick, read from the scoring-play log. */
+  kicks: Kick[];
 }
 
 const mk = (): Bucket => ({
   n: 0, points: 0, passYds: 0, rushYds: 0, fga: 0, fgm: 0, fgDist: 0, fgMax: 0,
-  fumbles: 0, passAtt: 0, rushAtt: 0, puntYds: 0, punts: 0,
+  fumbles: 0, passAtt: 0, rushAtt: 0, puntYds: 0, punts: 0, kicks: [],
 });
 
 const dome = mk();
@@ -44,7 +46,7 @@ const snowy = mk();
 function addTeamGame(b: Bucket, pts: number, box: { passYards: number; rushYards: number }, players: {
   teamId: number; fga: number; fgm: number; longFg: number; fumbles: number;
   passAtt: number; rushAtt: number; punts: number; puntYds: number;
-}[], teamId: number) {
+}[], teamId: number, kicks: readonly Kick[]) {
   b.n++;
   b.points += pts;
   b.passYds += box.passYards;
@@ -57,6 +59,7 @@ function addTeamGame(b: Bucket, pts: number, box: { passYards: number; rushYards
     b.passAtt += p.passAtt; b.rushAtt += p.rushAtt;
     b.punts += p.punts; b.puntYds += p.puntYds;
   }
+  for (const k of kicks) if (k.teamId === teamId) b.kicks.push(k);
 }
 
 let homeWins = 0;
@@ -98,9 +101,10 @@ for (let s = 0; s < SEASONS; s++) {
       if (w.temp >= 45 && w.wind < 12 && w.precip === "none") out.push(mild);
       return out;
     };
+    const kicks = fieldGoalKicks(gm.boxScore.scoringPlays);
     for (const b of pick()) {
-      addTeamGame(b, gm.homeScore, gm.boxScore.home, gm.boxScore.players, gm.homeId);
-      addTeamGame(b, gm.awayScore, gm.boxScore.away, gm.boxScore.players, gm.awayId);
+      addTeamGame(b, gm.homeScore, gm.boxScore.home, gm.boxScore.players, gm.homeId, kicks);
+      addTeamGame(b, gm.awayScore, gm.boxScore.away, gm.boxScore.players, gm.awayId, kicks);
     }
   }
   progress(`  season ${st.season} (${s + 1}/${SEASONS}) games=${games}`);
@@ -144,6 +148,18 @@ console.log(
     : `  no bye-mismatch games found`
 );
 
+/** 90th-percentile made field-goal distance, nearest rank. */
+function madeP90(b: Bucket): number {
+  const d = b.kicks.filter((k) => k.made).map((k) => k.distance).sort((x, y) => x - y);
+  return d.length ? d[Math.ceil(0.9 * d.length) - 1] : NaN;
+}
+
+// Every try in a bucket must have come through the scoring log, or the
+// per-kick numbers below are reading a different population than FG%.
+for (const [label, b] of [["dome", dome], ["mild", mild], ["cold", cold], ["windy", windy], ["snow", snowy]] as const) {
+  if (b.kicks.length !== b.fga) throw new Error(`${label}: ${b.kicks.length} logged field-goal tries vs ${b.fga} in the box`);
+}
+
 // Sanity assertions
 const problems: string[] = [];
 const hw = homeWins / (homeWins + awayWins) * 100;
@@ -153,14 +169,18 @@ if (cold.n > 50 && dome.n > 50) {
   const d = cold.points / cold.n - dome.points / dome.n;
   if (d > -0.5) problems.push(`cold games should score less than dome games (delta ${d.toFixed(1)})`);
 }
-if (windy.n > 30 && dome.n > 50) {
-  // Raw FG% is the wrong measure: wind shortens a kicker's usable range, so
-  // teams simply stop attempting the long ones and the made percentage holds up.
-  // What must be true is that the kicks they DO attempt are shorter.
-  if (windy.fgMax >= dome.fgMax) {
-    problems.push(`wind should shorten kicking range (longest kick ${windy.fgMax} vs ${dome.fgMax} in a dome)`);
-  }
-}
+// Wind and kicking range is graded by the gate on the PANEL, not here.
+// Raw FG% is the wrong measure: wind shortens a kicker's usable range, so
+// teams simply stop attempting the long ones and the made percentage holds up.
+// What must be true is that the kicks they DO make are shorter. This used to
+// compare the single longest make, windy against dome, per seed: one extreme
+// kick decided it, and seed 3 tied at 61 vs 61 on unchanged code. The long
+// end of the distribution (90th-percentile made distance) is emitted instead,
+// and docs/baselines.json bounds its 5-seed mean. The engine-level effect has
+// its own paired test in scripts/windKicking.test.ts.
+const windFgP90Delta = windy.n > 30 && dome.n > 50 ? madeP90(windy) - madeP90(dome) : NaN;
+const windFgMadeDistDelta = windy.n > 30 && dome.n > 50
+  ? madeFgSummary(windy.kicks).meanMadeDist - madeFgSummary(dome.kicks).meanMadeDist : NaN;
 if (windy.n > 30 && dome.n > 50) {
   const wp = windy.passAtt / (windy.passAtt + windy.rushAtt);
   const dp = dome.passAtt / (dome.passAtt + dome.rushAtt);
@@ -179,7 +199,15 @@ emitAll({
   "conditions.snowPointsDelta": dl(snowy),
   "conditions.domePassRatePct": pRate(dome), "conditions.windPassRatePct": pRate(windy),
   "conditions.domeLongestFg": dome.fgMax, "conditions.windLongestFg": windy.fgMax,
+  "conditions.domeFgMadeP90": madeP90(dome), "conditions.windFgMadeP90": madeP90(windy),
+  "conditions.windFgP90Delta": windFgP90Delta,
+  "conditions.windFgMadeDistDelta": windFgMadeDistDelta,
 });
+console.log(
+  `\nWind and range (gate grades the panel mean of the p90 delta):` +
+  `\n  made FG p90   dome ${madeP90(dome)}  windy ${madeP90(windy)}  delta ${windFgP90Delta}` +
+  `\n  made FG mean  delta ${windFgMadeDistDelta.toFixed(2)} yds (report-only)`
+);
 console.log(`\n${problems.length === 0 ? "CONDITIONS BEHAVE AS EXPECTED" : "PROBLEMS:"}`);
 for (const p of problems) console.log(`  - ${p}`);
 process.exit(problems.length === 0 ? 0 : 1);
