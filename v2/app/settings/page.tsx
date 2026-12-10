@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/lib/store/game";
 import { Button, Card, TeamMark } from "@/components/ui";
@@ -11,6 +12,7 @@ import { describeBackup } from "@/components/backupLabel";
 import { buildLabel } from "@/lib/view/bugReport";
 import { encodeSave } from "@/lib/store/codec";
 import { defaultSettings } from "@/lib/core/types";
+import { BETA_PAGE, BUG_REPORT_URL, PRIVACY_NOTE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
 
 /**
  * Franchise settings. Everything here operates on the loaded save — the
@@ -292,6 +294,31 @@ export default function SettingsPage() {
           >
             {reporting ? "Building…" : "Download Bug Report"}
           </Button>
+        </div>
+        <p className="mt-3 text-sm">
+          <a
+            href={BUG_REPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[var(--color-accent)] hover:underline"
+          >
+            Then open a bug report on GitHub ↗
+          </a>
+        </p>
+        <p className="mt-1 text-xs text-[var(--color-muted)]">
+          Attach the file there. GitHub needs a free account, and reports are public, so leave out anything private.
+        </p>
+      </Card>
+
+      <Card title="Beta">
+        <p className="text-sm">{PRIVACY_NOTE}</p>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <Link href={BETA_PAGE} className="text-[var(--color-accent)] hover:underline">
+            What&apos;s new and known issues
+          </Link>
+          <Link href={PRIVACY_PAGE} className="text-[var(--color-accent)] hover:underline">
+            Privacy
+          </Link>
         </div>
       </Card>
 

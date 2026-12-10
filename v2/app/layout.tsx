@@ -5,6 +5,9 @@ import { Shell } from "@/components/Shell";
 export const metadata: Metadata = {
   title: "Gridiron GM",
   description: "Run a pro football franchise.",
+  // Closed beta: keep every page out of search (with robots.txt and the
+  // X-Robots-Tag header in next.config.ts).
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
