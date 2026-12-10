@@ -40,6 +40,8 @@ import { rookieBillCompNote, rookieBillSigningWarning } from "./rookieBill";
 import { describeLedgerEntry, ledgerCountFor, presentDecisionOutcomes } from "./ledger";
 import { claimableWaivers } from "./waiverDesk";
 import { offseasonPhaseCopy } from "./phaseCopy";
+import { fmtDec, fmtInt, fmtPct, fmtSigned, fmtSignedMoney, formatMoney, trueMinus } from "./format";
+import { capSpaceTone, rosterRoomTone, signTone } from "./tone";
 
 function ok(label: string) { console.log("ok   ", label); }
 const snap = (s: GameState) => JSON.stringify(s);
@@ -334,6 +336,36 @@ const own = (s: GameState) => s.players.filter((p) => p.teamId === s.userTeamId 
   assert.match(ends[0].text, /holdout ended · his pay now meets the market/);
   void before;
   ok("the hub names a holdout pause and confirms demands that ended this week");
+}
+
+// Design-system pass (2026-12-10): one number format and one tone rule set.
+{
+  const M = "\u2212";
+  assert.equal(fmtInt(33486), "33,486");
+  assert.equal(fmtInt(-1200), `${M}1,200`);
+  assert.equal(fmtInt(-0), "0");
+  assert.equal(fmtDec(-0.004, 2), "0.00", "no negative zero");
+  assert.equal(fmtDec(-0.5, 1), `${M}0.5`);
+  assert.equal(fmtSigned(0), "0");
+  assert.equal(fmtSigned(12), "+12");
+  assert.equal(fmtSigned(-158), `${M}158`);
+  assert.equal(fmtSigned(-0.001, 2), "0.00");
+  assert.equal(formatMoney(-6_150_000), `${M}$6.15M`);
+  assert.equal(formatMoney(795_000), "$795K");
+  assert.equal(formatMoney(-200), `${M}$200`);
+  assert.equal(fmtSignedMoney(4_900_000), "+$4.90M");
+  assert.equal(fmtSignedMoney(-850_000), `${M}$850K`);
+  assert.equal(fmtSignedMoney(0), "$0");
+  assert.equal(fmtPct(0.415), "41.5%");
+  assert.equal(trueMinus("Save -$52.3M (-3)"), `Save ${M}$52.3M (${M}3)`);
+  assert.equal(capSpaceTone(-1), "danger");
+  assert.equal(capSpaceTone(43_000), "warning", "a sliver of room is not green");
+  assert.equal(capSpaceTone(20_000_000), "success");
+  assert.equal(signTone(0), "neutral", "a zero differential is neutral");
+  assert.equal(rosterRoomTone(32, 53), "neutral", "a short roster in FA is not green");
+  assert.equal(rosterRoomTone(53, 53), "warning");
+  assert.equal(rosterRoomTone(54, 53), "danger");
+  ok("number formats use a true minus and separators; tones mean one thing");
 }
 
 console.log("ok    polish batch");
