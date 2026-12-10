@@ -141,6 +141,10 @@ export const WHATS_NEW: BetaItem[] = [
     title: "Roster housekeeping",
     detail: "Preseason waiver claims, injured-reserve returns, kicker and punter handling, and a roster-repair preview.",
   },
+  {
+    title: "Tighter CPU cap and free agency",
+    detail: "Computer clubs keep room for their draft class, follow the offseason top-51 cap rule, and bid at least 92% of a free agent's asking price. Coaching chairs refill when a general manager changes jobs, new coach hires sign the role's full term, retirement charges the guaranteed salary he walks away from, and a restructure no longer inflates a player's value.",
+  },
 ];
 
 export interface KnownIssue {
@@ -150,15 +154,6 @@ export interface KnownIssue {
 }
 
 export const KNOWN_ISSUES: KnownIssue[] = [
-  // Being worked on.
-  {
-    status: "fixing",
-    text: "CPU clubs can briefly be over the salary cap during camp. Trades with them may be refused until they get back under.",
-  },
-  {
-    status: "fixing",
-    text: "CPU clubs can win free agents with bids below the 92%-of-asking floor you face.",
-  },
   // Known, not yet scheduled.
   {
     status: "known",

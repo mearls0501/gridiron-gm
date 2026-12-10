@@ -40,15 +40,19 @@ export default function BetaPage() {
       </Card>
 
       <Card title="Known issues">
-        <h3 className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">Being worked on</h3>
-        <ul className="space-y-2 text-sm mb-4">
-          {fixing.map((i) => (
-            <li key={i.text} className="flex items-start gap-2">
-              <span className="shrink-0 mt-0.5"><Pill>Fixing</Pill></span>
-              <span>{i.text}</span>
-            </li>
-          ))}
-        </ul>
+        {fixing.length > 0 && (
+          <>
+            <h3 className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">Being worked on</h3>
+            <ul className="space-y-2 text-sm mb-4">
+              {fixing.map((i) => (
+                <li key={i.text} className="flex items-start gap-2">
+                  <span className="shrink-0 mt-0.5"><Pill>Fixing</Pill></span>
+                  <span>{i.text}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <h3 className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">Also known</h3>
         <ul className="space-y-2 text-sm list-disc pl-5 marker:text-[var(--color-faint)]">
           {known.map((i) => (
