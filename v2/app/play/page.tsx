@@ -20,6 +20,7 @@ import {
   clockLabel, downDistance, driveBar, driveResultLabelFor, driveResultTone,
   formatVisiblePlay, playedResultLine, quarterLabel, spotLabel, visiblePlays, wentToOvertime,
 } from "@/lib/view/playByPlay";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * Play-the-Game: user-club offensive snaps only.
@@ -424,7 +425,7 @@ export default function PlayPage() {
                     </span>
                     <span className="ml-auto flex items-center gap-2">
                       <span className="text-xs tnum text-[var(--color-muted)]">
-                        {d.plays} · {d.yards > 0 ? "+" : ""}{d.yards}
+                        {d.plays} · {fmtSigned(d.yards)}
                       </span>
                       <Pill tone={driveResultTone(d.result)}>{driveResultLabelFor(d, { plays: view.plays, drives: view.drives })}</Pill>
                     </span>

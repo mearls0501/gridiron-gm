@@ -6,9 +6,9 @@ import {
   capHit,
   capSavingsFromCut,
   deadMoney,
-  formatMoney,
   teamRoster,
 } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import {
   addVoidYearsPreview,
   extensionAskingApy,

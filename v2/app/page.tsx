@@ -9,8 +9,13 @@ import { PHASE_LABEL } from "@/components/Shell";
 import {
   Button, Card, Cell, Empty, OvrBadge, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark, cx, NewsText } from "@/components/ui";
 import {
-  capHit, computeRecords, formatMoney, irCount, recordString, rosterIssues,
+  capHit,
+  computeRecords,
+  irCount,
+  recordString,
+  rosterIssues,
 } from "@/lib/core/select";
+import { formatMoney, fmtSigned } from "@/lib/view/format";
 import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/season/engine";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { PhaseAction } from "@/components/PhaseAction";
@@ -721,8 +726,8 @@ export default function Hub() {
         />
         <Stat
           label="Point Diff"
-          value={`${rec.pf - rec.pa > 0 ? "+" : ""}${rec.pf - rec.pa}`}
-          tone={rec.pf - rec.pa >= 0 ? "good" : "bad"}
+          value={fmtSigned(rec.pf - rec.pa)}
+          tone={rec.pf - rec.pa > 0 ? "success" : rec.pf - rec.pa < 0 ? "danger" : "neutral"}
         />
       </div>
 

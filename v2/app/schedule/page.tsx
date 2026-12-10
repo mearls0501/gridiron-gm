@@ -11,6 +11,7 @@ import { roundLabel } from "@/lib/core/season/playoffs";
 import {
   Card, Cell, Empty, Pill, Row, Stat, Table, Tabs, TeamMark, cx,
 } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * Schedule: the user's 18-week season on one tab, the full league slate by week
@@ -150,7 +151,7 @@ export default function SchedulePage() {
             <Stat label="Points Against" value={rec.pa} />
             <Stat
               label="Point Diff"
-              value={`${rec.pf - rec.pa > 0 ? "+" : ""}${rec.pf - rec.pa}`}
+              value={fmtSigned(rec.pf - rec.pa)}
               tone={rec.pf - rec.pa > 0 ? "good" : rec.pf - rec.pa < 0 ? "bad" : undefined}
             />
           </div>

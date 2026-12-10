@@ -21,6 +21,7 @@ import {
   clockLabel, downDistance, driveBar, drivePlays, driveResultLabelFor, driveResultTone,
   formatVisiblePlay, quarterLabel, spotLabel, visiblePlays,
 } from "@/lib/view/playByPlay";
+import { fmtInt, fmtSigned } from "@/lib/view/format";
 
 /**
  * Full box score for a single game.
@@ -107,7 +108,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell>{s.passCmp}/{s.passAtt}</Cell>
-        <Cell className="font-semibold">{s.passYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.passYds)}</Cell>
         <Cell>{s.passTd}</Cell>
         <Cell>{s.passInt}</Cell>
         <Cell>{s.passLong > 0 ? s.passLong : "—"}</Cell>
@@ -125,7 +126,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell>{s.rushAtt}</Cell>
-        <Cell className="font-semibold">{s.rushYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.rushYds)}</Cell>
         <Cell>{ypc(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.rushTd}</Cell>
         <Cell>{s.rushLong > 0 ? s.rushLong : "—"}</Cell>
@@ -143,7 +144,7 @@ const GROUPS: Group[] = [
       <>
         <Cell>{s.targets}</Cell>
         <Cell>{s.rec}</Cell>
-        <Cell className="font-semibold">{s.recYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.recYds)}</Cell>
         <Cell>{ypr(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.recTd}</Cell>
         <Cell>{s.recLong > 0 ? s.recLong : "—"}</Cell>
@@ -201,7 +202,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell className="font-semibold">{s.punts}</Cell>
-        <Cell>{s.puntYds}</Cell>
+        <Cell>{fmtInt(s.puntYds)}</Cell>
         <Cell>{puntAverage(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.puntLong > 0 ? s.puntLong : "—"}</Cell>
         <Cell>{s.puntsInside20}</Cell>
@@ -220,12 +221,12 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell className="font-semibold">{s.kr}</Cell>
-        <Cell>{s.krYds}</Cell>
+        <Cell>{fmtInt(s.krYds)}</Cell>
         <Cell>{s.kr > 0 ? krAverage(asLine(s)).toFixed(1) : "—"}</Cell>
         <Cell>{s.krLong > 0 ? s.krLong : "—"}</Cell>
         <Cell>{s.krTd}</Cell>
         <Cell className="font-semibold">{s.pr}</Cell>
-        <Cell>{s.prYds}</Cell>
+        <Cell>{fmtInt(s.prYds)}</Cell>
         <Cell>{s.pr > 0 ? prAverage(asLine(s)).toFixed(1) : "—"}</Cell>
         <Cell>{s.prLong > 0 ? s.prLong : "—"}</Cell>
         <Cell>{s.prTd}</Cell>
@@ -727,7 +728,7 @@ export default function GamePage() {
                       </span>
                       <span className="ml-auto flex items-center gap-2">
                         <span className="text-xs tnum text-[var(--color-muted)]">
-                          {d.plays} play{d.plays === 1 ? "" : "s"} · {d.yards > 0 ? "+" : ""}{d.yards}
+                          {d.plays} play{d.plays === 1 ? "" : "s"} · {fmtSigned(d.yards)}
                         </span>
                         <Pill tone={tone}>{tag}</Pill>
                       </span>

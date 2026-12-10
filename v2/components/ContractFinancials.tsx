@@ -1,5 +1,5 @@
 import { Contract, GameState } from "@/lib/core/types";
-import { formatMoney } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
 import { Cell, Row, Table } from "./ui";
 import { Term } from "./Term";

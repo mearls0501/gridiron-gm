@@ -13,6 +13,7 @@ import {
 import {
   Button, Card, Cell, Empty, PlayerLink, PosBadge, Row, Table, TeamMark, cx,
 } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
 
 function teamOf(state: GameState, id: number | null) {
   if (id == null) return null;
@@ -135,7 +136,7 @@ function DevelopmentBlock({
               </Cell>
               <Cell>
                 <span className={cx(up ? "text-[var(--color-good)]" : "text-[var(--color-bad)]")}>
-                  {up ? "+" : ""}{r.delta.toFixed(1)}
+                  {fmtSigned(r.delta, 1)}
                 </span>
               </Cell>
               <Cell>

@@ -10,10 +10,10 @@ import {
   capHit,
   capSavingsFromCut,
   deadMoney,
-  formatMoney,
   rosterIssues,
   teamRoster,
 } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { cutPlayer, cutRefusal } from "@/lib/core/offseason/contracts";
 import {
   resolvePreseasonClaims, submitWaiverClaim, userHasClaim, waiverWindowLabel, waiverWire, withdrawWaiverClaim,

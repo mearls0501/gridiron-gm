@@ -28,7 +28,7 @@ import {
   scoutRecords,
   userScouts,
 } from "@/lib/core/scoutStaff";
-import { formatMoney } from "@/lib/core/select";
+import { formatMoney, fmtDec, fmtSigned } from "@/lib/view/format";
 import { Term } from "@/components/Term";
 import {
   Button, Card, Cell, Empty, Pill, Row, Stat, Table, TeamMark,
@@ -81,8 +81,8 @@ function CoachCard({
         ["Def", person.defense],
         ["Dev", person.development],
         ["Agg", person.aggression],
-        ["Pass", person.passBias >= 0 ? `+${person.passBias.toFixed(2)}` : person.passBias.toFixed(2)],
-        ["Shad", person.shadowTendency.toFixed(2)],
+        ["Pass", fmtSigned(person.passBias, 2)],
+        ["Shad", fmtDec(person.shadowTendency, 2)],
       ] as const).filter(([k]) => fields.dials.includes(k))
     : [];
   return (

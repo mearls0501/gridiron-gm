@@ -1,4 +1,4 @@
-import { formatMoney } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import type { TagPreview } from "@/lib/view/contractProposal";
 import { Cell, Row, Table } from "./ui";
 

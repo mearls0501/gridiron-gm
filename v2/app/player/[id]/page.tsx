@@ -18,7 +18,8 @@ import { draftYearLabel } from "@/lib/view/draftYear";
 import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectTesting } from "@/lib/view/scoutFog";
 import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
-import { capHit, deadMoney, formatMoney } from "@/lib/core/select";
+import { capHit, deadMoney } from "@/lib/core/select";
+import { formatMoney, fmtInt } from "@/lib/view/format";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
 import { askingPrice } from "@/lib/core/offseason/contracts";
 import {
@@ -74,25 +75,25 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         <>
           <Cell>{l.passCmp}/{l.passAtt}</Cell>
           <Cell>{l.passAtt > 0 ? cmpPct(l).toFixed(1) : "—"}</Cell>
-          <Cell className="font-semibold">{l.passYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.passYds)}</Cell>
           <Cell>{l.passTd}</Cell>
           <Cell>{l.passInt}</Cell>
           <Cell>{l.sacked}</Cell>
           <Cell>{l.passAtt > 0 ? passerRating(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.rushAtt}</Cell>
-          <Cell>{l.rushYds}</Cell>
+          <Cell>{fmtInt(l.rushYds)}</Cell>
         </>
       );
     case "rushing":
       return (
         <>
           <Cell>{l.rushAtt}</Cell>
-          <Cell className="font-semibold">{l.rushYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.rushYds)}</Cell>
           <Cell>{l.rushAtt > 0 ? ypc(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.rushTd}</Cell>
           <Cell>{l.fumbles}</Cell>
           <Cell>{l.rec}</Cell>
-          <Cell>{l.recYds}</Cell>
+          <Cell>{fmtInt(l.recYds)}</Cell>
           <Cell>{l.recTd}</Cell>
         </>
       );
@@ -101,7 +102,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         <>
           <Cell>{l.targets}</Cell>
           <Cell>{l.rec}</Cell>
-          <Cell className="font-semibold">{l.recYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.recYds)}</Cell>
           <Cell>{l.rec > 0 ? ypr(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.recTd}</Cell>
           <Cell>{l.fumbles}</Cell>
@@ -129,7 +130,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         </>
       );
     case "snaps":
-      return <Cell className="font-semibold">{l.snaps}</Cell>;
+      return <Cell className="font-semibold">{fmtInt(l.snaps)}</Cell>;
   }
 }
 

@@ -13,6 +13,7 @@ import {
 import {
   Button, Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Stat, Table, Tabs, TeamMark, cx,
 } from "@/components/ui";
+import { fmtInt } from "@/lib/view/format";
 
 /**
  * League leaders by category, with a toggle that narrows the same tables to the
@@ -341,7 +342,7 @@ export default function StatsPage() {
           <>
             <Cell>{l.passCmp}/{l.passAtt}</Cell>
             <Cell>{cmpPct(l).toFixed(1)}</Cell>
-            <Cell className="font-semibold">{l.passYds}</Cell>
+            <Cell className="font-semibold">{fmtInt(l.passYds)}</Cell>
             <Cell>{l.passTd}</Cell>
             <Cell>{l.passInt}</Cell>
             <Cell>{l.passLong > 0 ? l.passLong : "—"}</Cell>
@@ -352,7 +353,7 @@ export default function StatsPage() {
         return (
           <>
             <Cell>{l.rushAtt}</Cell>
-            <Cell className="font-semibold">{l.rushYds}</Cell>
+            <Cell className="font-semibold">{fmtInt(l.rushYds)}</Cell>
             <Cell>{ypc(l).toFixed(1)}</Cell>
             <Cell>{l.rushTd}</Cell>
             <Cell>{l.rushLong > 0 ? l.rushLong : "—"}</Cell>
@@ -363,7 +364,7 @@ export default function StatsPage() {
           <>
             <Cell>{l.targets}</Cell>
             <Cell>{l.rec}</Cell>
-            <Cell className="font-semibold">{l.recYds}</Cell>
+            <Cell className="font-semibold">{fmtInt(l.recYds)}</Cell>
             <Cell>{ypr(l).toFixed(1)}</Cell>
             <Cell>{l.recTd}</Cell>
             <Cell>{l.recLong > 0 ? l.recLong : "—"}</Cell>
@@ -394,12 +395,12 @@ export default function StatsPage() {
         return (
           <>
             <Cell className="font-semibold">{l.kr}</Cell>
-            <Cell>{l.krYds}</Cell>
+            <Cell>{fmtInt(l.krYds)}</Cell>
             <Cell>{l.kr > 0 ? krAverage(l).toFixed(1) : "—"}</Cell>
             <Cell>{l.krLong > 0 ? l.krLong : "—"}</Cell>
             <Cell>{l.krTd}</Cell>
             <Cell className="font-semibold">{l.pr}</Cell>
-            <Cell>{l.prYds}</Cell>
+            <Cell>{fmtInt(l.prYds)}</Cell>
             <Cell>{l.pr > 0 ? prAverage(l).toFixed(1) : "—"}</Cell>
             <Cell>{l.prLong > 0 ? l.prLong : "—"}</Cell>
             <Cell>{l.prTd}</Cell>

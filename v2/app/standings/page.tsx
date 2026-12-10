@@ -12,6 +12,7 @@ import {
 } from "@/lib/core/season/standings";
 import { CONFERENCES, DIVISIONS, conferenceName, divisionName } from "@/lib/core/names";
 import { Card, Cell, Pill, Row, Table, Tabs, TeamMark, cx } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * Standings by division, conference (with the seven-seed playoff cut) and the
@@ -30,8 +31,7 @@ function pct(r: TeamRecord): string {
 }
 
 function diff(r: TeamRecord): string {
-  const d = r.pf - r.pa;
-  return d > 0 ? `+${d}` : `${d}`;
+  return fmtSigned(r.pf - r.pa);
 }
 
 function subRecord(w: number, l: number, t: number): string {

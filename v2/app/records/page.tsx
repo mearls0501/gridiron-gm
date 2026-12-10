@@ -14,6 +14,7 @@ import { isRetiredPlayer } from "@/lib/view/retiredPlayer";
 import {
   Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Table, Tabs, TeamMark,
 } from "@/components/ui";
+import { fmtInt } from "@/lib/view/format";
 
 /**
  * The record book.
@@ -39,7 +40,7 @@ const TABS: { value: Tab; label: string }[] = [
 
 /** Sacks are half-credited; everything else is a whole number. */
 function fmt(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return fmtInt(v, 1);
 }
 
 /** Left-aligned header cell (Table right-aligns everything after column 0). */

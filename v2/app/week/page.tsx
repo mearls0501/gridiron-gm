@@ -25,6 +25,7 @@ import {
   AGGRESSION_AGGRESSIVE, AGGRESSION_CONSERVATIVE, PASS_LEAN_PASS, PASS_LEAN_RUN,
   callSheetView, setCallSheet,
 } from "@/lib/core/callSheet";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * The weekly briefing: what just happened, what needs your decision, and
@@ -219,7 +220,7 @@ export default function WeekPage() {
                   <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
                     Run / pass lean
                     <span className="ml-2 normal-case tracking-normal">
-                      coach {sheet.coachPassBias >= 0 ? "+" : ""}{sheet.coachPassBias.toFixed(2)}
+                      coach {fmtSigned(sheet.coachPassBias, 2)}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">

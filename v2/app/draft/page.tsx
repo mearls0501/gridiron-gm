@@ -63,7 +63,8 @@ import {
 import { futureClassCounts, futureClassRows, futureSeasons } from "@/lib/core/futureClass";
 import { athleticClass, athleticSheet, boardTesting, ordinal } from "@/lib/view/athleticSheet";
 import { enterDraft } from "@/lib/core/offseason";
-import { capHit, formatMoney, playerMap } from "@/lib/core/select";
+import { capHit, playerMap } from "@/lib/core/select";
+import { formatMoney, fmtSigned } from "@/lib/view/format";
 import { DRAFT_PACE_OPTIONS, tickerPickText, type DraftPace } from "@/lib/view/draftNight";
 import { POSITIONS, Player, Position, ScoutingMethod, TradeOffer } from "@/lib/core/types";
 import { rosterCapView } from "@/lib/view/rosterCap";
@@ -1474,7 +1475,7 @@ export default function DraftPage() {
                                   : `${-lean} spots lower than consensus`
                               }
                             >
-                              {lean > 0 ? `+${lean}` : lean}
+                              {fmtSigned(lean)}
                             </span>
                           )}
                         </div>

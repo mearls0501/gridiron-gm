@@ -15,7 +15,8 @@ import {
   rejectOffer,
   tradeWindowOpen,
 } from "@/lib/core/trades";
-import { capHit, formatMoney, teamRoster } from "@/lib/core/select";
+import { capHit, teamRoster } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import {
   PickOwnership,
   Player,

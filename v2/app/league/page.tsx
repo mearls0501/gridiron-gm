@@ -11,6 +11,7 @@ import { presentNewsRatings } from "@/lib/view/newsRatings";
 import {
   Card, Cell, Empty, Pill, PlayerLink, Row, Table, TeamMark, cx,
 } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * League overview: every team's shape at a glance, the running transaction log,
@@ -97,7 +98,7 @@ export default function LeaguePage() {
                                 d < 0 && "text-[var(--color-bad)]"
                               )}
                             >
-                              {d > 0 ? "+" : ""}{d}
+                              {fmtSigned(d)}
                             </span>
                           </div>
                           {t.frontOffice && (

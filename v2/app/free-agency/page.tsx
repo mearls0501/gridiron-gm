@@ -9,7 +9,8 @@ import {
   FA_ROUNDS, faPool, faPoolFor, liveBids, userBids, withdrawUserBid,
 } from "@/lib/core/offseason/freeAgency";
 import { openFaBidding, runFaWave } from "@/lib/core/offseason";
-import { formatMoney, rosterCount, teamCap } from "@/lib/core/select";
+import { rosterCount, teamCap } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { FaBid, POSITIONS, Player, Position, ROSTER_LIMIT } from "@/lib/core/types";
 import {
   Button,
