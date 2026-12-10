@@ -9,6 +9,9 @@
  * - CPU free agency holds back the club's own projected rookie bill: a club
  *   that signs in a wave still has room for its draft class.
  * - After the cutdown no CPU club is over the cap on the full count.
+ * - In season the CPU cap cover prices the base already paid: a release
+ *   that only adds dead money is not "room", so it does not churn the roster
+ *   (the spiral that left clubs $15-25M over at season's end).
  *
  * Run: npx tsx lib/core/top51.test.ts
  */
@@ -16,7 +19,7 @@ import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
 import { finalizeOffseason, openFaBidding, runFaWave, runFreeAgencyOpen, FA_ROUNDS } from "./offseason";
-import { fillCampRosters, projectedRookieBill, rookieBillsByTeam } from "./offseason/contracts";
+import { coverCpuCapInSeason, fillCampRosters, projectedRookieBill, rookieBillsByTeam } from "./offseason/contracts";
 import { capHit, captureCapCarryover, capCarryoverBank, rosterCount, rosterIssues, TOP_51, teamCap, top51Applies } from "./select";
 import { screenCap } from "../view/resignStep";
 import { GameState, ROSTER_LIMIT } from "./types";
@@ -141,4 +144,22 @@ function sum(a: number[]): number { return a.reduce((x, y) => x + y, 0); }
     assert.equal(rosterCount(st, t.id), ROSTER_LIMIT, `${t.abbr} is a legal 53`);
   }
   ok("no CPU club leaves the cutdown over the cap on the full count");
+}
+
+// (5) Playoffs: every base dollar is paid, so a release saves nothing and the
+//     cover must not cut. It used to read capHit − deadMoney as room and cut
+//     until its guard ran out, each cut adding dead money.
+{
+  const st = newGame({ seed: 5105 });
+  st.phase = "playoffs";
+  const cpu = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+  st.teams[cpu].deadCap = (st.teams[cpu].deadCap ?? 0) + teamCap(st, cpu).space + 2_000_000;
+  const before = teamCap(st, cpu);
+  assert.ok(before.space < 0);
+  const roster = st.players.filter((p) => p.teamId === cpu).length;
+  coverCpuCapInSeason(st, new Rng(7));
+  const after = teamCap(st, cpu);
+  assert.equal(st.players.filter((p) => p.teamId === cpu).length, roster, "no release in the playoffs");
+  assert.ok(after.committed <= before.committed, `the book did not grow (${before.committed} → ${after.committed})`);
+  ok("the playoff cap cover does not cut for room that is already paid");
 }

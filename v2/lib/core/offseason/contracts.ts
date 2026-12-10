@@ -2465,6 +2465,23 @@ function extendOwnPlayer(
  * 1: he saves more than he leaves behind. 2: he leaves behind more than he
  * saves. A club clearing room works down the first before it touches the next.
  */
+/**
+ * What releasing him now does to this league year's book. `dead` is what
+ * `cutPlayer` charges (after the weeks he was paid here are settled); `gross`
+ * is his hit, less the base already paid this year (it stays on the books as
+ * `salaryPaidOut`), less that dead money. Out of season nothing is paid yet
+ * and this is `capHit − deadMoney`, as before. In season the paid weeks were
+ * counted as savings, so late in the year, and in the playoffs, a release
+ * that only added dead money read as room and the cap cover kept cutting.
+ */
+function releaseNow(state: GameState, c: Contract | null): { dead: number; gross: number } {
+  if (!c) return { dead: 0, gross: 0 };
+  const w = regularWeeksPaid(state);
+  const settled = !c.startsNextLeagueYear && w > (c.weeksBefore ?? 0) ? { ...c, weeksBefore: w } : c;
+  const dead = deadMoney(settled);
+  return { dead, gross: capHit(c) - departingPaidOut(state, c) - dead };
+}
+
 function capCutTier(dead: number, savings: number): number {
   return dead <= 0 ? 0 : dead < savings ? 1 : 2;
 }
@@ -2487,8 +2504,7 @@ export function enforceCap(state: GameState, teamId: number): void {
     const priced = roster
       .filter((p) => !isActiveRoster(p) || positionCount(state, teamId, p.pos) > POSITION_MIN[p.pos])
       .map((p) => {
-        const dead = deadMoney(p.contract);
-        const gross = capHit(p.contract) - dead;
+        const { dead, gross } = releaseNow(state, p.contract);
         const savings = gross - (isActiveRoster(p) ? refill : 0);
         return { p, dead, gross, savings, tier: capCutTier(dead, savings), cost: Math.pow(Math.max(1, p.ovr - 45), 1.6) };
       });
@@ -2527,9 +2543,9 @@ export function coverCpuCapInSeason(state: GameState, rng: Rng): void {
         .filter((p) => p.teamId === t.id && !p.retired && !p.prospect && p.contract)
         .filter((p) => !isActiveRoster(p) || positionCount(state, t.id, p.pos) > POSITION_MIN[p.pos])
         .map((p) => {
-          const dead = deadMoney(p.contract);
+          const { dead, gross } = releaseNow(state, p.contract);
           // An active release opens a spot that has to be paid for again.
-          const net = capHit(p.contract) - dead - (isActiveRoster(p) ? replacement : 0);
+          const net = gross - (isActiveRoster(p) ? replacement : 0);
           return { p, net, tier: capCutTier(dead, net), cost: Math.pow(Math.max(1, p.ovr - 45), 1.6) };
         })
         .filter((c) => c.net > 0)
