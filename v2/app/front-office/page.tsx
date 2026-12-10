@@ -302,7 +302,7 @@ export default function FrontOfficePage() {
           <Stat
             label="Private visits"
             value={PRIVATE_VISIT_CAP}
-            sub="NFL cap each season"
+            sub="League limit each season"
           />
           <Stat
             label="Injury risk"

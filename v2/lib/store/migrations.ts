@@ -12,6 +12,7 @@
  *   1  every save written before the field existed (missing = 1). That is
  *      every beta save up to and including 79bf5ec (#293).
  *   2  the field is written. Migration 1→2 below.
+ *   3  original team names and league terms. Migration 2→3 below.
  *
  * Rules for a new migration:
  *   - Bump `SAVE_VERSION` and append one entry to `SAVE_MIGRATIONS`.
@@ -30,10 +31,12 @@
  * would strand the franchise, which is the one thing this file exists to stop.
  */
 
+import { RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
+
 /** Encoded save document. Structurally a `GameState` with sparse stat rows. */
 export type RawSave = Record<string, unknown>;
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 /** Version assumed for a document without `saveVersion`. */
 export const UNVERSIONED_SAVE = 1;
 export const SAVE_VERSION_KEY = "saveVersion";
@@ -111,11 +114,51 @@ function migrateV1toV2(raw: RawSave): void {
   }
 }
 
+/**
+ * 2 → 3: the league's real pro-sports marks are retired (see `names.ts`).
+ *
+ *   - Teams: a club whose city and nickname match a retired name gets the
+ *     new nickname. Matched on both, so a renamed club is never touched again.
+ *   - News: `log[].text` and a sealed live game's `log[].text` are the only
+ *     stored lines that name clubs or league terms. They are rewritten with
+ *     `rebrandText`. Everything else the player reads (standings, history,
+ *     awards, ledger rows, the postseason card, Season Review) is built at
+ *     display time from team ids and the current labels.
+ *
+ * NOT changed: `Team.conference` ("AFC"/"NFC"), `Team.division`
+ * ("AFC East"…) and playoff seed conferences. They are internal keys the
+ * schedule and seeding read; only their display labels changed. Keeping them
+ * means no sim input moves and an older build can still open the save after a
+ * rollback. The franchise name the user typed (`name`) is theirs and is kept.
+ */
+function migrateV2toV3(raw: RawSave): void {
+  if (Array.isArray(raw.teams)) {
+    for (const t of raw.teams) {
+      if (!isObject(t)) continue;
+      const hit = RETIRED_TEAM_NAMES.find((r) => r.city === t.city && r.from === t.name);
+      if (hit) t.name = hit.to;
+    }
+  }
+  const rewriteLog = (log: unknown) => {
+    if (!Array.isArray(log)) return;
+    for (const e of log) {
+      if (isObject(e) && typeof e.text === "string") e.text = rebrandText(e.text);
+    }
+  };
+  rewriteLog(raw.log);
+  if (isObject(raw.sealedLive)) rewriteLog(raw.sealedLive.log);
+}
+
 export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
   {
     to: 2,
     summary: "settings pause flags, D5/D6 history shapes, non-finite optional numbers",
     run: migrateV1toV2,
+  },
+  {
+    to: 3,
+    summary: "original team names and league terms on clubs and stored news text",
+    run: migrateV2toV3,
   },
 ];
 

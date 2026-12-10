@@ -39,6 +39,7 @@ import { seasonReviewFiringWarning } from "@/lib/view/jobSecurity";
 import { PRESEASON_PLAN_LABEL, preseasonView } from "@/lib/view/preseasonView";
 import { setUserPreseasonPlan } from "@/lib/core/preseason";
 import { PreseasonPlan } from "@/lib/core/types";
+import { divisionName } from "@/lib/core/names";
 import { hubResignWalkWarning, resignPot, resignStepRows, screenCap } from "@/lib/view/resignStep";
 import { coachingCarouselMoves, splitCoachingCarousel } from "@/lib/view/coachingCarousel";
 import { teamLeaders } from "@/lib/view/teamLeaders";
@@ -133,7 +134,7 @@ export default function Hub() {
                 {state.season} {PHASE_LABEL[state.phase]}
                 {state.phase === "regular" && ` · Week ${state.week} of ${REGULAR_SEASON_WEEKS}`}
                 {" · "}
-                {recordString(rec)} · {divRankLabel ?? team.division}
+                {recordString(rec)} · {divRankLabel ?? divisionName(team.division)}
                 {" · "}
                 {cal.label} · {cal.visitsRemaining}/{PRIVATE_VISIT_CAP} visits
               </p>
@@ -811,7 +812,7 @@ export default function Hub() {
         </Card>
 
         {/* ---- Division ----------------------------------------------------- */}
-        <Card title={team.division} className="lg:col-span-1" padded={false}>
+        <Card title={divisionName(team.division)} className="lg:col-span-1" padded={false}>
           <Table head={["Team", "W", "L", "PCT"]}>
             {derived.div.map((r) => {
               const t = state.teams[r.teamId];

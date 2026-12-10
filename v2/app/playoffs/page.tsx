@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { CONFERENCES, conferenceName } from "@/lib/core/names";
 import { Conference, Game, PlayoffRound } from "@/lib/core/types";
 import {
   bracketRounds, roundLabel, seedsFor, survivors,
@@ -64,7 +65,7 @@ export default function PlayoffsPage() {
   const seedByTeam = new Map<number, number>();
   for (const s of ps.seeds) seedByTeam.set(s.teamId, s.seed);
 
-  const alive = new Set<number>([...survivors(state, "AFC"), ...survivors(state, "NFC")]);
+  const alive = new Set<number>(CONFERENCES.flatMap((c) => survivors(state, c)));
   const rounds = bracketRounds(state);
   const champion = ps.complete && ps.championId !== null ? state.teams[ps.championId] : null;
   const userTeam = state.teams[userTeamId];
@@ -150,7 +151,7 @@ export default function PlayoffsPage() {
   function SeedTable({ conf }: { conf: Conference }) {
     const seeds = seedsFor(state!, conf);
     if (seeds.length === 0) {
-      return <Empty title={`No ${conf} seeds recorded.`} />;
+      return <Empty title={`No ${conferenceName(conf)} seeds recorded.`} />;
     }
     return (
       <Table head={["Seed", L("Team"), "Record", "PF", "PA", "Status"]} cols={["key", "key", "key", "sm", "sm", "key"]}>
@@ -260,12 +261,11 @@ export default function PlayoffsPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="AFC Seeds" subtitle="Seeded when the regular season closed" padded={false}>
-          <SeedTable conf="AFC" />
-        </Card>
-        <Card title="NFC Seeds" subtitle="Seeded when the regular season closed" padded={false}>
-          <SeedTable conf="NFC" />
-        </Card>
+        {CONFERENCES.map((conf) => (
+          <Card key={conf} title={`${conferenceName(conf)} Seeds`} subtitle="Seeded when the regular season closed" padded={false}>
+            <SeedTable conf={conf} />
+          </Card>
+        ))}
       </div>
 
       <div className="space-y-4">

@@ -4,13 +4,13 @@ import type { ColumnPriority } from "@/lib/view/tableColumns";
 import { Fragment, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useGame } from "@/lib/store/game";
-import { Conference, TeamRecord } from "@/lib/core/types";
+import { TeamRecord } from "@/lib/core/types";
 import { recordString, winPct } from "@/lib/core/select";
 import {
   divisionStandings, conferenceStandings, leagueStandings, computeSeeds,
   seasonHasResults,
 } from "@/lib/core/season/standings";
-import { DIVISIONS } from "@/lib/core/names";
+import { CONFERENCES, DIVISIONS, conferenceName, divisionName } from "@/lib/core/names";
 import { Card, Cell, Pill, Row, Table, Tabs, TeamMark, cx } from "@/components/ui";
 
 /**
@@ -156,7 +156,7 @@ function StandingsBody() {
       {tab === "division" && (
         <div className="grid gap-4 lg:grid-cols-2">
           {DIVISIONS.map((d) => (
-            <Card key={d} title={d} padded={false}>
+            <Card key={d} title={divisionName(d)} padded={false}>
               <Table head={fullHead} cols={fullCols}>
                 {divisionStandings(state, d, viewingSeason).map((r) => fullRow(r))}
               </Table>
@@ -167,10 +167,10 @@ function StandingsBody() {
 
       {tab === "conference" && (
         <div className="grid gap-4 xl:grid-cols-2">
-          {(["AFC", "NFC"] as Conference[]).map((conf) => {
+          {CONFERENCES.map((conf) => {
             const rows = conferenceStandings(state, conf, viewingSeason);
             return (
-              <Card key={conf} title={conf} subtitle="Top seven seeds make the playoffs" padded={false}>
+              <Card key={conf} title={conferenceName(conf)} subtitle="Top seven seeds make the playoffs" padded={false}>
                 <Table head={[L("Team"), "Rec", "PCT", "PF", "PA", "DIFF", "CONF"]} cols={["key", "key", "key", "sm", "sm", "key", "sm"]}>
                   {rows.map((r, i) => {
                     const node = (

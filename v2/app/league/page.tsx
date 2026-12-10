@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useGame } from "@/lib/store/game";
 import { GameState, LogEntry } from "@/lib/core/types";
 import { computeRecords, recordString } from "@/lib/core/select";
-import { DIVISIONS } from "@/lib/core/names";
+import { DIVISIONS, divisionName } from "@/lib/core/names";
 import { teamOutlook } from "@/lib/core/frontOffice";
 import { presentNewsText } from "@/lib/view/draftYear";
 import { presentNewsRatings } from "@/lib/view/newsRatings";
@@ -66,7 +66,7 @@ export default function LeaguePage() {
           {DIVISIONS.map((div) => (
             <div key={div}>
               <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">
-                {div}
+                {divisionName(div)}
               </div>
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 {state.teams

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { FRANCHISES, DIVISIONS } from "@/lib/core/names";
+import { FRANCHISES, DIVISIONS, divisionName } from "@/lib/core/names";
 import { GameState } from "@/lib/core/types";
 import { Button, Card, cx } from "./ui";
 import { importSave } from "@/lib/store/save";
@@ -108,7 +108,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           <div className="space-y-3 max-h-[42vh] overflow-y-auto pr-1">
             {DIVISIONS.map((div) => (
               <div key={div}>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">{div}</div>
+                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">{divisionName(div)}</div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {FRANCHISES.map((f, i) => ({ f, i }))
                     .filter(({ f }) => f.division === div)
