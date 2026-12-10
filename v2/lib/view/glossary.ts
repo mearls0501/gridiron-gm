@@ -285,6 +285,13 @@ export const GLOSSARY = {
       "Up to 12 prospects your scouts keep an eye on. During the season they film three of them a week, and film counts toward each prospect's two-study limit.",
     aliases: ["focus"],
   },
+  draftConsensus: {
+    term: "Consensus",
+    group: "Draft and scouting",
+    definition:
+      "Where the league as a whole ranks a prospect: talent, weighted by position. A quarterback is also discounted when few clubs drafting would start him, so a QB your scouts rate highly can sit lower on consensus and slide on draft day. Your board is your own scouts' talent read.",
+    aliases: ["consensus", "consensus rank"],
+  },
   compensatoryPick: {
     term: "Compensatory pick",
     group: "Draft and scouting",

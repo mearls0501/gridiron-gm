@@ -1038,7 +1038,7 @@ export default function DraftPage() {
                         </span>
                       </div>
                       <div className="flex justify-between gap-3">
-                        <span className="text-[var(--color-faint)]">Consensus</span>
+                        <span className="text-[var(--color-faint)]"><Term k="draftConsensus">Consensus</Term></span>
                         <span className="text-[var(--color-muted)] text-right">{m.label}</span>
                       </div>
                       <div className="flex justify-between gap-3">
