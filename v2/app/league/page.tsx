@@ -22,17 +22,17 @@ const LOG_TONE: Record<LogEntry["kind"], "default" | "good" | "bad" | "warn" | "
   transaction: "accent",
   injury: "bad",
   result: "good",
-  milestone: "warn",
+  milestone: "accent",
   draft: "accent",
   system: "default",
 };
 
 const LOG_TEXT: Record<LogEntry["kind"], string> = {
-  transaction: "text-[var(--color-accent)]",
+  transaction: "text-[var(--color-info)]",
   injury: "text-[var(--color-bad)]",
   result: "text-[var(--color-good)]",
-  milestone: "text-[var(--color-warn)]",
-  draft: "text-[var(--color-accent)]",
+  milestone: "text-[var(--color-info)]",
+  draft: "text-[var(--color-info)]",
   system: "text-[var(--color-muted)]",
 };
 
@@ -149,7 +149,7 @@ export default function LeaguePage() {
           subtitle="Champions and award winners"
           padded={false}
           actions={
-            <Link href="/history" className="text-xs text-[var(--color-accent)] hover:underline">
+            <Link href="/history" className="text-xs text-[var(--color-info)] hover:underline">
               Franchise History
             </Link>
           }
@@ -185,7 +185,7 @@ export default function LeaguePage() {
                     <Cell align="left">
                       <Link
                         href={`/standings?season=${h.season}`}
-                        className="hover:text-[var(--color-accent)] transition-colors"
+                        className="hover:text-[var(--color-info)] transition-colors"
                       >
                         {h.season}
                       </Link>

@@ -33,6 +33,7 @@ import { bidGuaranteed, pendingMessage, planFreeAgentOffer, type FreeAgentPlan }
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
 import { bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
 import type { LostBid } from "@/lib/core/offseason/freeAgency";
+import { capSpaceTone, rosterRoomTone } from "@/lib/view/tone";
 
 /**
  * The free agent market.
@@ -273,7 +274,7 @@ export default function FreeAgencyPage() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={`of ${formatMoney(cap.cap)}`}
-          tone={cap.space < 0 ? "bad" : "good"}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat
           label="Roster"
@@ -285,7 +286,7 @@ export default function FreeAgencyPage() {
                 ? "Full — release someone to sign"
                 : `Room for ${ROSTER_LIMIT - count} more`
           }
-          tone={count >= ROSTER_LIMIT ? "warn" : "good"}
+          tone={rosterRoomTone(count, ROSTER_LIMIT)}
         />
         <Stat
           label="Free Agents"
@@ -583,7 +584,7 @@ export default function FreeAgencyPage() {
                     {formatMoney(asking)}
                   </Cell>
                   <Cell
-                    className={lead ? (lead.mine ? "text-[var(--color-good)]" : "text-[var(--color-accent)]") : "text-[var(--color-faint)]"}
+                    className={lead ? (lead.mine ? "text-[var(--color-good)]" : "text-[var(--color-info)]") : "text-[var(--color-faint)]"}
                   >
                     {lead ? <span title={lead.title}>{lead.text}</span> : "—"}
                   </Cell>

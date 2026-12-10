@@ -46,8 +46,8 @@ function sideFor(g: Game, teamId: number): Side {
   };
 }
 
-function outcomeTone(o: Side["outcome"]): "good" | "bad" | "warn" {
-  return o === "W" ? "good" : o === "L" ? "bad" : "warn";
+function outcomeTone(o: Side["outcome"]): "good" | "bad" | "neutral" {
+  return o === "W" ? "good" : o === "L" ? "bad" : "neutral";
 }
 
 /** Compact forecast for a schedule row; older saves have no conditions. */
@@ -204,7 +204,7 @@ export default function SchedulePage() {
                       {g.played ? (
                         <Link
                           href={`/game/${g.id}`}
-                          className="text-xs text-[var(--color-accent)] hover:underline"
+                          className="text-xs text-[var(--color-info)] hover:underline"
                         >
                           Recap
                         </Link>
@@ -247,7 +247,7 @@ export default function SchedulePage() {
                         {g.played ? (
                           <Link
                             href={`/game/${g.id}`}
-                            className="text-xs text-[var(--color-accent)] hover:underline"
+                            className="text-xs text-[var(--color-info)] hover:underline"
                           >
                             Recap
                           </Link>
@@ -330,7 +330,7 @@ export default function SchedulePage() {
                           {g.played ? (
                             <Link
                               href={`/game/${g.id}`}
-                              className="text-xs text-[var(--color-accent)] hover:underline"
+                              className="text-xs text-[var(--color-info)] hover:underline"
                             >
                               Final
                             </Link>

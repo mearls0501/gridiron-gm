@@ -43,7 +43,7 @@ export function BetaBanner() {
     >
       <p className="flex-1 min-w-0">
         Welcome to the closed beta.{" "}
-        <Link href={BETA_PAGE} onClick={writeDismissed} className="text-[var(--color-accent)] hover:underline">
+        <Link href={BETA_PAGE} onClick={writeDismissed} className="text-[var(--color-info)] hover:underline">
           See what&apos;s new, known issues and how to report a problem
         </Link>
         .

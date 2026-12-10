@@ -331,7 +331,7 @@ export default function PlayPage() {
                     <span className="text-sm font-medium">{choice.label}</span>
                     <span className="text-xs text-[var(--color-muted)] shrink-0">
                       sends{" "}
-                      <span className="font-semibold text-[var(--color-accent)]">{snapSendWord(resolved.call)}</span>
+                      <span className="font-semibold text-[var(--color-info)]">{snapSendWord(resolved.call)}</span>
                     </span>
                   </div>
                   <p className="text-xs text-[var(--color-muted)] mt-0.5">{resolved.because}</p>

@@ -288,7 +288,7 @@ export function PlayerLink({ p, className }: { p: Player; className?: string }) 
   return (
     <Link
       href={`/player/${p.id}`}
-      className={cx("hover:text-[var(--color-accent)] transition-colors truncate", className)}
+      className={cx("hover:text-[var(--color-info)] transition-colors truncate", className)}
     >
       {p.firstName} {p.lastName}
     </Link>

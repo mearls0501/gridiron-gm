@@ -190,7 +190,7 @@ export default function SettingsPage() {
         title="Help"
         subtitle="Plain definitions for the cap, contract, roster and draft terms the game uses."
       >
-        <Link href="/glossary" className="text-sm text-[var(--color-accent)] hover:underline" data-glossary-link>
+        <Link href="/glossary" className="text-sm text-[var(--color-info)] hover:underline" data-glossary-link>
           Open the glossary →
         </Link>
       </Card>
@@ -311,7 +311,7 @@ export default function SettingsPage() {
             href={BUG_REPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[var(--color-accent)] hover:underline"
+            className="text-[var(--color-info)] hover:underline"
           >
             Then open a bug report on GitHub ↗
           </a>
@@ -324,10 +324,10 @@ export default function SettingsPage() {
       <Card title="Beta">
         <p className="text-sm">{PRIVACY_NOTE}</p>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link href={BETA_PAGE} className="text-[var(--color-accent)] hover:underline">
+          <Link href={BETA_PAGE} className="text-[var(--color-info)] hover:underline">
             What&apos;s new and known issues
           </Link>
-          <Link href={PRIVACY_PAGE} className="text-[var(--color-accent)] hover:underline">
+          <Link href={PRIVACY_PAGE} className="text-[var(--color-info)] hover:underline">
             Privacy
           </Link>
         </div>

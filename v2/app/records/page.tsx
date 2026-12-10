@@ -103,7 +103,7 @@ export default function RecordsPage() {
                     <PosBadge pos={e.pos} />
                     <Link
                       href={`/player/${e.playerId}`}
-                      className="truncate hover:text-[var(--color-accent)] transition-colors"
+                      className="truncate hover:text-[var(--color-info)] transition-colors"
                     >
                       {e.playerName}
                     </Link>
@@ -244,7 +244,7 @@ export default function RecordsPage() {
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {subtitleFor[tab]} · through {state.season}
             {" · "}
-            <Link href="/history" className="text-[var(--color-accent)] hover:underline">
+            <Link href="/history" className="text-[var(--color-info)] hover:underline">
               Franchise History
             </Link>
           </p>
@@ -258,7 +258,7 @@ export default function RecordsPage() {
             title="The record book is empty."
             hint="Records populate as games are played — every finished game is checked against the all-time lists, and season and career marks build up from there."
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Go to the schedule
               </Link>
             }

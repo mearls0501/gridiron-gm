@@ -326,7 +326,7 @@ export default function GamePage() {
             title="That game is not in this franchise."
             hint="Only the current season's games are kept in full. Older results live in the league history."
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to the schedule
               </Link>
             }
@@ -350,7 +350,7 @@ export default function GamePage() {
             title="This game has not been played yet."
             hint={`Scheduled for ${game.playoffRound ? roundLabel(game.playoffRound) : `week ${game.week}`}. Advance the season to play it.`}
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to the schedule
               </Link>
             }
@@ -406,7 +406,7 @@ export default function GamePage() {
             className={cx(
               "text-sm truncate",
               won && "font-semibold",
-              t.id === userTeamId && "text-[var(--color-accent)]"
+              t.id === userTeamId && "text-[var(--color-info)]"
             )}
           >
             {t.city} {t.name}
@@ -543,7 +543,7 @@ export default function GamePage() {
           >
             <div className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[var(--color-faint)] flex items-center gap-2">
               <TeamMark team={t} size={16} />
-              <span className={cx(t.id === userTeamId && "text-[var(--color-accent)]")}>{t.abbr}</span>
+              <span className={cx(t.id === userTeamId && "text-[var(--color-info)]")}>{t.abbr}</span>
               <span className="normal-case tracking-normal">{t.city} {t.name}</span>
             </div>
             <GroupTable grp={grp} rows={rows} />
@@ -563,7 +563,7 @@ export default function GamePage() {
             {game.playoffRound ? roundLabel(game.playoffRound) : `Week ${game.week}`} · Final
           </p>
         </div>
-        <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+        <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
           Full schedule
         </Link>
       </div>
@@ -718,7 +718,7 @@ export default function GamePage() {
                 const row = (
                   <>
                     <div className="flex items-center gap-2 text-sm">
-                      <span className={cx("text-xs tnum w-6", selected ? "text-[var(--color-accent)]" : "text-[var(--color-faint)]")}>
+                      <span className={cx("text-xs tnum w-6", selected ? "text-[var(--color-info)]" : "text-[var(--color-faint)]")}>
                         {d.n}
                       </span>
                       <TeamMark team={t} size={18} />
@@ -813,7 +813,7 @@ export default function GamePage() {
                         className={cx(
                           "px-3 py-1.5 text-[11px] uppercase tracking-wider flex items-center gap-2",
                           on
-                            ? "text-[var(--color-accent)] bg-[var(--color-accent-dim)] shadow-[inset_3px_0_0_var(--color-accent)]"
+                            ? "text-[var(--color-info)] bg-[var(--color-accent-dim)] shadow-[inset_3px_0_0_var(--color-accent)]"
                             : "text-[var(--color-faint)] bg-[var(--color-surface-2)]",
                         )}
                       >

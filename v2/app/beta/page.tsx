@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Beta notes · Gridiron GM" };
 export default function BetaPage() {
   const fixing = KNOWN_ISSUES.filter((i) => i.status === "fixing");
   const known = KNOWN_ISSUES.filter((i) => i.status === "known");
-  const linkCls = "text-[var(--color-accent)] hover:underline";
+  const linkCls = "text-[var(--color-info)] hover:underline";
   return (
     <div className="space-y-4 max-w-3xl">
       <div>

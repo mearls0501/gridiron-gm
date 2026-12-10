@@ -18,6 +18,7 @@ import { markGuideStep } from "@/lib/view/guideProgress";
 import { cx, TeamMark } from "./ui";
 import { NewGameScreen } from "./NewGameScreen";
 import { ReadOnlyBanner, useSaveGuard } from "./SaveGuard";
+import { capSpaceTone } from "@/lib/view/tone";
 
 // Module scope, not an effect: a crash in the shell's first render happens
 // before any effect runs, and the bug report should still carry it.
@@ -207,7 +208,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <div
                   className={cx(
                     "text-xs font-semibold tnum",
-                    cap.space < 0 ? "text-[var(--color-bad)]" : "text-[var(--color-good)]"
+                    `text-[var(--color-${capSpaceTone(cap.space)})]`
                   )}
                 >
                   {formatMoney(cap.space)}

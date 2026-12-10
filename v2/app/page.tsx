@@ -55,6 +55,7 @@ import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
 import { Term } from "@/components/Term";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * The hub.
@@ -244,7 +245,7 @@ export default function Hub() {
           </ol>
           <p className="px-4 py-2.5 text-xs text-[var(--color-muted)] border-t border-[var(--color-line-soft)]">
             Skip any of it; nothing here blocks play. Stuck on a word? Tap any <span className="underline decoration-dotted underline-offset-2">dotted word</span> for a short definition, or open the{" "}
-            <Link href="/glossary" className="text-[var(--color-accent)] hover:underline">Glossary</Link>.
+            <Link href="/glossary" className="text-[var(--color-info)] hover:underline">Glossary</Link>.
           </p>
         </Card>
       )}
@@ -716,7 +717,7 @@ export default function Hub() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={cap.dead > 0 ? `${formatMoney(cap.dead)} dead` : "no dead money"}
-          tone={cap.space < 0 ? "bad" : undefined}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat
           label="Roster"

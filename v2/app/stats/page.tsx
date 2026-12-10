@@ -641,7 +641,7 @@ export default function StatsPage() {
                         }}
                         className={cx(
                           "uppercase tracking-wider cursor-pointer hover:text-[var(--color-text)]",
-                          pSort === ci ? "text-[var(--color-accent)]" : ""
+                          pSort === ci ? "text-[var(--color-info)]" : ""
                         )}
                         title={tip}
                         aria-label={c.hint ? tip : undefined}

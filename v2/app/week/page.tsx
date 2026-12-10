@@ -74,7 +74,7 @@ export default function WeekPage() {
         <Card title={step.title} subtitle={step.description}>
           <p className="text-sm text-[var(--color-muted)]">
             {step.action ? `${step.action} when the desk below is clear.` : "Continue when the desk below is clear."}{" "}
-            <Link href="/" className="text-[var(--color-accent)] hover:underline">Open the Hub →</Link>
+            <Link href="/" className="text-[var(--color-info)] hover:underline">Open the Hub →</Link>
           </p>
         </Card>
       )}
@@ -92,7 +92,7 @@ export default function WeekPage() {
           title={b.yourGame.won ? "The Week That Was — a win" : "The Week That Was"}
           subtitle={b.yourGame.final}
           actions={
-            <Link href={`/game/${b.yourGame.gameId}`} className="text-xs text-[var(--color-accent)]">
+            <Link href={`/game/${b.yourGame.gameId}`} className="text-xs text-[var(--color-info)]">
               Full box score →
             </Link>
           }
@@ -359,7 +359,7 @@ export default function WeekPage() {
                       <span className="font-medium min-w-0 truncate">{playerName(p)}</span>
                       <span className="text-xs text-[var(--color-faint)] tnum">{presentedOvr(p.pos, p.ovr)}</span>
                       {p.injuryWeeks > 0 && <Pill tone="warn">out</Pill>}
-                      {sat && <Pill tone="accent">inactive</Pill>}
+                      {sat && <Pill tone="neutral">inactive</Pill>}
                       {!sat && p.injuryWeeks <= 0 && suggested.has(p.id) && (
                         <span className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">suggested</span>
                       )}
@@ -405,7 +405,7 @@ export default function WeekPage() {
               <div key={inj.name} className="flex items-center gap-2 px-4 py-2.5 text-sm">
                 <PosBadge pos={inj.pos} />
                 <span className="font-medium">{inj.name}</span>
-                {inj.starter && <Pill tone="warn">starter</Pill>}
+                {inj.starter && <Pill tone="info">Starter</Pill>}
                 <span className="text-xs text-[var(--color-muted)] ml-auto">
                   {inj.desc} · {inj.weeks === 1 ? "back next week" : `${inj.weeks} weeks`}
                 </span>

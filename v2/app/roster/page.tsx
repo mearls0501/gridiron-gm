@@ -54,6 +54,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import { ROSTER_LIMIT } from "@/lib/core/types";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * The user's 53-man roster.
@@ -211,7 +212,7 @@ export default function RosterPage() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={`of ${formatMoney(cap.cap)}`}
-          tone={cap.space < 0 ? "bad" : "good"}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat label="Committed" value={formatMoney(cap.committed)} sub={`${cap.players} under contract`} />
         <Stat

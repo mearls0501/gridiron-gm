@@ -56,7 +56,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           </p>
           <p className="text-xs text-[var(--color-muted)] mt-2">
             {PRIVACY_LINE}{" "}
-            <Link href={PRIVACY_PAGE} className="text-[var(--color-accent)] hover:underline whitespace-nowrap">
+            <Link href={PRIVACY_PAGE} className="text-[var(--color-info)] hover:underline whitespace-nowrap">
               Privacy
             </Link>
           </p>

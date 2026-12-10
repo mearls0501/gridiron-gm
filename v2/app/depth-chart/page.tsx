@@ -145,7 +145,7 @@ export default function DepthChartPage() {
             </span>
             {team.depthChartManual && (
               <>
-                <Pill tone="warn">Manual</Pill>
+                <Pill tone="neutral">Manual</Pill>
                 <span className="text-xs text-[var(--color-muted)]">
                   {team.depthChartManualAt && team.depthChartManualAt.length > 0
                     ? `Your order is kept at ${team.depthChartManualAt.join(", ")}. New players slot in by rating. Every other position still auto-sorts each week.`
@@ -215,11 +215,11 @@ export default function DepthChartPage() {
                           <div className="flex items-center gap-1.5 min-w-0">
                             <PlayerLink p={p} className="font-medium min-w-0" />
                             {i < starters && <span className="shrink-0"><Pill tone="accent">ST</Pill></span>}
-                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="warn">Selected</Pill></span>}
+                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="neutral">Selected</Pill></span>}
                           </div>
                           {/* Injury on its own line: a pill beside the name crushed it to a few letters. */}
                           {p.injuryWeeks > 0 && (
-                            <div className="text-[11px] text-[var(--color-bad)] mt-0.5 whitespace-normal">
+                            <div className="text-[11px] text-[var(--color-warning)] mt-0.5 whitespace-normal">
                               {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
                             </div>
                           )}

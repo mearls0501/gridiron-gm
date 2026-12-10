@@ -57,7 +57,7 @@ export default function ForcedMovePage() {
               ? `${from.owner?.name ?? "The owner"} ended your time with the ${from.city} ${from.name}. Season over — not game over.`
               : `Now GM of the ${state.teams[state.userTeamId].city} ${state.teams[state.userTeamId].name}.`
         }
-        actions={move.retired ? <Pill tone="warn">retired</Pill> : pending ? <Pill tone="bad">forced move</Pill> : <Pill tone="good">hired</Pill>}
+        actions={move.retired ? <Pill tone="neutral">retired</Pill> : pending ? <Pill tone="bad">forced move</Pill> : <Pill tone="good">hired</Pill>}
       >
         <p className="text-sm text-[var(--color-muted)]">
           Open chairs are CPU clubs whose owner also hit the fire line. Arrival is a rebuild;

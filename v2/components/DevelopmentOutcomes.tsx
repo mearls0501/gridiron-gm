@@ -57,7 +57,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
               <li key={d.key} className="border border-[var(--color-line-soft)] rounded-lg p-2.5 text-sm break-words">
                 <p className="text-xs text-[var(--color-muted)] flex flex-wrap items-center gap-2">
                   <span>{d.when}</span>
-                  <Pill tone={d.by === "You" ? "accent" : "warn"}>{d.by === "You" ? "You" : "Game"}</Pill>
+                  <Pill tone={d.by === "You" ? "info" : "neutral"}>{d.by === "You" ? "You" : "Game"}</Pill>
                   {d.cause && <span>{d.cause}</span>}
                 </p>
                 <p className="mt-1">{d.decision}</p>
@@ -72,7 +72,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
               {allDecisions ? "Show fewer decisions" : `Show all ${decisions.length} decisions`}
             </Button>
           )}
-          <Link href={`/history?season=${view.season}#ledger`} className="text-[var(--color-accent)]">
+          <Link href={`/history?season=${view.season}#ledger`} className="text-[var(--color-info)]">
             Full decision ledger →
           </Link>
         </div>
@@ -136,7 +136,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
 
       <div className="mt-3 text-xs text-[var(--color-muted)]">
         {view.retention}{" "}
-        <Link href="/finances" className="text-[var(--color-accent)]">Review retention costs →</Link>
+        <Link href="/finances" className="text-[var(--color-info)]">Review retention costs →</Link>
       </div>
     </Card>
   );

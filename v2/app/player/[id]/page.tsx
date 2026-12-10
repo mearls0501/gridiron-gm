@@ -223,7 +223,7 @@ export default function PlayerPage() {
             title="No player with that id."
             hint="They may have retired out of the league, or the link came from a different franchise."
             action={
-              <Link href="/roster" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/roster" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to your roster
               </Link>
             }
@@ -287,7 +287,7 @@ export default function PlayerPage() {
           {ledgerRows > 0 && (
             <Link
               href={`/history?player=${p.id}#ledger`}
-              className="text-xs text-[var(--color-accent)] hover:underline"
+              className="text-xs text-[var(--color-info)] hover:underline"
               data-player-ledger-link
             >
               Decision ledger ({ledgerRows}) →
@@ -481,7 +481,7 @@ export default function PlayerPage() {
                   ))}
                 </ul>
               )}
-              <Link href="/draft" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/draft" className="text-xs text-[var(--color-info)] hover:underline">
                 Future classes
               </Link>
             </div>
@@ -495,7 +495,7 @@ export default function PlayerPage() {
                 <Stat label="Class" value={p.draftClassSeason == null ? "—" : draftYearLabel(p.draftClassSeason)} />
                 <Stat label="Scouting" value={`${Math.round(p.scouted)}%`} />
               </div>
-              <Link href="/draft" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/draft" className="text-xs text-[var(--color-info)] hover:underline">
                 Go to the draft board
               </Link>
             </div>
@@ -508,7 +508,7 @@ export default function PlayerPage() {
               <p className="text-xs text-[var(--color-muted)]">
                 Offers below roughly 92% of that number get turned down.
               </p>
-              <Link href="/free-agency" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/free-agency" className="text-xs text-[var(--color-info)] hover:underline">
                 Open free agency
               </Link>
             </div>
@@ -569,7 +569,7 @@ export default function PlayerPage() {
                 )}
               </div>
               {isUserPlayer && (
-                <Link href="/finances" className="text-xs text-[var(--color-accent)] hover:underline">
+                <Link href="/finances" className="text-xs text-[var(--color-info)] hover:underline">
                   See the whole cap sheet
                 </Link>
               )}
