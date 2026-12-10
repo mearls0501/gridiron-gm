@@ -423,6 +423,13 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   // has already run. A CPU book that is still legal spends back to that
   // same floor. Nothing here is signed if it would cross the cap.
   spendLegalCpuBackToFloor(state, rng);
+  // The top-51 meter ran through camp and the cut. The season is a full
+  // count: every CPU club starts it legal on every contract it carries.
+  // Last, after the refill. Draws only for a club that is over.
+  for (const t of state.teams) {
+    if (t.id === state.userTeamId) continue;
+    if (teamCap(state, t.id, true).space < 0) reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
+  }
   state.rngState = rng.state;
   if (TIME) console.timeEnd("finalizeOffseason");
 }

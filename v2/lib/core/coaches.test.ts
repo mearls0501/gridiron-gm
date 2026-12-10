@@ -10,6 +10,7 @@ import { newGame } from "./newGame";
 import { decodeSave, encodeSave } from "../store/codec";
 import { effectiveCoach, setCallSheet } from "./callSheet";
 import {
+  COACH_CONTRACT,
   COORD_RATING_CENTRE,
   COORD_YARDS_PER_POINT,
   COORDINATOR_ROLES,
@@ -181,6 +182,31 @@ function stripPeople(st: GameState): GameState {
   const cpu = st.teams.find((t) => t.id !== user)!;
   assert.equal(fireCoach(st, cpu.id, "hc").ok, false, "cannot fire a CPU coach from the desk");
   ok("user fire/hire; parent still; CPU desk is read-only");
+}
+
+// A user hire signs at least the role's minimum term, not the market body's
+// leftover year (which would expire at the very next recap).
+{
+  const st = newGame({ seed: 22 });
+  ensureCoachMarket(st);
+  const user = st.userTeamId;
+  for (const role of ["hc", "oc", "dc", "stc"] as const) {
+    fireCoach(st, user, role);
+    const body = st.coachMarket!.find((c) => (role === "hc" || c.role === role) && c.teamId === null)!;
+    body.years = COACH_CONTRACT[role].yearsHi;
+    body.yearsRemaining = 1;
+    assert.equal(hireCoach(st, user, body.id, role).ok, true);
+    const hired = st.teams[user].coaches![role]!;
+    assert.equal(hired.yearsRemaining, COACH_CONTRACT[role].yearsLo, `${role} hire gets the minimum term`);
+    assert.equal(hired.years, COACH_CONTRACT[role].yearsLo, `${role} hire is a new deal`);
+  }
+  // A longer remainder is kept.
+  fireCoach(st, user, "oc");
+  const long = st.coachMarket!.find((c) => c.role === "oc")!;
+  long.yearsRemaining = COACH_CONTRACT.oc.yearsHi;
+  assert.equal(hireCoach(st, user, long.id, "oc").ok, true);
+  assert.equal(st.teams[user].coaches!.oc!.yearsRemaining, COACH_CONTRACT.oc.yearsHi);
+  ok("user coach hires get at least the role's minimum term");
 }
 
 {

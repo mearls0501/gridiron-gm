@@ -9,7 +9,7 @@
  * adopts the planned copy; Cancel leaves the franchise as it was.
  */
 import { Coach, CoachPerson, CoachRole, GameState, Team } from "../core/types";
-import { COACH_CONTRACT, ensureCoachMarket, fireCoach, firstSeasonCoaching, hireCoach, roleLabel } from "../core/coaches";
+import { ensureCoachMarket, fireCoach, firstSeasonCoaching, hireCoach, roleLabel, userHireTerm } from "../core/coaches";
 import { effectiveCoach } from "../core/callSheet";
 import { schemeById } from "../core/staff";
 
@@ -33,9 +33,9 @@ export function resolvedCoach(team: Team, role: CoachRole, person: CoachPerson |
   return effectiveCoach({ ...team, coaches });
 }
 
-/** Contract years the hire actually carries (`hireCoach` keeps the market body's remainder). */
+/** Contract years the hire actually carries (`hireCoach`: at least the role's minimum term). */
 export function coachHireYears(person: CoachPerson, role: CoachRole): number {
-  return person.yearsRemaining >= 1 ? person.yearsRemaining : COACH_CONTRACT[role].yearsLo;
+  return userHireTerm(person, role);
 }
 
 export function coachSchemeFit(team: Team, person: CoachPerson | undefined, role: CoachRole): string {

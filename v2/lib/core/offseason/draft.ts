@@ -8,6 +8,7 @@ import {
   Position, POSITION_TARGET, POSITIONS, salaryCap, STARTERS,
 } from "../types";
 import { positionCount, rosterCount, startSeason } from "../select";
+import { contractApy } from "../contractApy";
 import { draftOrder } from "../season/standings";
 import { Posture, REPLACEMENT_OVR, frontOffice, teamOutlook } from "../frontOffice";
 import { appendPickOwners, dropSpentInboxOffers, ensurePickInventory, executeTrade, pickValue, picksOwnedBy } from "../trades";
@@ -346,12 +347,6 @@ export interface UfaMove {
   tier: number;
 }
 
-function contractApy(p: Player): number {
-  const c = p.contract;
-  if (!c || c.years <= 0) return 0;
-  const base = c.baseSalary.reduce((a, b) => a + b, 0);
-  return Math.round((base + c.signingBonus) / c.years);
-}
 
 function lastClubThisSeason(p: Player, season: number): number | null {
   const postseason = p.postseasonUsage?.find((s) => s.season === season);
@@ -398,7 +393,7 @@ export function qualifyingUfaMoves(state: GameState): UfaMove[] {
     const from = lastClubThisSeason(p, state.season);
     if (from == null || from === p.teamId) continue;
     if (waivedThisOffseason(state, p)) continue;
-    const apy = contractApy(p);
+    const apy = contractApy(p.contract);
     const games = p.stats.find((s) => s.season === state.season)?.games ?? 0;
     const tier = compensatoryTier(apy, cap, games);
     if (tier == null) continue;

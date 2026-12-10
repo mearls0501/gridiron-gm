@@ -39,8 +39,15 @@ export const GLOSSARY = {
     term: "Cap space",
     group: "Cap and contracts",
     definition:
-      "What you can still spend: the cap plus any carryover, minus every cap hit on your club (injured reserve and the practice squad included) and your dead money.",
+      "What you can still spend: the cap plus any carryover, minus every cap hit on your club (injured reserve and the practice squad included) and your dead money. From free agency through the cutdown only your 51 largest cap hits count (the top-51 rule).",
     aliases: ["cap room", "room"],
+  },
+  top51: {
+    term: "Top-51 rule",
+    group: "Cap and contracts",
+    definition:
+      "From free agency through the cutdown, only a club's 51 largest cap hits count against the cap, plus all dead money, so a 90-man camp fits. Once the season starts every contract counts, and no club may start it over the cap.",
+    aliases: ["top 51", "top-51", "offseason cap"],
   },
   capHit: {
     term: "Cap hit",
@@ -66,7 +73,7 @@ export const GLOSSARY = {
     term: "Dead money",
     group: "Cap and contracts",
     definition:
-      "Cap charges for players who are no longer on your club. A cut charges his unspent bonus at once, plus his remaining guaranteed base if nobody claims him; a trade leaves the unspent bonus behind. Dead money clears when free agency opens each year.",
+      "Cap charges for players no longer on your club. A cut charges his unspent bonus, plus his remaining guaranteed base if nobody claims him; a trade leaves the unspent bonus behind; a retirement charges the unspent bonus and the guaranteed base of seasons he has not played. Dead money clears when free agency opens, except a retirement's, which counts on the new year.",
     aliases: ["dead cap", "dead if cut"],
   },
   carryover: {

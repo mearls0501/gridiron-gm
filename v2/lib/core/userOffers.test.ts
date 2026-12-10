@@ -40,6 +40,7 @@
  * 2026-12-03 re-lock, Matt (approved "1-5"), demand roles read from the reconciled depth order: tag 1328969994, FA 1561091176.
  * 2026-12-03 re-lock, Matt (approved "1-5"), no byes in Weeks 1 and 18: tag 4250866953, FA 3347199189.
  * 2026-12-07 re-lock, Matt ("approved", 2026-12-07), injury demotions are not role losses; requests show their open reason: tag 282595263, FA 3106000322.
+ * 2026-12-10 re-lock, Matt ("all 3 are approved", 2026-12-10), sim realism batch: top-51 offseason cap, CPU rookie reserve and 92% bid floor, coaching chairs and terms, contract APY, retirement dead money: tag 3255110231, FA 3487231413.
  *
  * Run: npx tsx lib/core/userOffers.test.ts
  */
@@ -145,11 +146,11 @@ console.log("ok    userOffers — successful inquiries add no parent RNG draws (
     }
   }
   assert.equal(st.phase, "offseason-tag");
-  assert.equal(st.rngState, 282595263);
+  assert.equal(st.rngState, 3255110231);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 3106000322, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 3487231413, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);

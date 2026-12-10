@@ -1,6 +1,6 @@
 import { Rng, clamp } from "../rng";
 import { refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
-import { AttrKey, GameState, Player, SeasonHistory } from "../types";
+import { AttrKey, Contract, GameState, Player, SeasonHistory } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
 import { healOffseason } from "../season/injuries";
 import { leagueStandings, stampDivisionPlaces } from "../season/standings";
@@ -205,14 +205,13 @@ export interface OffseasonReport {
 
 /**
  * Accelerate a retirement onto the club's dead cap before the contract is
- * cleared: the remaining bonus proration, void-year remainder included.
- *
- * Bonus only. The bonus was paid at signing and its uncharged years land
- * now. Guaranteed base does not: a man who retires is not paid the salary he
- * walks away from, so it is not the figure a cut or a waiver clear charges
- * (`deadMoney`). Matt SIGNED 2026-09-27 "retirement accelerates remaining
- * proration as dead money, per the CBA", and 2026-11-14 "charge the bonus
- * only".
+ * cleared: the remaining bonus proration, void-year remainder included, plus
+ * the guaranteed base of the seasons he has not played
+ * (`retirementDeadMoney`). `docs/nfl-reference.md` §4 "Retirement
+ * acceleration". Matt SIGNED 2026-09-27 "retirement accelerates remaining
+ * proration as dead money, per the CBA"; 2026-11-14 "charge the bonus only"
+ * is superseded by Matt's 2026-12-09 decision to match the reference and
+ * count the guaranteed base too.
  *
  * The amount is also remembered on the team. `clearDeadCap` at FA open wipes
  * every prior-year dollar, including this post; `reapplyRetirementDead` puts
@@ -223,12 +222,30 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
     ?? state.waivers?.find((w) => w.playerId === p.id)?.originalTeamId
     ?? null;
   if (teamId === null) return 0;
-  const dead = p.contract ? Math.round(remainingBonusProration(p.contract)) : 0;
+  const dead = p.contract ? retirementDeadMoney(p.contract) : 0;
   if (dead <= 0) return 0;
   addDeadCap(state, teamId, dead);
   const t = state.teams[teamId];
   if (t) t.retirementDeadPending = Math.round((t.retirementDeadPending ?? 0) + dead);
   return dead;
+}
+
+/**
+ * Dead money a retirement charges: the bonus proration not yet charged (void
+ * remainder included) plus the guaranteed base of the seasons still to play.
+ * Retirement runs at the recap, after the league year's games, so this
+ * year's base (index 0) has been paid in full and is not counted again. A
+ * playoff signing's first year has not started, so its index 0 is owed.
+ * The same figure as `deadMoney` once the year rolls. No draw.
+ */
+export function retirementDeadMoney(c: Contract): number {
+  if (c.yearsRemaining <= 0) return 0;
+  const first = c.startsNextLeagueYear ? 0 : 1;
+  let guaranteed = 0;
+  for (let i = first; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
+    guaranteed += c.baseSalary[i] ?? 0;
+  }
+  return Math.round(remainingBonusProration(c) + guaranteed);
 }
 
 /** Re-post this offseason's retirement acceleration after the annual wipe. */

@@ -1,5 +1,5 @@
 import {
-  GameState, Player, Position, Team, TeamRecord, Contract,
+  GameState, Phase, Player, Position, Team, TeamRecord, Contract,
   REGULAR_SEASON_WEEKS, ROSTER_LIMIT, rosterLimit, salaryCap,
 } from "./types";
 import { playerById, teamPool } from "./rosterIndex";
@@ -251,15 +251,46 @@ export interface CapSummary {
   carryover: number;
 }
 
-export function teamCap(state: GameState, teamId: number): CapSummary {
+/**
+ * The NFL's top-51 rule. From the start of the league year until the season
+ * starts, a club's cap number counts only its 51 largest cap hits, plus all
+ * dead money (2020 CBA Article 13; `docs/nfl-reference.md` §4). Here that
+ * is free agency through the cutdown: `offseason-fa`, `offseason-draft` and
+ * camp (`offseason-final`). The franchise-tag window prices the coming
+ * league year on its own meter (`tagWindowCap`) and keeps the full count.
+ */
+export const TOP_51 = 51;
+
+export function top51Applies(phase: Phase): boolean {
+  return phase === "offseason-fa" || phase === "offseason-draft" || phase === "offseason-final";
+}
+
+/** Sum of the `TOP_51` largest of `hits`. Sorts `hits` in place. */
+export function top51Sum(hits: number[]): number {
+  hits.sort((a, b) => b - a);
+  let sum = 0;
+  for (let i = 0; i < Math.min(TOP_51, hits.length); i++) sum += hits[i];
+  return sum;
+}
+
+/**
+ * The club's cap sheet. In the top-51 phases (`top51Applies`) `committed`
+ * counts the 51 largest player hits; `fullCount` reads every hit regardless
+ * (carryover capture, and the cutdown's check before the season).
+ */
+export function teamCap(state: GameState, teamId: number, fullCount = false): CapSummary {
   const cap = salaryCap(state.season, startSeason(state));
   let committed = 0;
   let players = 0;
+  const top51: number[] | null = !fullCount && top51Applies(state.phase) ? [] : null;
   for (const p of teamPool(state, teamId)) {
     if (p.teamId !== teamId || p.retired || p.prospect) continue;
-    committed += capHit(p.contract);
+    const hit = capHit(p.contract);
+    committed += hit;
+    top51?.push(hit);
     players++;
   }
+  if (top51 && top51.length > TOP_51) committed = top51Sum(top51);
   const dead = state.teams[teamId]?.deadCap ?? 0;
   const paidOut = state.teams[teamId]?.salaryPaidOut ?? 0;
   const carryover = state.teams[teamId]?.capCarryover ?? 0;
@@ -295,9 +326,13 @@ export function capCarryoverBank(unused: number, cap: number): number {
   return Math.max(0, Math.min(Math.round(unused), limit));
 }
 
-/** Unused room this league year, floored at 0. Includes unused prior carryover. */
+/**
+ * Unused room this league year, floored at 0. Includes unused prior carryover.
+ * Every hit counts: carryover is captured at the cutdown, while the top-51
+ * meter is still on, and must not bank room the 53 will need.
+ */
 export function unusedCapSpace(state: GameState, teamId: number): number {
-  return Math.max(0, Math.round(teamCap(state, teamId).space));
+  return Math.max(0, Math.round(teamCap(state, teamId, true).space));
 }
 
 /** Snapshot leftover space per club, banked at the carryover ceiling. */

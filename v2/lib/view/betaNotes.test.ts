@@ -39,7 +39,7 @@ test("every section has content", () => {
     assert.ok(item.title.trim().length > 0);
     assert.ok(item.detail.trim().length > 0);
   }
-  assert.ok(KNOWN_ISSUES.some((i) => i.status === "fixing"));
+  // "Being worked on" may be empty between fixes; the page then hides it.
   assert.ok(KNOWN_ISSUES.some((i) => i.status === "known"));
   for (const i of KNOWN_ISSUES) assert.ok(i.text.trim().length > 0);
   assert.ok(HOW_TO_REPORT.length >= 2);

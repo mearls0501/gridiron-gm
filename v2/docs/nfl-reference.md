@@ -803,10 +803,14 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
 - **Retirement acceleration.** Added 2026-09-27 (Wave 4.2 Packet 3,
   Matt SIGNED). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13: when a
   player retires, unamortized signing bonus accelerates into the club's
-  cap. This sim charges `deadMoney` — remaining proration (void-year
-  remainder included) plus remaining guaranteed base, the same figure a
-  waiver clear already uses — at `runProgression`, before the contract
-  is cleared. `clearDeadCap` at FA open still wipes prior-year dead.
+  cap. This sim charges remaining proration (void-year remainder
+  included) plus the guaranteed base of the seasons he has not played
+  (`retirementDeadMoney`) at `runProgression`, before the contract is
+  cleared. Retirement runs at the recap, after the league year's games,
+  so that year's base is already paid and is not charged again; from the
+  next league year on this is the same figure a waiver clear uses
+  (`deadMoney`). The code charged the bonus alone from 2026-11-14 until
+  Matt's 2026-12-09 decision to match this paragraph. `clearDeadCap` at FA open still wipes prior-year dead.
   The same retirement figure is re-posted immediately after that wipe
   so it sits on the new league year (the opening-day book
   `drift.deadMoneyPct` reads), matching where void-year acceleration
@@ -835,6 +839,24 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   anywhere in this sim), the pro-rata in-season base after a deadline
   deal, and salary retention by the trading club. Ungated published
   rule — no band.
+- **Top-51 rule (offseason cap count).** Added 2026-12-09 (Matt
+  approved). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13 (Salary Cap):
+  from the start of the league year until the regular season, a club's
+  Team Salary counts only its 51 highest Salary Cap charges, plus dead
+  money and other charges that are not player contracts; once the season
+  starts every contract counts. The exact section was not re-read from
+  the session that wrote this row (the rule is the one cap trackers such
+  as Over The Cap label "Top 51"). This sim
+  applies it from free agency through the cutdown (`offseason-fa`,
+  `offseason-draft`, `offseason-final`) in `teamCap`, to every club
+  including the user's (header, signing rules and the camp Start the
+  Season gate). The tag window keeps its own coming-year meter. Two reads
+  stay on the full count: carryover capture at the cutdown
+  (`unusedCapSpace`), and a full-count check after the calendar rolls in
+  `finalizeOffseason`, so no club starts the regular season over the cap.
+  CPU free agency also holds back the club's own projected rookie bill at
+  its cap checks (`rookieBillsByTeam`), as #293 already did for the user.
+  Ungated published rule — no band.
 - **Cap carryover (unused Room).** Added 2026-09-14 (Wave 3.8
   Packet 4, Matt SIGNED). Not in T/D/S/P. 2020 NFL-NFLPA CBA
   Article 13: unused Salary Cap Room from a League Year is added

@@ -23,6 +23,7 @@ import {
   ensureFaState, leadingOfferByAppeal, offerAppeal, placeUserBid, previewUserBid, resolveFaWave,
 } from "../core/offseason/freeAgency";
 import { teamOutlook } from "../core/frontOffice";
+import { FA_ROUNDS, openFaBidding, runFaWave, runFreeAgencyOpen } from "../core/offseason";
 import { GameState, Player } from "../core/types";
 import { bidPullNote, leadingOfferCell, lostBidReason } from "./faMarket";
 
@@ -155,6 +156,38 @@ function market(seed: number): { st: GameState; p: Player; jax: number } {
   assert.match(behind, new RegExp(`${st.teams[jax].abbr}'s \\$35\\.6M/yr \\(13 wins\\) still beats this`));
   assert.match(behind, /you need about \$\d+\.\d+M\/yr/);
   ok("bid dialog says team quality and guarantees count, and who leads");
+}
+
+
+// CPU clubs face the user's floor: no CPU bid, and so no CPU signing, below
+// 92% of the player's asking price.
+{
+  const st = newGame({ seed: 2026 });
+  runFreeAgencyOpen(st);
+  openFaBidding(st);
+  const floor = (p: Player) => askingPrice(st, { ...p, teamId: null }) * 0.92;
+  let raised = 0;
+  const check = () => {
+    for (const b of st.fa!.bids) {
+      if (b.teamId === st.userTeamId) continue;
+      const p = st.players.find((x) => x.id === b.playerId)!;
+      assert.ok(b.apy >= floor(p), `${st.teams[b.teamId].abbr} bid ${b.apy} on ${p.lastName}, below ${Math.round(floor(p))}`);
+      if (b.apy === Math.ceil(floor(p))) raised++;
+    }
+  };
+  check();
+  let signed = 0;
+  for (let r = 1; r <= FA_ROUNDS && !st.fa!.complete; r++) {
+    const out = runFaWave(st, r);
+    for (const s of out.signings) {
+      signed++;
+      assert.ok(s.apy >= floor(s.player), `${s.player.lastName} signed at ${s.apy}, below ${Math.round(floor(s.player))}`);
+    }
+    check();
+  }
+  assert.ok(signed > 50, `the market still clears (${signed} CPU signings)`);
+  assert.ok(raised > 0, "a bid under the floor is raised to it, not dropped");
+  ok("CPU free-agent bids are raised to the user's 92%-of-asking floor");
 }
 
 console.log("faMarket: all ok");
