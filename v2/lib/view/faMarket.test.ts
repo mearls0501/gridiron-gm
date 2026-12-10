@@ -166,11 +166,13 @@ function market(seed: number): { st: GameState; p: Player; jax: number } {
   runFreeAgencyOpen(st);
   openFaBidding(st);
   const floor = (p: Player) => askingPrice(st, { ...p, teamId: null }) * 0.92;
+  let raised = 0;
   const check = () => {
     for (const b of st.fa!.bids) {
       if (b.teamId === st.userTeamId) continue;
       const p = st.players.find((x) => x.id === b.playerId)!;
       assert.ok(b.apy >= floor(p), `${st.teams[b.teamId].abbr} bid ${b.apy} on ${p.lastName}, below ${Math.round(floor(p))}`);
+      if (b.apy === Math.ceil(floor(p))) raised++;
     }
   };
   check();
@@ -184,7 +186,8 @@ function market(seed: number): { st: GameState; p: Player; jax: number } {
     check();
   }
   assert.ok(signed > 50, `the market still clears (${signed} CPU signings)`);
-  ok("CPU free-agent bids respect the user's 92%-of-asking floor");
+  assert.ok(raised > 0, "a bid under the floor is raised to it, not dropped");
+  ok("CPU free-agent bids are raised to the user's 92%-of-asking floor");
 }
 
 console.log("faMarket: all ok");

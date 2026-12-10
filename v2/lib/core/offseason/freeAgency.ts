@@ -223,9 +223,10 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       const eagerness =
         1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.05 : -0.03) +
         (belowFloor ? 0.30 : 0);
-      const apy = negotiatedApy(state, teamId, player, priceMult * eagerness);
-      // The same floor the user's bid faces: below it he will not listen.
-      if (!meetsAskingFloor(state, player, apy)) continue;
+      // The same floor the user's bid faces: below it he will not listen, so
+      // a club that wants him comes up to it. The cap, rookie-hold and budget
+      // checks below then read the raised number.
+      const apy = atLeastAskingFloor(state, player, negotiatedApy(state, teamId, player, priceMult * eagerness));
       const years = contractYears(player, fo, posture);
       const probe = makeContract(rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
       const hit = capHit(probe);
@@ -441,6 +442,15 @@ export const FA_ASKING_FLOOR = 0.92;
  */
 export function meetsAskingFloor(state: GameState, p: Player, apy: number): boolean {
   return apy >= askingPrice(state, p) * FA_ASKING_FLOOR;
+}
+
+/**
+ * A CPU wave bid under the floor is raised to it (Matt, 2026-12-10), not
+ * dropped: skipping those bids cut CPU free-agency signings by about 40%.
+ * Whole dollars, rounded up, so the raised bid always meets the floor.
+ */
+export function atLeastAskingFloor(state: GameState, p: Player, apy: number): number {
+  return Math.max(apy, Math.ceil(askingPrice(state, p) * FA_ASKING_FLOOR));
 }
 
 /**
