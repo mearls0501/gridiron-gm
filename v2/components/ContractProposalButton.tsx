@@ -13,6 +13,7 @@ import {
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
 import { ContractFinancials } from "./ContractFinancials";
+import { ReviewIdentity } from "./ReviewIdentity";
 import { TagReview } from "./TagReview";
 import { Button } from "./ui";
 
@@ -71,6 +72,7 @@ export function ContractProposalButton({
   }
 
   const action = CONTRACT_PROPOSAL_ACTION[kind];
+  const subject = proposal ? state.players.find((p) => p.id === proposal.plan.playerId) ?? null : null;
   return (
     <>
       <Button size="sm" variant={variant} disabled={disabled || busy} title={title} onClick={open}>
@@ -84,6 +86,7 @@ export function ContractProposalButton({
           className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h overflow-y-auto space-y-4 text-left whitespace-normal"
         >
           <h2 id={titleId} className="font-semibold">Review {action.toLowerCase()} · {proposal.plan.name}</h2>
+          {subject && <ReviewIdentity state={state} player={subject} />}
           <p className="text-sm text-[var(--color-muted)]">
             {EXPLAIN[kind]}
             {kind === "restructure" && proposal.plan.ok && (

@@ -47,6 +47,7 @@ import { decodeSave, encodeSave } from ${lib("store/codec")};
 import { migrate } from ${lib("store/save")};
 import { planContractProposal, planFreeAgentOffer } from ${lib("view/contractProposal")};
 import { coachCandidates } from ${lib("view/coachComparison")};
+import { nameDisambiguator, overbidWarning } from ${lib("view/bidCheck")};
 
 const dir = process.argv[2];
 const meta: Record<string, unknown> = {};
@@ -164,6 +165,34 @@ function own(st: ReturnType<typeof newGame>) {
   save("fa", st);
 }
 
+// Free agency, wrong-row overbid (playtest 3, M3): a league-minimum free
+// agent renamed to share a full name with the priciest one, bid at 36× asking.
+{
+  const st = loaded(newGame({ seed: 1344531619 }));
+  runFreeAgencyOpen(st);
+  st.phase = "offseason-fa";
+  openFaBidding(st);
+  const pool = faPool(st).filter((p) => !p.retired && !p.prospect && p.teamId === null);
+  const star = pool.filter((p) => unique(st, p)).sort((a, b) => askingPrice(st, b) - askingPrice(st, a) || a.id - b.id)[0];
+  const cheap = pool.filter((p) => unique(st, p) && p.id !== star.id && p.pos !== star.pos && askingPrice(st, p) === LEAGUE_MINIMUM)
+    .sort((a, b) => a.id - b.id)[0];
+  cheap.firstName = star.firstName;
+  cheap.lastName = star.lastName;
+  const ask = askingPrice(st, cheap);
+  const apyM = Number((ask * 36 / 1e6).toFixed(2));
+  const plan = planFreeAgentOffer(st, cheap.id, 5, Math.round(apyM * 1e6));
+  if (!plan.ok) throw new Error("overbid fixture: " + plan.message);
+  const w = overbidWarning(st, cheap, 5, Math.round(apyM * 1e6));
+  if (!w) throw new Error("overbid fixture: no warning");
+  const tag = nameDisambiguator(st, cheap);
+  if (tag === nameDisambiguator(st, star)) throw new Error("overbid fixture: namesakes look alike");
+  meta.overbid = {
+    id: cheap.id, name: nameOf(cheap), tag, pos: cheap.pos, age: cheap.age, apyM, years: 5,
+    confirmLabel: w.confirmLabel, userTeamId: st.userTeamId,
+  };
+  save("overbid", st);
+}
+
 writeFileSync(join(dir, "expected.json"), JSON.stringify(meta, null, 2));
 `;
 const fixtureFile = join(dir, "fixtures.ts");
@@ -276,6 +305,18 @@ async function reviewCycle(what, opener, { expect, confirm, applied }) {
 
 const contractOf = (s, id) => s.players.find((p) => p.id === id)?.contract ?? null;
 
+/** PROPOSALS_SHOTS=dir: save the open dialog at 1440 and 390 wide. */
+const SHOTS = process.env.PROPOSALS_SHOTS;
+async function shoot(name) {
+  if (!SHOTS) return;
+  await dialog().screenshot({ path: join(SHOTS, `${name}-1440.png`) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(300);
+  await dialog().screenshot({ path: join(SHOTS, `${name}-390.png`) });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.waitForTimeout(300);
+}
+
 try {
   // ---- /finances: Offer, Meet asking, Restructure, Add void years ----------
   for (const [key, label, confirm, expect] of [
@@ -362,7 +403,7 @@ try {
     await inputs.nth(1).fill(String(m.apyM));
     const after = await reviewCycle(`/free-agency bid · ${m.name}`,
       () => r.getByRole("button", { name: "Offer", exact: true }).click(), {
-        expect: [/Review bid/, /not a signed contract/, /other outstanding bids hold/, /Cap room if every bid holds/],
+        expect: [/Review bid/, /not a signed contract/, /other outstanding bids hold/, /Cap room if every bid holds/, /Age \d+/, /asking \$/],
         confirm: "Confirm bid",
         applied: (s) => !!s.fa?.bids?.some((b) => b.teamId === m.userTeamId && b.playerId === m.id),
       });
@@ -371,6 +412,86 @@ try {
     assert.equal(bid.apy, Math.round(m.apyM * 1e6));
     assert.equal(after.players.find((p) => p.id === m.id).teamId, null, "a bid does not sign him");
     assert.ok(after.fa.bids.some((b) => b.playerId === m.otherId), "the other bid stands");
+  }
+
+  // ---- /free-agency bid at or near asking: identity, no overbid guard ------
+  if (SHOTS) {
+    const m = meta.fa;
+    await load("fa");
+    await visit("/free-agency");
+    await page.getByPlaceholder("Search free agents…").fill(m.name);
+    const r = row(m.name);
+    await r.getByRole("button", { name: "Revise", exact: true }).or(r.getByRole("button", { name: "Bid", exact: true })).click();
+    const inputs = r.locator('input[type="number"]');
+    await inputs.nth(0).fill(String(m.years));
+    await inputs.nth(1).fill(String(m.apyM));
+    await r.getByRole("button", { name: "Offer", exact: true }).click();
+    await dialog().waitFor();
+    assert.equal(await dialog().locator("[data-overbid-warning]").count(), 0, "no overbid warning at asking");
+    assert.ok(await dialog().getByRole("button", { name: "Confirm bid", exact: true }).isEnabled());
+    await shoot("fa-review-normal");
+    await dialog().getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog().waitFor({ state: "hidden" });
+  }
+
+  // ---- /free-agency wrong-row overbid: namesakes, warning, explicit yes ----
+  await load("overbid");
+  await visit("/free-agency");
+  {
+    const m = meta.overbid;
+    await page.getByPlaceholder("Search free agents…").fill(m.name);
+    assert.ok((await row(m.name).count()) >= 2, "both namesakes are listed");
+    const tags = await page.locator("[data-name-disambiguator]").allInnerTexts();
+    assert.ok(tags.includes(m.tag), `the list tells the namesakes apart (${tags.join(" | ")})`);
+    const r = row(m.name).filter({ hasText: m.tag });
+    assert.equal(await r.count(), 1, "the disambiguator picks one row");
+    await r.getByRole("button", { name: "Bid", exact: true }).click();
+    const inputs = r.locator('input[type="number"]');
+    await inputs.nth(0).fill(String(m.years));
+    await inputs.nth(1).fill(String(m.apyM));
+    const before = await settled();
+    const open = async () => {
+      await r.getByRole("button", { name: "Offer", exact: true }).click();
+      await dialog().waitFor();
+    };
+    await open();
+    const text = await dialog().innerText();
+    for (const re of [/Review bid/, new RegExp(`Age ${m.age}`), /Far above his asking price/, /36× asking/, /He is asking \$795K a year/,
+      /The market for a/, /also named/, new RegExp(`This offer is for the ${m.tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)]) {
+      assert.match(text, re, `overbid dialog shows ${re}`);
+    }
+    assert.doesNotMatch(text, /NaN|undefined/);
+    const identity = await dialog().locator("[data-review-identity]").innerText();
+    assert.match(identity, new RegExp(m.pos), "identity names the position");
+    const confirm = dialog().getByRole("button", { name: "Confirm bid", exact: true });
+    const yes = dialog().getByRole("checkbox", { name: m.confirmLabel });
+    assert.equal(await confirm.isDisabled(), true, "Confirm waits for the explicit yes");
+    assert.equal(await yes.isChecked(), false);
+    await shoot("fa-review-overbid");
+    await dialog().getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog().waitFor({ state: "hidden" });
+    await page.waitForTimeout(400);
+    assert.equal(await saved(), before, "overbid: Cancel left the save byte-identical");
+
+    await open();
+    assert.equal(await dialog().getByRole("checkbox").isChecked(), false, "the yes does not carry over a reopen");
+    await yes.check();
+    assert.equal(await confirm.isEnabled(), true, "ticking the yes enables Confirm");
+    await yes.uncheck();
+    assert.equal(await confirm.isDisabled(), true, "unticking disables it again");
+    await page.keyboard.press("Escape");
+    await dialog().waitFor({ state: "hidden" });
+    await page.waitForTimeout(400);
+    assert.equal(await saved(), before, "overbid: Escape left the save byte-identical");
+
+    await open();
+    await yes.check();
+    await confirm.click();
+    await dialog().waitFor({ state: "hidden" });
+    const after = await until((s) => !!s.fa?.bids?.some((b) => b.teamId === m.userTeamId && b.playerId === m.id), "overbid applied");
+    const bid = after.fa.bids.find((b) => b.teamId === m.userTeamId && b.playerId === m.id);
+    assert.equal(bid.apy, Math.round(m.apyM * 1e6), "the confirmed overpay is the bid placed");
+    ok(`/free-agency overbid · ${m.name}: namesakes told apart, warning shown, Confirm needs the explicit yes`);
   }
 
   // ---- /staff: compare, then replace in one step; fire; hire into vacancy ----

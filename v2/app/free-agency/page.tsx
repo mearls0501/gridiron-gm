@@ -34,6 +34,10 @@ import { adoptPlannedState } from "@/lib/view/rosterRepair";
 import { bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
 import type { LostBid } from "@/lib/core/offseason/freeAgency";
 import { capSpaceTone, rosterRoomTone } from "@/lib/view/tone";
+import {
+  duplicateNameIds, nameDisambiguator, namesakeNote, overbidWarning, rosterAfterOffer, rosterFillWarning,
+} from "@/lib/view/bidCheck";
+import { ReviewIdentity } from "@/components/ReviewIdentity";
 
 /**
  * The free agent market.
@@ -92,6 +96,8 @@ export default function FreeAgencyPage() {
     { plan: FreeAgentPlan; rev: number; playerId: number; name: string; years: number; apy: number } | null
   >(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
+  /** The explicit yes a far-above-asking offer needs (`overbidWarning`). */
+  const [overbidOk, setOverbidOk] = useState(false);
   useEffect(() => {
     if (review && !reviewDialog.current?.open) reviewDialog.current?.showModal();
   }, [review]);
@@ -162,6 +168,18 @@ export default function FreeAgencyPage() {
     .slice()
     .sort((a, b) => b.apy - a.apy || a.playerId - b.playerId)
     .slice(0, 16);
+  // Namesakes: about one player in five shares a full name (playtest 3, M3).
+  const poolDupes = duplicateNameIds(pool);
+  const boardDupes = duplicateNameIds(bidBoard.map((b) => playerById.get(b.playerId)).filter((p): p is Player => !!p));
+  const myDupes = duplicateNameIds(myBids.map((b) => playerById.get(b.playerId)).filter((p): p is Player => !!p));
+  const reviewPlayer = review ? playerById.get(review.playerId) ?? null : null;
+  const reviewOverbid = review?.plan.ok && reviewPlayer
+    ? overbidWarning(state, reviewPlayer, review.years, review.apy)
+    : null;
+  const reviewNamesake = reviewPlayer && reviewPlayer.teamId === null ? namesakeNote(state, reviewPlayer, pool) : null;
+  const reviewRosterFill = review?.plan.ok && !review.plan.rookieWarning
+    ? rosterFillWarning(state, rosterAfterOffer(state, review.playerId, review.plan.bidding), review.plan.roomAfter)
+    : null;
 
   /** Prefill the editor from this desk's read of the free agent. */
   function startOffer(p: Player, asking: number) {
@@ -190,17 +208,20 @@ export default function FreeAgencyPage() {
       return;
     }
     const apy = Math.round(apyM * 1_000_000);
+    setOverbidOk(false);
     setReview({ plan: planFreeAgentOffer(state, p.id, years, apy), rev, playerId: p.id, name: playerName(p), years, apy });
   }
 
   function closeReview() {
     reviewDialog.current?.close();
     setReview(null);
+    setOverbidOk(false);
   }
 
   function confirmReview() {
     const planned = review;
     if (!planned) return;
+    if (reviewOverbid && !overbidOk) return;
     closeReview();
     let adopted = false;
     apply((s) => {
@@ -342,6 +363,7 @@ export default function FreeAgencyPage() {
                 <Row key={b.playerId}>
                   <Cell align="left" className="font-medium">
                     <PlayerLink p={p} />
+                    {myDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
@@ -378,6 +400,7 @@ export default function FreeAgencyPage() {
                 <Row key={`${b.teamId}-${b.playerId}`}>
                   <Cell align="left" className="font-medium">
                     <PlayerLink p={p} />
+                    {boardDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
@@ -572,6 +595,7 @@ export default function FreeAgencyPage() {
                 <Row key={p.id} highlight={editing}>
                   <Cell align="left">
                     <PlayerLink p={p} className="font-medium" />
+                    {poolDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
@@ -677,6 +701,36 @@ export default function FreeAgencyPage() {
           <h2 id="fa-review-title" className="font-semibold">
             Review {review.plan.bidding ? "bid" : "signing"} · {review.name}
           </h2>
+          {reviewPlayer && (
+            <ReviewIdentity
+              state={state}
+              player={reviewPlayer}
+              extra={`asking ${formatMoney(askingPrice(state, reviewPlayer))}/yr`}
+            />
+          )}
+          {reviewNamesake && (
+            <p role="note" className="text-sm text-[var(--color-warning)]" data-namesake-note>{reviewNamesake}</p>
+          )}
+          {reviewOverbid && (
+            <div
+              role="alert"
+              data-overbid-warning
+              className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-bg)] p-3 space-y-2"
+            >
+              <p className="text-sm font-semibold text-[var(--color-warning)]">
+                Far above his asking price
+              </p>
+              <p className="text-sm text-[var(--color-text)]">{reviewOverbid.message}</p>
+              <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={overbidOk}
+                  onChange={(e) => setOverbidOk(e.target.checked)}
+                />
+                <span className="tnum">{reviewOverbid.confirmLabel}</span>
+              </label>
+            </div>
+          )}
           <p className="text-sm text-[var(--color-muted)]">
             {review.plan.bidding
               ? "A bid is not a signed contract. Rival clubs can answer it when the market advances; the deal below is what you sign if it holds."
@@ -706,6 +760,11 @@ export default function FreeAgencyPage() {
                   {review.plan.rookieWarning}
                 </p>
               )}
+              {reviewRosterFill && (
+                <p role="status" className="text-sm text-[var(--color-warning)]" data-roster-fill-warning>
+                  {reviewRosterFill}
+                </p>
+              )}
             </>
           ) : (
             <p role="status" className="text-sm text-[var(--color-bad)]">{review.plan.message}</p>
@@ -717,7 +776,8 @@ export default function FreeAgencyPage() {
             <Button onClick={closeReview}>Cancel</Button>
             <Button
               variant="primary"
-              disabled={review.rev !== rev || busy || !review.plan.ok}
+              disabled={review.rev !== rev || busy || !review.plan.ok || (!!reviewOverbid && !overbidOk)}
+              title={reviewOverbid && !overbidOk ? "Tick the box above to confirm this amount" : undefined}
               onClick={confirmReview}
             >
               {review.plan.bidding ? "Confirm bid" : "Confirm signing"}
@@ -726,5 +786,14 @@ export default function FreeAgencyPage() {
         </dialog>
       )}
     </div>
+  );
+}
+
+/** Disambiguator under a name another row in the same table shares. */
+function NameTag({ text }: { text: string }) {
+  return (
+    <span data-name-disambiguator className="block text-[11px] font-normal text-[var(--color-faint)] tnum whitespace-nowrap">
+      {text}
+    </span>
   );
 }
