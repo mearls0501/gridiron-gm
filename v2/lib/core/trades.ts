@@ -12,6 +12,9 @@ import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./
 import { askingPrice } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
 import { playerById, rosterMoved, teamPool } from "./rosterIndex";
+import { cpuQbPlan } from "./qbPlan";
+import { cpuVeteranView } from "./scouting";
+import { contractApy } from "./contractApy";
 
 /**
  * Trades.
@@ -611,7 +614,7 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
   const incoming = packageValue(state, offer.toTeamId, offer.give, posture);
   const outgoing = packageValue(state, offer.toTeamId, offer.get, posture);
   const legality = checkTrade(state, offer);
-  if (outgoing <= 0 && incoming <= 0) {
+  if (outgoing <= 0 && incoming <= 0 || takesPaidQbBehindStarter(state, offer.toTeamId, offer.give)) {
     return { accept: false, margin: 0, incoming, outgoing, legal: legality.ok, illegalReason: legality.reason };
   }
 
@@ -629,6 +632,26 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
     legal: legality.ok,
     illegalReason: legality.reason,
   };
+}
+
+/**
+ * A CPU club does not trade for a quarterback on more than backup money
+ * when he would not start, or would start only by releasing a paid one
+ * (`cpuQbPlan`). The user's club decides for itself.
+ */
+function wantsQbAtPrice(state: GameState, teamId: number, p: Player): boolean {
+  if (p.pos !== "QB" || teamId === state.userTeamId) return true;
+  const plan = cpuQbPlan(state, teamId, p, cpuVeteranView(state, teamId, p).ovr);
+  return !plan.moveOn && contractApy(p.contract) <= plan.ceiling;
+}
+
+function takesPaidQbBehindStarter(state: GameState, teamId: number, assets: TradeAsset[]): boolean {
+  for (const a of assets) {
+    if (a.kind !== "player") continue;
+    const p = playerById(state, a.playerId);
+    if (p && !wantsQbAtPrice(state, teamId, p)) return true;
+  }
+  return false;
 }
 
 function tradeableFrom(state: GameState, teamId: number, posture: Posture): Player[] {
@@ -765,7 +788,8 @@ export function proposeTrade(
   // the shop is often empty once free agency has stripped expiring deals.
   // Asking about a real body at a position of need is the phone call. The
   // buyer's own books (`myGain`) still have to like it.
-  let targets = tradeableFrom(state, toTeamId, theirs).filter((p) => wants.has(p.pos));
+  let targets = tradeableFrom(state, toTeamId, theirs)
+    .filter((p) => wants.has(p.pos) && wantsQbAtPrice(state, fromTeamId, p));
   if (targets.length === 0 && pool === "inquiry") {
     const asked = new Set<number>();
     for (const o of state.tradeOffers ?? []) {
@@ -783,6 +807,7 @@ export function proposeTrade(
     targets = teamRoster(state, toTeamId).filter((p) => {
       if (!p.contract || p.retired || p.prospect || !isActiveRoster(p)) return false;
       if (asked.has(p.id) || !holes.has(p.pos)) return false;
+      if (!wantsQbAtPrice(state, fromTeamId, p)) return false;
       return p.ovr >= REPLACEMENT_OVR;
     });
   }
