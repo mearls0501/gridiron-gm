@@ -336,7 +336,7 @@ export default function FrontOfficePage() {
               the part of that his career was on track to never reach — and it is the part your coaches can buy
               back. Nothing can take a player past his potential.
             </p>
-            <Table head={["", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}>
+            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}>
               {projects.slice(0, 18).map(({ p, room, locked }) => {
                 const on = focus.includes(p.id);
                 return (

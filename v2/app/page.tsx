@@ -9,8 +9,13 @@ import { PHASE_LABEL } from "@/components/Shell";
 import {
   Button, Card, Cell, Empty, OvrBadge, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark, cx, NewsText } from "@/components/ui";
 import {
-  capHit, computeRecords, formatMoney, irCount, recordString, rosterIssues,
+  capHit,
+  computeRecords,
+  irCount,
+  recordString,
+  rosterIssues,
 } from "@/lib/core/select";
+import { formatMoney, fmtSigned } from "@/lib/view/format";
 import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/season/engine";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { PhaseAction } from "@/components/PhaseAction";
@@ -50,6 +55,7 @@ import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
 import { Term } from "@/components/Term";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * The hub.
@@ -239,7 +245,7 @@ export default function Hub() {
           </ol>
           <p className="px-4 py-2.5 text-xs text-[var(--color-muted)] border-t border-[var(--color-line-soft)]">
             Skip any of it; nothing here blocks play. Stuck on a word? Tap any <span className="underline decoration-dotted underline-offset-2">dotted word</span> for a short definition, or open the{" "}
-            <Link href="/glossary" className="text-[var(--color-accent)] hover:underline">Glossary</Link>.
+            <Link href="/glossary" className="text-link">Glossary</Link>.
           </p>
         </Card>
       )}
@@ -263,7 +269,7 @@ export default function Hub() {
                   <Button
                     key={plan}
                     size="sm"
-                    variant={camp.userPlan === plan ? "primary" : "default"}
+                    pressed={camp.userPlan === plan}
                     onClick={() => apply((s) => { setUserPreseasonPlan(s, plan); return PRESEASON_PLAN_LABEL[plan]; })}
                   >
                     {PRESEASON_PLAN_LABEL[plan]}
@@ -321,7 +327,7 @@ export default function Hub() {
                     No head-coach moves this offseason.
                   </p>
                 ) : (
-                  <div className="max-h-[320px] overflow-y-auto">
+                  <div className="max-h-[320px] overflow-y-auto" tabIndex={0}>
                     <Table head={["Club", "Move", "Chair", "Coach"]}>
                       {rows.map((m, i) => (
                         <Row key={`${m.action}-${m.role}-${m.club}-${m.coach}-${i}`}>
@@ -711,7 +717,7 @@ export default function Hub() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={cap.dead > 0 ? `${formatMoney(cap.dead)} dead` : "no dead money"}
-          tone={cap.space < 0 ? "bad" : undefined}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat
           label="Roster"
@@ -721,8 +727,8 @@ export default function Hub() {
         />
         <Stat
           label="Point Diff"
-          value={`${rec.pf - rec.pa > 0 ? "+" : ""}${rec.pf - rec.pa}`}
-          tone={rec.pf - rec.pa >= 0 ? "good" : "bad"}
+          value={fmtSigned(rec.pf - rec.pa)}
+          tone={rec.pf - rec.pa > 0 ? "success" : rec.pf - rec.pa < 0 ? "danger" : "neutral"}
         />
       </div>
 
@@ -771,7 +777,7 @@ export default function Hub() {
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     {(state.phase === "regular" || state.phase === "playoffs") && (
                       <Link href="/play">
-                        <Button size="sm" variant="primary">Play the Game</Button>
+                        <Button size="sm">Play the Game</Button>
                       </Link>
                     )}
                     <Link href="/depth-chart">
@@ -791,7 +797,7 @@ export default function Hub() {
               </div>
             </div>
           ) : userSeasonGames.length > 0 ? (
-            <Table head={["Wk", "Opp", ""]}>
+            <Table head={["Wk", "Opp", "Result"]}>
               {userSeasonGames.slice(-8).map((r) => {
                 const opp = state.teams[r.opponentId];
                 return (
@@ -907,7 +913,7 @@ export default function Hub() {
           {state.log.length === 0 ? (
             <Empty title="Nothing has happened yet" />
           ) : (
-            <div className="max-h-[320px] overflow-y-auto divide-y divide-[var(--color-line-soft)]">
+            <div className="max-h-[320px] overflow-y-auto divide-y divide-[var(--color-line-soft)]" tabIndex={0}>
               {state.log.slice(-40).reverse().map((e, i) => (
                 <div key={i} className="px-4 py-2 flex items-start gap-2.5">
                   <span

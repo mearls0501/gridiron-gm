@@ -29,7 +29,7 @@ function L(label: string) {
 function reasonTone(r: HofReason): "good" | "accent" | "warn" | "default" {
   if (r.kind === "champion") return "good";
   if (r.kind === "award") return "accent";
-  if (r.kind === "leader") return "warn";
+  if (r.kind === "leader") return "default";
   return "default";
 }
 
@@ -73,10 +73,10 @@ export default function HistoryPage() {
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <Link href="/records" className="text-[var(--color-accent)] hover:underline">
+          <Link href="/records" className="text-link">
             Record Book
           </Link>
-          <Link href="/league" className="text-[var(--color-accent)] hover:underline">
+          <Link href="/league" className="text-link">
             League archive
           </Link>
         </div>
@@ -166,7 +166,7 @@ export default function HistoryPage() {
             title="No seasons in the books yet."
             hint="Finish a season to start the archive. Awards and leaders are taken from that year's history row — nothing is invented here."
             action={
-              <Link href="/" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to Hub
               </Link>
             }
@@ -192,7 +192,7 @@ export default function HistoryPage() {
                   <Cell align="left">
                     <Link
                       href={`/standings?season=${y.season}`}
-                      className="hover:text-[var(--color-accent)] transition-colors"
+                      className="hover:text-[var(--color-info)] transition-colors"
                     >
                       {y.season}
                     </Link>
@@ -215,7 +215,7 @@ export default function HistoryPage() {
                     {y.champion ? (
                       <Pill tone="good">Champion</Pill>
                     ) : y.runnerUp ? (
-                      <Pill tone="warn">Runner-up</Pill>
+                      <Pill tone="neutral">Runner-up</Pill>
                     ) : champ ? (
                       <span className="flex items-center gap-2 min-w-0">
                         <TeamMark team={champ} size={16} />
@@ -410,7 +410,6 @@ export default function HistoryPage() {
             </select>
           </label>
           <Button
-            variant="primary"
             size="sm"
             disabled={retireUsed || !retireId}
             onClick={() => {

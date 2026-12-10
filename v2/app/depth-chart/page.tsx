@@ -123,7 +123,6 @@ export default function DepthChartPage() {
         subtitle={`${team.city} ${team.name} — ${team.depthChartManual ? "your order at edited positions" : "auto-sorted by rating"}`}
         actions={
           <Button
-            variant="primary"
             size="sm"
             onClick={autoSort}
             title="Rank every position by overall rating, dropping injured players to the bottom"
@@ -140,13 +139,14 @@ export default function DepthChartPage() {
             <p>{DEPTH_CHART_HELP}</p>
           </Help>
           <div className="flex flex-wrap items-center gap-2">
-            <Pill tone="accent">Starter</Pill>
+            <span className="max-sm:hidden"><Pill tone="info">Starter</Pill></span>
+            <span className="sm:hidden inline-block w-2 h-2 rounded-full bg-[var(--color-info)]" aria-hidden />
             <span className="text-xs text-[var(--color-muted)]">
-              Highlighted rows are on the field for a normal snap.
+              Starters: highlighted rows are on the field for a normal snap.
             </span>
             {team.depthChartManual && (
               <>
-                <Pill tone="warn">Manual</Pill>
+                <Pill tone="neutral">Manual</Pill>
                 <span className="text-xs text-[var(--color-muted)]">
                   {team.depthChartManualAt && team.depthChartManualAt.length > 0
                     ? `Your order is kept at ${team.depthChartManualAt.join(", ")}. New players slot in by rating. Every other position still auto-sorts each week.`
@@ -180,7 +180,7 @@ export default function DepthChartPage() {
                 {players.length === 0 ? (
                   <Empty title={`No ${pos} on the roster`} hint="The simulation will borrow the best available body here." />
                 ) : (
-                  <Table head={["#", <span key="player" className="block text-left">Player</span>, "OVR", ""]}>
+                  <Table head={["#", "Player", "OVR", <span key="act" className="sr-only">Promote</span>]}>
                     {players.map((p, i) => (
                       <Row key={p.id} highlight={i < starters}>
                         {/* Reorder controls lead the row so a phone never clips them. */}
@@ -215,12 +215,18 @@ export default function DepthChartPage() {
                         <Cell align="left" className="w-full max-w-0">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <PlayerLink p={p} className="font-medium min-w-0" />
-                            {i < starters && <span className="shrink-0"><Pill tone="accent">ST</Pill></span>}
-                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="warn">Selected</Pill></span>}
+                            {i < starters && (
+                              // A phone keeps the name readable: a dot there, the word from sm up.
+                              <span className="shrink-0">
+                                <span className="sm:hidden inline-block w-2 h-2 rounded-full bg-[var(--color-info)]" title="Starter" role="img" aria-label="Starter" />
+                                <span className="max-sm:hidden"><Pill tone="info">Starter</Pill></span>
+                              </span>
+                            )}
+                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="neutral">Selected</Pill></span>}
                           </div>
                           {/* Injury on its own line: a pill beside the name crushed it to a few letters. */}
                           {p.injuryWeeks > 0 && (
-                            <div className="text-[11px] text-[var(--color-bad)] mt-0.5 whitespace-normal">
+                            <div className="text-[11px] text-[var(--color-warning)] mt-0.5 whitespace-normal">
                               {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
                             </div>
                           )}

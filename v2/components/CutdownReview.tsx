@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { useGame } from "@/lib/store/game";
-import { formatMoney } from "@/lib/core/select";
+import { formatMoney, fmtSignedMoney } from "@/lib/view/format";
 import { adoptPlannedState, type RosterRepairPlan } from "@/lib/view/rosterRepair";
 import { Button } from "./ui";
 import { Term } from "./Term";
@@ -68,7 +68,7 @@ export function CutdownReview({
       </ul>
       <p className="text-sm tnum">
         After: {plan.summary}. Cap space {formatMoney(plan.capBefore)} → {formatMoney(plan.capAfter)}
-        {capDelta !== 0 && ` (${capDelta > 0 ? "+" : ""}${formatMoney(capDelta)})`}.
+        {capDelta !== 0 && ` (${fmtSignedMoney(capDelta)})`}.
       </p>
       {!plan.compliant && (
         <p className="text-sm text-[var(--color-warn)]">

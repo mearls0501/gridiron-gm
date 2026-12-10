@@ -4,6 +4,7 @@ import { presentedOvr } from "../core/ratings";
 import { computeRecords, formatMoney, recordString } from "../core/select";
 import { expiringPlayers } from "../core/offseason/contracts";
 import { acquisitionText } from "./ledger";
+import { fmtSigned } from "./format";
 
 /**
  * Season evidence for the user's decisions. Pure: reads recorded observations
@@ -47,7 +48,7 @@ export interface DevelopmentOutcomesView {
   retention: string;
 }
 
-const signed = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
+const signed = (n: number) => fmtSigned(n);
 
 function rowView(state: GameState, season: number, r: DevelopmentReviewRow, p: Player | undefined): OutcomeRowView {
   const regular = r.regular

@@ -106,7 +106,7 @@ export function DecisionLedger({ state }: { state: GameState }) {
                     <Pill>Game</Pill>
                     <span className="min-w-0">{item.label}</span>
                     <span className="text-xs text-[var(--color-muted)]">{item.span} · scratches and depth bumps</span>
-                    <span className="ml-auto text-xs text-[var(--color-accent)]">
+                    <span className="ml-auto text-xs text-[var(--color-info)]">
                       {open.has(item.key) ? "Hide ▴" : `Show ${item.rows.length} ▾`}
                     </span>
                   </button>
@@ -137,7 +137,7 @@ function LedgerLine({ r, showSeason }: { r: LedgerRowView; showSeason: boolean }
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-muted)]">
         {showSeason && <span className="tnum">{r.campaign}</span>}
         <span>{r.when}</span>
-        <Pill tone={r.by === "You" ? "accent" : "warn"}>{r.by === "You" ? "You" : "Game"}</Pill>
+        <Pill tone={r.by === "You" ? "info" : "neutral"}>{r.by === "You" ? "You" : "Game"}</Pill>
         {r.cause && <span>{r.cause}</span>}
       </div>
       <p className="mt-1">{r.text}</p>
@@ -145,7 +145,7 @@ function LedgerLine({ r, showSeason }: { r: LedgerRowView; showSeason: boolean }
       {r.players.length > 0 && (
         <p className="mt-1 text-xs flex flex-wrap gap-x-3 gap-y-1">
           {r.players.map((p) => (
-            <Link key={p.id} href={`/player/${p.id}`} className="text-[var(--color-accent)] hover:underline">
+            <Link key={p.id} href={`/player/${p.id}`} className="text-link">
               {playerName(p)} →
             </Link>
           ))}

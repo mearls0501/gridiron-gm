@@ -1,5 +1,5 @@
 import { Contract, GameState } from "@/lib/core/types";
-import { formatMoney } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
 import { Cell, Row, Table } from "./ui";
 import { Term } from "./Term";
@@ -53,7 +53,7 @@ export function ContractFinancials({
           ({delta >= 0 ? "+" : "−"}{formatMoney(Math.abs(delta))})
         </span>
       </p>
-      <Table head={["", expiring ? "Current deal · expiring" : "Current deal", "After"]}>
+      <Table head={[<span key="term" className="sr-only">Term</span>, expiring ? "Current deal · expiring" : "Current deal", "After"]}>
         <Row>
           <Cell align="left">Years left</Cell>
           <Cell>{expiring ? 0 : a ? a.yearsRemaining : "—"}</Cell>

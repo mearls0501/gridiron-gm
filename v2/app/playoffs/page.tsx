@@ -94,7 +94,7 @@ export default function PlayoffsPage() {
               "truncate text-sm",
               won && "font-semibold",
               !g.played && "text-[var(--color-muted)]",
-              mine && "text-[var(--color-accent)]"
+              mine && "text-[var(--color-info)]"
             )}
           >
             {t.city} {t.name}
@@ -124,7 +124,7 @@ export default function PlayoffsPage() {
               ? "Neutral site"
               : `${state!.teams[g.homeId].abbr} hosts`}
           </span>
-          <span className="text-[11px] text-[var(--color-accent)]">
+          <span className="text-[11px] text-[var(--color-info)]">
             {g.played ? "Box score →" : isUser ? "Call plays →" : "Not played"}
           </span>
         </div>
@@ -203,7 +203,7 @@ export default function PlayoffsPage() {
             {ps.complete ? "Complete" : `${roundLabel(ps.round)} up next`}
           </p>
         </div>
-        <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+        <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
           Full schedule
         </Link>
       </div>
@@ -215,7 +215,7 @@ export default function PlayoffsPage() {
           <div className="flex flex-wrap items-center gap-4">
             <TeamMark team={champion} size={56} />
             <div className="min-w-0">
-              <div className="text-[11px] uppercase tracking-wider text-[var(--color-accent)]">
+              <div className="text-[11px] uppercase tracking-wider text-[var(--color-info)]">
                 {state.season} Champions
               </div>
               <div className="text-xl font-semibold truncate">

@@ -20,6 +20,7 @@ import {
   clockLabel, downDistance, driveBar, driveResultLabelFor, driveResultTone,
   formatVisiblePlay, playedResultLine, quarterLabel, spotLabel, visiblePlays, wentToOvertime,
 } from "@/lib/view/playByPlay";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * Play-the-Game: user-club offensive snaps only.
@@ -330,7 +331,7 @@ export default function PlayPage() {
                     <span className="text-sm font-medium">{choice.label}</span>
                     <span className="text-xs text-[var(--color-muted)] shrink-0">
                       sends{" "}
-                      <span className="font-semibold text-[var(--color-accent)]">{snapSendWord(resolved.call)}</span>
+                      <span className="font-semibold text-[var(--color-info)]">{snapSendWord(resolved.call)}</span>
                     </span>
                   </div>
                   <p className="text-xs text-[var(--color-muted)] mt-0.5">{resolved.because}</p>
@@ -342,8 +343,8 @@ export default function PlayPage() {
             Or call it yourself
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
-            <Button variant="primary" size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
+            <Button size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
+            <Button size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
             <Button size="lg" onClick={() => pick("auto", "Coach this snap")}>Coach this snap</Button>
             <span className="flex-1" />
             <Button variant="ghost" onClick={finish}>Let the coach finish</Button>
@@ -410,7 +411,7 @@ export default function PlayPage() {
       <div className="space-y-4 min-w-0">
       {view && view.drives.length > 0 && (
         <Card title="Drive Log" subtitle={`${view.drives.length} possessions`} padded={false}>
-          <div className="divide-y divide-[var(--color-line-soft)] max-h-56 overflow-y-auto">
+          <div className="divide-y divide-[var(--color-line-soft)] max-h-56 overflow-y-auto" tabIndex={0}>
             {view.drives.map((d) => {
               const t = state.teams[d.offenseId];
               const bar = driveBar(d);
@@ -424,7 +425,7 @@ export default function PlayPage() {
                     </span>
                     <span className="ml-auto flex items-center gap-2">
                       <span className="text-xs tnum text-[var(--color-muted)]">
-                        {d.plays} · {d.yards > 0 ? "+" : ""}{d.yards}
+                        {d.plays} · {fmtSigned(d.yards)}
                       </span>
                       <Pill tone={driveResultTone(d.result)}>{driveResultLabelFor(d, { plays: view.plays, drives: view.drives })}</Pill>
                     </span>
@@ -444,7 +445,7 @@ export default function PlayPage() {
 
       {view && shownPlays.length > 0 && (
         <Card title="Play by Play" subtitle={`${shownPlays.length} snaps`} padded={false}>
-          <div className="divide-y divide-[var(--color-line-soft)] max-h-80 lg:max-h-[30rem] overflow-y-auto">
+          <div className="divide-y divide-[var(--color-line-soft)] max-h-80 lg:max-h-[30rem] overflow-y-auto" tabIndex={0}>
             {shownPlays.map((row, i) => (
               <div
                 key={i}

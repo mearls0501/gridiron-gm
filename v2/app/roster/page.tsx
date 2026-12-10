@@ -10,10 +10,10 @@ import {
   capHit,
   capSavingsFromCut,
   deadMoney,
-  formatMoney,
   rosterIssues,
   teamRoster,
 } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { cutPlayer, cutRefusal } from "@/lib/core/offseason/contracts";
 import {
   resolvePreseasonClaims, submitWaiverClaim, userHasClaim, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
@@ -53,6 +53,8 @@ import {
   Table,
   Tabs,
 } from "@/components/ui";
+import { ROSTER_LIMIT } from "@/lib/core/types";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * The user's 53-man roster.
@@ -210,7 +212,7 @@ export default function RosterPage() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={`of ${formatMoney(cap.cap)}`}
-          tone={cap.space < 0 ? "bad" : "good"}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat label="Committed" value={formatMoney(cap.committed)} sub={`${cap.players} under contract`} />
         <Stat
@@ -267,7 +269,6 @@ export default function RosterPage() {
             {state.phase === "preseason" && wire.some(({ entry }) => userHasClaim(entry, state.userTeamId)) && (
               <Button
                 size="sm"
-                variant="primary"
                 title="Settle the waiver window now. The calendar does not move and nothing else is signed."
                 onClick={() => apply((s) => {
                   const result = resolvePreseasonClaims(s);
@@ -291,14 +292,14 @@ export default function RosterPage() {
               <>
                 <Button
                   size="sm"
-                  variant={showEntireWire ? "ghost" : "primary"}
+                  variant="ghost" pressed={!showEntireWire}
                   onClick={() => setShowEntireWire(false)}
                 >
                   Fits ({desk.featured.length})
                 </Button>
                 <Button
                   size="sm"
-                  variant={showEntireWire ? "primary" : "ghost"}
+                  variant="ghost" pressed={showEntireWire}
                   onClick={() => setShowEntireWire(true)}
                 >
                   Entire wire ({wire.length})
@@ -359,7 +360,6 @@ export default function RosterPage() {
                       ) : (
                         <Button
                           size="sm"
-                          variant="primary"
                           onClick={() => move((s) => submitWaiverClaim(s, p.id), `Claim submitted on ${playerName(p)}`)}
                         >
                           Claim
@@ -415,7 +415,7 @@ export default function RosterPage() {
           <RosterRepairButton
             mode="fill"
             label="Auto-fill roster"
-            variant="primary"
+            variant={active.length < ROSTER_LIMIT ? "primary" : "default"}
             title="Review 1-year league-minimum deals at positions you're short, up to the roster limit. Does not cut anyone."
           />
         }

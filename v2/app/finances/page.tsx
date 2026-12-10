@@ -6,9 +6,9 @@ import {
   capHit,
   capSavingsFromCut,
   deadMoney,
-  formatMoney,
   teamRoster,
 } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import {
   addVoidYearsPreview,
   extensionAskingApy,
@@ -35,6 +35,7 @@ import {
   Stat,
   Table,
 } from "@/components/ui";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * Contract office.
@@ -122,7 +123,7 @@ export default function FinancesPage() {
           label={<Term k="capSpace">Cap Space</Term>}
           value={formatMoney(cap.space)}
           sub={cap.space < 0 ? "Over the cap" : `${cap.players} players under contract`}
-          tone={cap.space < 0 ? "bad" : "good"}
+          tone={capSpaceTone(cap.space)}
         />
       </div>
 
@@ -271,7 +272,7 @@ export default function FinancesPage() {
                   <Cell className="text-[var(--color-muted)]">{formatMoney(proration(p))}</Cell>
                   <Cell>{p.contract?.yearsRemaining ?? 0}</Cell>
                   <Cell>{p.contract?.voidYears ?? 0}</Cell>
-                  <Cell className={cx(dead > 0 && "text-[var(--color-bad)]")}>{formatMoney(dead)}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}</Cell>
                   <Cell className={cx(savings > 0 ? "text-[var(--color-good)]" : savings < 0 && "text-[var(--color-bad)]")}>
                     {formatMoney(savings)}
                   </Cell>

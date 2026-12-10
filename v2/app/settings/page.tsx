@@ -190,7 +190,7 @@ export default function SettingsPage() {
         title="Help"
         subtitle="Plain definitions for the cap, contract, roster and draft terms the game uses."
       >
-        <Link href="/glossary" className="text-sm text-[var(--color-accent)] hover:underline" data-glossary-link>
+        <Link href="/glossary" className="text-sm text-[var(--color-info)] hover:underline" data-glossary-link>
           Open the glossary →
         </Link>
       </Card>
@@ -201,7 +201,7 @@ export default function SettingsPage() {
         subtitle="Saves live in this browser and write automatically after every action. Export a file to keep a backup or move devices."
       >
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => { exportSave(state); markGuideStep(state.id, "backup"); }}>
+          <Button onClick={() => { exportSave(state); markGuideStep(state.id, "backup"); }}>
             Export Save File
           </Button>
           <Button variant="ghost" onClick={() => router.push("/saves")}>
@@ -293,7 +293,6 @@ export default function SettingsPage() {
         </label>
         <div className="mt-2">
           <Button
-            variant="primary"
             disabled={reporting}
             onClick={() => {
               setReporting(true);
@@ -312,7 +311,7 @@ export default function SettingsPage() {
             href={BUG_REPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[var(--color-accent)] hover:underline"
+            className="text-link"
           >
             Then open a bug report on GitHub ↗
           </a>
@@ -325,10 +324,10 @@ export default function SettingsPage() {
       <Card title="Beta">
         <p className="text-sm">{PRIVACY_NOTE}</p>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link href={BETA_PAGE} className="text-[var(--color-accent)] hover:underline">
+          <Link href={BETA_PAGE} className="text-link">
             What&apos;s new and known issues
           </Link>
-          <Link href={PRIVACY_PAGE} className="text-[var(--color-accent)] hover:underline">
+          <Link href={PRIVACY_PAGE} className="text-link">
             Privacy
           </Link>
         </div>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { CoachPerson, CoachRole, Team } from "@/lib/core/types";
-import { formatMoney } from "@/lib/core/select";
+import { formatMoney, fmtDec, fmtSigned } from "@/lib/view/format";
 import { coachHireYears, coachSchemeFit, resolvedCoach } from "@/lib/view/coachComparison";
 import { Cell, Row, Table } from "./ui";
 
@@ -14,7 +14,7 @@ export interface CoachComparisonRow {
 }
 
 function signed(v: number): string {
-  return v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2);
+  return fmtSigned(v, 2);
 }
 
 /**
@@ -64,14 +64,14 @@ export function CoachComparison({
             <Cell>{p ? p.development : "—"}</Cell>
             <Cell>{p ? p.aggression : "—"}</Cell>
             {full && <Cell>{p ? signed(p.passBias) : "—"}</Cell>}
-            {full && <Cell>{p ? p.shadowTendency.toFixed(2) : "—"}</Cell>}
+            {full && <Cell>{p ? fmtDec(p.shadowTendency, 2) : "—"}</Cell>}
             <Cell>{p ? `${term} yr` : "—"}</Cell>
             <Cell>{p ? formatMoney(p.salary) : "—"}</Cell>
             <Cell>{p ? formatMoney(p.salary * term) : "—"}</Cell>
             <Cell className="whitespace-normal min-w-40 text-left">{coachSchemeFit(team, p, role)}</Cell>
             {full && <Cell>{signed(plays.passBias)}</Cell>}
             {full && <Cell>{Math.round(plays.aggression)}</Cell>}
-            {full && <Cell>{plays.shadowTendency.toFixed(2)}</Cell>}
+            {full && <Cell>{fmtDec(plays.shadowTendency, 2)}</Cell>}
             {hasAction && <Cell>{r.action}</Cell>}
           </Row>
         );

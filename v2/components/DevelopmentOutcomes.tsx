@@ -48,16 +48,17 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
       <div className="mb-4" data-season-decisions={decisions.length}>
         <h3 className="text-xs font-semibold mb-2">Decisions on record · {view.season} season</h3>
         {decisions.length === 0 ? (
-          <p className="text-xs text-[var(--color-muted)]">
-            No decisions are on record for this season. The ledger records moves from the build that added it; earlier seasons are not reconstructed.
-          </p>
+          <Empty
+            title="No decisions on record for this season."
+            hint="The ledger records moves from the build that added it; earlier seasons are not reconstructed."
+          />
         ) : (
           <ol className="space-y-2">
             {shownDecisions.map((d) => (
               <li key={d.key} className="border border-[var(--color-line-soft)] rounded-lg p-2.5 text-sm break-words">
                 <p className="text-xs text-[var(--color-muted)] flex flex-wrap items-center gap-2">
                   <span>{d.when}</span>
-                  <Pill tone={d.by === "You" ? "accent" : "warn"}>{d.by === "You" ? "You" : "Game"}</Pill>
+                  <Pill tone={d.by === "You" ? "info" : "neutral"}>{d.by === "You" ? "You" : "Game"}</Pill>
                   {d.cause && <span>{d.cause}</span>}
                 </p>
                 <p className="mt-1">{d.decision}</p>
@@ -72,7 +73,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
               {allDecisions ? "Show fewer decisions" : `Show all ${decisions.length} decisions`}
             </Button>
           )}
-          <Link href={`/history?season=${view.season}#ledger`} className="text-[var(--color-accent)]">
+          <Link href={`/history?season=${view.season}#ledger`} className="text-link">
             Full decision ledger →
           </Link>
         </div>
@@ -136,7 +137,7 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
 
       <div className="mt-3 text-xs text-[var(--color-muted)]">
         {view.retention}{" "}
-        <Link href="/finances" className="text-[var(--color-accent)]">Review retention costs →</Link>
+        <Link href="/finances" className="text-link">Review retention costs →</Link>
       </div>
     </Card>
   );

@@ -11,6 +11,7 @@ import { roundLabel } from "@/lib/core/season/playoffs";
 import {
   Card, Cell, Empty, Pill, Row, Stat, Table, Tabs, TeamMark, cx,
 } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * Schedule: the user's 18-week season on one tab, the full league slate by week
@@ -45,8 +46,8 @@ function sideFor(g: Game, teamId: number): Side {
   };
 }
 
-function outcomeTone(o: Side["outcome"]): "good" | "bad" | "warn" {
-  return o === "W" ? "good" : o === "L" ? "bad" : "warn";
+function outcomeTone(o: Side["outcome"]): "good" | "bad" | "neutral" {
+  return o === "W" ? "good" : o === "L" ? "bad" : "neutral";
 }
 
 /** Compact forecast for a schedule row; older saves have no conditions. */
@@ -150,7 +151,7 @@ export default function SchedulePage() {
             <Stat label="Points Against" value={rec.pa} />
             <Stat
               label="Point Diff"
-              value={`${rec.pf - rec.pa > 0 ? "+" : ""}${rec.pf - rec.pa}`}
+              value={fmtSigned(rec.pf - rec.pa)}
               tone={rec.pf - rec.pa > 0 ? "good" : rec.pf - rec.pa < 0 ? "bad" : undefined}
             />
           </div>
@@ -203,7 +204,7 @@ export default function SchedulePage() {
                       {g.played ? (
                         <Link
                           href={`/game/${g.id}`}
-                          className="text-xs text-[var(--color-accent)] hover:underline"
+                          className="text-xs text-[var(--color-info)] hover:underline"
                         >
                           Recap
                         </Link>
@@ -246,7 +247,7 @@ export default function SchedulePage() {
                         {g.played ? (
                           <Link
                             href={`/game/${g.id}`}
-                            className="text-xs text-[var(--color-accent)] hover:underline"
+                            className="text-xs text-[var(--color-info)] hover:underline"
                           >
                             Recap
                           </Link>
@@ -294,7 +295,7 @@ export default function SchedulePage() {
               {slate.length === 0 ? (
                 <Empty title="No games this week." />
               ) : (
-                <Table head={[L("Away"), "", L("Home"), "", "Status"]}>
+                <Table head={[L("Away"), <span key="as" className="sr-only">Away score</span>, L("Home"), <span key="hs" className="sr-only">Home score</span>, "Status"]}>
                   {slate.map((g) => {
                     const away = state.teams[g.awayId];
                     const home = state.teams[g.homeId];
@@ -329,7 +330,7 @@ export default function SchedulePage() {
                           {g.played ? (
                             <Link
                               href={`/game/${g.id}`}
-                              className="text-xs text-[var(--color-accent)] hover:underline"
+                              className="text-xs text-[var(--color-info)] hover:underline"
                             >
                               Final
                             </Link>

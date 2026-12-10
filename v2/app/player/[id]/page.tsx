@@ -18,7 +18,8 @@ import { draftYearLabel } from "@/lib/view/draftYear";
 import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectTesting } from "@/lib/view/scoutFog";
 import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
-import { capHit, deadMoney, formatMoney } from "@/lib/core/select";
+import { capHit, deadMoney } from "@/lib/core/select";
+import { formatMoney, fmtInt } from "@/lib/view/format";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
 import { askingPrice } from "@/lib/core/offseason/contracts";
 import {
@@ -74,25 +75,25 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         <>
           <Cell>{l.passCmp}/{l.passAtt}</Cell>
           <Cell>{l.passAtt > 0 ? cmpPct(l).toFixed(1) : "—"}</Cell>
-          <Cell className="font-semibold">{l.passYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.passYds)}</Cell>
           <Cell>{l.passTd}</Cell>
           <Cell>{l.passInt}</Cell>
           <Cell>{l.sacked}</Cell>
           <Cell>{l.passAtt > 0 ? passerRating(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.rushAtt}</Cell>
-          <Cell>{l.rushYds}</Cell>
+          <Cell>{fmtInt(l.rushYds)}</Cell>
         </>
       );
     case "rushing":
       return (
         <>
           <Cell>{l.rushAtt}</Cell>
-          <Cell className="font-semibold">{l.rushYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.rushYds)}</Cell>
           <Cell>{l.rushAtt > 0 ? ypc(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.rushTd}</Cell>
           <Cell>{l.fumbles}</Cell>
           <Cell>{l.rec}</Cell>
-          <Cell>{l.recYds}</Cell>
+          <Cell>{fmtInt(l.recYds)}</Cell>
           <Cell>{l.recTd}</Cell>
         </>
       );
@@ -101,7 +102,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         <>
           <Cell>{l.targets}</Cell>
           <Cell>{l.rec}</Cell>
-          <Cell className="font-semibold">{l.recYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.recYds)}</Cell>
           <Cell>{l.rec > 0 ? ypr(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.recTd}</Cell>
           <Cell>{l.fumbles}</Cell>
@@ -129,7 +130,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         </>
       );
     case "snaps":
-      return <Cell className="font-semibold">{l.snaps}</Cell>;
+      return <Cell className="font-semibold">{fmtInt(l.snaps)}</Cell>;
   }
 }
 
@@ -222,7 +223,7 @@ export default function PlayerPage() {
             title="No player with that id."
             hint="They may have retired out of the league, or the link came from a different franchise."
             action={
-              <Link href="/roster" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/roster" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to your roster
               </Link>
             }
@@ -286,7 +287,7 @@ export default function PlayerPage() {
           {ledgerRows > 0 && (
             <Link
               href={`/history?player=${p.id}#ledger`}
-              className="text-xs text-[var(--color-accent)] hover:underline"
+              className="text-xs text-[var(--color-info)] hover:underline"
               data-player-ledger-link
             >
               Decision ledger ({ledgerRows}) →
@@ -480,7 +481,7 @@ export default function PlayerPage() {
                   ))}
                 </ul>
               )}
-              <Link href="/draft" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/draft" className="text-xs text-[var(--color-info)] hover:underline">
                 Future classes
               </Link>
             </div>
@@ -494,7 +495,7 @@ export default function PlayerPage() {
                 <Stat label="Class" value={p.draftClassSeason == null ? "—" : draftYearLabel(p.draftClassSeason)} />
                 <Stat label="Scouting" value={`${Math.round(p.scouted)}%`} />
               </div>
-              <Link href="/draft" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/draft" className="text-xs text-[var(--color-info)] hover:underline">
                 Go to the draft board
               </Link>
             </div>
@@ -507,7 +508,7 @@ export default function PlayerPage() {
               <p className="text-xs text-[var(--color-muted)]">
                 Offers below roughly 92% of that number get turned down.
               </p>
-              <Link href="/free-agency" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/free-agency" className="text-xs text-[var(--color-info)] hover:underline">
                 Open free agency
               </Link>
             </div>
@@ -568,7 +569,7 @@ export default function PlayerPage() {
                 )}
               </div>
               {isUserPlayer && (
-                <Link href="/finances" className="text-xs text-[var(--color-accent)] hover:underline">
+                <Link href="/finances" className="text-xs text-[var(--color-info)] hover:underline">
                   See the whole cap sheet
                 </Link>
               )}

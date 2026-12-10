@@ -21,6 +21,7 @@ import {
   clockLabel, downDistance, driveBar, drivePlays, driveResultLabelFor, driveResultTone,
   formatVisiblePlay, quarterLabel, spotLabel, visiblePlays,
 } from "@/lib/view/playByPlay";
+import { fmtInt, fmtSigned } from "@/lib/view/format";
 
 /**
  * Full box score for a single game.
@@ -107,7 +108,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell>{s.passCmp}/{s.passAtt}</Cell>
-        <Cell className="font-semibold">{s.passYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.passYds)}</Cell>
         <Cell>{s.passTd}</Cell>
         <Cell>{s.passInt}</Cell>
         <Cell>{s.passLong > 0 ? s.passLong : "—"}</Cell>
@@ -125,7 +126,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell>{s.rushAtt}</Cell>
-        <Cell className="font-semibold">{s.rushYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.rushYds)}</Cell>
         <Cell>{ypc(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.rushTd}</Cell>
         <Cell>{s.rushLong > 0 ? s.rushLong : "—"}</Cell>
@@ -143,7 +144,7 @@ const GROUPS: Group[] = [
       <>
         <Cell>{s.targets}</Cell>
         <Cell>{s.rec}</Cell>
-        <Cell className="font-semibold">{s.recYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.recYds)}</Cell>
         <Cell>{ypr(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.recTd}</Cell>
         <Cell>{s.recLong > 0 ? s.recLong : "—"}</Cell>
@@ -201,7 +202,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell className="font-semibold">{s.punts}</Cell>
-        <Cell>{s.puntYds}</Cell>
+        <Cell>{fmtInt(s.puntYds)}</Cell>
         <Cell>{puntAverage(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.puntLong > 0 ? s.puntLong : "—"}</Cell>
         <Cell>{s.puntsInside20}</Cell>
@@ -220,12 +221,12 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell className="font-semibold">{s.kr}</Cell>
-        <Cell>{s.krYds}</Cell>
+        <Cell>{fmtInt(s.krYds)}</Cell>
         <Cell>{s.kr > 0 ? krAverage(asLine(s)).toFixed(1) : "—"}</Cell>
         <Cell>{s.krLong > 0 ? s.krLong : "—"}</Cell>
         <Cell>{s.krTd}</Cell>
         <Cell className="font-semibold">{s.pr}</Cell>
-        <Cell>{s.prYds}</Cell>
+        <Cell>{fmtInt(s.prYds)}</Cell>
         <Cell>{s.pr > 0 ? prAverage(asLine(s)).toFixed(1) : "—"}</Cell>
         <Cell>{s.prLong > 0 ? s.prLong : "—"}</Cell>
         <Cell>{s.prTd}</Cell>
@@ -325,7 +326,7 @@ export default function GamePage() {
             title="That game is not in this franchise."
             hint="Only the current season's games are kept in full. Older results live in the league history."
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to the schedule
               </Link>
             }
@@ -349,7 +350,7 @@ export default function GamePage() {
             title="This game has not been played yet."
             hint={`Scheduled for ${game.playoffRound ? roundLabel(game.playoffRound) : `week ${game.week}`}. Advance the season to play it.`}
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to the schedule
               </Link>
             }
@@ -405,7 +406,7 @@ export default function GamePage() {
             className={cx(
               "text-sm truncate",
               won && "font-semibold",
-              t.id === userTeamId && "text-[var(--color-accent)]"
+              t.id === userTeamId && "text-[var(--color-info)]"
             )}
           >
             {t.city} {t.name}
@@ -439,7 +440,7 @@ export default function GamePage() {
                   <span className="flex items-center gap-2 min-w-0">
                     <PosBadge pos={p.pos} />
                     <PlayerLink p={p} className="min-w-0" />
-                    {s.started && <Pill>ST</Pill>}
+                    {s.started && <Pill tone="info" title="Started the game">Starter</Pill>}
                     {s.twoPtAtt > 0 && (
                       <Pill tone={s.twoPtMade > 0 ? "good" : "default"}>
                         2PT {s.twoPtMade}/{s.twoPtAtt}
@@ -542,7 +543,7 @@ export default function GamePage() {
           >
             <div className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[var(--color-faint)] flex items-center gap-2">
               <TeamMark team={t} size={16} />
-              <span className={cx(t.id === userTeamId && "text-[var(--color-accent)]")}>{t.abbr}</span>
+              <span className={cx(t.id === userTeamId && "text-[var(--color-info)]")}>{t.abbr}</span>
               <span className="normal-case tracking-normal">{t.city} {t.name}</span>
             </div>
             <GroupTable grp={grp} rows={rows} />
@@ -562,7 +563,7 @@ export default function GamePage() {
             {game.playoffRound ? roundLabel(game.playoffRound) : `Week ${game.week}`} · Final
           </p>
         </div>
-        <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+        <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
           Full schedule
         </Link>
       </div>
@@ -645,7 +646,7 @@ export default function GamePage() {
       </div>
 
       <Card title="Team Stats" padded={false}>
-        <Table head={[L("Stat"), away.abbr, home.abbr]}>
+        <Table head={[L("Stat"), away.abbr, home.abbr]} widths={["100%", "7rem", "7rem"]} className="max-w-3xl">
           {COMPARISON.map((c) => {
             const diff = c.edge(box.away, box.home);
             return (
@@ -717,7 +718,7 @@ export default function GamePage() {
                 const row = (
                   <>
                     <div className="flex items-center gap-2 text-sm">
-                      <span className={cx("text-xs tnum w-6", selected ? "text-[var(--color-accent)]" : "text-[var(--color-faint)]")}>
+                      <span className={cx("text-xs tnum w-6", selected ? "text-[var(--color-info)]" : "text-[var(--color-faint)]")}>
                         {d.n}
                       </span>
                       <TeamMark team={t} size={18} />
@@ -727,7 +728,7 @@ export default function GamePage() {
                       </span>
                       <span className="ml-auto flex items-center gap-2">
                         <span className="text-xs tnum text-[var(--color-muted)]">
-                          {d.plays} play{d.plays === 1 ? "" : "s"} · {d.yards > 0 ? "+" : ""}{d.yards}
+                          {d.plays} play{d.plays === 1 ? "" : "s"} · {fmtSigned(d.yards)}
                         </span>
                         <Pill tone={tone}>{tag}</Pill>
                       </span>
@@ -791,6 +792,7 @@ export default function GamePage() {
           <div
             ref={pbpScroller}
             className="divide-y divide-[var(--color-line-soft)] max-h-[32rem] xl:max-h-[calc(100vh-14rem)] overflow-y-auto"
+            tabIndex={0}
           >
             {(box.drives ?? []).length > 0
               ? (box.drives ?? []).map((d) => {
@@ -812,7 +814,7 @@ export default function GamePage() {
                         className={cx(
                           "px-3 py-1.5 text-[11px] uppercase tracking-wider flex items-center gap-2",
                           on
-                            ? "text-[var(--color-accent)] bg-[var(--color-accent-dim)] shadow-[inset_3px_0_0_var(--color-accent)]"
+                            ? "text-[var(--color-info)] bg-[var(--color-accent-dim)] shadow-[inset_3px_0_0_var(--color-accent)]"
                             : "text-[var(--color-faint)] bg-[var(--color-surface-2)]",
                         )}
                       >

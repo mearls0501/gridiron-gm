@@ -12,6 +12,7 @@ import {
 } from "@/lib/core/season/standings";
 import { CONFERENCES, DIVISIONS, conferenceName, divisionName } from "@/lib/core/names";
 import { Card, Cell, Pill, Row, Table, Tabs, TeamMark, cx } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * Standings by division, conference (with the seven-seed playoff cut) and the
@@ -29,9 +30,11 @@ function pct(r: TeamRecord): string {
   return winPct(r).toFixed(3).replace(/^0/, "");
 }
 
+/** One set of column floors for all eight division tables, so the columns line up card to card. */
+const DIVISION_WIDTHS = ["100%", "2.5rem", "2.5rem", "2.5rem", "3.5rem", "3.25rem", "3.25rem", "3.5rem", "4.25rem", "4.25rem"];
+
 function diff(r: TeamRecord): string {
-  const d = r.pf - r.pa;
-  return d > 0 ? `+${d}` : `${d}`;
+  return fmtSigned(r.pf - r.pa);
 }
 
 function subRecord(w: number, l: number, t: number): string {
@@ -157,7 +160,7 @@ function StandingsBody() {
         <div className="grid gap-4 lg:grid-cols-2">
           {DIVISIONS.map((d) => (
             <Card key={d} title={divisionName(d)} padded={false}>
-              <Table head={fullHead} cols={fullCols}>
+              <Table head={fullHead} cols={fullCols} widths={DIVISION_WIDTHS}>
                 {divisionStandings(state, d, viewingSeason).map((r) => fullRow(r))}
               </Table>
             </Card>
@@ -171,7 +174,7 @@ function StandingsBody() {
             const rows = conferenceStandings(state, conf, viewingSeason);
             return (
               <Card key={conf} title={conferenceName(conf)} subtitle="Top seven seeds make the playoffs" padded={false}>
-                <Table head={[L("Team"), "Rec", "PCT", "PF", "PA", "DIFF", "CONF"]} cols={["key", "key", "key", "sm", "sm", "key", "sm"]}>
+                <Table head={[L("Team"), "Rec", "PCT", "PF", "PA", "DIFF", "CONF"]} cols={["key", "key", "key", "sm", "sm", "key", "sm"]} widths={["100%", "4.5rem", "3.5rem", "3.25rem", "3.25rem", "3.5rem", "4.25rem"]}>
                   {rows.map((r, i) => {
                     const node = (
                       <Row key={r.teamId} highlight={r.teamId === userId}>
