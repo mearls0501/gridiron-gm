@@ -16,7 +16,7 @@ import {
 import { formatMoney } from "@/lib/view/format";
 import { cutPlayer, cutRefusal } from "@/lib/core/offseason/contracts";
 import {
-  resolvePreseasonClaims, submitWaiverClaim, userHasClaim, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
+  resolvePreseasonClaims, submitWaiverClaim, userHasClaim, waiveToPracticeSquad, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
 } from "@/lib/core/waivers";
 import {
   visibleWaiverRows, waiverDesk, waiverDeskHiddenCopy,
@@ -166,7 +166,7 @@ export default function RosterPage() {
       if (!res.ok) return res.reason ?? "That player could not be released.";
       const t = s.teams[s.userTeamId];
       refreshUserDepthChart(s, t);
-      return `Waived ${name} — other clubs may claim him before this club can stash him`;
+      return `Waived ${name} — if no club claims him he becomes a free agent`;
     });
     setConfirmId(null);
   }
@@ -343,7 +343,7 @@ export default function RosterPage() {
                     <Cell>
                       {row.own ? (
                         <span className="text-xs text-[var(--color-muted)]">
-                          Your waive — if unclaimed, this club may stash him on the PS
+                          {row.entry.stash ? "Your waive — if unclaimed, he joins your PS" : "Your waive — if unclaimed, he becomes a free agent"}
                         </span>
                       ) : row.submitted ? (
                         <Button
@@ -381,8 +381,9 @@ export default function RosterPage() {
         >
           <p className="text-sm text-[var(--color-muted)]">
             Training camp may hold up to {clip.cap}. Release or Place on PS below — both
-            go to waivers first. If nobody claims him, this club may stash him on its
-            16-man practice squad. Start the Season still locks the active 53.
+            go to waivers first. If nobody claims him, Place on PS keeps him on your
+            16-man practice squad (his contract stays on your cap); a released player
+            becomes a free agent. Start the Season still locks the active 53.
             Hub Auto-fix is not required.
           </p>
         </Card>
@@ -565,9 +566,9 @@ export default function RosterPage() {
                               const live = s.players.find((x) => x.id === p.id);
                               const refused = live ? cutRefusal(s, live) : null;
                               if (refused) return { ok: false, reason: refused };
-                              const res = cutPlayer(s, p.id);
+                              const res = waiveToPracticeSquad(s, p.id);
                               return res.ok ? { ok: true } : { ok: false, reason: res.reason };
-                            }, `Waived ${playerName(p)} — if unclaimed he can land on this club's practice squad`)}
+                            }, `Waived ${playerName(p)} — if unclaimed he joins your practice squad`)}
                           >
                             Place on PS
                           </Button>

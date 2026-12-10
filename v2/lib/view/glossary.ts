@@ -171,7 +171,7 @@ export const GLOSSARY = {
     term: "Practice squad",
     group: "Roster",
     definition:
-      "Up to 16 extra players who practise with the club but do not count toward the 53 (they do count on the cap). A player you release who clears waivers can be stashed here.",
+      "Up to 16 extra players who practise with the club but do not count toward the 53 (they do count on the cap). Place on PS waives a player; if no club claims him, he lands here on his current contract. A player you release is not stashed here: if unclaimed he becomes a free agent.",
     aliases: ["PS"],
   },
   elevation: {
@@ -206,7 +206,7 @@ export const GLOSSARY = {
     term: "Waivers",
     group: "Roster",
     definition:
-      "Every cut goes on waivers first. The club with the worst record claims first, with no bids, and takes on the rest of his salary but not his bonus; if nobody claims him he can join his old club's practice squad or become a free agent.",
+      "Every cut goes on waivers first. The club with the worst record claims first, with no bids, and takes on the rest of his salary but not his bonus; if nobody claims him he becomes a free agent, unless his club waived him to keep him on its practice squad (Place on PS).",
     aliases: ["waiver wire", "claim", "waiver claim"],
   },
 

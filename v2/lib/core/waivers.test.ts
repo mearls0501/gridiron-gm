@@ -18,7 +18,7 @@ import { LEAGUE_MINIMUM, Player, PRACTICE_SQUAD_LIMIT, ROSTER_LIMIT } from "./ty
 import { startRegularSeason } from "./season/engine";
 import { enterCampAfterDraft, enterDraft, finalizeOffseason, simEntireDraft } from "./offseason";
 import {
-  resolvePreseasonClaims, resolveWaivers, settleWaivers, submitWaiverClaim, waiverPriority, waiverWire, withdrawWaiverClaim,
+  resolvePreseasonClaims, resolveWaivers, settleWaivers, submitWaiverClaim, waiveToPracticeSquad, waiverPriority, waiverWire, withdrawWaiverClaim,
 } from "./waivers";
 
 function clubPlayers(st: ReturnType<typeof newGame>, teamId: number) {
@@ -84,13 +84,14 @@ function makeUnclaimable(p: Player): void {
   assert.equal(practiceSquadCount(st, st.userTeamId), 0);
 }
 
-// Unclaimed at window close: original club stashes to PS if under 16.
+// Unclaimed at window close: the user's Place on PS stashes him if under 16.
 {
   const st = newGame({ seed: 3 });
   const p = weakest(st, st.userTeamId);
   makeUnclaimable(p);
-  const cut = cutPlayer(st, p.id);
+  const cut = waiveToPracticeSquad(st, p.id);
   assert.equal(cut.ok, true);
+  assert.equal(st.waivers?.find((w) => w.playerId === p.id)?.stash, true);
   resolveWaivers(st);
   assert.equal(isOnWaivers(st, p.id), false);
   assert.equal(p.status, "ps", `unclaimed stash; landed team=${p.teamId} status=${p.status}`);
@@ -98,6 +99,33 @@ function makeUnclaimable(p: Player): void {
   assert.ok(p.contract);
   assert.equal(practiceSquadCount(st, st.userTeamId), 1);
   assert.equal(st.waivers, undefined);
+}
+
+// Playtest 3 m2: a player the user releases is not stashed back on his
+// practice squad at full salary. Unclaimed, he is a free agent.
+{
+  const st = newGame({ seed: 3 });
+  const p = weakest(st, st.userTeamId);
+  makeUnclaimable(p);
+  assert.equal(cutPlayer(st, p.id).ok, true);
+  assert.equal(st.waivers?.find((w) => w.playerId === p.id)?.stash, undefined);
+  resolveWaivers(st);
+  assert.equal(isOnWaivers(st, p.id), false);
+  assert.equal(p.teamId, null, "released and unclaimed: a free agent");
+  assert.equal(p.contract, null);
+  assert.equal(practiceSquadCount(st, st.userTeamId), 0);
+}
+
+// CPU clubs still stash their own unclaimed cuts (waiver-clearing design, unchanged).
+{
+  const st = newGame({ seed: 3 });
+  const cpu = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+  const p = weakest(st, cpu);
+  makeUnclaimable(p);
+  assert.equal(cutPlayer(st, p.id).ok, true);
+  resolveWaivers(st);
+  assert.equal(p.status, "ps", `CPU stash; landed team=${p.teamId} status=${p.status}`);
+  assert.equal(p.teamId, cpu);
 }
 
 // Claim moves him to the claiming club's 53 with base and guarantee; the bonus
@@ -194,8 +222,9 @@ function makeUnclaimable(p: Player): void {
   assert.deepEqual(user.contract!.baseSalary, kept!.baseSalary);
 }
 
-// Cutdown extras go to waivers, not straight to PS or FA. Resolve stashes
-// unclaimed leftovers. Active 53 stays locked.
+// Cutdown extras go to waivers, not straight to PS or FA. Resolve sends the
+// user's unclaimed leftovers to free agency, not his PS (playtest 3 m2).
+// Active 53 stays locked.
 {
   const st = newGame({ seed: 8 });
   st.phase = "offseason-final";
@@ -220,7 +249,8 @@ function makeUnclaimable(p: Player): void {
   }
   resolveWaivers(st);
   assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
-  assert.equal(practiceSquadCount(st, st.userTeamId), 5);
+  assert.equal(practiceSquadCount(st, st.userTeamId), 0, "released extras are not stashed on his PS");
+  for (const w of waived) assert.ok(freeAgents(st).some((x) => x.id === w.playerId), "unclaimed: a free agent");
   st.rngState = rng.state;
 }
 
@@ -230,7 +260,7 @@ function makeUnclaimable(p: Player): void {
   st.phase = "preseason";
   const p = weakest(st, st.userTeamId);
   makeUnclaimable(p);
-  assert.equal(cutPlayer(st, p.id).ok, true);
+  assert.equal(waiveToPracticeSquad(st, p.id).ok, true);
   startRegularSeason(st);
   assert.equal(p.status, "ps");
   assert.equal(p.teamId, st.userTeamId);

@@ -93,19 +93,22 @@ function plantPs(st: GameState, n: number): number[] {
   assert.ok(plan.changes.every((c) => /cap hit|waivers|IR|practice squad|Rewrite/.test(c)));
   assert.equal(rosterCount(plan.state, uid), ROSTER_LIMIT);
   assert.equal(plan.capBefore, teamCap(st, uid).space);
-  assert.equal(plan.capAfter, teamCap(plan.state, uid).space);
-  assert.ok(plan.capAfter < plan.capBefore, "signings cost room, and the plan says how much");
+  // The after figure is the season-start room (playtest 3 M1), not the camp meter.
+  assert.ok(plan.seasonStart, "a cutdown plan reads the season-start door");
+  assert.equal(plan.capAfter, plan.seasonStart!.space);
+  assert.equal(plan.seasonStart!.block, null);
   assert.ok(plan.compliant);
   const again = planRosterRepair(st, "cutdown");
   assert.deepEqual(again.changes, plan.changes, "asking twice gives the same plan");
   ok("illegal roster: a reviewable plan with moves and cap effect; planning changes nothing");
 
-  // Declined: the hub advance does not cut or sign. He stops at the
-  // preseason door with the reason.
+  // Declined: the hub advance does not cut or sign. A short roster cannot
+  // start the season, so camp does not close: he stays where he can still
+  // fix it, with the reason (playtest 3 M1: never a preseason he cannot leave).
   const declined = structuredClone(st);
   const msg = advanceHubOffseason(declined);
-  assert.equal(declined.phase, "preseason", "a short roster stops at the preseason door");
-  assert.match(msg, /Fix your roster/);
+  assert.equal(declined.phase, "offseason-final", "a short roster stays in camp");
+  assert.match(msg, /Season not started\. Fix your roster/);
   assert.deepEqual(activeIds(declined), activeIds(st), "no cut or signing without Apply");
   assert.ok(!(declined.ledger ?? []).some((e) => e.c === "cutdown"), "no game cutdown rows");
   ok("declined plan: Start the Season makes no move for him and says why it stopped");
@@ -117,6 +120,7 @@ function plantPs(st: GameState, n: number): number[] {
   advanceHubOffseason(st);
   assert.equal(st.phase, "regular", "applied plan: one click to Week 1");
   assert.equal(st.week, 1);
+  assert.equal(teamCap(st, uid).space, plan.capAfter, "the season starts on the room the plan showed");
   assert.deepEqual(activeIds(st), planned, "the cutdown does not touch the applied 53");
   ok("applied plan equals the plan, and Start the Season keeps it");
 }
