@@ -48,9 +48,10 @@ export function DevelopmentOutcomes({ state, season, pending }: { state: GameSta
       <div className="mb-4" data-season-decisions={decisions.length}>
         <h3 className="text-xs font-semibold mb-2">Decisions on record · {view.season} season</h3>
         {decisions.length === 0 ? (
-          <p className="text-xs text-[var(--color-muted)]">
-            No decisions are on record for this season. The ledger records moves from the build that added it; earlier seasons are not reconstructed.
-          </p>
+          <Empty
+            title="No decisions on record for this season."
+            hint="The ledger records moves from the build that added it; earlier seasons are not reconstructed."
+          />
         ) : (
           <ol className="space-y-2">
             {shownDecisions.map((d) => (
