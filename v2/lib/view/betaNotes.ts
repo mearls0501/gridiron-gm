@@ -157,6 +157,10 @@ export const WHATS_NEW: BetaItem[] = [
     title: "A cleaner, more readable look",
     detail: "One button style per screen, colours that mean the same thing everywhere, consistent tables and numbers, and text that meets contrast guidelines in every view.",
   },
+  {
+    title: "Quarterbacks paid for the job",
+    detail: "Computer clubs now pay a quarterback for the role he would have. A backup gets backup money, and a club that signs a better starter moves on from the old one instead of paying both.",
+  },
 ];
 
 export interface KnownIssue {
@@ -166,11 +170,6 @@ export interface KnownIssue {
 }
 
 export const KNOWN_ISSUES: KnownIssue[] = [
-  // Being fixed.
-  {
-    status: "fixing",
-    text: "Computer clubs sometimes pay a backup quarterback starter money, so a few clubs carry two very expensive quarterbacks.",
-  },
   // Known, not yet scheduled.
   {
     status: "known",
