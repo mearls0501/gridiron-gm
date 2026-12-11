@@ -145,6 +145,18 @@ export const WHATS_NEW: BetaItem[] = [
     title: "Tighter CPU cap and free agency",
     detail: "Computer clubs keep room for their draft class, follow the offseason top-51 cap rule, and bid at least 92% of a free agent's asking price. Coaching chairs refill when a general manager changes jobs, new coach hires sign the role's full term, retirement charges the guaranteed salary he walks away from, and a restructure no longer inflates a player's value.",
   },
+  {
+    title: "A cutdown that adds up",
+    detail: "The preseason cutdown review shows your cap room now and when the season starts, counting every contract, dead money and the practice squad. If the plan can't start the season it says so before you apply, and tells you what to do next. Releasing a player now sends him to free agency; use Place on Practice Squad to keep him.",
+  },
+  {
+    title: "Safer free-agent bids",
+    detail: "Every contract review names the player with his position, rating, age and club. Players who share a name are told apart in lists. A bid far above the asking price asks you to confirm the amount first.",
+  },
+  {
+    title: "A cleaner, more readable look",
+    detail: "One button style per screen, colours that mean the same thing everywhere, consistent tables and numbers, and text that meets contrast guidelines in every view.",
+  },
 ];
 
 export interface KnownIssue {
@@ -154,10 +166,43 @@ export interface KnownIssue {
 }
 
 export const KNOWN_ISSUES: KnownIssue[] = [
+  // Being fixed.
+  {
+    status: "fixing",
+    text: "Computer clubs sometimes pay a backup quarterback starter money, so a few clubs carry two very expensive quarterbacks.",
+  },
   // Known, not yet scheduled.
   {
     status: "known",
     text: "Some generated player names match real professional players.",
+  },
+  {
+    status: "known",
+    text: "Auto-fix and the cutdown plan can leave a lopsided roster, such as too many quarterbacks. Check the plan before you apply it.",
+  },
+  {
+    status: "known",
+    text: "Quarterbacks can still slide well past their consensus rank on draft day.",
+  },
+  {
+    status: "known",
+    text: "Late in a back-loaded contract the yearly cap charge can run very high, and a rare retirement can leave a computer club with very large dead money.",
+  },
+  {
+    status: "known",
+    text: "Computer clubs keep their unclaimed cuts on the practice squad at full salary, and the free-agent pool grows large in long careers.",
+  },
+  {
+    status: "known",
+    text: "The decision ledger can show a player as no longer on file, and it labels traded picks a year earlier than the trade screen. League-year labels differ between some screens.",
+  },
+  {
+    status: "known",
+    text: "The in-season free-agent refusal message can quote a slightly higher minimum than the offer actually needs.",
+  },
+  {
+    status: "known",
+    text: "In a second, read-only tab, Play Week looks enabled but does nothing.",
   },
 ];
 
