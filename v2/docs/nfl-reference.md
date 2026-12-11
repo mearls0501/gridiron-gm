@@ -566,6 +566,15 @@ Clubs carrying **two** QBs at or above a share, per league year:
 The highest QB APY share each year runs 17.9–24.5% at signing (Burrow
 2023, 24.5%); against the current cap §4's top-five mean is 20.1%.
 
+**Path-2 population base (added 2026-12-11, for the §2.7 burn-in row).**
+Same §2.7 datasets and start-week rule (led his club in REG pass attempts
+that week, ≥ 8 attempts). Of the 117 QBs drafted 2010–2019, **43 (36.8%)**
+had a season in career years 1–3 with ≥ 9 start-weeks; §2.7's population is
+35 of 116 (30.2%), so 35 of those 43 (81%) had a bottom-third season. The
+§2.7 event rate 4/35 = 11.4% has a 95% Clopper–Pearson interval of
+**3.2–26.7%**. The burn-in band's ceiling of 22 is not from this data: it was
+set from sim panels (about 15–16.5% ± 3.3) on 2026-12-05.
+
 What the sim reads (`lib/core/qbPlan.ts`, Matt to sign): a CPU club pays a
 QB who will not start at most **3.9%** of the cap (QB2 95th percentile), and a
 QB paid above that is on a starter's deal. The harness check is "clubs with
