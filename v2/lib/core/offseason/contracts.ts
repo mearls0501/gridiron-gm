@@ -14,6 +14,7 @@ import {
 } from "../select";
 import { resolveDemand } from "../psychology";
 import { THIN_QB2_OVR } from "../qbRoom";
+import { cpuQbPlan } from "../qbPlan";
 import { clearRosterSlot, placeOnPs } from "../rosterStatus";
 import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
@@ -369,6 +370,10 @@ export function runCpuFranchiseTags(
         continue;
       }
       topCandidate = false;
+      // Not a second starter's tender: a backup QB is not tagged, and a
+      // better one is re-signed (and the paid incumbent released) instead.
+      const plan = cpuQbPlan(state, t.id, p, p.ovr);
+      if (tender > plan.ceiling || plan.moveOn) continue;
       if (!tenderFitsHeadroom(state, t.id, tender)) continue;
       if (!surplusExceedsTender(state, t.id, p, tender)) continue;
       if (applyFranchiseTag(state, t.id, p.id, rng).ok) break;
@@ -512,6 +517,9 @@ export function runCpuFifthYearOptions(state: GameState): void {
     );
     for (const p of ranked) {
       if (evaluate(state, t.id, p, posture, POSITION_VALUE[p.pos]) <= 0) continue;
+      // A first-round QB sitting behind a paid starter: the option is a
+      // starter's tender, and a backup's is declined.
+      if (fifthYearOptionSalary(state, p) > cpuQbPlan(state, t.id, p, p.ovr).ceiling) continue;
       applyFifthYearOption(state, t.id, p.id);
     }
   }
@@ -1291,6 +1299,9 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
 
     // Clubs pay a premium to keep their own — that is what "loyalty" buys.
     const apy = negotiatedApy(state, teamId, p, 0.94 + fo.loyalty * 0.12);
+    // A quarterback behind a paid starter is kept only at backup money.
+    const plan = cpuQbPlan(state, teamId, p, p.ovr);
+    if (apy > plan.ceiling) continue;
     const yrs = suggestedYears(p);
     const probe = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
     const hit = capHit(probe);
@@ -1330,6 +1341,8 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
     rosterMoved(state);
     p.contract = probe;
     kept.push(p);
+    // Kept as the starter: the paid one he replaces is released, not paid too.
+    if (plan.moveOn) cutPlayer(state, plan.moveOn.id);
   }
   return kept;
 }
@@ -1401,6 +1414,12 @@ function bestAffordable(
     if (respectMax && pos === null && userSpareSpecialist(state, teamId, p.pos)) continue;
     if (best && p.ovr <= best.ovr) continue;
     if (trueAskingPrice(state, p) > budget) continue;
+    // A CPU club does not fill its QB room with a starter's price, nor
+    // replace a paid starter from the camp street (that is free agency's job).
+    if (teamId !== state.userTeamId && p.pos === "QB") {
+      const plan = cpuQbPlan(state, teamId, p, p.ovr);
+      if (plan.moveOn || trueAskingPrice(state, p) > plan.ceiling) continue;
+    }
     best = p;
   }
   return best;
@@ -2238,6 +2257,10 @@ export function spendToFloor(state: GameState, teamId: number, rng: Rng): void {
       if (gain <= 1 || gain <= bestGain) continue;
 
       const apy = negotiatedApy(state, teamId, fa, overpay);
+      // No second starter's deal at QB (`cpuQbPlan`). The paid incumbent he
+      // would replace is not the cheapest man in the room, so pass.
+      const plan = cpuQbPlan(state, teamId, fa, fa.ovr);
+      if (apy > plan.ceiling || plan.moveOn) continue;
       const yrs = suggestedYears(fa);
       const probe = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
       // The upgrade has to fit once the outgoing player's hit comes off.
@@ -2401,6 +2424,9 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
       if (gain <= bestGain) continue;
 
       const apy = negotiatedApy(state, teamId, fa, 1);
+      // Same rule at QB: a backup's price behind a paid starter.
+      const plan = cpuQbPlan(state, teamId, fa, fa.ovr);
+      if (apy > plan.ceiling || plan.moveOn) continue;
       const yrs = suggestedYears(fa);
       const probe = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
       // Has to fit once the outgoing man's hit comes off and his dead money on.
@@ -2445,6 +2471,10 @@ function extendOwnPlayer(
     const gap = market - annualCapHit(p.contract);
     if (gap <= LEAGUE_MINIMUM || gap <= bestGap) continue;
     if (gap > space) continue;
+    // A backup QB is not extended to a starter's money, and a better one is
+    // not extended here while the club still pays the starter he would replace.
+    const plan = cpuQbPlan(state, teamId, p, p.ovr);
+    if (market > plan.ceiling || plan.moveOn) continue;
     target = p;
     bestGap = gap;
   }

@@ -7,6 +7,9 @@ import { evaluate, teamOutlook, TeamOutlook } from "./frontOffice";
 import { POSITION_VALUE } from "./ratings";
 import { cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
 import { rosterMoved } from "./rosterIndex";
+import { cpuQbPlan } from "./qbPlan";
+import { cpuVeteranView } from "./scouting";
+import { contractApy } from "./contractApy";
 
 const TIME = typeof process !== "undefined" && process.env.WAIVER_TIME === "1";
 let resolvePass = 0;
@@ -185,6 +188,12 @@ function worseSurplus(state: GameState, idx: WaiverIdx, teamId: number, incoming
 }
 
 function cpuWants(state: GameState, idx: WaiverIdx, teamId: number, p: Player): boolean {
+  // A claim takes on his base. Behind a paid starter a quarterback is a
+  // backup, and a backup's claim is backup money (`cpuQbPlan`).
+  if (p.pos === "QB") {
+    const plan = cpuQbPlan(state, teamId, p, cpuVeteranView(state, teamId, p).ovr);
+    if (plan.moveOn || contractApy(p.contract) > plan.ceiling) return false;
+  }
   const hold = rosterLimit(state.phase);
   const bag = idx.bags[teamId];
   if (rosterN(bag) < hold) {

@@ -534,6 +534,52 @@ Sim at `6ce0422`, seeds 6–10, under the same rule: **2.18** per QB (round 1
 starts after a move. An earlier "about 8.8" figure counted every transaction
 leg and same-club returns; it is not comparable.
 
+### 2.7d What a club pays its second quarterback — OTC contracts (2026-12-10)
+
+Added for playtest 3 M2 (CPU clubs paying two starters). Source:
+[nflverse `historical_contracts`](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet),
+which is Over The Cap's contract table (`apy_cap_pct` is OTC's APY over the
+cap of the signing year; nflverse timestamp 2026-12-10 02:14 EST).
+
+Computation, 2015–2025 (11 league years, 32 clubs = 352 club-seasons). For
+each QB, his club in year Y is the `season_history` row for Y with a cap
+number above zero. His deal in Y is the latest `year_signed ≤ Y` whose term
+covers Y. On each club-season the QBs are ranked by that deal's
+`apy_cap_pct`; the second is the club's **QB2**. 350 club-seasons have one.
+
+| | share of the cap (APY) |
+|---|---:|
+| QB2 median | **1.0%** |
+| QB2 75th percentile | 1.8% |
+| QB2 90th percentile | 2.8% |
+| QB2 95th percentile | **3.9%** |
+| QB2 maximum (2022 Rams, Mayfield on his Browns fifth-year option) | 7.4% |
+
+Clubs carrying **two** QBs at or above a share, per league year:
+
+| threshold | club-seasons in 352 | per league year |
+|---|---:|---:|
+| ≥ 12% | 0 | 0 |
+| ≥ 8% | **0** | 0 |
+| ≥ 5% | 3 (2017 MIA Tannehill + Cutler, 2020 NO Brees + Hill, 2022 LAR Stafford + Mayfield) | 0–1 |
+
+The highest QB APY share each year runs 17.9–24.5% at signing (Burrow
+2023, 24.5%); against the current cap §4's top-five mean is 20.1%.
+
+**Path-2 population base (added 2026-12-11, for the §2.7 burn-in row).**
+Same §2.7 datasets and start-week rule (led his club in REG pass attempts
+that week, ≥ 8 attempts). Of the 117 QBs drafted 2010–2019, **43 (36.8%)**
+had a season in career years 1–3 with ≥ 9 start-weeks; §2.7's population is
+35 of 116 (30.2%), so 35 of those 43 (81%) had a bottom-third season. The
+§2.7 event rate 4/35 = 11.4% has a 95% Clopper–Pearson interval of
+**3.2–26.7%**. The burn-in band's ceiling of 22 is not from this data: it was
+set from sim panels (about 15–16.5% ± 3.3) on 2026-12-05.
+
+What the sim reads (`lib/core/qbPlan.ts`, Matt to sign): a CPU club pays a
+QB who will not start at most **3.9%** of the cap (QB2 95th percentile), and a
+QB paid above that is on a starter's deal. The harness check is "clubs with
+two QBs at ≥ 8% of the cap": real **0** a year.
+
 ### 2.8 Undrafted free agents — confidence MEDIUM
 
 - **369 UDFAs signed league-wide in 2025**, 6–20 per club, mean 11.5
