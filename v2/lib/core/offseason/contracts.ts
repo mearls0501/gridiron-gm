@@ -2,7 +2,7 @@ import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer, marketApy, positionalCeiling } from "../generate";
 import {
-  CAMP_ROSTER_LIMIT, Contract, DraftPick, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
+  CAMP_ROSTER_LIMIT, Contract, DraftPick, ROOKIE_WINDOW_SEASONS, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, POSITIONS, rosterLimit,
 } from "../types";
@@ -15,7 +15,8 @@ import {
 import { resolveDemand } from "../psychology";
 import { THIN_QB2_OVR } from "../qbRoom";
 import { cpuQbPlan } from "../qbPlan";
-import { clearRosterSlot, placeOnPs } from "../rosterStatus";
+import { estimateSigningApy, stampApy } from "../contractApy";
+import { clearRosterSlot, isPracticeSquadContract, placeOnPs, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "../rosterStatus";
 import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
@@ -29,6 +30,35 @@ const COMMITTED_HEADROOM = 0.90;
  * nobody uses more than four. See `docs/nfl-reference.md` §4.
  */
 export const MAX_VOID_YEARS = 4;
+
+/**
+ * The most void-year bonus a CPU club leaves to accelerate when a deal ends
+ * (or he retires), as a share of the cap. Real void-year accelerations
+ * 2019–2025 run 3.6–5.9% of the cap apart from two quarterbacks (Brady 2023
+ * 15.6%, Cousins 2024 11.2%); `docs/nfl-reference.md` §4 "Retirement
+ * acceleration". Playtest 3 (m9): CPU clubs put four void years on their
+ * quarterback's deal, leaving 10–24% of the cap to land at once. The user's
+ * desk is not limited.
+ */
+export const CPU_VOID_TAIL_SHARE = 0.06;
+
+/**
+ * How many void years a CPU club adds to this deal: the most, up to the
+ * cap of four, whose remainder stays within {@link CPU_VOID_TAIL_SHARE}.
+ * Zero when even one would leave more. No draw.
+ */
+export function cpuVoidYearsFor(state: GameState, teamId: number, p: Player): number {
+  const c = p.contract;
+  if (!c || c.yearsRemaining < 1) return 0;
+  const have = c.voidYears ?? 0;
+  const leftover = remainingBonus(c);
+  const ceiling = teamCap(state, teamId).cap * CPU_VOID_TAIL_SHARE;
+  for (let n = MAX_VOID_YEARS - have; n >= 1; n--) {
+    const perYear = leftover / (c.yearsRemaining + have + n);
+    if (perYear * (have + n) <= ceiling) return n;
+  }
+  return 0;
+}
 
 /**
  * Dollars → evaluate() units. Same factor `playerTradeValue` uses in trades.ts
@@ -465,6 +495,10 @@ export function applyFifthYearOption(
   p.contract.yearsRemaining += 1;
   p.contract.baseSalary = [...p.contract.baseSalary, tender];
   p.contract.guaranteedYears = p.contract.yearsRemaining;
+  // New money: the option year is a raise, so the deal's APY is re-read from
+  // what is now left on it (the #310 value left, as before).
+  delete p.contract.apy;
+  p.contract.apy = estimateSigningApy(p.contract);
   recordFifthYearOption(state, teamId, p.id, true);
   state.log.push({
     season: state.season,
@@ -677,6 +711,27 @@ export function expireContracts(state: GameState): Player[] {
       continue;
     }
 
+    // A CPU club keeps a drafted man from its practice squad for next season
+    // on the league's reserve/future contract, a one-year deal at the minimum
+    // signed when the season ends (playtest 3 round 2). A squad deal is one
+    // year (Article 33); before it existed a stashed rookie kept his rookie
+    // deal, and without this he walked each spring, which cut the drafted
+    // roster-survival rates (`careers.survivalMae`). Only a drafted man inside
+    // his rookie window (`ROOKIE_WINDOW_SEASONS`): re-signing every squad man
+    // filled CPU rosters before free agency and cut CPU signings by two
+    // thirds. The user's club re-signs its own.
+    if (p.teamId !== null && p.teamId !== state.userTeamId && p.status === "ps"
+      && isPracticeSquadContract(p.contract) && p.contract.yearsRemaining <= 1
+      && p.draftedRound != null && p.draftClassSeason != null
+      && state.season - p.draftClassSeason < ROOKIE_WINDOW_SEASONS) {
+      p.contract = {
+        years: 1, yearsRemaining: 1, baseSalary: [LEAGUE_MINIMUM], signingBonus: 0, bonusProrationYears: 0,
+        signedSeason: state.season, guaranteedYears: 0, apy: LEAGUE_MINIMUM,
+      };
+      delete p.status;
+      continue;
+    }
+
     p.contract.yearsRemaining -= 1;
     p.contract.baseSalary = p.contract.baseSalary.slice(1);
     if (p.contract.weeksBefore !== undefined) delete p.contract.weeksBefore;
@@ -769,7 +824,7 @@ export function cutPlayer(state: GameState, playerId: number): CutResult {
   if (p.contract) {
     const proration = Math.round(remainingBonusProration(p.contract));
     if (proration > 0) addDeadCap(state, teamId, proration);
-    p.contract = { ...p.contract, signingBonus: 0, bonusProrationYears: 0 };
+    p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
   }
 
   p.teamId = null;
@@ -1167,7 +1222,7 @@ export function applyRestructure(
     return { ok: false, reason: preview.reason ?? "That deal cannot be restructured." };
   }
 
-  const c = p.contract;
+  const c = stampApy(p.contract);
   const leftover = remainingBonus(c);
   const elapsed = Math.max(0, c.years - c.yearsRemaining);
   const voids = c.voidYears ?? 0;
@@ -1232,7 +1287,7 @@ export function applyVoidYears(
     return { ok: false, reason: preview.reason ?? "Void years cannot be added to that deal." };
   }
 
-  const c = p.contract;
+  const c = stampApy(p.contract);
   const leftover = remainingBonus(c);
   const elapsed = Math.max(0, c.years - c.yearsRemaining);
   const have = c.voidYears ?? 0;
@@ -1279,11 +1334,14 @@ export function runCpuVoidYears(state: GameState, onlyTeamId?: number): void {
         && (p.contract.yearsRemaining ?? 0) >= 3
     );
     const ranked = roster
-      .map((p) => ({ p, preview: addVoidYearsPreview(state, t.id, p) }))
-      .filter((x) => x.preview.ok && x.preview.savings > 0)
-      .sort((a, b) => b.preview.savings - a.preview.savings || a.p.id - b.p.id);
+      .map((p) => {
+        const n = cpuVoidYearsFor(state, t.id, p);
+        return { p, n, preview: n > 0 ? addVoidYearsPreview(state, t.id, p, n) : null };
+      })
+      .filter((x) => x.preview?.ok && x.preview.savings > 0)
+      .sort((a, b) => b.preview!.savings - a.preview!.savings || a.p.id - b.p.id);
     const pick = ranked[0];
-    if (pick) applyVoidYears(state, t.id, pick.p.id);
+    if (pick) applyVoidYears(state, t.id, pick.p.id, pick.n);
   }
 }
 
@@ -1860,7 +1918,18 @@ export function fillCampRosters(state: GameState, rng: Rng): void {
       if (teamId === state.userTeamId) continue;
       if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) continue;
       const pick = bestAffordable(state, teamId, null);
-      if (!pick) continue;
+      if (!pick) {
+        // The street is dry: sign an undrafted camp body, as real clubs fill
+        // their 90 with undrafted rookies (nfl-reference §4 "Training-camp
+        // roster cap (90)", §2.8). Since playtest 3 round 2 a man who sat
+        // out a season retires, so the street no longer stocks every camp.
+        // Cut at the 53 and unsigned all season, he retires and is pruned.
+        const pos = positionUnderMax(state, teamId, "QB");
+        if (!pos || !minimumHitFits(state, teamId, rng)) continue;
+        if (!signGenerated(state, teamId, rng, pos, false)) continue;
+        any = true;
+        continue;
+      }
       if (!signAtMarket(state, teamId, pick, rng)) continue;
       any = true;
     }
@@ -1957,8 +2026,21 @@ function capQuarterbacksOn53(state: GameState, teamId: number, rng: Rng, fitCap 
  */
 export function freeActiveSlot(state: GameState, teamId: number): boolean {
   if (practiceSquadCount(state, teamId) < PRACTICE_SQUAD_LIMIT) {
-    const target = worstSurplus(state, teamId, null);
-    if (target && placeOnPs(state, target.id).ok) return true;
+    // A practice-squad deal replaces his contract (playtest 3). Parking must
+    // not cost room: what the release saves this year (his hit, less the base
+    // already paid and any guarantee left) has to cover the squad deal.
+    // Parking used to be free (he kept his deal); a club at the line would
+    // otherwise go over on the next move of the same week. The least
+    // valuable spare man whose parking pays for itself goes; if none does,
+    // the cut below, as before.
+    const saves = (p: Player) => capHit(p.contract) - departingPaidOut(state, p.contract!)
+      - deadMoney(p.contract) - capHit(practiceSquadContract(state, p));
+    const target = surplusOrder(state, teamId, null).candidates
+      .find((p) => p.contract && practiceSquadEligible(state, p, teamId) && saves(p) >= 0);
+    if (target && placeOnPs(state, target.id).ok) {
+      signPracticeSquadContract(state, target, teamId);
+      return true;
+    }
   }
   return cutWorstSurplus(state, teamId, null);
 }
@@ -2145,9 +2227,10 @@ function activeAt(roster: readonly Player[]): Map<Position, number> {
   return counts;
 }
 
-function worstSurplus(
-  state: GameState, teamId: number, protectPos: Position | null, balance = false,
-): Player | null {
+/** Active men a club can spare at their position, least valuable first. */
+function surplusOrder(
+  state: GameState, teamId: number, protectPos: Position | null,
+): { candidates: Player[]; counts: Map<Position, number> } {
   const roster = state.players.filter(
     (p) => p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p)
   );
@@ -2159,6 +2242,13 @@ function worstSurplus(
     return (counts.get(p.pos) ?? 0) > POSITION_MIN[p.pos];
   });
   candidates.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
+  return { candidates, counts };
+}
+
+function worstSurplus(
+  state: GameState, teamId: number, protectPos: Position | null, balance = false,
+): Player | null {
+  const { candidates, counts } = surplusOrder(state, teamId, protectPos);
   if (teamId === state.userTeamId) {
     if (balance) {
       const over = overStockedSurplus(state, teamId, candidates, counts);
@@ -2516,8 +2606,11 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
 function extendOwnPlayer(
   state: GameState, teamId: number, space: number, overpay: number, rng: Rng
 ): boolean {
+  // Not a practice-squad man: his deal is the squad rate, which would read as
+  // the biggest "gap" on the club, and a squad player cannot be extended
+  // without first being signed to the 53 (playtest 3).
   const roster = state.players.filter(
-    (p) => p.teamId === teamId && !p.retired && !p.prospect && p.contract
+    (p) => p.teamId === teamId && !p.retired && !p.prospect && p.contract && p.status !== "ps"
   );
 
   let target: Player | null = null;
@@ -2756,20 +2849,21 @@ function coverAfterCarryover(state: GameState, teamId: number, rng: Rng): void {
   // minimum deal he would never sign. Largest saving first. Neither draws.
   let moves = 0;
   while (moves++ < 40 && !refillFunded()) {
-    let best: { p: Player; savings: number; voids: boolean } | null = null;
+    let best: { p: Player; savings: number; voids: number } | null = null;
     for (const p of state.players) {
       if (p.teamId !== teamId || p.retired || p.prospect || !p.contract) continue;
       const r = restructurePreview(state, teamId, p);
-      const v = r.ok ? null : addVoidYearsPreview(state, teamId, p);
+      const n = r.ok ? 0 : cpuVoidYearsFor(state, teamId, p);
+      const v = n > 0 ? addVoidYearsPreview(state, teamId, p, n) : null;
       const savings = r.ok ? r.savings : v?.ok ? v.savings : 0;
       if (savings <= 0) continue;
       if (!best || savings > best.savings || (savings === best.savings && p.id < best.p.id)) {
-        best = { p, savings, voids: !r.ok };
+        best = { p, savings, voids: r.ok ? 0 : n };
       }
     }
     if (!best) break;
-    const done = best.voids
-      ? applyVoidYears(state, teamId, best.p.id)
+    const done = best.voids > 0
+      ? applyVoidYears(state, teamId, best.p.id, best.voids)
       : applyRestructure(state, teamId, best.p.id);
     if (!done.ok) break;
   }

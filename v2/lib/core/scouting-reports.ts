@@ -1,6 +1,7 @@
 import { AttrKey, ATTR_LABEL, GameState, Player, Position, STARTERS } from "./types";
 import { POSITION_VALUE, relevantAttrs } from "./ratings";
 import { REPLACEMENT_OVR } from "./frontOffice";
+import { QB_SUCCESSOR_CLASSES, QB_SUCCESSOR_ROUND, draftQbBar } from "./qbPlan";
 import { clamp } from "./rng";
 import { attrBand, consensusScore, getIntel, publicIntel } from "./scouting";
 import {
@@ -128,18 +129,26 @@ export const QB_DEMAND_TARGET = 12;
  * `startersAt`: the best non-prospect QB, or replacement level if none.
  */
 export function qbIncumbents(state: GameState, season: number): number[] {
-  const best = new Map<number, number[]>();
+  const best = new Map<number, Player[]>();
   for (const q of state.players) {
     if (q.pos !== "QB" || q.retired || q.prospect || q.teamId == null) continue;
     if (q.draftClassSeason === season) continue;
     const list = best.get(q.teamId) ?? [];
-    list.push(q.ovr);
+    list.push(q);
     best.set(q.teamId, list);
   }
   const jobs = STARTERS.QB;
   return state.teams.map((t) => {
-    const group = (best.get(t.id) ?? []).sort((a, b) => b - a);
-    return group.length < jobs ? REPLACEMENT_OVR : group[jobs - 1];
+    const group = (best.get(t.id) ?? []).sort((a, b) => b.ovr - a.ovr || a.id - b.id);
+    if (group.length < jobs) return REPLACEMENT_OVR;
+    // The same succession read the CPU board uses (`draftQbBar`): age and
+    // contract years are public, so the media sees an open job coming too.
+    const top = group.find((q) => q.contract) ?? null;
+    // A club that already drafted its next QB reads its job as held, as the
+    // CPU board does (`hasQbSuccessor`).
+    const successor = group.some((q) => q.draftedRound != null && q.draftedRound <= QB_SUCCESSOR_ROUND
+      && (q.draftClassSeason ?? -Infinity) > season - QB_SUCCESSOR_CLASSES);
+    return successor ? group[jobs - 1].ovr : draftQbBar(group[jobs - 1].ovr, top);
   });
 }
 
@@ -149,8 +158,12 @@ export function qbIncumbents(state: GameState, season: number): number[] {
  * The CPU board multiplies a QB by `startsHere` — clamp((ovr − incumbent +
  * 6) / 12, 0, 1) — so a man who would not beat a club's starter is worth
  * nothing to that club. The media board sums that same shape over every
- * club, reading only public numbers (`consensusScore` against each starter),
- * and scales the QB by demand / QB_DEMAND_TARGET. The floor is the premium
+ * club, reading only public numbers (`consensusScore` against each starter,
+ * the starter read as partly open by the succession test `draftQbBar`),
+ * and scales the QB by demand / QB_DEMAND_TARGET. It does not count the
+ * growth the CPU board credits (`QB_DRAFT_GROWTH`): that is each club's own
+ * projection, and summed over 32 clubs it saturated the demand and put
+ * every QB back at the full premium (playtest 3, m6). The floor is the premium
  * itself: an unwanted QB sorts like a non-premium position, never below it.
  */
 export function qbDemandFactor(state: GameState, p: Player, incumbents: readonly number[]): number {

@@ -12,9 +12,9 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
-import { clearDeadCap, deadMoney, remainingBonusProration } from "./select";
+import { clearDeadCap, deadMoney, remainingBonusProration, teamCap } from "./select";
 import { Contract, Player, PRACTICE_SQUAD_LIMIT } from "./types";
-import { applyVoidYears, cutPlayer, expireContracts } from "./offseason/contracts";
+import { applyVoidYears, CPU_VOID_TAIL_SHARE, cpuVoidYearsFor, cutPlayer, expireContracts, MAX_VOID_YEARS } from "./offseason/contracts";
 import { runFreeAgencyOpen } from "./offseason";
 import {
   chargeRetirementAcceleration, reapplyRetirementDead, retirementChance, runProgression,
@@ -42,9 +42,13 @@ function install(p: Player, c: Contract): void {
   p.prospect = false;
 }
 
-/** Independent of the code: remaining proration + guaranteed base of the seasons not yet played. */
+/**
+ * Independent of the code: the proration not yet charged once the season just
+ * played has been charged its own share, + guaranteed base of the seasons not
+ * yet played. That is `deadMoney` after the year rolls (playtest 3, m9).
+ */
 function retirementFigure(c: Contract): number {
-  const elapsed = Math.max(0, c.years - c.yearsRemaining);
+  const elapsed = Math.max(0, c.years - c.yearsRemaining) + (c.startsNextLeagueYear ? 0 : 1);
   const annual = c.bonusProrationYears > 0 ? c.signingBonus / c.bonusProrationYears : 0;
   const proration = annual * Math.max(0, c.bonusProrationYears - elapsed);
   let unplayed = 0;
@@ -92,11 +96,15 @@ function fatDeal(): Contract {
   st.teams[teamId].retirementDeadPending = 0;
 
   const dead = chargeRetirementAcceleration(st, p);
-  // fatDeal: $10M bonus over 5, none charged; base [1, 2, 3, 4]M, two guaranteed years.
-  // This year's $1M is paid; next year's guaranteed $2M is not.
-  assert.equal(dead, Math.round(parts.proration) + 2_000_000);
+  // fatDeal: $10M bonus over 5; base [1, 2, 3, 4]M, two guaranteed years.
+  // This year's $1M is paid and its $2M proration charged; next year's
+  // guaranteed $2M is not paid, and $8M of bonus is not charged.
+  assert.equal(dead, Math.round(parts.proration) - 2_000_000 + 2_000_000);
+  // The reference rule: the same figure a waiver clear uses once the year rolls.
+  const rolled = { ...p.contract!, yearsRemaining: 3, baseSalary: [2_000_000, 3_000_000, 4_000_000], guaranteedYears: 1 };
+  assert.equal(dead, deadMoney(rolled), "retirement charges what a cut would after the roll");
   assert.equal(dead, retirementFigure(p.contract!));
-  assert.ok(dead > Math.round(parts.proration), "the guaranteed base counts, not the bonus alone");
+  assert.ok(dead > Math.round(parts.proration) - 2_000_000, "the guaranteed base counts, not the bonus alone");
   assert.equal(st.teams[teamId].deadCap, dead);
   assert.equal(st.teams[teamId].retirementDeadPending, dead);
   assert.equal(p.contract?.signingBonus, 10_000_000, "charge happens before the contract is cleared");
@@ -372,4 +380,27 @@ function fatDeal(): Contract {
   assert.ok(retirementChance(p) > plain, "a man without a club is not held by a bonus");
   p.teamId = team;
   ok("a rostered man with bonus left on his deal retires a quarter as often");
+}
+
+// (m9) CPU clubs leave at most CPU_VOID_TAIL_SHARE of the cap in void-year
+// remainder. Four void years on a max QB deal left 10–24% to land at once.
+{
+  const st = newGame({ seed: 44 });
+  const teamId = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+  const p = rostered(st, teamId);
+  const cap = teamCap(st, teamId).cap;
+  const big = Math.round(cap * 0.20);
+  install(p, { years: 5, yearsRemaining: 5, baseSalary: [0, 0, 0, 0, 0].map(() => Math.round(big * 0.68)),
+    signingBonus: Math.round(big * 5 * 0.32), bonusProrationYears: 5, signedSeason: st.season, guaranteedYears: 2 });
+  const n = cpuVoidYearsFor(st, teamId, p);
+  assert.ok(n < MAX_VOID_YEARS, `a max deal does not take four (${n})`);
+  const left = remainingBonusProration(p.contract);
+  if (n > 0) {
+    assert.ok((left / (5 + n)) * n <= cap * CPU_VOID_TAIL_SHARE, "the remainder fits the ceiling");
+    assert.ok((left / (5 + n + 1)) * (n + 1) > cap * CPU_VOID_TAIL_SHARE || n === MAX_VOID_YEARS, "one more would not");
+  }
+  install(p, { years: 4, yearsRemaining: 4, baseSalary: [3_000_000, 3_100_000, 3_200_000, 3_300_000],
+    signingBonus: 2_000_000, bonusProrationYears: 4, signedSeason: st.season, guaranteedYears: 1 });
+  assert.equal(cpuVoidYearsFor(st, teamId, p), MAX_VOID_YEARS, "a small deal can still take four");
+  ok("CPU void years keep the remainder within the real typical acceleration");
 }

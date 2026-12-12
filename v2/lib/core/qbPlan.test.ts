@@ -12,9 +12,10 @@ import { newGame } from "./newGame";
 import { Rng } from "./rng";
 import { makeContract } from "./generate";
 import { contractApy } from "./contractApy";
+import { REPLACEMENT_OVR } from "./frontOffice";
 import { teamCap } from "./select";
 import { GameState, Player } from "./types";
-import { BACKUP_QB_APY_SHARE, cpuQbPlan, QB_CLEAR_UPGRADE, QB_SUCCESSION_AGE } from "./qbPlan";
+import { BACKUP_QB_APY_SHARE, cpuQbPlan, draftQbBar, QB_CLEAR_UPGRADE, QB_SUCCESSION_AGE, QB_SUCCESSION_OPEN } from "./qbPlan";
 import { cpuResign } from "./offseason/contracts";
 import { ensureFaState, openCpuBidding } from "./offseason/freeAgency";
 import { runFreeAgencyOpen } from "./offseason";
@@ -173,6 +174,22 @@ function streetQb(st: GameState, ovr: number, age = 27): Player {
   runFreeAgencyOpen(st);
   for (const id of doubled(st)) assert.ok(before.has(id), `${st.teams[id].abbr} re-signed a second paid QB`);
   ok("contracts expire and CPU clubs re-sign: no new club pays two QBs 8%+");
+}
+
+// 10. Playtest 3 (m6): the draft reads a QB job by the same succession test.
+//     An old starter or one in his last year leaves the job partly open; a
+//     young starter signed long does not. Media consensus uses the same bar.
+{
+  const deal = (yearsRemaining: number) => ({ years: 4, yearsRemaining, baseSalary: Array(yearsRemaining).fill(30_000_000),
+    signingBonus: 0, bonusProrationYears: 0, signedSeason: 2026, guaranteedYears: 0 });
+  assert.equal(draftQbBar(82, { age: 27, contract: deal(3) }), 82, "a young starter on a long deal holds the job");
+  const old = draftQbBar(82, { age: QB_SUCCESSION_AGE, contract: deal(3) });
+  const expiring = draftQbBar(82, { age: 27, contract: deal(1) });
+  assert.equal(old, 82 - QB_SUCCESSION_OPEN * (82 - REPLACEMENT_OVR));
+  assert.equal(expiring, old, "an expiring deal opens the job the same way");
+  assert.equal(draftQbBar(55, { age: 35, contract: deal(1) }), 55, "never below the starter he has");
+  assert.equal(draftQbBar(70, null), 70, "no contracted starter: the bar is his rating");
+  ok("draft QB bar: succession opens the job a quarter of the way to replacement");
 }
 
 console.log("qbPlan: all passed");

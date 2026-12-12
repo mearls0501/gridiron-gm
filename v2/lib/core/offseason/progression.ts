@@ -1,10 +1,11 @@
 import { Rng, clamp } from "../rng";
 import { refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
-import { AttrKey, Contract, GameState, Player, SeasonHistory } from "../types";
+import { AttrKey, Contract, GameState, Player, ROOKIE_WINDOW_SEASONS, SeasonHistory } from "../types";
+export { ROOKIE_WINDOW_SEASONS } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
 import { healOffseason } from "../season/injuries";
 import { leagueStandings, stampDivisionPlaces } from "../season/standings";
-import { addDeadCap, computeRecords, remainingBonusProration } from "../select";
+import { addDeadCap, computeRecords, prorationYearsUncharged, remainingBonusProration } from "../select";
 import { REPLACEMENT_OVR } from "../frontOffice";
 import {
   ceilingRecovery, declineMultiplier, developmentMultiplier, schemeDevelopmentMultiplier,
@@ -234,9 +235,16 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
  * Dead money a retirement charges: the bonus proration not yet charged (void
  * remainder included) plus the guaranteed base of the seasons still to play.
  * Retirement runs at the recap, after the league year's games, so this
- * year's base (index 0) has been paid in full and is not counted again. A
- * playoff signing's first year has not started, so its index 0 is owed.
- * The same figure as `deadMoney` once the year rolls. No draw.
+ * year's base (index 0) has been paid in full and this year's bonus
+ * proration has been charged in full; neither is counted again. A playoff
+ * signing's first year has not started, so its index 0 and its first
+ * proration are owed. The same figure as `deadMoney` once the year rolls.
+ * No draw.
+ *
+ * Playtest 3 (m9): this used to count the closing year's proration a second
+ * time. The contract has not rolled at the recap, so "uncharged" still
+ * included the season just played, and the figure re-posted on the new
+ * league year was one year of bonus larger than the reference rule.
  */
 export function retirementDeadMoney(c: Contract): number {
   if (c.yearsRemaining <= 0) return 0;
@@ -245,7 +253,10 @@ export function retirementDeadMoney(c: Contract): number {
   for (let i = first; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     guaranteed += c.baseSalary[i] ?? 0;
   }
-  return Math.round(remainingBonusProration(c) + guaranteed);
+  const uncharged = prorationYearsUncharged(c);
+  const bonus = remainingBonusProration(c);
+  const charged = first === 1 && uncharged > 0 ? bonus / uncharged : 0;
+  return Math.round(Math.max(0, bonus - charged) + guaranteed);
 }
 
 /** Re-post this offseason's retirement acceleration after the annual wipe. */
@@ -283,6 +294,53 @@ export function unsignedAttrition(p: Player): number {
   return clamp(belowReplacement * 0.45 + old * 0.50, 0, 0.9);
 }
 
+/**
+ * Chance a man who sat out a whole league year never plays again, by his age
+ * after the birthday this recap gives him. nflverse weekly rosters 2017–2025
+ * (`docs/nfl-reference.md` §4 "Free-agent pool"): of players off every
+ * roster (practice squad and reserve lists included) for a full regular
+ * season, 7.3% / 5.2% / 2.6% / 1.7% were on a club the next season (ages
+ * ≤25 / 26–28 / 29–31 / 32+), and 2.1% / 0.9% / 0.3% / 0.4% of the rest
+ * ever came back. So 90.7% / 93.9% / 97.1% / 97.9% never did.
+ */
+export function satOutNeverReturns(age: number): number {
+  if (age <= 25) return 0.907;
+  if (age <= 28) return 0.939;
+  if (age <= 31) return 0.971;
+  return 0.979;
+}
+
+/**
+ * True when an unsigned man spent the whole league year `season` off every
+ * club: no regular-season or playoff line, and not waived during it. A camp
+ * cut is waived in the offseason before the calendar rolls, so he counts as
+ * sitting out the season that followed, as he would in the roster data.
+ */
+export function satOutSeason(p: Player, season: number): boolean {
+  if (p.teamId !== null || p.retired || p.prospect) return false;
+  // A drafted man inside his four-year rookie window keeps the old curve.
+  // Measured on main (4 seeds × 10 seasons), half of them are signed again
+  // (camp or in season) and 11.6% play again, three times the 3.9% of
+  // everyone else who sat out; retiring them at the sat-out rate cut the
+  // drafted roster-survival rates (`careers.survivalMae` 5.6 → 9.9).
+  if (p.draftedRound != null && p.draftClassSeason != null && season - p.draftClassSeason < ROOKIE_WINDOW_SEASONS) return false;
+  if ((p.waivedSeason ?? -Infinity) >= season) return false;
+  if (p.stats.some((s) => s.season === season)) return false;
+  if (p.postseasonUsage?.some((s) => s.season === season)) return false;
+  return true;
+}
+
+/**
+ * This recap's chance he retires. A man who sat out the season just played
+ * goes at the real rate for that (`satOutNeverReturns`, playtest 3 m10): the
+ * old curve let a camp body sit out year after year, and the pool grew to
+ * about 1,150 by season six. One draw either way.
+ */
+export function retireChanceAtRecap(p: Player, season: number): number {
+  const base = retirementChance(p) + unsignedAttrition(p);
+  return satOutSeason(p, season) ? Math.max(base, satOutNeverReturns(p.age)) : base;
+}
+
 export function runProgression(state: GameState, rng: Rng): OffseasonReport {
   const report: OffseasonReport = { retirements: [], risers: [], fallers: [], expiring: [] };
 
@@ -300,7 +358,7 @@ export function runProgression(state: GameState, rng: Rng): OffseasonReport {
     if (delta >= 3) report.risers.push({ player: p, delta });
     if (delta <= -3) report.fallers.push({ player: p, delta });
 
-    if (rng.chance(retirementChance(p) + unsignedAttrition(p))) {
+    if (rng.chance(retireChanceAtRecap(p, state.season))) {
       const dead = chargeRetirementAcceleration(state, p);
       p.retired = true;
       p.teamId = null;

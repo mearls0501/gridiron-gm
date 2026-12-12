@@ -73,7 +73,10 @@ function plantStandings(st: GameState, season: number, winsFor: (teamId: number)
 {
   const st = newGame({ seed: 72 });
   const user = st.players.find((p) => p.teamId === st.userTeamId && !p.prospect && p.ovr >= 76 && p.contract)!;
-  if (user.contract) user.contract.baseSalary = user.contract.baseSalary.map(() => 400_000);
+  if (user.contract) {
+    user.contract.baseSalary = user.contract.baseSalary.map(() => 400_000);
+    user.contract.apy = 400_000; // pay is read from the signing APY (playtest 3, m8)
+  }
   startRegularSeason(st);
   plantDemand(st, user.id, "holdout", "money");
   user.psychology!.filedWeek = 1;

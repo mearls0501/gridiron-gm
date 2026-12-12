@@ -486,6 +486,11 @@ function checkNoMinimumBargains(st: GameState): void {
     if (p.teamId === null || p.prospect || p.retired || !p.contract) continue;
     if (p.contract.signedSeason !== st.season) continue;   // only fresh deals
     if (p.draftedRound !== null && p.contract.years === 4) continue; // rookie scale
+    // A practice-squad deal is a CBA-scale rate, not a negotiated price
+    // (2020 CBA Article 33; docs/nfl-reference.md §4 "Practice-squad pay"):
+    // a squad man is not on the 53 and was not "signed for a fraction of his
+    // asking price". This check is about roster fills (playtest 3, round 2).
+    if (p.status === "ps") continue;
     const asking = askingPrice(st, p);
     // Annual rate: a mid-season signing's pro-rata charge is not a bargain.
     if (asking > LEAGUE_MINIMUM * 3 && annualCapHit(p.contract) < asking * 0.5) {

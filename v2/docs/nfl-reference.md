@@ -376,6 +376,95 @@ Published "hit rates" range from **24.5%** ("franchise QB",
 spread, not a data dispute. **The game needs both tiers**: "held the job" and
 "became the franchise."
 
+### 2.6b Where quarterbacks go in the draft, and against the consensus board (2026-12-11)
+
+Added for playtest 3 m6 (QBs sliding far past their consensus rank).
+
+**Draft slots.** Source D ([nflverse `draft_picks`](https://github.com/nflverse/nflverse-data/releases/download/draft_picks/draft_picks.csv),
+last-modified 2026-12-09), `position == QB`, classes 2000–2025 (26 classes).
+
+| per class | median | mean | p75 | p90 | min | max |
+|---|---:|---:|---:|---:|---:|---:|
+| QBs in the top 10 | 2 | **1.88** | 2.75 | 3 | 0 | 5 |
+| QBs in the top 32 | 3 | **3.00** | 4 | 4.5 | 1 | 6 |
+| QBs drafted | 12.5 | 12.2 | 13.75 | 14.5 | 7 | 17 |
+| pick of the 1st QB | **1** | 3.2 | 1.75 | 9.5 | 1 | 20 |
+| pick of the 2nd QB | **7.5** | 16.1 | 23.5 | 35.5 | 2 | 74 |
+| pick of the 3rd QB | 22 | 30.1 | 46 | 74 | 3 | 86 |
+
+A QB went first overall in 19 of 26 classes and in the top 3 in 23; 16
+classes had two or more in the top 10; three had none (2000, 2013, 2022).
+
+**Against the consensus board.** NFL Mock Draft Database consensus big board,
+2016–2025, read from Wayback snapshots of
+`https://www.nflmockdraftdatabase.com/big-boards/YEAR/` (2020–2025 are true
+pre-draft snapshots, Apr 16 2020 … Apr 21 2025; 2016–2019 were archived after
+the draft and are lower confidence). Slide = pick − consensus rank. Arif
+Hasan's consensus board (Zone Coverage, 2016–2018) ranks QBs lower than MDDB
+and is kept apart; no other machine-readable board was found.
+
+| MDDB, QBs | n | median slide | p75 | p90 | more than 5 late | more than 10 late | more than 15 late |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| consensus rank ≤ 10, 2016–25 | 25 | **0** | 3.0 | 7.6 | 16% | **8%** | 8% |
+| consensus rank ≤ 32, 2016–25 | 38 | 0 | 4.5 | 18.4 | 21% | 13% | 13% |
+| consensus rank ≤ 10, 2020–25 only | 17 | 0 | 1.0 | 14.4 | 18% | 12% | 12% |
+
+The fall tail is nearly binary: a top QB goes near his rank or drops a
+round or more (Sanders 2025 #6 → 144, Levis 2023 #9 → 33, Willis 2022 #14 →
+86). Going early is as common (Penix and Nix 2024 −23, Mahomes 2017 −17,
+D. Jones 2019 −16).
+
+**What the sim did.** `cpuBoardValue` priced a QB prospect by his rating
+today against the club's starter today (`startersAt`), so a 21-year-old was
+worth nothing to a club with a better veteran, with no view of the job
+opening or of the rookie growing into it. `cpuQbPlan` (#317) already prices
+a veteran QB by succession (starter old, 33+, or in his last year). The
+media consensus (`qbDemandFactor`, #308) is the league-wide sum of the same
+start test, so it was right that 12+ clubs would start the top QB; the
+draft AI was the outlier. Main `e45ee0e`, 12 seeds × 12 seasons: QBs with a
+consensus rank ≤ 10 went more than 10 picks late 31% of the time (non-QBs
+10%; real QBs 8%), the first QB went at a median pick of 4 (real 1), and
+1.35 QBs a class went in the top 10 (real 1.88).
+
+**What it does now (playtest 3, m6; refit 2026-12-12).** The board and the
+media share one succession read (`lib/core/qbPlan.ts`, `draftQbBar`): when the
+starter is 33+ or in his last year, the job reads a quarter of the way toward
+replacement (`QB_SUCCESSION_OPEN` 0.25). On the CPU board:
+
+- half a prospect's believed room counts as growth inside his rookie deal
+  (`QB_DRAFT_GROWTH` 0.5), toward whether he takes the job (`startsHere`) but
+  not toward how badly the club needs a QB;
+- the succession read applies only to a prospect who projects past the
+  starter, the "better than the incumbent" condition `cpuQbPlan` asks of a
+  veteran;
+- a club that drafted a QB in rounds 1–3 in this class or the two before
+  (`hasQbSuccessor`) reads the job as held and credits no growth. The media
+  board applies the same successor test.
+
+The first fit applied succession to every QB prospect and counted growth in
+both terms. That drafted 14.4 QBs a class: on 6 seeds × 12 seasons half the
+QB picks in rounds 2–7 came from clubs under the succession test (31–37% on
+main). Same 12 × 12 panel:
+
+| | main | first fit | now | real |
+|---|---:|---:|---:|---:|
+| consensus top-10 QBs more than 10 picks late | 31% | 21% | **20%** | 8% (MDDB) |
+| QBs in the top 10, per class | 1.35 | 1.94 | **1.77** | 1.88 |
+| QBs in the top 32, per class | 2.86 | 3.83 | 3.62 | 3.00 |
+| QBs drafted, per class | 11.65 | 14.4 | 12.57 | 11.6 |
+| pick of the 1st QB, median / p90 | 4 / 18 | 3 / 12 | 3 / 13 | 1 / 9.5 |
+| pick of the 2nd QB, median | 13 | 8 | 9 | 7.5 |
+
+What is left: 14 dial settings and rule variants were measured, and every
+one that brought slides to 21% or under left 3.3–3.6 QBs in the top 32 and
+12.3–13.2 drafted. The extra QBs go at picks 11–32. Main already takes 1.4 a
+class there (real 1.1) from clubs whose starter is about as good as the
+prospect. The two dials move QBs up the board, but they cannot move them only
+to the clubs at the top of it. With both dials at zero the branch drafts
+12.2 a class (main 11.65), which is within the panel's run-to-run noise of
+about ±0.4. Tying a club's QB need to its record or draft slot would be a new
+mechanism, for Matt to schedule.
+
 ### 2.7 Late emergence — confidence MEDIUM, and it contradicts folklore
 
 Source S, 2013–2019 classes, n=1,782, all observed through year 7. A
@@ -463,6 +552,37 @@ rise from about 4% (`5f64073`) came from #164 and #197 moving more QBs off
 their first club. Churn is not too high, though: see §2.7c. The sim's QBs
 win 9+ starts after a move more often than the NFL's (42% vs 26%), but that
 also rests on the same 35 QBs, so it is a thing to watch, not to tune.
+
+**Gate read on a 40-season horizon (2026-12-11, playtest 3 gate follow-up,
+Matt approved).** At 24 seasons a seed holds only the draft classes 8–16
+(burn-in 8, year 8 inside the horizon), so the five-seed panel pooled about
+110 QBs and the rate's standard error was about 4 points: main `e45ee0e`
+read 26.61 (29/109) against the 26.7 ceiling while #317's 30-seed rate was
+22.1% (127/575). `careers.ts --path2-horizon 40` (the gate's careers step)
+reads every other careers table at 24 seasons as before, then plays the same
+league on to 40 and reads only the pooled `careers.path2BurnIn*` row there
+(classes 8–32). On main's five gate seeds that pools **68/277 = 24.5%**
+(standard error about 2.6), with the old read kept report-only as
+`careers.path2BurnIn24*`. The cost is the careers step's extra 16 seasons:
+about 5 minutes a seed instead of about 2.5, roughly +12 minutes on a
+five-seed full gate (Node 22.23.4, Apple Silicon).
+
+Two QB-movement shares the panel also emits, report-only
+(`careers.path2BurnInStartedEarlyPct`, `careers.path2BurnInMovedStarterPct`),
+on main's 40-season five-seed read: drafted QBs with 9+ starts in years 1–3
+**36–42%** (real 43/117 = 36.8%); the population is **22.4%** of drafted QBs
+(real 30.2%), so only about 60% of the sim's early starters have a
+bottom-third season against 81% of the NFL's; and **51%** of the population
+win 9+ starts at another club in years 4–8 (real 9/35 = 26%). Neither cause
+is clear enough to fix here. A young QB starts in the sim when the depth
+chart rates him above the veteran, and nothing in the engine makes a
+rookie's play worse than his rating, so the sim's early starters are rarely
+bottom-third; real clubs start rookies on bad rosters and rookies play below
+their talent. And every CPU route values a QB by his rating (`cpuQbPlan`),
+with no memory of how he played, so a failed young starter whose rating has
+grown is hired as a starter elsewhere; real clubs discount the bad film.
+Both are model changes (a rookie experience term in the engine; a
+production term in QB valuation) for Matt to schedule, not dials. Not gated.
 
 ### 2.7a QBs drafted per class — the §2.7 population base
 
@@ -707,8 +827,8 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   elevations).** Added 2026-09-02. Not in T/D/S/P. Same calendar source as the
   90-man camp note (`docs/front-office-design-2026-07-28.md` Part 5). Skip the
   +1 international PS slot. Elevations are 3 per player everywhere, including
-  playoffs. The 6-vested-veteran PS cap is omitted: `yearsPro` is not an
-  accrued-season count, and inventing one would be a new career-accrual system.
+  playoffs. The veteran cap (6 with 3+ accrued seasons) is applied from
+  2026-12-12 through an accrued-season proxy; see "Practice-squad pay".
   Ungated published rules. CPU clubs fill the opened 53 slot after
   Designate IR (elevate from that club's PS, else street FA) on a child
   RNG stream; the user club still signs its own replacement. Not a new
@@ -716,6 +836,101 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   Designate IR (elevate from that club's PS, else street FA) on a child
   RNG stream; the user club still signs its own replacement. Not a new
   measured rate.
+- **Practice-squad pay (playtest 3).** Added 2026-12-11. 2020 NFL-NFLPA
+  CBA Article 33, as hosted by Over The Cap
+  (https://overthecap.com/collective-bargaining-agreement/article/33; the
+  NFLPA PDF would not download, and ESPN's 2025 explainer,
+  https://www.espn.ph/nfl/story/_/id/46078884/what-nfl-practice-squads-eligibility-salary-rules-know,
+  matches it). Weekly minimums by league year, standard tier:
+  2020 $8,400, 2021 $9,200, 2022 $11,500, 2023 $12,000, **2024 $12,500**,
+  2025 $13,000, 2026 $13,750 … 2030 $16,750. The veteran tier (in practice
+  3+ accrued seasons) is negotiated between $16,800 and $21,300 a week in
+  2024. There is no separate 2-accrued-season rate. A season is 18 paid
+  weeks (17 games and the bye; ESPN — the CBA text does not state a count).
+  Article 33 bars bonuses, guarantees and incentives; Article 13 §5(c) puts
+  practice-squad salaries in Team Salary. Article 26 ¶5 minimum active
+  salary for 0 credited seasons: 2024 $795,000, 2025 $840,000, 2026
+  $885,000.
+
+  | year | standard season pay | share of cap | ÷ rookie minimum |
+  |---|---:|---:|---:|
+  | 2024 | $225,000 | 0.088% | 0.283 |
+  | 2025 | $234,000 | 0.084% | 0.279 |
+  | 2026 | $247,500 | 0.082% | 0.280 |
+
+  The sim's money is on the 2024 scale (`LEAGUE_MINIMUM` $795,000 is the 2024
+  rookie minimum and does not grow), so `PRACTICE_SQUAD_SALARY` is
+  **$225,000**: a one-year deal, no bonus, no guarantee. Every man parked on a
+  squad signs one: a CPU club's unclaimed cut, the user's Place on PS, and a
+  CPU in-season slot freed to the squad. His old deal is released, and what
+  the club still owes on it (the bonus at the waive, the guarantee when he
+  clears) is dead money, as for any release. Off the squad (elevation, the
+  cutdown fold, a claim) he is on a league-minimum active deal. Before this a
+  stash kept the full contract (playtest 3: $795K–$840K each, and up to
+  $26M on a CPU squad). The veteran tier is not modelled: it needs accrued
+  seasons directly. **Eligibility (playtest 3, round 2)** follows Article 33
+  as the league runs it now: a man with 2 or fewer accrued seasons, or one of
+  a club's 6 veterans with 3+ (ESPN 2025; the CBA text had 2, then 4). An
+  accrued season is six or more regular-season games on full-pay status
+  (2020 CBA Article 8); the sim counts seasons with 6+ games played, a lower
+  bound, and a generated veteran's years before he was on file
+  (`accruedSeasons`). A veteran on a squad is paid the 2024 veteran floor,
+  $16,800 × 18 = **$302,400** (`PRACTICE_SQUAD_VETERAN_SALARY`). A squad deal
+  runs one season. A CPU club keeps a drafted man inside his rookie window
+  from its squad on the league's reserve/future deal: one year at the
+  minimum, signed when the season ends. Before squad deals existed, a stashed
+  rookie kept his rookie contract. Re-signing every squad man filled CPU
+  rosters before free agency and cut CPU signings by two thirds. The first
+  round used a 3×-minimum market-value line here to quiet `verify`'s bargain
+  check; that check now skips squad players, whose rate is set by the CBA
+  rather than negotiated. Ungated published rule.
+- **Free-agent pool (playtest 3, m10).** Added 2026-12-11. Source:
+  [nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2017.csv)
+  2017–2025 (file last-modified 2026-12-11). "On a club" is any
+  regular-season row whose status is not CUT or RET (practice squad, DEV,
+  and reserve lists included); a club missing in its bye week carries its
+  previous roster; playoff weeks are left out; 2016 has almost no
+  practice-squad rows and is not used. Offseason and camp moves are
+  invisible in this data.
+
+  *In-season pool.* Players on a club in some week of Y−1 and on no club at
+  week 1 of Y: 852 / 804 / 518 / 868 / 868 / 823 / 781 for Y = 2018–2024
+  (2020 was the COVID year). 23–36% of them sign during Y; 68–72% are on no
+  club in Y or Y+1. Counting anyone on a club in Y−1 **or** Y−2, the street
+  pool is 1,113–1,820 at week 1 (1,200–1,500 since 2021) and about the same
+  at week 9; that is an upper bound, retirees included. League-wide street
+  arrivals in season run 33–40 a week (27–34 non-rookies, about 80% of them
+  to a practice squad).
+
+  *Return after time out.* Cohort: on a club in season Y (2017–2024), on no
+  club at week 1 of Y+1 (n = 6,346).
+
+  | age at Sep 1 of Y+1 | signs in Y+1 | absent all of Y+1, back in Y+2 | absent two seasons, ever back | ever back |
+  |---|---:|---:|---:|---:|
+  | all | 27.9% | 4.9% | 1.1% | 32.0% |
+  | ≤ 25 | 31.9% | 7.3% | 2.1% | 38.4% |
+  | 26–28 | 29.0% | 5.2% | 0.9% | 33.0% |
+  | 29–31 | 25.9% | 2.6% | 0.3% | 25.9% |
+  | 32+ | 17.1% | 1.7% | 0.4% | 19.2% |
+
+  So a man who sits out a whole season plays again about 5% of the time
+  (about 2% from 29), and after two seasons out about 1%. The sim's recap
+  now retires an unsigned man who sat out the league year just played (no
+  regular-season or playoff line, not waived during it; a camp cut counts,
+  as he would in this data) at 1 − (back next year + rest × ever back):
+  **90.7% / 93.9% / 97.1% / 97.9%** by those age bands
+  (`satOutNeverReturns`). A man cut during the season keeps the old
+  `unsignedAttrition` curve for one more camp, and so does a drafted man
+  inside his four-year rookie window (round 2, 2026-12-12). On main, 4 seeds ×
+  10 seasons with no sat-out retirement, drafted men in their first three
+  years who sat out were signed again 51% of the time and played again 11.6%,
+  against 3.9% for everyone else who sat out. Retiring them pushed
+  `careers.survivalMae` from 5.6 to 9.9. CPU camps that run out of street
+  free agents sign undrafted camp bodies to reach 90, as real clubs fill with
+  undrafted rookies (§2.8). The pool reduction is kept; main's camps average
+  88.3, not 90. Before this the curve let
+  camp bodies sit out year after year and the in-season pool reached about
+  1,150 by season six (playtest 3 saw 1,160). Ungated.
 - **Waiver wire.** Added 2026-09-02. Not in T/D/S/P — there is no waiver
   table in those datasets. Design doc Part 5
   (`docs/front-office-design-2026-07-28.md`): everyone cut passes through
@@ -862,6 +1077,74 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   `drift.deadMoneyPct` reads), matching where void-year acceleration
   already lands. No June-1 split. Ungated. No band on
   `drift.deadMoneyPct`.
+  **Playtest 3 (m9), 2026-12-11.** The code charged one year of bonus too
+  much: the contract has not rolled at the recap, so "uncharged" still
+  counted the proration of the season just played, which that season's cap
+  hit had already charged. `retirementDeadMoney` now leaves it out, so the
+  figure is exactly `deadMoney` after the roll, as this paragraph says.
+  Real retirement charges, from news and analysis pieces that cite Over The
+  Cap or Spotrac (Spotrac blocks scripted access and OTC team pages start at
+  2026, so none is primary; dollars over the published league cap):
+  Brady 2023 TB **$35.1M, 15.6%** (void years; CBS Sports "Agent's Take",
+  2023 dead money), Luck 2019 IND $24.8M split 2019/2020 (9.8% in 2019; the
+  Colts did not recoup), Donald 2024 LAR 9.3% (voids), Calvin Johnson 2016
+  DET 8.3%, Carr 2025 NO 6.9%, Brees 2021 NO 6.1%; a typical star retirement
+  is 1–6%. Largest void-year accelerations 2019–2025: Brady 15.6%, Cousins
+  2024 MIN 11.2%, then 3.6–5.9%. Largest club-season dead money, 2015–2025:
+  CHI 2022 44.1%, ATL 2022 42.1%, HOU 2022 39.0%, then 33–39% (ESPN,
+  Pro Football Rumors citing OTC). One part of this rule has no real
+  counterpart: a retiring player forfeits the salary he does not play for
+  (Carr gave up $30M), so the guaranteed base of unplayed seasons is Matt's
+  2026-12-09 choice, not a league rule.
+  The other driver was CPU void years: a contending club over 90% committed
+  put four on its biggest deal, usually the quarterback's, leaving 10–24% of
+  the cap to land at once on expiry or retirement. CPU clubs now add only as
+  many as keep that remainder within **6%** of the cap
+  (`CPU_VOID_TAIL_SHARE`, the top of the real 3.6–5.9% range outside the two
+  QB outliers); the user's desk is not limited.
+- **Per-year cap charge and APY (playtest 3, m8).** Added 2026-12-11.
+  Source: [nflverse `historical_contracts`](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet)
+  (Over The Cap's contract table; file last-modified 2026-12-11 07:01 GMT).
+  Each row's `season_history` gives the cap number per season as the deal
+  stands now: restructures are in it, future years are OTC projections, a
+  void year is a row with cap number 0, and the as-signed schedule is not
+  kept. Computation: deals signed 2015–2024 with `apy_cap_pct` ≥ 0.10,
+  franchise tags and deals of one year or less dropped (**n = 117**; 35 QBs at
+  ≥ 0.15). A deal's window runs from `year_signed` to the year before his next
+  contract, while he is with the signing club; real years are cap number > 0;
+  ratio = cap number / APY; cap share uses the published caps (2015 $143.28M
+  … 2024 $255.4M, 2025 $279.2M, 2026 $301.2M).
+
+  | all 117 deals | median | p75 | p90 | p95 | max |
+  |---|---:|---:|---:|---:|---:|
+  | year-1 cap / APY | 0.38 | 0.67 | 0.89 | 1.02 | 1.35 |
+  | peak cap / APY, seasons played (≤ 2025) | 0.88 | 1.06 | 1.13 | **1.19** | **1.41** |
+  | peak cap / APY, projected years included | 1.00 | 1.12 | 1.35 | 1.42 | 1.91 |
+  | final real year / APY | 0.80 | 1.04 | 1.15 | 1.27 | 1.91 |
+  | peak cap hit, % of that year's cap | 10.3 | 13.5 | 15.5 | 17.3 | **20.9** |
+
+  Deals that ran to their last year with no new deal (n = 12): final year /
+  APY median 0.94, max 1.30. In seasons actually played, 4.3% of deals had a
+  year above 1.25× APY and 0.9% above 1.4×; none above 1.5×. The league's
+  largest single-season cap hit ran **14.7–20.9%** of the cap each year
+  2015–2025 (Garoppolo 2018, 20.9%), with 0–5 players a year at 15% or more.
+
+  What the game does. `makeContract` writes a gentle escalation
+  (0.94 + 0.04 i) with the bonus prorated over min(years, 5); measured on
+  deals of ≥ 10% of the cap across a 12-seed × 12-season panel, the peak
+  season charges at most about 1.1× the APY and the largest single-season
+  hit is about 22% of the cap. The shape is flatter than the real one
+  (real deals open at about 0.4× and balloon later), on purpose: the cap
+  economy is tuned to it, and every year sits inside the real p95 of 1.19.
+  It is not changed. **APY is the average per year as signed** — new money
+  over the real years, the figure OTC prints, fixed for the life of the deal
+  (`Contract.apy`, written by `makeContract`; save migration 4 → 5 fills
+  older deals). The #310 reading, value left over real years left, charged
+  the whole void-year remainder to the final real season: a 22% QB deal
+  with four void years read 28.3% of the cap in its last year (Fitzgibbon,
+  playtest 3), above the real 24.5% top. A restructure, void years, a trade
+  or a cut leave the stored APY alone, as #310 required of the old reading.
+  Ungated.
 - **Trade cap accounting.** Added 2026-10-20 (#185, Matt asked for the
   real-NFL rule). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13,
   Section 6(b)(ii): a contract assigned to another club by trade or

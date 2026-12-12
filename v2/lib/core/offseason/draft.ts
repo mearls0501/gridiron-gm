@@ -18,6 +18,7 @@ import { creditUserDraft } from "../scoutStaff";
 import { consensusValues } from "../scouting-reports";
 import { NEUTRAL_SHARE, share } from "../staff";
 import { playerById, rosterMoved, teamPool } from "../rosterIndex";
+import { QB_DRAFT_GROWTH, draftQbBar, hasQbSuccessor, incumbentQb } from "../qbPlan";
 
 /**
  * Draft class generation, scouting and the draft itself.
@@ -226,6 +227,11 @@ function startersAt(state: GameState, teamId: number, pos: Position): number {
   if (group.length < jobs) return REPLACEMENT_OVR;
   // The weakest of the current starters is the one a newcomer replaces.
   return group[jobs - 1];
+}
+
+export function draftQbIncumbent(state: GameState, teamId: number, successor = hasQbSuccessor(state, teamId)): number {
+  const now = startersAt(state, teamId, "QB");
+  return successor ? now : draftQbBar(now, incumbentQb(state, teamId, -1));
 }
 
 export function canScout(_state: GameState, _teamId: number): boolean {
@@ -601,7 +607,25 @@ function cpuBoardValue(
   // us, which is his projection measured against the man currently doing the
   // job. A club with an elite starter has no need at that position no matter
   // how many bodies it is carrying; a club with a bad one has enormous need.
-  const incumbent = startersAt(state, teamId, p.pos);
+  // A quarterback is drafted to take the job inside his rookie deal, not on
+  // draft night (playtest 3, m6; nfl-reference §2.6b):
+  // - part of his believed growth counts toward whether he takes the job
+  //   (`startsHere`, QB_DRAFT_GROWTH), not toward how badly the club needs a
+  //   QB (`marginal`): counting it in both put a QB at the top of every late
+  //   board (round 2 of the fix: 14.4 QBs drafted a class against 11.6);
+  // - the job reads partly open under `cpuQbPlan`'s succession test only for
+  //   a prospect who projects past the starter, the same "better than the
+  //   incumbent" condition that plan asks of a veteran. Applied to every QB
+  //   prospect, it made half the round 2–7 QB picks succession picks;
+  // - a club that already drafted its next QB (`hasQbSuccessor`) reads the
+  //   job as held and credits no growth.
+  const successor = p.pos === "QB" && hasQbSuccessor(state, teamId);
+  const starter = startersAt(state, teamId, p.pos);
+  const grown = view.ovr + room * QB_DRAFT_GROWTH;
+  const incumbent = p.pos !== "QB" || successor || grown <= starter
+    ? starter
+    : draftQbIncumbent(state, teamId, false);
+  const jobOvr = p.pos === "QB" && !successor ? grown : view.ovr;
   const marginal = clamp((view.ovr - incumbent) / 20, -0.6, 1);
   const thin = positionCount(state, teamId, p.pos) < POSITION_TARGET[p.pos] ? 0.35 : 0;
   const need = clamp(marginal + thin, -0.6, 1);
@@ -643,7 +667,7 @@ function cpuBoardValue(
   // need term alone was far too weak a lever against the salary multiplier.
   // Quarterbacks have no 0.25 floor. A prospect the club reads below its
   // starter does not keep a quarter of sqrt(POSITION_VALUE.QB).
-  const startsHere = clamp((view.ovr - incumbent + 6) / 12, p.pos === "QB" ? 0 : 0.25, 1);
+  const startsHere = clamp((jobOvr - incumbent + 6) / 12, p.pos === "QB" ? 0 : 0.25, 1);
   const above = Math.max(1, perceived - REPLACEMENT_OVR + upside);
   // Medical and character checks are table stakes for a real department, so
   // known risk prices in league-wide rather than per-club.
