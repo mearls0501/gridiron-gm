@@ -16,6 +16,7 @@ import { resolveDemand } from "../psychology";
 import { THIN_QB2_OVR } from "../qbRoom";
 import { cpuQbPlan } from "../qbPlan";
 import { clearRosterSlot, placeOnPs } from "../rosterStatus";
+import { estimateSigningApy, stampApy } from "../contractApy";
 import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
@@ -465,6 +466,10 @@ export function applyFifthYearOption(
   p.contract.yearsRemaining += 1;
   p.contract.baseSalary = [...p.contract.baseSalary, tender];
   p.contract.guaranteedYears = p.contract.yearsRemaining;
+  // New money: the option year is a raise, so the deal's APY is re-read from
+  // what is now left on it (the #310 value left, as before).
+  delete p.contract.apy;
+  p.contract.apy = estimateSigningApy(p.contract);
   recordFifthYearOption(state, teamId, p.id, true);
   state.log.push({
     season: state.season,
@@ -769,7 +774,7 @@ export function cutPlayer(state: GameState, playerId: number): CutResult {
   if (p.contract) {
     const proration = Math.round(remainingBonusProration(p.contract));
     if (proration > 0) addDeadCap(state, teamId, proration);
-    p.contract = { ...p.contract, signingBonus: 0, bonusProrationYears: 0 };
+    p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
   }
 
   p.teamId = null;
@@ -1167,7 +1172,7 @@ export function applyRestructure(
     return { ok: false, reason: preview.reason ?? "That deal cannot be restructured." };
   }
 
-  const c = p.contract;
+  const c = stampApy(p.contract);
   const leftover = remainingBonus(c);
   const elapsed = Math.max(0, c.years - c.yearsRemaining);
   const voids = c.voidYears ?? 0;
@@ -1232,7 +1237,7 @@ export function applyVoidYears(
     return { ok: false, reason: preview.reason ?? "Void years cannot be added to that deal." };
   }
 
-  const c = p.contract;
+  const c = stampApy(p.contract);
   const leftover = remainingBonus(c);
   const elapsed = Math.max(0, c.years - c.yearsRemaining);
   const have = c.voidYears ?? 0;

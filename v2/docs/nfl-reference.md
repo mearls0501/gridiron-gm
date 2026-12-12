@@ -862,6 +862,49 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   `drift.deadMoneyPct` reads), matching where void-year acceleration
   already lands. No June-1 split. Ungated. No band on
   `drift.deadMoneyPct`.
+- **Per-year cap charge and APY (playtest 3, m8).** Added 2026-12-11.
+  Source: [nflverse `historical_contracts`](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet)
+  (Over The Cap's contract table; file last-modified 2026-12-11 07:01 GMT).
+  Each row's `season_history` gives the cap number per season as the deal
+  stands now: restructures are in it, future years are OTC projections, a
+  void year is a row with cap number 0, and the as-signed schedule is not
+  kept. Computation: deals signed 2015–2024 with `apy_cap_pct` ≥ 0.10,
+  franchise tags and deals of one year or less dropped (**n = 117**; 35 QBs at
+  ≥ 0.15). A deal's window runs from `year_signed` to the year before his next
+  contract, while he is with the signing club; real years are cap number > 0;
+  ratio = cap number / APY; cap share uses the published caps (2015 $143.28M
+  … 2024 $255.4M, 2025 $279.2M, 2026 $301.2M).
+
+  | all 117 deals | median | p75 | p90 | p95 | max |
+  |---|---:|---:|---:|---:|---:|
+  | year-1 cap / APY | 0.38 | 0.67 | 0.89 | 1.02 | 1.35 |
+  | peak cap / APY, seasons played (≤ 2025) | 0.88 | 1.06 | 1.13 | **1.19** | **1.41** |
+  | peak cap / APY, projected years included | 1.00 | 1.12 | 1.35 | 1.42 | 1.91 |
+  | final real year / APY | 0.80 | 1.04 | 1.15 | 1.27 | 1.91 |
+  | peak cap hit, % of that year's cap | 10.3 | 13.5 | 15.5 | 17.3 | **20.9** |
+
+  Deals that ran to their last year with no new deal (n = 12): final year /
+  APY median 0.94, max 1.30. In seasons actually played, 4.3% of deals had a
+  year above 1.25× APY and 0.9% above 1.4×; none above 1.5×. The league's
+  largest single-season cap hit ran **14.7–20.9%** of the cap each year
+  2015–2025 (Garoppolo 2018, 20.9%), with 0–5 players a year at 15% or more.
+
+  What the game does. `makeContract` writes a gentle escalation
+  (0.94 + 0.04 i) with the bonus prorated over min(years, 5); measured on
+  deals of ≥ 10% of the cap across a 12-seed × 12-season panel, the peak
+  season charges at most about 1.1× the APY and the largest single-season
+  hit is about 22% of the cap. The shape is flatter than the real one
+  (real deals open at about 0.4× and balloon later), on purpose: the cap
+  economy is tuned to it, and every year sits inside the real p95 of 1.19.
+  It is not changed. **APY is the average per year as signed** — new money
+  over the real years, the figure OTC prints, fixed for the life of the deal
+  (`Contract.apy`, written by `makeContract`; save migration 4 → 5 fills
+  older deals). The #310 reading, value left over real years left, charged
+  the whole void-year remainder to the final real season: a 22% QB deal
+  with four void years read 28.3% of the cap in its last year (Fitzgibbon,
+  playtest 3), above the real 24.5% top. A restructure, void years, a trade
+  or a cut leave the stored APY alone, as #310 required of the old reading.
+  Ungated.
 - **Trade cap accounting.** Added 2026-10-20 (#185, Matt asked for the
   real-NFL rule). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13,
   Section 6(b)(ii): a contract assigned to another club by trade or

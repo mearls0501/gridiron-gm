@@ -239,6 +239,7 @@ export function makeContract(
     bonusProrationYears: prorationYears,
     signedSeason: season,
     guaranteedYears: clamp(guaranteedYears, 0, years),
+    apy,
   };
 }
 

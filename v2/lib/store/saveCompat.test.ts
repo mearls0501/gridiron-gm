@@ -346,6 +346,36 @@ function migrationUnitChecks(): void {
   migrateSave(v3again);
   assert.deepEqual(v3again, v3, "3→4 is idempotent");
   console.log("ok    migrateSave 3→4 keeps well-formed ledger name snapshots and drops junk");
+
+  // 4 → 5: signing APY. Playtest 3 (m8): a 22% QB deal with four void years
+  // read 28.3% of the cap in its final real season ($51.9M base plus five
+  // ninths of a $113.3M bonus over one year). The backfill spreads the void
+  // remainder over the real term; a plain deal keeps the value left.
+  const voided = { years: 5, yearsRemaining: 1, baseSalary: [51_900_000], signingBonus: 113_300_000,
+    bonusProrationYears: 9, signedSeason: 2029, guaranteedYears: 0, voidYears: 4 };
+  const plain = { years: 5, yearsRemaining: 3, baseSalary: [8_000_000, 9_000_000, 10_000_000],
+    signingBonus: 10_000_000, bonusProrationYears: 5, signedSeason: 2026, guaranteedYears: 1 };
+  const kept = { ...plain, apy: 12_345_678 };
+  const v4: Record<string, unknown> = {
+    saveVersion: 4,
+    players: [{ id: 1, contract: voided }, { id: 2, contract: plain }, { id: 3, contract: kept },
+      { id: 4, contract: null }, { id: 5, contract: { ...plain, apy: null } }],
+  };
+  assert.equal(migrateSave(v4), 4);
+  assert.equal(v4.saveVersion, SAVE_VERSION);
+  const apys = (v4.players as { contract: { apy?: number } | null }[]).map((p) => p.contract?.apy);
+  // Base 51.9 + one ninth of the bonus (12.6) this year, + 4/9 (50.4) over five years.
+  assert.equal(apys[0], Math.round(51_900_000 + 113_300_000 / 9 + (113_300_000 * 4 / 9) / 5));
+  assert.ok(apys[0]! < 75_000_000, `the void remainder is not charged to one season (${apys[0]})`);
+  assert.equal(apys[1], Math.round((8_000_000 + 9_000_000 + 10_000_000 + 6_000_000) / 3), "a plain deal keeps the value left");
+  assert.equal(apys[2], 12_345_678, "a finite APY is kept");
+  assert.equal(apys[3], undefined);
+  assert.equal(apys[4], apys[1], "a null APY is refilled");
+  const v4again = structuredClone(v4);
+  v4again.saveVersion = 4;
+  migrateSave(v4again);
+  assert.deepEqual(v4again, v4, "4→5 is idempotent");
+  console.log("ok    migrateSave 4→5 fills the signing APY, spreads a void remainder, keeps a set APY");
 }
 
 /** Ledger ids each row can name: on file, or kept on the row (`gone`). */
@@ -368,6 +398,8 @@ let keptLedgerNames = 0;
 
 /** Pre-D7 saves (no holdout stop) the 1→2 migration filled. */
 let filledHoldoutStop = 0;
+/** Contracts the 4→5 migration gave a signing APY (every corpus save predates it). */
+let filledApy = 0;
 
 async function runFixture(f: Fixture): Promise<string> {
   const doc = JSON.parse(f.text) as Record<string, unknown>;
@@ -389,6 +421,11 @@ async function runFixture(f: Fixture): Promise<string> {
   if (hadHoldoutStop === null) filledHoldoutStop++;
   const notes = invariants(s, "load");
   assertNoRetiredNames(s, "load");
+  for (const p of s.players) {
+    if (!p.contract) continue;
+    assert.ok(Number.isFinite(p.contract.apy), `load: player ${p.id} contract has a signing APY`);
+    filledApy++;
+  }
 
   // 2. Store.load writes straight back; a reload must read the same franchise.
   await saveGame(s);
@@ -470,6 +507,8 @@ async function main(): Promise<void> {
   assert.ok(sources.has("playtest-5f2bdc7"), "the corpus exercises migration 3→4 on saveVersion 3 saves");
   assert.ok(keptLedgerNames > 0, "the corpus prunes a player the ledger names and keeps his name");
   console.log(`ok    ledger names: ${keptLedgerNames} pruned players still named after advancing (m3)`);
+  assert.ok(filledApy > 0, "the corpus exercises migration 4→5");
+  console.log(`ok    migration 4→5: ${filledApy} contracts carry a signing APY after load`);
   if (failed.length) throw new Error(`${failed.length}/${ran} saves failed: ${failed.join(", ")}`);
   console.log(`ok    save compatibility — ${ran} saves from ${sources.size} sources load, export/import, and advance`);
 }

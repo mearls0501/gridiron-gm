@@ -158,6 +158,15 @@ export interface Contract {
   signedSeason: number;
   guaranteedYears: number; // leading years that cannot be cut without full cost
   /**
+   * Average per year as signed: new money over the real years of the deal,
+   * the figure Over The Cap calls APY. Fixed for the life of the deal: a
+   * restructure, void years, a trade or a cut does not change it, and the
+   * year roll does not either. `contractApy` reads it. Save migration 4→5
+   * fills it on older deals (`estimateSigningApy`). See
+   * `docs/nfl-reference.md` §4 "Per-year cap charge and APY".
+   */
+  apy?: number;
+  /**
    * Dummy years after the real term over which leftover bonus is prorated.
    * Missing = 0 so older saves and generated deals load unchanged.
    * Cap is MAX_VOID_YEARS (4). See `docs/nfl-reference.md` §4.
