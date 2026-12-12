@@ -12,6 +12,7 @@ import {
   Card, Cell, Empty, Pill, PlayerLink, Row, Table, TeamMark, cx,
 } from "@/components/ui";
 import { fmtSigned } from "@/lib/view/format";
+import { leagueYear } from "@/lib/view/leagueYear";
 
 /**
  * League overview: every team's shape at a glance, the running transaction log,
@@ -58,7 +59,7 @@ export default function LeaguePage() {
       <div>
         <h1 className="text-lg font-semibold">League</h1>
         <p className="text-xs text-[var(--color-muted)] mt-0.5">
-          {state.season} · 32 teams · {state.players.filter((p) => !p.retired && !p.prospect).length} players
+          {leagueYear(state)} · 32 teams · {state.players.filter((p) => !p.retired && !p.prospect).length} players
         </p>
       </div>
 

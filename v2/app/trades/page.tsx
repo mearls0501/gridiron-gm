@@ -27,6 +27,7 @@ import {
 } from "@/lib/core/types";
 import { rosterCapView } from "@/lib/view/rosterCap";
 import { draftYearLabel } from "@/lib/view/draftYear";
+import { tradeOfferWhen } from "@/lib/view/leagueYear";
 import {
   pickSlotFromLabel,
   tradeBoardAssetLabel,
@@ -318,8 +319,7 @@ export default function TradesPage() {
                         {from.city} {from.name}
                       </div>
                       <div className="text-xs text-[var(--color-muted)] tnum">
-                        {offer.season}
-                        {offer.week > 0 ? ` · Week ${offer.week}` : ""}
+                        {tradeOfferWhen(offer.season, offer.week)}
                       </div>
                     </div>
                     <div className="ml-auto flex items-center gap-2 shrink-0">

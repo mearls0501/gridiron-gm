@@ -13,6 +13,7 @@ import {
 import { CONFERENCES, DIVISIONS, conferenceName, divisionName } from "@/lib/core/names";
 import { Card, Cell, Pill, Row, Table, Tabs, TeamMark, cx } from "@/components/ui";
 import { fmtSigned } from "@/lib/view/format";
+import { standingsCaption } from "@/lib/view/leagueYear";
 
 /**
  * Standings by division, conference (with the seven-seed playoff cut) and the
@@ -122,8 +123,8 @@ function StandingsBody() {
           <h1 className="text-lg font-semibold">Standings</h1>
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {archived
-              ? `${viewingSeason} · final`
-              : `${state.season} · through week ${state.week}`}
+              ? `${viewingSeason} season · final`
+              : standingsCaption(state)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

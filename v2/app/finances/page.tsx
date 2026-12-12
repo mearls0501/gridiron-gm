@@ -9,6 +9,7 @@ import {
   teamRoster,
 } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
+import { leagueYear } from "@/lib/view/leagueYear";
 import {
   addVoidYearsPreview,
   extensionAskingApy,
@@ -102,11 +103,11 @@ export default function FinancesPage() {
     <div className="space-y-4">
       <h1 className="sr-only">Finances</h1>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${state.season} season`} />
+        <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${leagueYear(state)} league year`} />
         <Stat
           label={<Term k="carryover">Carryover</Term>}
           value={formatMoney(cap.carryover)}
-          sub={cap.carryover > 0 ? "Unused room from last year" : "None this season"}
+          sub={cap.carryover > 0 ? "Unused room from last year" : "None this league year"}
         />
         <Stat
           label="Committed"
@@ -116,7 +117,7 @@ export default function FinancesPage() {
         <Stat
           label={<Term k="deadMoney">Dead Money</Term>}
           value={formatMoney(cap.dead)}
-          sub={cap.dead > 0 ? "Paid to players no longer here" : "None this season"}
+          sub={cap.dead > 0 ? "Paid to players no longer here" : "None this league year"}
           tone={cap.dead > 0 ? "warn" : undefined}
         />
         <Stat

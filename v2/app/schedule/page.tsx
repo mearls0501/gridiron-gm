@@ -101,7 +101,7 @@ export default function SchedulePage() {
         <div>
           <h1 className="text-lg font-semibold">Schedule</h1>
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
-            {state.season} · {team.city} {team.name}
+            {state.season} season · {team.city} {team.name}
           </p>
         </div>
         <Tabs<Tab>

@@ -15,6 +15,7 @@ import { seasonReviewInNav } from "@/lib/view/phaseAction";
 import { installErrorCapture } from "@/lib/view/bugReport";
 import { guideStepForPath } from "@/lib/view/firstHub";
 import { markGuideStep } from "@/lib/view/guideProgress";
+import { PHASE_LABEL, phaseHeading } from "@/lib/view/leagueYear";
 import { cx, TeamMark } from "./ui";
 import { NewGameScreen } from "./NewGameScreen";
 import { ReadOnlyBanner, useSaveGuard } from "./SaveGuard";
@@ -71,16 +72,8 @@ const NAV_GROUPS: NavGroup[] = [
   ] },
 ];
 
-export const PHASE_LABEL: Record<string, string> = {
-  preseason: "Preseason",
-  regular: "Regular Season",
-  playoffs: "Playoffs",
-  "offseason-recap": "Season Review",
-  "offseason-tag": "Franchise Tag",
-  "offseason-fa": "Free Agency",
-  "offseason-draft": "Draft",
-  "offseason-final": "Roster Cutdown",
-};
+/** Phase names; the year comes from `phaseHeading` (lib/view/leagueYear.ts). */
+export { PHASE_LABEL };
 
 /** Play the Game exists only while there is a game to play; it joins "Now". */
 function navGroups(phase: string): NavGroup[] {
@@ -187,7 +180,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
               <div className="flex items-baseline gap-2 min-w-0 text-xs text-[var(--color-muted)] leading-tight tnum">
                 <span className="truncate">
-                  {state.season} · {PHASE_LABEL[state.phase] ?? state.phase}
+                  {phaseHeading(state.season, state.phase, " · ")}
                   {state.phase === "regular" && ` · Week ${state.week}`}
                 </span>
                 <span data-record className="shrink-0 whitespace-nowrap">{recordString(rec)}</span>

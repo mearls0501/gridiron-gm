@@ -7,7 +7,7 @@ import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { PhaseAction } from "@/components/PhaseAction";
 import { postseasonCardMode } from "@/lib/view/phaseAction";
 import { Button, Card, Pill, PosBadge, NewsText } from "@/components/ui";
-import { PHASE_LABEL } from "@/components/Shell";
+import { phaseHeading } from "@/lib/view/leagueYear";
 import { DecisionInbox } from "@/components/DecisionInbox";
 import { buildBriefing } from "@/lib/core/season/briefing";
 import { OFFSEASON_STEPS } from "@/lib/core/offseason";
@@ -57,7 +57,7 @@ export default function WeekPage() {
         <div className="min-w-0">
           <h1 className="text-lg font-semibold">This Week</h1>
           <p className="text-xs text-[var(--color-muted)]">
-            {state.season} {PHASE_LABEL[state.phase]}
+            {phaseHeading(state.season, state.phase)}
             {state.phase === "regular" && ` · Week ${state.week}`}
           </p>
         </div>

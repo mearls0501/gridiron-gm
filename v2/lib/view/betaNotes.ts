@@ -193,7 +193,7 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   },
   {
     status: "known",
-    text: "The decision ledger can show a player as no longer on file, and it labels traded picks a year earlier than the trade screen. League-year labels differ between some screens.",
+    text: "In a franchise started on an earlier beta build, a few older decision-ledger entries may not name a player who retired without playing.",
   },
   {
     status: "known",

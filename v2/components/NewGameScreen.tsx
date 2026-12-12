@@ -6,6 +6,7 @@ import { useGame } from "@/lib/store/game";
 import { FRANCHISES, DIVISIONS, divisionName } from "@/lib/core/names";
 import { Button, Card, TeamMark, cx } from "./ui";
 import { importSave, type SaveSummary } from "@/lib/store/save";
+import { phaseHeading } from "@/lib/view/leagueYear";
 import { PRIVACY_LINE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
 
 /**
@@ -82,7 +83,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium truncate">{s.name}</span>
                       <span className="block text-xs text-[var(--color-muted)] tnum">
-                        {s.team ? `${s.team.city} ${s.team.name} · ${s.season}` : "Older save: reading its details once…"}
+                        {s.team ? `${s.team.city} ${s.team.name} · ${phaseHeading(s.season, s.phase)}` : "Older save: reading its details once…"}
                       </span>
                     </span>
                     {s.team && (

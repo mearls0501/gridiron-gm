@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { claimableWaivers } from "@/lib/view/waiverDesk";
 import { offseasonPhaseCopy } from "@/lib/view/phaseCopy";
-import { PHASE_LABEL } from "@/components/Shell";
+import { phaseHeading } from "@/lib/view/leagueYear";
 import {
   Button, Card, Cell, Empty, OvrBadge, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark, cx, NewsText } from "@/components/ui";
 import {
@@ -146,7 +146,7 @@ export default function Hub() {
                 {team.city} {team.name}
               </h1>
               <p className="text-xs text-[var(--color-muted)] tnum">
-                {state.season} {PHASE_LABEL[state.phase]}
+                {phaseHeading(state.season, state.phase)}
                 {state.phase === "regular" && ` · Week ${state.week} of ${REGULAR_SEASON_WEEKS}`}
                 {" · "}
                 {recordString(rec)} · {divRankLabel ?? divisionName(team.division)}

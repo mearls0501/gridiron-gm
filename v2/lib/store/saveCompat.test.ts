@@ -10,6 +10,9 @@
  *     this build (saveVersion 2).
  *   - playtest-09866cd-2026-12-06: the six Settings exports from the Port D
  *     browser playtest (trades, holdouts, a firing and a forced move).
+ *   - playtest-5f2bdc7-2026-12-10: a Settings export from playtest 3
+ *     (saveVersion 3): the 2026 cutdown, whose ledger names two retirees the
+ *     next rollover prunes (m3).
  *
  * For each save, through the app's own code (`loadGame` / `saveGame` /
  * `importSave` over an in-memory IndexedDB):
@@ -21,7 +24,9 @@
  *   4. it advances through its next phase transition (a few weeks in season);
  *   5. invariants hold before and after: no NaN/Infinity anywhere in the
  *      state, finite cap numbers, rosters within the phase limit (short or
- *      over-cap clubs are reported, not failed).
+ *      over-cap clubs are reported, not failed);
+ *   6. every player the decision ledger could name at load it can still name
+ *      after advancing, including across the rollover's pruning (m3).
  *
  * Run: npx tsx lib/store/saveCompat.test.ts [quick]
  * `quick` (npm test and the fast gate) runs one save per source; the full gate
@@ -46,6 +51,7 @@ import { migrateSave, saveVersionOf, SAVE_VERSION, SAVE_VERSION_KEY, UNVERSIONED
 import { decodeSave, encodeSave } from "./codec";
 import { createFakeIndexedDb } from "./fakeIndexedDb";
 import { RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
+import { describeLedgerEntry } from "../view/ledger";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "../../test-fixtures/saves");
@@ -95,6 +101,7 @@ const QUICK_SET = new Set([
   "696dea1/s1-tag", "de0e1bb/s1-regular-wk9", "09866cd/s1-cutdown", "6c6b18a/s1-playoffs",
   "79bf5ec/s2-preseason", "saveVersion-2/s1-preseason",
   "playtest-09866cd/save-s2-fired-forced-move-playtest-cleveland-2027",
+  "playtest-5f2bdc7/save-2026-cutdown-ps-stash",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -315,7 +322,45 @@ function migrationUnitChecks(): void {
   migrateSave(v2again);
   assert.deepEqual(v2again, v2, "2→3 is idempotent");
   console.log("ok    migrateSave 2→3 renames retired clubs and news text, keeps internal keys and the user's name");
+
+  // 3 → 4: ledger name snapshots. Nothing to fill; a bad shape is dropped.
+  const v3: Record<string, unknown> = {
+    saveVersion: 3,
+    ledger: [
+      { s: 2026, w: 2, ph: 1, k: "cut", p: [215] },
+      { s: 2026, w: 2, ph: 1, k: "cut", p: [216], gone: [[216, "Quinn Delacroix", "QB"]] },
+      { s: 2026, w: 2, ph: 1, k: "cut", p: [217], gone: "junk" },
+      { s: 2026, w: 2, ph: 1, k: "cut", p: [218, 219], gone: [[218, "Ok Name", "CB"], [219, 5, "S"], ["x", "y", "z"]] },
+    ],
+  };
+  assert.equal(migrateSave(v3), 3);
+  assert.equal(v3.saveVersion, SAVE_VERSION);
+  assert.deepEqual(v3.ledger, [
+    { s: 2026, w: 2, ph: 1, k: "cut", p: [215] },
+    { s: 2026, w: 2, ph: 1, k: "cut", p: [216], gone: [[216, "Quinn Delacroix", "QB"]] },
+    { s: 2026, w: 2, ph: 1, k: "cut", p: [217] },
+    { s: 2026, w: 2, ph: 1, k: "cut", p: [218, 219], gone: [[218, "Ok Name", "CB"]] },
+  ]);
+  const v3again = structuredClone(v3);
+  v3again.saveVersion = 3;
+  migrateSave(v3again);
+  assert.deepEqual(v3again, v3, "3→4 is idempotent");
+  console.log("ok    migrateSave 3→4 keeps well-formed ledger name snapshots and drops junk");
 }
+
+/** Ledger ids each row can name: on file, or kept on the row (`gone`). */
+function nameableLedgerIds(s: GameState): Set<number> {
+  const onFile = new Set(s.players.map((p) => p.id));
+  const out = new Set<number>();
+  for (const e of s.ledger ?? []) {
+    const kept = new Set((e.gone ?? []).map((g) => g[0]));
+    for (const id of [...(e.p ?? []), ...(e.q ?? [])]) if (onFile.has(id) || kept.has(id)) out.add(id);
+  }
+  return out;
+}
+
+/** Ledger names kept across a rollover's pruning (m3), corpus-wide. */
+let keptLedgerNames = 0;
 
 // ---------------------------------------------------------------------------
 // Corpus run
@@ -326,7 +371,7 @@ let filledHoldoutStop = 0;
 
 async function runFixture(f: Fixture): Promise<string> {
   const doc = JSON.parse(f.text) as Record<string, unknown>;
-  const wantVersion = f.source === "saveVersion-2" ? 2 : UNVERSIONED_SAVE;
+  const wantVersion = f.source === "saveVersion-2" ? 2 : f.source === "playtest-5f2bdc7" ? 3 : UNVERSIONED_SAVE;
   assert.equal(saveVersionOf(doc), wantVersion, "saveVersion read from the file");
   const settings = (doc.settings ?? {}) as Record<string, unknown>;
   const hadHoldoutStop = typeof settings.pauseOnStarterHoldout === "boolean" ? settings.pauseOnStarterHoldout : null;
@@ -366,8 +411,23 @@ async function runFixture(f: Fixture): Promise<string> {
   // 4. Keep playing, then save and reload once more. A refresh may only apply
   // the two lazy catch-ups every reader already applies; anything else it
   // changed would be a franchise that differs after a page reload.
+  const nameable = nameableLedgerIds(s);
+  const onFileAtLoad = new Set(s.players.map((p) => p.id));
   const moved = play(s);
   notes.push(...invariants(s, "after advance"));
+  // 6. Every ledger name readable at load is still readable (m3).
+  const stillOnFile = new Set(s.players.map((p) => p.id));
+  const nowNameable = nameableLedgerIds(s);
+  for (const id of nameable) {
+    assert.ok(nowNameable.has(id), `ledger lost the name of player ${id} while advancing`);
+    if (onFileAtLoad.has(id) && !stillOnFile.has(id)) keptLedgerNames++;
+  }
+  for (const e of s.ledger ?? []) {
+    const ids = [...(e.p ?? []), ...(e.q ?? [])];
+    if (ids.every((id) => nameable.has(id) || stillOnFile.has(id))) {
+      assert.doesNotMatch(describeLedgerEntry(s, e), /no longer on file/, `ledger row ${e.k} ${e.s}`);
+    }
+  }
   assertNoRetiredNames(s, "after advance");
   await saveGame(s);
   const back = (await loadGame(s.id))!;
@@ -407,6 +467,9 @@ async function main(): Promise<void> {
   console.log(`ok    migration 1→2 filled the D7 holdout stop on ${filledHoldoutStop} pre-D7 saves`);
   assert.ok(renamedSaves > 0, "the corpus exercises migration 2→3");
   console.log(`ok    migration 2→3: ${renamedSaves} loads carry no retired club name or league term`);
+  assert.ok(sources.has("playtest-5f2bdc7"), "the corpus exercises migration 3→4 on saveVersion 3 saves");
+  assert.ok(keptLedgerNames > 0, "the corpus prunes a player the ledger names and keeps his name");
+  console.log(`ok    ledger names: ${keptLedgerNames} pruned players still named after advancing (m3)`);
   if (failed.length) throw new Error(`${failed.length}/${ran} saves failed: ${failed.join(", ")}`);
   console.log(`ok    save compatibility — ${ran} saves from ${sources.size} sources load, export/import, and advance`);
 }

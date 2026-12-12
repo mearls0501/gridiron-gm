@@ -415,5 +415,14 @@
    "bytes": 9027385,
    "sha256": "004e93c71ca7d4383cf38bc2eb7ed0bc96df1e2c73f36745ad27b1061bdee23a"
   }
+ ],
+ "playtest-5f2bdc7-2026-12-10.jsonl.br": [
+  {
+   "source": "playtest-5f2bdc7",
+   "pr": "#310",
+   "label": "save-2026-cutdown-ps-stash",
+   "bytes": 6908865,
+   "sha256": "5355b8090e3841a76ee044707758703fcdb4813c998a5ff422496ae50ca83c04"
+  }
  ]
 }

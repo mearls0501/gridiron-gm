@@ -14,6 +14,7 @@
  */
 import { Contract, GameState, Player } from "../core/types";
 import { Rng } from "../core/rng";
+import { leagueYear } from "./leagueYear";
 import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
 import { capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
@@ -136,15 +137,8 @@ export interface ChargeRow {
  * extension name the same year for the same charge.
  */
 export function capLeagueYear(state: Pick<GameState, "season" | "phase">): number {
-  switch (state.phase) {
-    case "offseason-tag":
-    case "offseason-fa":
-    case "offseason-draft":
-    case "offseason-final":
-      return state.season + 1;
-    default:
-      return state.season;
-  }
+  // The one year rule lives in leagueYear.ts (playtest 3, m11).
+  return leagueYear(state);
 }
 
 /**

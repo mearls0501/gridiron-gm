@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/lib/store/game";
 import { Button, Card, TeamMark } from "@/components/ui";
-import { PHASE_LABEL } from "@/components/Shell";
+import { phaseHeading } from "@/lib/view/leagueYear";
 import { downloadBugReport, exportSave, readBackupSummary, type BackupSummary } from "@/lib/store/save";
 import { persistenceLabel, persistenceState } from "@/lib/store/persist";
 import { describeBackup } from "@/components/backupLabel";
@@ -70,7 +70,7 @@ export default function SettingsPage() {
               {team.city} {team.name}
             </div>
             <div className="text-xs text-[var(--color-muted)]">
-              {state.season} {PHASE_LABEL[state.phase]}
+              {phaseHeading(state.season, state.phase)}
             </div>
           </div>
         </div>
@@ -108,7 +108,7 @@ export default function SettingsPage() {
           {(
             [
               ["League seed", String(state.seed)],
-              ["Season", `${state.season} · ${PHASE_LABEL[state.phase]}`],
+              ["Season", phaseHeading(state.season, state.phase, " · ")],
               ["Created", new Date(state.createdAt).toLocaleDateString()],
               ["Last saved", new Date(state.updatedAt).toLocaleString()],
               ["Save size", sizeMb == null ? "—" : `${sizeMb.toFixed(1)} MB on disk`],
