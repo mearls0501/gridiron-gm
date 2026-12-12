@@ -7,7 +7,9 @@ import {
   FaBid, FaState, GameState, LEAGUE_MINIMUM, Player, POSITION_TARGET, Position, ROSTER_LIMIT, STARTERS,
 } from "../types";
 import { capHit, formatMoney, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
-import { askingPrice, cutPlayer, negotiatedApy, rookieBillsByTeam, suggestedYears } from "./contracts";
+import {
+  FA_ASKING_FLOOR, askingPrice, cutPlayer, minimumAcceptableApy, negotiatedApy, rookieBillsByTeam, suggestedYears,
+} from "./contracts";
 import {
   FrontOffice, Posture, SPEND_FLOOR, evaluate, frontOffice, spendBudget, teamOutlook,
 } from "../frontOffice";
@@ -448,8 +450,8 @@ function bidCapHit(state: GameState, bid: FaBid): number {
 
 export interface BidResult { ok: boolean; reason?: string }
 
-/** Share of his asking price below which a free agent will not listen. */
-export const FA_ASKING_FLOOR = 0.92;
+/** Lives in contracts.ts now, beside `minimumAcceptableApy`: one floor for signings and bids. */
+export { FA_ASKING_FLOOR };
 
 /**
  * One floor for every club. The user's bid was refused below 92% of asking
@@ -472,7 +474,7 @@ export function atLeastAskingFloor(state: GameState, p: Player, apy: number): nu
 
 /** The least he will take: the floor above, in whole dollars rounded up. */
 function askingFloor(state: GameState, p: Player): number {
-  return Math.ceil(askingPrice(state, p) * FA_ASKING_FLOOR);
+  return minimumAcceptableApy(state, p);
 }
 
 /**

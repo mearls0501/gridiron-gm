@@ -126,12 +126,12 @@ export function CutdownReview({
         <Button onClick={close}>Cancel</Button>
         {blocked ? (
           hasCuts && (
-            <Button variant="primary" disabled={stale} onClick={applyCutsOnly}>
+            <Button writes variant="primary" disabled={stale} onClick={applyCutsOnly}>
               Apply the plan, stay in camp
             </Button>
           )
         ) : (
-          <Button variant="primary" disabled={stale} onClick={applyAndStart}>
+          <Button writes variant="primary" disabled={stale} onClick={applyAndStart}>
             Apply and start the season
           </Button>
         )}

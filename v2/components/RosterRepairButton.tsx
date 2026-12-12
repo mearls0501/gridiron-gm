@@ -51,7 +51,7 @@ export function RosterRepairButton({
 
   return (
     <>
-      <Button size={size} variant={variant} onClick={open} title={title}>
+      <Button writes size={size} variant={variant} onClick={open} title={title}>
         {label}
       </Button>
       {proposal && (
@@ -82,7 +82,7 @@ export function RosterRepairButton({
           )}
           <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={close}>Cancel</Button>
-            <Button
+            <Button writes
               variant="primary"
               disabled={stale || proposal.plan.changes.length === 0}
               onClick={() => {

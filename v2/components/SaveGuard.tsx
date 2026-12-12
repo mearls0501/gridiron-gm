@@ -49,7 +49,11 @@ export function useSaveGuard(): void {
   }, []);
 }
 
-/** Shown while another tab owns the franchise. */
+/**
+ * Shown while another tab owns the franchise. Every action that would be
+ * refused here is disabled (`Button writes`), and the phase action is
+ * replaced by the same take-over prompt (playtest 3 m7).
+ */
 export function ReadOnlyBanner() {
   const readOnly = useGame((s) => s.readOnly);
   const reason = useGame((s) => s.readOnlyReason);
@@ -64,9 +68,14 @@ export function ReadOnlyBanner() {
     >
       <div className="max-w-[1400px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <span className="flex-1 min-w-[14rem]">
-          {reason === "taken-over"
-            ? "Another tab took this franchise over. This tab is read-only: nothing you do here is saved."
-            : "This franchise is open in another tab. This tab is read-only so the two cannot overwrite each other."}
+          <span className="font-medium" data-read-only-question>
+            {reason === "taken-over"
+              ? "Another tab took this franchise over. Take over here?"
+              : "This franchise is open in another tab. Take over here?"}
+          </span>{" "}
+          <span className="text-[var(--color-muted)]">
+            Until you do, this tab is read-only and its actions are switched off, so the two tabs cannot overwrite each other.
+          </span>
         </span>
         <button
           type="button"

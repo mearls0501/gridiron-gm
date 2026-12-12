@@ -5,6 +5,7 @@ import { Children, Fragment, ReactElement, ReactNode, isValidElement, useEffect,
 import { Player, Position, Team } from "@/lib/core/types";
 import { ovrTier } from "@/lib/core/ratings";
 import { ColumnPriority, hiddenColumns, scrollEdges } from "@/lib/view/tableColumns";
+import { READ_ONLY_HINT, useGame } from "@/lib/store/game";
 
 /** Shared primitives. Every page composes these so the app reads as one product. */
 
@@ -45,9 +46,15 @@ export function Card({
 
 export function Button({
   children, onClick, href, variant = "default", size = "md", disabled, title, type = "button", className,
-  ariaExpanded, ariaHaspopup, pressed,
+  ariaExpanded, ariaHaspopup, pressed, writes,
 }: {
   ariaExpanded?: boolean; ariaHaspopup?: "menu";
+  /**
+   * The click changes the franchise (or opens the review that does). In a
+   * read-only tab (another tab owns the save) the button is disabled and
+   * says why, instead of looking live and doing nothing (playtest 3 m7).
+   */
+  writes?: boolean;
   /**
    * A toggle or one choice of a segmented set (run / balanced / pass). The
    * chosen one is marked as selected (info), never as a primary action.
@@ -73,6 +80,12 @@ export function Button({
     danger: "bg-transparent hover:bg-[var(--color-danger-bg)] border-[#5a2c2c] text-[var(--color-danger)]",
   };
   const sizes = { sm: "px-2.5 py-1 text-xs", md: "px-3.5 py-1.5 text-sm", lg: "px-5 py-2.5 text-sm" };
+  const readOnly = useGame((s) => s.readOnly);
+  const locked = !!writes && readOnly;
+  if (locked) {
+    disabled = true;
+    title = READ_ONLY_HINT;
+  }
   const cls = cx(
     "border rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer",
     pressed
@@ -96,6 +109,7 @@ export function Button({
       aria-expanded={ariaExpanded}
       aria-haspopup={ariaHaspopup}
       aria-pressed={pressed}
+      data-read-only-locked={locked ? "" : undefined}
       className={cls}
     >
       {children}

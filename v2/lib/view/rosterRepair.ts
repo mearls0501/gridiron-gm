@@ -13,6 +13,10 @@ import { previewSeasonStart } from "../store/startSeason";
  * "fill": the roster page's Auto-fill (one-year minimums at short
  * positions, no cuts). "fix": the hub's Auto-fix (`reconcileRoster`).
  * "cutdown": Start the Season's cut to a legal 53 (`runUserCutdown`).
+ *
+ * Fill and fix stop at 53, not the camp's 90, and every surplus cut a plan
+ * makes comes off an over-stocked position first (playtest 3 m5). Only
+ * these reviewed plans pass `balance`; the headless cutdown does not.
  */
 export type RosterRepairMode = "fill" | "fix" | "cutdown";
 
@@ -65,13 +69,16 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
   let compliant: boolean;
   let seasonStart: RosterRepairPlan["seasonStart"];
   const limit = mode === "cutdown" ? ROSTER_LIMIT : rosterLimit(proposed.phase);
+  // Fill and fix aim at the season's 53 (or keep a camp already past it),
+  // never the camp ceiling of 90 (playtest 3 m5).
+  const target = Math.min(limit, Math.max(ROSTER_LIMIT, before));
   if (mode === "fill") {
     const filled = fillUserMinimum(proposed, teamId, rng);
     proposed.rngState = rng.state;
     refreshUserDepthChart(proposed, proposed.teams[teamId]);
     const after = rosterCount(proposed, teamId);
     if (filled.signed === 0) {
-      toast = after >= limit
+      toast = after >= target
         ? `Roster already at ${after}/${limit}`
         : `No minimum deal fits. Roster stays ${after}/${limit}`;
     } else {
@@ -81,7 +88,7 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
     }
     compliant = autoFixCompliance(proposed, teamId).compliant;
   } else if (mode === "cutdown") {
-    runUserCutdown(proposed, rng);
+    runUserCutdown(proposed, rng, { balance: true });
     proposed.rngState = rng.state;
     refreshUserDepthChart(proposed, proposed.teams[teamId]);
     const after = rosterCount(proposed, teamId);
@@ -92,7 +99,7 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
       ? `Cutdown applied. Roster ${before} → ${after}/${ROSTER_LIMIT}`
       : `Cuts applied. Roster ${before} → ${after}/${ROSTER_LIMIT}; the season cannot start yet. ${seasonStart.block ?? ""}`.trim();
   } else {
-    reconcileRoster(proposed, teamId, rng);
+    reconcileRoster(proposed, teamId, rng, target, false, false, true);
     proposed.rngState = rng.state;
     const read = autoFixCompliance(proposed, teamId);
     toast = read.line;

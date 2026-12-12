@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useGame } from "@/lib/store/game";
+import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
 import { teamRoster } from "@/lib/core/select";
 import {
@@ -108,6 +108,7 @@ function fitWord(fit: number): { label: string; tone: "good" | "bad" | "warn" | 
 }
 
 export default function FrontOfficePage() {
+  const canWrite = useCanWrite();
   const state = useGame((s) => s.state);
   const apply = useGame((s) => s.apply);
   const busy = useGame((s) => s.busy || s.simming);
@@ -252,7 +253,7 @@ export default function FrontOfficePage() {
           dirty ? (
             <>
               <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>Discard</Button>
-              <Button size="sm" disabled={busy} onClick={commit}>Commit budget</Button>
+              <Button writes size="sm" disabled={busy} onClick={commit}>Commit budget</Button>
             </>
           ) : (
             <Pill>Committed</Pill>
@@ -342,7 +343,7 @@ export default function FrontOfficePage() {
                 return (
                   <Row key={p.id} highlight={on}>
                     <Cell align="left">
-                      <Button
+                      <Button writes
                         size="sm"
                         disabled={busy}
                         variant={on ? "default" : "ghost"}
@@ -387,7 +388,8 @@ export default function FrontOfficePage() {
                   return (
                     <button
                       key={s.id}
-                      disabled={busy}
+                      disabled={busy || !canWrite}
+                      title={canWrite ? undefined : READ_ONLY_HINT}
                       onClick={() => pickScheme(s)}
                       className={cx(
                         "w-full text-left px-3 py-2.5 rounded-lg border transition-colors",

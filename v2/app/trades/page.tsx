@@ -323,7 +323,7 @@ export default function TradesPage() {
                       </div>
                     </div>
                     <div className="ml-auto flex items-center gap-2 shrink-0">
-                      <Button
+                      <Button writes
                         size="sm"
                         variant={acceptBtn.variant}
                         onClick={() => openReview(offer)}
@@ -337,7 +337,7 @@ export default function TradesPage() {
                       >
                         Accept
                       </Button>
-                      <Button
+                      <Button writes
                         size="sm"
                         variant={rejectBtn.variant}
                         onClick={() => reject(offer)}
@@ -480,7 +480,7 @@ export default function TradesPage() {
                   Clear
                 </Button>
               )}
-              <Button
+              <Button writes
                 size="sm"
                 variant={proposeBtn.variant}
                 onClick={() => setProposalReviewKey(proposalKey)}
@@ -665,7 +665,7 @@ function ReviewPanel({
         <Button size="sm" variant="ghost" onClick={onBack}>
           Back
         </Button>
-        <Button
+        <Button writes
           size="sm"
           variant={canConfirm ? "primary" : "default"}
           onClick={onConfirm}

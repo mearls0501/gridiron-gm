@@ -409,7 +409,7 @@ export default function HistoryPage() {
               ))}
             </select>
           </label>
-          <Button
+          <Button writes
             size="sm"
             disabled={retireUsed || !retireId}
             onClick={() => {

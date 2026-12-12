@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useGame } from "@/lib/store/game";
+import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { Button, Card, Empty, Help, Pill, TeamMark } from "@/components/ui";
 import { isOnBye, userNextGame } from "@/lib/core/season/engine";
 import {
@@ -33,6 +33,7 @@ import { fmtSigned } from "@/lib/view/format";
  * with no seal still sims.
  */
 export default function PlayPage() {
+  const canWrite = useCanWrite();
   const state = useGame((s) => s.state);
   const apply = useGame((s) => s.apply);
   const advance = useGame((s) => s.advance);
@@ -69,7 +70,7 @@ export default function PlayPage() {
     const live = resumeLiveGame(s, g.id);
     // A stale called game is void: drop its snaps so Play Week does not
     // replay them on a different game.
-    if (live.stale) useGame.getState().apply((x) => { setCallSheet(x, { snaps: [] }); });
+    if (live.stale && !useGame.getState().readOnly) useGame.getState().apply((x) => { setCallSheet(x, { snaps: [] }); });
     setRestarted(live.stale);
     setBoundGameId(g.id);
     setSession(live);
@@ -324,8 +325,10 @@ export default function PlayPage() {
                 <button
                   key={choice.id}
                   type="button"
+                  disabled={!canWrite}
+                  title={canWrite ? undefined : READ_ONLY_HINT}
                   onClick={() => pick(resolved.call, choice.label)}
-                  className="text-left border rounded-lg px-3 py-2 bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] border-[var(--color-line)] cursor-pointer"
+                  className="text-left border rounded-lg px-3 py-2 bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] border-[var(--color-line)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-sm font-medium">{choice.label}</span>
@@ -343,11 +346,11 @@ export default function PlayPage() {
             Or call it yourself
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
-            <Button size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
-            <Button size="lg" onClick={() => pick("auto", "Coach this snap")}>Coach this snap</Button>
+            <Button writes size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
+            <Button writes size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
+            <Button writes size="lg" onClick={() => pick("auto", "Coach this snap")}>Coach this snap</Button>
             <span className="flex-1" />
-            <Button variant="ghost" onClick={finish}>Let the coach finish</Button>
+            <Button writes variant="ghost" onClick={finish}>Let the coach finish</Button>
           </div>
           {lastSend && (
             <p className="text-xs mt-3">Last call: {lastSend}</p>
@@ -384,7 +387,7 @@ export default function PlayPage() {
           })()}
           {!committed ? (
             <div className="flex flex-wrap gap-2">
-              <Button variant="primary" onClick={playWeek}>Play Week with these calls</Button>
+              <Button writes variant="primary" onClick={playWeek}>Play Week with these calls</Button>
               <Link href="/week"><Button size="sm">Back to the desk</Button></Link>
             </div>
           ) : (

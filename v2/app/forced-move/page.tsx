@@ -83,7 +83,7 @@ export default function ForcedMovePage() {
                         {t.owner?.name ?? "Owner"} · patience {t.owner?.patience.toFixed(2)} · {outlook.posture}
                       </div>
                     </div>
-                    <Button size="sm" onClick={() => takeChair(id)}>
+                    <Button writes size="sm" onClick={() => takeChair(id)}>
                       Take chair
                     </Button>
                   </div>
@@ -98,7 +98,7 @@ export default function ForcedMovePage() {
         <Card title="Retire this save" subtitle="Keeps the file. You can export it.">
           <div className="flex flex-wrap gap-2">
             {pending && (
-              <Button variant="danger" onClick={retire}>Retire</Button>
+              <Button writes variant="danger" onClick={retire}>Retire</Button>
             )}
             <Button variant="ghost" onClick={() => exportSave(state)}>Export save</Button>
             {move.retired && (
