@@ -161,6 +161,10 @@ export const WHATS_NEW: BetaItem[] = [
     title: "Quarterbacks paid for the job",
     detail: "Computer clubs now pay a quarterback for the role he would have. A backup gets backup money, and a club that signs a better starter moves on from the old one instead of paying both.",
   },
+  {
+    title: "Contracts, practice squad and draft day",
+    detail: "A contract's yearly average stays what it was signed for, so its last year no longer reads as a raise. Practice-squad players earn a practice-squad salary, retirements and void years leave smaller dead-money hits, free agents who sit out a whole season usually retire, and computer clubs draft quarterbacks closer to their consensus rank.",
+  },
 ];
 
 export interface KnownIssue {
@@ -174,18 +178,6 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   {
     status: "known",
     text: "Some generated player names match real professional players.",
-  },
-  {
-    status: "known",
-    text: "Quarterbacks can still slide well past their consensus rank on draft day.",
-  },
-  {
-    status: "known",
-    text: "Late in a back-loaded contract the yearly cap charge can run very high, and a rare retirement can leave a computer club with very large dead money.",
-  },
-  {
-    status: "known",
-    text: "Computer clubs keep their unclaimed cuts on the practice squad at full salary, and the free-agent pool grows large in long careers.",
   },
   {
     status: "known",
