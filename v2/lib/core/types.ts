@@ -1738,6 +1738,8 @@ export const MAX_CONTRACT_SHARE = 0.22;
 export const SALARY_CAP_BASE = 255_000_000;
 export const CAP_GROWTH = 0.06;
 export const LEAGUE_MINIMUM = 795_000;
+/** A drafted man's first four seasons: the rookie deal (`rookieContract`, 4 years). */
+export const ROOKIE_WINDOW_SEASONS = 4;
 export const ROSTER_LIMIT = 53;
 /**
  * Training-camp holding cap. Published NFL camp roster is 90 before the

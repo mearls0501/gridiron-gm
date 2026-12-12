@@ -716,6 +716,53 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   Designate IR (elevate from that club's PS, else street FA) on a child
   RNG stream; the user club still signs its own replacement. Not a new
   measured rate.
+- **Free-agent pool (playtest 3, m10).** Added 2026-12-11. Source:
+  [nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2017.csv)
+  2017–2025 (file last-modified 2026-12-11). "On a club" is any
+  regular-season row whose status is not CUT or RET (practice squad, DEV,
+  and reserve lists included); a club missing in its bye week carries its
+  previous roster; playoff weeks are left out; 2016 has almost no
+  practice-squad rows and is not used. Offseason and camp moves are
+  invisible in this data.
+
+  *In-season pool.* Players on a club in some week of Y−1 and on no club at
+  week 1 of Y: 852 / 804 / 518 / 868 / 868 / 823 / 781 for Y = 2018–2024
+  (2020 was the COVID year). 23–36% of them sign during Y; 68–72% are on no
+  club in Y or Y+1. Counting anyone on a club in Y−1 **or** Y−2, the street
+  pool is 1,113–1,820 at week 1 (1,200–1,500 since 2021) and about the same
+  at week 9; that is an upper bound, retirees included. League-wide street
+  arrivals in season run 33–40 a week (27–34 non-rookies, about 80% of them
+  to a practice squad).
+
+  *Return after time out.* Cohort: on a club in season Y (2017–2024), on no
+  club at week 1 of Y+1 (n = 6,346).
+
+  | age at Sep 1 of Y+1 | signs in Y+1 | absent all of Y+1, back in Y+2 | absent two seasons, ever back | ever back |
+  |---|---:|---:|---:|---:|
+  | all | 27.9% | 4.9% | 1.1% | 32.0% |
+  | ≤ 25 | 31.9% | 7.3% | 2.1% | 38.4% |
+  | 26–28 | 29.0% | 5.2% | 0.9% | 33.0% |
+  | 29–31 | 25.9% | 2.6% | 0.3% | 25.9% |
+  | 32+ | 17.1% | 1.7% | 0.4% | 19.2% |
+
+  So a man who sits out a whole season plays again about 5% of the time
+  (about 2% from 29), and after two seasons out about 1%. The sim's recap
+  now retires an unsigned man who sat out the league year just played (no
+  regular-season or playoff line, not waived during it; a camp cut counts,
+  as he would in this data) at 1 − (back next year + rest × ever back):
+  **90.7% / 93.9% / 97.1% / 97.9%** by those age bands
+  (`satOutNeverReturns`). A man cut during the season keeps the old
+  `unsignedAttrition` curve for one more camp, and so does a drafted man
+  inside his four-year rookie window (round 2, 2026-12-12). On main, 4 seeds ×
+  10 seasons with no sat-out retirement, drafted men in their first three
+  years who sat out were signed again 51% of the time and played again 11.6%,
+  against 3.9% for everyone else who sat out. Retiring them pushed
+  `careers.survivalMae` from 5.6 to 9.9. CPU camps that run out of street
+  free agents sign undrafted camp bodies to reach 90, as real clubs fill with
+  undrafted rookies (§2.8). The pool reduction is kept; main's camps average
+  88.3, not 90. Before this the curve let
+  camp bodies sit out year after year and the in-season pool reached about
+  1,150 by season six (playtest 3 saw 1,160). Ungated.
 - **Waiver wire.** Added 2026-09-02. Not in T/D/S/P — there is no waiver
   table in those datasets. Design doc Part 5
   (`docs/front-office-design-2026-07-28.md`): everyone cut passes through

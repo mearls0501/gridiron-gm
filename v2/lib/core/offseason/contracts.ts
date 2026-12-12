@@ -1897,7 +1897,18 @@ export function fillCampRosters(state: GameState, rng: Rng): void {
       if (teamId === state.userTeamId) continue;
       if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) continue;
       const pick = bestAffordable(state, teamId, null);
-      if (!pick) continue;
+      if (!pick) {
+        // The street is dry: sign an undrafted camp body, as real clubs fill
+        // their 90 with undrafted rookies (nfl-reference §4 "Training-camp
+        // roster cap (90)", §2.8). Since playtest 3 round 2 a man who sat
+        // out a season retires, so the street no longer stocks every camp.
+        // Cut at the 53 and unsigned all season, he retires and is pruned.
+        const pos = positionUnderMax(state, teamId, "QB");
+        if (!pos || !minimumHitFits(state, teamId, rng)) continue;
+        if (!signGenerated(state, teamId, rng, pos, false)) continue;
+        any = true;
+        continue;
+      }
       if (!signAtMarket(state, teamId, pick, rng)) continue;
       any = true;
     }
