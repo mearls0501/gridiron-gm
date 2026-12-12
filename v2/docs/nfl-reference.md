@@ -862,6 +862,31 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   `drift.deadMoneyPct` reads), matching where void-year acceleration
   already lands. No June-1 split. Ungated. No band on
   `drift.deadMoneyPct`.
+  **Playtest 3 (m9), 2026-12-11.** The code charged one year of bonus too
+  much: the contract has not rolled at the recap, so "uncharged" still
+  counted the proration of the season just played, which that season's cap
+  hit had already charged. `retirementDeadMoney` now leaves it out, so the
+  figure is exactly `deadMoney` after the roll, as this paragraph says.
+  Real retirement charges, from news and analysis pieces that cite Over The
+  Cap or Spotrac (Spotrac blocks scripted access and OTC team pages start at
+  2026, so none is primary; dollars over the published league cap):
+  Brady 2023 TB **$35.1M, 15.6%** (void years; CBS Sports "Agent's Take",
+  2023 dead money), Luck 2019 IND $24.8M split 2019/2020 (9.8% in 2019; the
+  Colts did not recoup), Donald 2024 LAR 9.3% (voids), Calvin Johnson 2016
+  DET 8.3%, Carr 2025 NO 6.9%, Brees 2021 NO 6.1%; a typical star retirement
+  is 1–6%. Largest void-year accelerations 2019–2025: Brady 15.6%, Cousins
+  2024 MIN 11.2%, then 3.6–5.9%. Largest club-season dead money, 2015–2025:
+  CHI 2022 44.1%, ATL 2022 42.1%, HOU 2022 39.0%, then 33–39% (ESPN,
+  Pro Football Rumors citing OTC). One part of this rule has no real
+  counterpart: a retiring player forfeits the salary he does not play for
+  (Carr gave up $30M), so the guaranteed base of unplayed seasons is Matt's
+  2026-12-09 choice, not a league rule.
+  The other driver was CPU void years: a contending club over 90% committed
+  put four on its biggest deal, usually the quarterback's, leaving 10–24% of
+  the cap to land at once on expiry or retirement. CPU clubs now add only as
+  many as keep that remainder within **6%** of the cap
+  (`CPU_VOID_TAIL_SHARE`, the top of the real 3.6–5.9% range outside the two
+  QB outliers); the user's desk is not limited.
 - **Per-year cap charge and APY (playtest 3, m8).** Added 2026-12-11.
   Source: [nflverse `historical_contracts`](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet)
   (Over The Cap's contract table; file last-modified 2026-12-11 07:01 GMT).

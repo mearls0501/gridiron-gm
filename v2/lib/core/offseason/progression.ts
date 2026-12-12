@@ -4,7 +4,7 @@ import { AttrKey, Contract, GameState, Player, SeasonHistory } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
 import { healOffseason } from "../season/injuries";
 import { leagueStandings, stampDivisionPlaces } from "../season/standings";
-import { addDeadCap, computeRecords, remainingBonusProration } from "../select";
+import { addDeadCap, computeRecords, prorationYearsUncharged, remainingBonusProration } from "../select";
 import { REPLACEMENT_OVR } from "../frontOffice";
 import {
   ceilingRecovery, declineMultiplier, developmentMultiplier, schemeDevelopmentMultiplier,
@@ -234,9 +234,16 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
  * Dead money a retirement charges: the bonus proration not yet charged (void
  * remainder included) plus the guaranteed base of the seasons still to play.
  * Retirement runs at the recap, after the league year's games, so this
- * year's base (index 0) has been paid in full and is not counted again. A
- * playoff signing's first year has not started, so its index 0 is owed.
- * The same figure as `deadMoney` once the year rolls. No draw.
+ * year's base (index 0) has been paid in full and this year's bonus
+ * proration has been charged in full; neither is counted again. A playoff
+ * signing's first year has not started, so its index 0 and its first
+ * proration are owed. The same figure as `deadMoney` once the year rolls.
+ * No draw.
+ *
+ * Playtest 3 (m9): this used to count the closing year's proration a second
+ * time. The contract has not rolled at the recap, so "uncharged" still
+ * included the season just played, and the figure re-posted on the new
+ * league year was one year of bonus larger than the reference rule.
  */
 export function retirementDeadMoney(c: Contract): number {
   if (c.yearsRemaining <= 0) return 0;
@@ -245,7 +252,10 @@ export function retirementDeadMoney(c: Contract): number {
   for (let i = first; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     guaranteed += c.baseSalary[i] ?? 0;
   }
-  return Math.round(remainingBonusProration(c) + guaranteed);
+  const uncharged = prorationYearsUncharged(c);
+  const bonus = remainingBonusProration(c);
+  const charged = first === 1 && uncharged > 0 ? bonus / uncharged : 0;
+  return Math.round(Math.max(0, bonus - charged) + guaranteed);
 }
 
 /** Re-post this offseason's retirement acceleration after the annual wipe. */

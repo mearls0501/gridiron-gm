@@ -32,6 +32,35 @@ const COMMITTED_HEADROOM = 0.90;
 export const MAX_VOID_YEARS = 4;
 
 /**
+ * The most void-year bonus a CPU club leaves to accelerate when a deal ends
+ * (or he retires), as a share of the cap. Real void-year accelerations
+ * 2019–2025 run 3.6–5.9% of the cap apart from two quarterbacks (Brady 2023
+ * 15.6%, Cousins 2024 11.2%); `docs/nfl-reference.md` §4 "Retirement
+ * acceleration". Playtest 3 (m9): CPU clubs put four void years on their
+ * quarterback's deal, leaving 10–24% of the cap to land at once. The user's
+ * desk is not limited.
+ */
+export const CPU_VOID_TAIL_SHARE = 0.06;
+
+/**
+ * How many void years a CPU club adds to this deal: the most, up to the
+ * cap of four, whose remainder stays within {@link CPU_VOID_TAIL_SHARE}.
+ * Zero when even one would leave more. No draw.
+ */
+export function cpuVoidYearsFor(state: GameState, teamId: number, p: Player): number {
+  const c = p.contract;
+  if (!c || c.yearsRemaining < 1) return 0;
+  const have = c.voidYears ?? 0;
+  const leftover = remainingBonus(c);
+  const ceiling = teamCap(state, teamId).cap * CPU_VOID_TAIL_SHARE;
+  for (let n = MAX_VOID_YEARS - have; n >= 1; n--) {
+    const perYear = leftover / (c.yearsRemaining + have + n);
+    if (perYear * (have + n) <= ceiling) return n;
+  }
+  return 0;
+}
+
+/**
  * Dollars → evaluate() units. Same factor `playerTradeValue` uses in trades.ts
  * (`surplus * 340`). Do not retune.
  */
@@ -1284,11 +1313,14 @@ export function runCpuVoidYears(state: GameState, onlyTeamId?: number): void {
         && (p.contract.yearsRemaining ?? 0) >= 3
     );
     const ranked = roster
-      .map((p) => ({ p, preview: addVoidYearsPreview(state, t.id, p) }))
-      .filter((x) => x.preview.ok && x.preview.savings > 0)
-      .sort((a, b) => b.preview.savings - a.preview.savings || a.p.id - b.p.id);
+      .map((p) => {
+        const n = cpuVoidYearsFor(state, t.id, p);
+        return { p, n, preview: n > 0 ? addVoidYearsPreview(state, t.id, p, n) : null };
+      })
+      .filter((x) => x.preview?.ok && x.preview.savings > 0)
+      .sort((a, b) => b.preview!.savings - a.preview!.savings || a.p.id - b.p.id);
     const pick = ranked[0];
-    if (pick) applyVoidYears(state, t.id, pick.p.id);
+    if (pick) applyVoidYears(state, t.id, pick.p.id, pick.n);
   }
 }
 
@@ -2761,20 +2793,21 @@ function coverAfterCarryover(state: GameState, teamId: number, rng: Rng): void {
   // minimum deal he would never sign. Largest saving first. Neither draws.
   let moves = 0;
   while (moves++ < 40 && !refillFunded()) {
-    let best: { p: Player; savings: number; voids: boolean } | null = null;
+    let best: { p: Player; savings: number; voids: number } | null = null;
     for (const p of state.players) {
       if (p.teamId !== teamId || p.retired || p.prospect || !p.contract) continue;
       const r = restructurePreview(state, teamId, p);
-      const v = r.ok ? null : addVoidYearsPreview(state, teamId, p);
+      const n = r.ok ? 0 : cpuVoidYearsFor(state, teamId, p);
+      const v = n > 0 ? addVoidYearsPreview(state, teamId, p, n) : null;
       const savings = r.ok ? r.savings : v?.ok ? v.savings : 0;
       if (savings <= 0) continue;
       if (!best || savings > best.savings || (savings === best.savings && p.id < best.p.id)) {
-        best = { p, savings, voids: !r.ok };
+        best = { p, savings, voids: r.ok ? 0 : n };
       }
     }
     if (!best) break;
-    const done = best.voids
-      ? applyVoidYears(state, teamId, best.p.id)
+    const done = best.voids > 0
+      ? applyVoidYears(state, teamId, best.p.id, best.voids)
       : applyRestructure(state, teamId, best.p.id);
     if (!done.ok) break;
   }
