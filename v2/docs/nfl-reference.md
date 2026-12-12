@@ -553,6 +553,37 @@ their first club. Churn is not too high, though: see §2.7c. The sim's QBs
 win 9+ starts after a move more often than the NFL's (42% vs 26%), but that
 also rests on the same 35 QBs, so it is a thing to watch, not to tune.
 
+**Gate read on a 40-season horizon (2026-12-11, playtest 3 gate follow-up,
+Matt approved).** At 24 seasons a seed holds only the draft classes 8–16
+(burn-in 8, year 8 inside the horizon), so the five-seed panel pooled about
+110 QBs and the rate's standard error was about 4 points: main `e45ee0e`
+read 26.61 (29/109) against the 26.7 ceiling while #317's 30-seed rate was
+22.1% (127/575). `careers.ts --path2-horizon 40` (the gate's careers step)
+reads every other careers table at 24 seasons as before, then plays the same
+league on to 40 and reads only the pooled `careers.path2BurnIn*` row there
+(classes 8–32). On main's five gate seeds that pools **68/277 = 24.5%**
+(standard error about 2.6), with the old read kept report-only as
+`careers.path2BurnIn24*`. The cost is the careers step's extra 16 seasons:
+about 5 minutes a seed instead of about 2.5, roughly +12 minutes on a
+five-seed full gate (Node 22.23.4, Apple Silicon).
+
+Two QB-movement shares the panel also emits, report-only
+(`careers.path2BurnInStartedEarlyPct`, `careers.path2BurnInMovedStarterPct`),
+on main's 40-season five-seed read: drafted QBs with 9+ starts in years 1–3
+**36–42%** (real 43/117 = 36.8%); the population is **22.4%** of drafted QBs
+(real 30.2%), so only about 60% of the sim's early starters have a
+bottom-third season against 81% of the NFL's; and **51%** of the population
+win 9+ starts at another club in years 4–8 (real 9/35 = 26%). Neither cause
+is clear enough to fix here. A young QB starts in the sim when the depth
+chart rates him above the veteran, and nothing in the engine makes a
+rookie's play worse than his rating, so the sim's early starters are rarely
+bottom-third; real clubs start rookies on bad rosters and rookies play below
+their talent. And every CPU route values a QB by his rating (`cpuQbPlan`),
+with no memory of how he played, so a failed young starter whose rating has
+grown is hired as a starter elsewhere; real clubs discount the bad film.
+Both are model changes (a rookie experience term in the engine; a
+production term in QB valuation) for Matt to schedule, not dials. Not gated.
+
 ### 2.7a QBs drafted per class — the §2.7 population base
 
 Added 2026-10-05 (Wave 4.4 Packet C). Source D, the same
