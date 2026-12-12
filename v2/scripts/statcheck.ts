@@ -7,9 +7,10 @@ import { newGame } from "../lib/core/newGame";
 import { advance } from "../lib/core/season/engine";
 import { passerRating, cmpPct } from "../lib/core/season/stats";
 import { Player } from "../lib/core/types";
-import { emitAll, seedFor } from "./metrics";
+import { emitAll, panelSeed, progress, seedFor } from "./metrics";
 
-const st = newGame({ seed: seedFor(8675309) });
+const BASE_SEED = seedFor(8675309);
+const st = newGame({ seed: BASE_SEED });
 advance(st);
 let g = 0; while (st.phase === "regular" && g++ < 40) advance(st);
 
@@ -117,6 +118,39 @@ const gateLead = (k: string) => {
   const t = top(k, 1)[0];
   return t ? ((line(t) as unknown as Record<string, number>)[k] ?? 0) : 0;
 };
+/**
+ * `--lead-tackles-panel N` (the fast tier passes 4): `statcheck.leadTackles` is
+ * the mean league-leading tackle total of this season and N-1 more regular
+ * seasons on `panelSeed(seed, 1..N-1)`. One season's leader is a maximum of
+ * a noisy count: on 24 seeds it reads about 112 with a standard deviation
+ * near 8, so a single season sits outside the 92–128 band by chance about
+ * one time in 60, and an unrelated change that reshuffles the stream can
+ * land there (playtest 3 round 3: the fast seed went 107 → 91 while the
+ * 24-seed mean moved 112.5 → 112.1). Four seasons halve the spread. Every
+ * other row stays on this one season. The full tier already averages five
+ * seeds and does not pass the flag.
+ */
+const panelArg = process.argv.indexOf("--lead-tackles-panel");
+const TACKLE_PANEL = panelArg >= 0 ? Math.max(1, Number(process.argv[panelArg + 1])) : 1;
+const leadTacklesOf = (state: typeof st): number => {
+  let best = 0;
+  for (const p of state.players) {
+    const l = p.stats.find((x) => x.season === state.season);
+    if (l && l.tackles > best) best = l.tackles;
+  }
+  return best;
+};
+const tackleLeads = [gateLead("tackles")];
+for (let k = 1; k < TACKLE_PANEL; k++) {
+  const extra = newGame({ seed: panelSeed(BASE_SEED, k) });
+  advance(extra);
+  let w = 0; while (extra.phase === "regular" && w++ < 40) advance(extra);
+  tackleLeads.push(leadTacklesOf(extra));
+  progress(`  lead-tackles panel ${k + 1}/${TACKLE_PANEL}: ${tackleLeads[k]}`);
+}
+const leadTackles = tackleLeads.reduce((a, b) => a + b, 0) / tackleLeads.length;
+if (TACKLE_PANEL > 1) console.log(`  lead tackles, ${TACKLE_PANEL}-season mean: ${leadTackles.toFixed(1)} (${tackleLeads.join(", ")})`);
+
 emitAll({
   "statcheck.fieldMismatches": drift, "statcheck.gameCounterDrift": gameDrift,
   "statcheck.implausibleLines": absurd, "statcheck.playersWithStats": checked,
@@ -124,7 +158,8 @@ emitAll({
   "statcheck.maxGameRecYds": maxRec, "statcheck.maxGameSacks": maxSack,
   "statcheck.leadPassYds": gateLead("passYds"), "statcheck.leadRushYds": gateLead("rushYds"),
   "statcheck.leadRecYds": gateLead("recYds"), "statcheck.leadSacks": gateLead("sacks"),
-  "statcheck.leadTackles": gateLead("tackles"), "statcheck.meanTeamScore": mean,
+  "statcheck.leadTackles": leadTackles, "statcheck.leadTacklesSample": gateLead("tackles"),
+  "statcheck.meanTeamScore": mean,
   "statcheck.shutouts": scores.filter((s) => s === 0).length,
   "statcheck.fortyPlusGames": scores.filter((s) => s >= 40).length,
   "statcheck.qb5PassYds": rankAt("passYds", 5),
