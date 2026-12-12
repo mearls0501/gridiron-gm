@@ -1,6 +1,7 @@
 import { contractApy } from "./contractApy";
 import { capHit, deadMoney, teamCap } from "./select";
 import { teamPool } from "./rosterIndex";
+import { REPLACEMENT_OVR } from "./frontOffice";
 import { GameState, Player } from "./types";
 
 /**
@@ -37,6 +38,51 @@ export const QB_CLEAR_UPGRADE = 4;
  * `suggestedYears` already drops a player to one-year deals.
  */
 export const QB_SUCCESSION_AGE = 33;
+
+/**
+ * Draft read of a quarterback (playtest 3, m6), shared by the CPU board
+ * (`cpuBoardValue`) and the media consensus (`qbDemandFactor`) so the two
+ * describe the same market.
+ *
+ * - QB_SUCCESSION_OPEN: share of the way from the incumbent to replacement
+ *   level a club reads its job when the succession test above applies (old,
+ *   or in his last year): the job opens inside a rookie's four-year deal.
+ * - QB_DRAFT_GROWTH: share of a prospect's believed room counted as growth
+ *   inside his rookie deal; a quarterback is drafted to take the job then,
+ *   not on draft night.
+ *
+ * Game dials, not league rates: fitted so CPU drafts land on the real QB
+ * slots in `docs/nfl-reference.md` §2.6b (12 seeds × 12 seasons there).
+ */
+export const QB_SUCCESSION_OPEN = 0.25;
+export const QB_DRAFT_GROWTH = 0.5;
+
+/**
+ * How many recent classes a drafted quarterback counts as the club's
+ * successor, and the latest round that counts. A club that already has one
+ * reads its job as its starter's again and credits no growth to another QB
+ * prospect: need tapers once the successor is in place (playtest 3 round 2).
+ */
+export const QB_SUCCESSOR_CLASSES = 3;
+export const QB_SUCCESSOR_ROUND = 3;
+
+/** The club already drafted its next quarterback: rounds 1–3, this class or the two before. No draw. */
+export function hasQbSuccessor(state: GameState, teamId: number, exceptId = -1): boolean {
+  for (const q of teamPool(state, teamId)) {
+    if (q.teamId !== teamId || q.pos !== "QB" || q.id === exceptId || q.retired || q.prospect) continue;
+    if (q.draftedRound == null || q.draftedRound > QB_SUCCESSOR_ROUND) continue;
+    if ((q.draftClassSeason ?? -Infinity) > state.season - QB_SUCCESSOR_CLASSES) return true;
+  }
+  return false;
+}
+
+/** The rating a quarterback prospect is weighed against at a club whose best QB is `inc` (rated `ovr`). No draw. */
+export function draftQbBar(ovr: number, inc: Pick<Player, "age" | "contract"> | null): number {
+  if (inc?.contract && (inc.age >= QB_SUCCESSION_AGE || inc.contract.yearsRemaining <= 1)) {
+    return ovr - QB_SUCCESSION_OPEN * Math.max(0, ovr - REPLACEMENT_OVR);
+  }
+  return ovr;
+}
 
 export interface QbPlan {
   /** The job the club sees for him. */

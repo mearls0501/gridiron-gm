@@ -376,6 +376,95 @@ Published "hit rates" range from **24.5%** ("franchise QB",
 spread, not a data dispute. **The game needs both tiers**: "held the job" and
 "became the franchise."
 
+### 2.6b Where quarterbacks go in the draft, and against the consensus board (2026-12-11)
+
+Added for playtest 3 m6 (QBs sliding far past their consensus rank).
+
+**Draft slots.** Source D ([nflverse `draft_picks`](https://github.com/nflverse/nflverse-data/releases/download/draft_picks/draft_picks.csv),
+last-modified 2026-12-09), `position == QB`, classes 2000–2025 (26 classes).
+
+| per class | median | mean | p75 | p90 | min | max |
+|---|---:|---:|---:|---:|---:|---:|
+| QBs in the top 10 | 2 | **1.88** | 2.75 | 3 | 0 | 5 |
+| QBs in the top 32 | 3 | **3.00** | 4 | 4.5 | 1 | 6 |
+| QBs drafted | 12.5 | 12.2 | 13.75 | 14.5 | 7 | 17 |
+| pick of the 1st QB | **1** | 3.2 | 1.75 | 9.5 | 1 | 20 |
+| pick of the 2nd QB | **7.5** | 16.1 | 23.5 | 35.5 | 2 | 74 |
+| pick of the 3rd QB | 22 | 30.1 | 46 | 74 | 3 | 86 |
+
+A QB went first overall in 19 of 26 classes and in the top 3 in 23; 16
+classes had two or more in the top 10; three had none (2000, 2013, 2022).
+
+**Against the consensus board.** NFL Mock Draft Database consensus big board,
+2016–2025, read from Wayback snapshots of
+`https://www.nflmockdraftdatabase.com/big-boards/YEAR/` (2020–2025 are true
+pre-draft snapshots, Apr 16 2020 … Apr 21 2025; 2016–2019 were archived after
+the draft and are lower confidence). Slide = pick − consensus rank. Arif
+Hasan's consensus board (Zone Coverage, 2016–2018) ranks QBs lower than MDDB
+and is kept apart; no other machine-readable board was found.
+
+| MDDB, QBs | n | median slide | p75 | p90 | more than 5 late | more than 10 late | more than 15 late |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| consensus rank ≤ 10, 2016–25 | 25 | **0** | 3.0 | 7.6 | 16% | **8%** | 8% |
+| consensus rank ≤ 32, 2016–25 | 38 | 0 | 4.5 | 18.4 | 21% | 13% | 13% |
+| consensus rank ≤ 10, 2020–25 only | 17 | 0 | 1.0 | 14.4 | 18% | 12% | 12% |
+
+The fall tail is nearly binary: a top QB goes near his rank or drops a
+round or more (Sanders 2025 #6 → 144, Levis 2023 #9 → 33, Willis 2022 #14 →
+86). Going early is as common (Penix and Nix 2024 −23, Mahomes 2017 −17,
+D. Jones 2019 −16).
+
+**What the sim did.** `cpuBoardValue` priced a QB prospect by his rating
+today against the club's starter today (`startersAt`), so a 21-year-old was
+worth nothing to a club with a better veteran, with no view of the job
+opening or of the rookie growing into it. `cpuQbPlan` (#317) already prices
+a veteran QB by succession (starter old, 33+, or in his last year). The
+media consensus (`qbDemandFactor`, #308) is the league-wide sum of the same
+start test, so it was right that 12+ clubs would start the top QB; the
+draft AI was the outlier. Main `e45ee0e`, 12 seeds × 12 seasons: QBs with a
+consensus rank ≤ 10 went more than 10 picks late 31% of the time (non-QBs
+10%; real QBs 8%), the first QB went at a median pick of 4 (real 1), and
+1.35 QBs a class went in the top 10 (real 1.88).
+
+**What it does now (playtest 3, m6; refit 2026-12-12).** The board and the
+media share one succession read (`lib/core/qbPlan.ts`, `draftQbBar`): when the
+starter is 33+ or in his last year, the job reads a quarter of the way toward
+replacement (`QB_SUCCESSION_OPEN` 0.25). On the CPU board:
+
+- half a prospect's believed room counts as growth inside his rookie deal
+  (`QB_DRAFT_GROWTH` 0.5), toward whether he takes the job (`startsHere`) but
+  not toward how badly the club needs a QB;
+- the succession read applies only to a prospect who projects past the
+  starter, the "better than the incumbent" condition `cpuQbPlan` asks of a
+  veteran;
+- a club that drafted a QB in rounds 1–3 in this class or the two before
+  (`hasQbSuccessor`) reads the job as held and credits no growth. The media
+  board applies the same successor test.
+
+The first fit applied succession to every QB prospect and counted growth in
+both terms. That drafted 14.4 QBs a class: on 6 seeds × 12 seasons half the
+QB picks in rounds 2–7 came from clubs under the succession test (31–37% on
+main). Same 12 × 12 panel:
+
+| | main | first fit | now | real |
+|---|---:|---:|---:|---:|
+| consensus top-10 QBs more than 10 picks late | 31% | 21% | **20%** | 8% (MDDB) |
+| QBs in the top 10, per class | 1.35 | 1.94 | **1.77** | 1.88 |
+| QBs in the top 32, per class | 2.86 | 3.83 | 3.62 | 3.00 |
+| QBs drafted, per class | 11.65 | 14.4 | 12.57 | 11.6 |
+| pick of the 1st QB, median / p90 | 4 / 18 | 3 / 12 | 3 / 13 | 1 / 9.5 |
+| pick of the 2nd QB, median | 13 | 8 | 9 | 7.5 |
+
+What is left: 14 dial settings and rule variants were measured, and every
+one that brought slides to 21% or under left 3.3–3.6 QBs in the top 32 and
+12.3–13.2 drafted. The extra QBs go at picks 11–32. Main already takes 1.4 a
+class there (real 1.1) from clubs whose starter is about as good as the
+prospect. The two dials move QBs up the board, but they cannot move them only
+to the clubs at the top of it. With both dials at zero the branch drafts
+12.2 a class (main 11.65), which is within the panel's run-to-run noise of
+about ±0.4. Tying a club's QB need to its record or draft slot would be a new
+mechanism, for Matt to schedule.
+
 ### 2.7 Late emergence — confidence MEDIUM, and it contradicts folklore
 
 Source S, 2013–2019 classes, n=1,782, all observed through year 7. A
