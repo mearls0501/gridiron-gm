@@ -707,8 +707,8 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   elevations).** Added 2026-09-02. Not in T/D/S/P. Same calendar source as the
   90-man camp note (`docs/front-office-design-2026-07-28.md` Part 5). Skip the
   +1 international PS slot. Elevations are 3 per player everywhere, including
-  playoffs. The 6-vested-veteran PS cap is omitted: `yearsPro` is not an
-  accrued-season count, and inventing one would be a new career-accrual system.
+  playoffs. The veteran cap (6 with 3+ accrued seasons) is applied from
+  2026-12-12 through an accrued-season proxy; see "Practice-squad pay".
   Ungated published rules. CPU clubs fill the opened 53 slot after
   Designate IR (elevate from that club's PS, else street FA) on a child
   RNG stream; the user club still signs its own replacement. Not a new
@@ -716,6 +716,54 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   Designate IR (elevate from that club's PS, else street FA) on a child
   RNG stream; the user club still signs its own replacement. Not a new
   measured rate.
+- **Practice-squad pay (playtest 3).** Added 2026-12-11. 2020 NFL-NFLPA
+  CBA Article 33, as hosted by Over The Cap
+  (https://overthecap.com/collective-bargaining-agreement/article/33; the
+  NFLPA PDF would not download, and ESPN's 2025 explainer,
+  https://www.espn.ph/nfl/story/_/id/46078884/what-nfl-practice-squads-eligibility-salary-rules-know,
+  matches it). Weekly minimums by league year, standard tier:
+  2020 $8,400, 2021 $9,200, 2022 $11,500, 2023 $12,000, **2024 $12,500**,
+  2025 $13,000, 2026 $13,750 … 2030 $16,750. The veteran tier (in practice
+  3+ accrued seasons) is negotiated between $16,800 and $21,300 a week in
+  2024. There is no separate 2-accrued-season rate. A season is 18 paid
+  weeks (17 games and the bye; ESPN — the CBA text does not state a count).
+  Article 33 bars bonuses, guarantees and incentives; Article 13 §5(c) puts
+  practice-squad salaries in Team Salary. Article 26 ¶5 minimum active
+  salary for 0 credited seasons: 2024 $795,000, 2025 $840,000, 2026
+  $885,000.
+
+  | year | standard season pay | share of cap | ÷ rookie minimum |
+  |---|---:|---:|---:|
+  | 2024 | $225,000 | 0.088% | 0.283 |
+  | 2025 | $234,000 | 0.084% | 0.279 |
+  | 2026 | $247,500 | 0.082% | 0.280 |
+
+  The sim's money is on the 2024 scale (`LEAGUE_MINIMUM` $795,000 is the 2024
+  rookie minimum and does not grow), so `PRACTICE_SQUAD_SALARY` is
+  **$225,000**: a one-year deal, no bonus, no guarantee. Every man parked on a
+  squad signs one: a CPU club's unclaimed cut, the user's Place on PS, and a
+  CPU in-season slot freed to the squad. His old deal is released, and what
+  the club still owes on it (the bonus at the waive, the guarantee when he
+  clears) is dead money, as for any release. Off the squad (elevation, the
+  cutdown fold, a claim) he is on a league-minimum active deal. Before this a
+  stash kept the full contract (playtest 3: $795K–$840K each, and up to
+  $26M on a CPU squad). The veteran tier is not modelled: it needs accrued
+  seasons directly. **Eligibility (playtest 3, round 2)** follows Article 33
+  as the league runs it now: a man with 2 or fewer accrued seasons, or one of
+  a club's 6 veterans with 3+ (ESPN 2025; the CBA text had 2, then 4). An
+  accrued season is six or more regular-season games on full-pay status
+  (2020 CBA Article 8); the sim counts seasons with 6+ games played, a lower
+  bound, and a generated veteran's years before he was on file
+  (`accruedSeasons`). A veteran on a squad is paid the 2024 veteran floor,
+  $16,800 × 18 = **$302,400** (`PRACTICE_SQUAD_VETERAN_SALARY`). A squad deal
+  runs one season. A CPU club keeps a drafted man inside his rookie window
+  from its squad on the league's reserve/future deal: one year at the
+  minimum, signed when the season ends. Before squad deals existed, a stashed
+  rookie kept his rookie contract. Re-signing every squad man filled CPU
+  rosters before free agency and cut CPU signings by two thirds. The first
+  round used a 3×-minimum market-value line here to quiet `verify`'s bargain
+  check; that check now skips squad players, whose rate is set by the CBA
+  rather than negotiated. Ungated published rule.
 - **Free-agent pool (playtest 3, m10).** Added 2026-12-11. Source:
   [nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2017.csv)
   2017–2025 (file last-modified 2026-12-11). "On a club" is any

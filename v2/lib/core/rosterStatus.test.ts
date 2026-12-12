@@ -236,6 +236,10 @@ for (const who of ["cpu", "user"] as const) {
     fas[i].pot = 20;
     fas[i].age = 29;
     fas[i].draftedRound = null;
+    // Young enough for the squad's standard tier (2 or fewer accrued
+    // seasons); seven veterans would overrun the 6 veteran slots.
+    fas[i].yearsPro = 1;
+    fas[i].stats = [];
     fas[i].contract = makeContract(rng, LEAGUE_MINIMUM, 1, st.season, 0);
   }
   assert.equal(rosterCount(st, club), n0 + 7);

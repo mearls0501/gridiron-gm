@@ -1753,6 +1753,37 @@ export const CAMP_ROSTER_LIMIT = 90;
  * not computed from T/D/S/P. See `docs/nfl-reference.md` §4.
  */
 export const PRACTICE_SQUAD_LIMIT = 16;
+/**
+ * A practice-squad contract's pay for one league year: the 2020 CBA
+ * Article 33 minimum for 2024, $12,500 a week, over 18 paid weeks. The sim's
+ * money is on the 2024 scale (`LEAGUE_MINIMUM` is the 2024 rookie minimum,
+ * $795,000), so this is 0.283 of that minimum. No bonus and no guarantee
+ * (Article 33). The veteran tier ($16,800–$21,300 a week in 2024) needs
+ * accrued seasons, which this sim does not keep (`yearsPro` counts seasons
+ * elapsed), so every stash is paid the standard rate.
+ * `docs/nfl-reference.md` §4 "Practice-squad pay".
+ */
+export const PRACTICE_SQUAD_SALARY = 225_000;
+
+/**
+ * The veteran tier (in practice 3+ accrued seasons): negotiated between
+ * $16,800 and $21,300 a week in 2024 (Article 33). The sim pays the floor,
+ * $16,800 × 18 = $302,400. `docs/nfl-reference.md` §4 "Practice-squad pay".
+ */
+export const PRACTICE_SQUAD_VETERAN_SALARY = 302_400;
+
+/**
+ * Practice-squad players with 3+ accrued seasons a club may carry: 6 (the
+ * current rule, ESPN 2025; the 2020 CBA text had 2, then 4). Everyone else on
+ * a squad must have 2 or fewer. `docs/nfl-reference.md` §4.
+ */
+export const PRACTICE_SQUAD_VETERAN_SLOTS = 6;
+
+/**
+ * Regular-season games that make an accrued season: full-pay status for six
+ * or more (2020 CBA Article 8). The sim reads games played, a lower bound.
+ */
+export const ACCRUED_SEASON_GAMES = 6;
 export const IR_RETURN_DESIGNATIONS = 8;
 export const IR_MIN_GAMES = 4;
 export const PS_ELEVATIONS_PER_PLAYER = 3;

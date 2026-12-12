@@ -2,7 +2,7 @@ import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer, marketApy, positionalCeiling } from "../generate";
 import {
-  CAMP_ROSTER_LIMIT, Contract, DraftPick, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
+  CAMP_ROSTER_LIMIT, Contract, DraftPick, ROOKIE_WINDOW_SEASONS, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, POSITIONS, rosterLimit,
 } from "../types";
@@ -15,8 +15,8 @@ import {
 import { resolveDemand } from "../psychology";
 import { THIN_QB2_OVR } from "../qbRoom";
 import { cpuQbPlan } from "../qbPlan";
-import { clearRosterSlot, placeOnPs } from "../rosterStatus";
 import { estimateSigningApy, stampApy } from "../contractApy";
+import { clearRosterSlot, isPracticeSquadContract, placeOnPs, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "../rosterStatus";
 import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
@@ -708,6 +708,27 @@ export function expireContracts(state: GameState): Player[] {
     // A playoff signing starts now: this roll is its first league year.
     if (p.contract.startsNextLeagueYear) {
       delete p.contract.startsNextLeagueYear;
+      continue;
+    }
+
+    // A CPU club keeps a drafted man from its practice squad for next season
+    // on the league's reserve/future contract, a one-year deal at the minimum
+    // signed when the season ends (playtest 3 round 2). A squad deal is one
+    // year (Article 33); before it existed a stashed rookie kept his rookie
+    // deal, and without this he walked each spring, which cut the drafted
+    // roster-survival rates (`careers.survivalMae`). Only a drafted man inside
+    // his rookie window (`ROOKIE_WINDOW_SEASONS`): re-signing every squad man
+    // filled CPU rosters before free agency and cut CPU signings by two
+    // thirds. The user's club re-signs its own.
+    if (p.teamId !== null && p.teamId !== state.userTeamId && p.status === "ps"
+      && isPracticeSquadContract(p.contract) && p.contract.yearsRemaining <= 1
+      && p.draftedRound != null && p.draftClassSeason != null
+      && state.season - p.draftClassSeason < ROOKIE_WINDOW_SEASONS) {
+      p.contract = {
+        years: 1, yearsRemaining: 1, baseSalary: [LEAGUE_MINIMUM], signingBonus: 0, bonusProrationYears: 0,
+        signedSeason: state.season, guaranteedYears: 0, apy: LEAGUE_MINIMUM,
+      };
+      delete p.status;
       continue;
     }
 
@@ -2005,8 +2026,21 @@ function capQuarterbacksOn53(state: GameState, teamId: number, rng: Rng, fitCap 
  */
 export function freeActiveSlot(state: GameState, teamId: number): boolean {
   if (practiceSquadCount(state, teamId) < PRACTICE_SQUAD_LIMIT) {
-    const target = worstSurplus(state, teamId, null);
-    if (target && placeOnPs(state, target.id).ok) return true;
+    // A practice-squad deal replaces his contract (playtest 3). Parking must
+    // not cost room: what the release saves this year (his hit, less the base
+    // already paid and any guarantee left) has to cover the squad deal.
+    // Parking used to be free (he kept his deal); a club at the line would
+    // otherwise go over on the next move of the same week. The least
+    // valuable spare man whose parking pays for itself goes; if none does,
+    // the cut below, as before.
+    const saves = (p: Player) => capHit(p.contract) - departingPaidOut(state, p.contract!)
+      - deadMoney(p.contract) - capHit(practiceSquadContract(state, p));
+    const target = surplusOrder(state, teamId, null).candidates
+      .find((p) => p.contract && practiceSquadEligible(state, p, teamId) && saves(p) >= 0);
+    if (target && placeOnPs(state, target.id).ok) {
+      signPracticeSquadContract(state, target, teamId);
+      return true;
+    }
   }
   return cutWorstSurplus(state, teamId, null);
 }
@@ -2193,9 +2227,10 @@ function activeAt(roster: readonly Player[]): Map<Position, number> {
   return counts;
 }
 
-function worstSurplus(
-  state: GameState, teamId: number, protectPos: Position | null, balance = false,
-): Player | null {
+/** Active men a club can spare at their position, least valuable first. */
+function surplusOrder(
+  state: GameState, teamId: number, protectPos: Position | null,
+): { candidates: Player[]; counts: Map<Position, number> } {
   const roster = state.players.filter(
     (p) => p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p)
   );
@@ -2207,6 +2242,13 @@ function worstSurplus(
     return (counts.get(p.pos) ?? 0) > POSITION_MIN[p.pos];
   });
   candidates.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
+  return { candidates, counts };
+}
+
+function worstSurplus(
+  state: GameState, teamId: number, protectPos: Position | null, balance = false,
+): Player | null {
+  const { candidates, counts } = surplusOrder(state, teamId, protectPos);
   if (teamId === state.userTeamId) {
     if (balance) {
       const over = overStockedSurplus(state, teamId, candidates, counts);
@@ -2564,8 +2606,11 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
 function extendOwnPlayer(
   state: GameState, teamId: number, space: number, overpay: number, rng: Rng
 ): boolean {
+  // Not a practice-squad man: his deal is the squad rate, which would read as
+  // the biggest "gap" on the club, and a squad player cannot be extended
+  // without first being signed to the 53 (playtest 3).
   const roster = state.players.filter(
-    (p) => p.teamId === teamId && !p.retired && !p.prospect && p.contract
+    (p) => p.teamId === teamId && !p.retired && !p.prospect && p.contract && p.status !== "ps"
   );
 
   let target: Player | null = null;

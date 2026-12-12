@@ -10,16 +10,25 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { makeContract } from "./generate";
-import { cutPlayer, reconcileRoster } from "./offseason/contracts";
-import { designateIr, placeOnPs } from "./rosterStatus";
+import { cutPlayer, expireContracts, reconcileRoster } from "./offseason/contracts";
+import { accruedSeasons, designateIr, elevateFromPs, isPracticeSquadContract, placeOnPs, practiceSquadContract, practiceSquadEligible, practiceSquadVeteran } from "./rosterStatus";
 import { Rng } from "./rng";
-import { deadMoney, freeAgents, isOnWaivers, practiceSquadCount, remainingBonusProration, rosterCount, teamCap } from "./select";
-import { LEAGUE_MINIMUM, Player, PRACTICE_SQUAD_LIMIT, ROSTER_LIMIT } from "./types";
+import { capHit, deadMoney, freeAgents, isOnWaivers, practiceSquadCount, remainingBonusProration, rosterCount, teamCap } from "./select";
+import { LEAGUE_MINIMUM, Player, PRACTICE_SQUAD_LIMIT, PRACTICE_SQUAD_SALARY, PRACTICE_SQUAD_VETERAN_SALARY, PRACTICE_SQUAD_VETERAN_SLOTS, ROSTER_LIMIT } from "./types";
 import { startRegularSeason } from "./season/engine";
 import { enterCampAfterDraft, enterDraft, finalizeOffseason, simEntireDraft } from "./offseason";
 import {
   resolvePreseasonClaims, resolveWaivers, settleWaivers, submitWaiverClaim, waiveToPracticeSquad, waiverPriority, waiverWire, withdrawWaiverClaim,
 } from "./waivers";
+
+/** The squad rate a man is owed: veteran floor with 3+ accrued seasons. */
+function squadRate(p: Player): number {
+  return practiceSquadVeteran(p) ? PRACTICE_SQUAD_VETERAN_SALARY : PRACTICE_SQUAD_SALARY;
+}
+
+function capHitOf(p: Player): number {
+  return capHit(p.contract);
+}
 
 function clubPlayers(st: ReturnType<typeof newGame>, teamId: number) {
   return st.players.filter((p) => p.teamId === teamId && !p.retired && !p.prospect);
@@ -99,6 +108,38 @@ function makeUnclaimable(p: Player): void {
   assert.ok(p.contract);
   assert.equal(practiceSquadCount(st, st.userTeamId), 1);
   assert.equal(st.waivers, undefined);
+  // Playtest 3: he signs a practice-squad deal, not his old contract.
+  assert.equal(isPracticeSquadContract(p.contract), true);
+  assert.deepEqual(p.contract!.baseSalary, [squadRate(p)]);
+  assert.equal(p.contract!.signingBonus, 0);
+  assert.equal(p.contract!.guaranteedYears, 0);
+}
+
+// Playtest 3: a stash releases the old deal. Its bonus booked at the waive;
+// the guarantee left on it books when he clears, the same as a release; the
+// squad deal is all that stays on the cap. Elevation is an active deal at
+// the league minimum.
+{
+  const st = newGame({ seed: 3 });
+  const p = weakest(st, st.userTeamId);
+  makeUnclaimable(p);
+  p.contract = { years: 3, yearsRemaining: 3, baseSalary: [2_000_000, 2_100_000, 2_200_000], signingBonus: 900_000,
+    bonusProrationYears: 3, signedSeason: st.season, guaranteedYears: 1, apy: 2_400_000 };
+  const before = st.teams[st.userTeamId].deadCap ?? 0;
+  assert.equal(waiveToPracticeSquad(st, p.id).ok, true);
+  assert.equal(st.teams[st.userTeamId].deadCap, before + 900_000, "bonus at the waive");
+  resolveWaivers(st);
+  assert.equal(p.status, "ps");
+  assert.equal(st.teams[st.userTeamId].deadCap, before + 900_000 + 2_000_000, "the guaranteed year at the clear");
+  assert.equal(teamCap(st, st.userTeamId).committed - (st.teams[st.userTeamId].deadCap ?? 0)
+    - clubPlayers(st, st.userTeamId).filter((x) => x.id !== p.id).reduce((a, x) => a + capHitOf(x), 0),
+    squadRate(p), "only the squad deal is on his line");
+  const n = rosterCount(st, st.userTeamId);
+  assert.equal(n, ROSTER_LIMIT - 1);
+  assert.equal(elevateFromPs(st, p.id).ok, true);
+  assert.equal(p.status, undefined);
+  assert.deepEqual(p.contract!.baseSalary, [LEAGUE_MINIMUM], "on the 53 he is paid at least the minimum");
+  assert.equal(isPracticeSquadContract(p.contract), false);
 }
 
 // Playtest 3 m2: a player the user releases is not stashed back on his
@@ -126,6 +167,7 @@ function makeUnclaimable(p: Player): void {
   resolveWaivers(st);
   assert.equal(p.status, "ps", `CPU stash; landed team=${p.teamId} status=${p.status}`);
   assert.equal(p.teamId, cpu);
+  assert.deepEqual(p.contract!.baseSalary, [squadRate(p)], "a CPU stash is a practice-squad deal too");
 }
 
 // Claim moves him to the claiming club's 53 with base and guarantee; the bonus
@@ -426,4 +468,61 @@ console.log("waivers: ok");
   assert.equal(st.phase, "preseason");
   assert.equal(st.rngState, rng);
   console.log("ok    waivers — preseason claims resolve early, within the user's cap");
+}
+
+// Playtest 3: moving a squad man up pays him the minimum, and that has to fit.
+{
+  const st = newGame({ seed: 5 });
+  const p = weakest(st, st.userTeamId);
+  makeUnclaimable(p);
+  assert.equal(waiveToPracticeSquad(st, p.id).ok, true);
+  resolveWaivers(st);
+  assert.equal(p.status, "ps");
+  const room = teamCap(st, st.userTeamId).space;
+  st.teams[st.userTeamId].deadCap = (st.teams[st.userTeamId].deadCap ?? 0) + room - 100_000;
+  const r = elevateFromPs(st, p.id);
+  assert.equal(r.ok, false, "no room for the minimum");
+  assert.equal(p.status, "ps");
+  st.teams[st.userTeamId].deadCap = (st.teams[st.userTeamId].deadCap ?? 0) - room;
+  assert.equal(elevateFromPs(st, p.id).ok, true);
+  assert.ok(teamCap(st, st.userTeamId).space >= 0);
+  console.log("ok    elevation needs room for the league minimum");
+}
+
+// Playtest 3 round 2: squad eligibility is the CBA's (Article 33): 2 or fewer
+// accrued seasons, or one of 6 veterans per club, who are paid the veteran floor.
+{
+  const st = newGame({ seed: 6 });
+  const cpu = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+  const young = weakest(st, cpu);
+  young.draftClassSeason = st.season - 1; young.stats = []; young.yearsPro = 1;
+  assert.equal(accruedSeasons(young), 0);
+  assert.equal(practiceSquadEligible(st, young, cpu), true);
+  assert.equal(practiceSquadContract(st, young).baseSalary[0], PRACTICE_SQUAD_SALARY);
+  const vet = clubPlayers(st, cpu).find((p) => p.id !== young.id && !p.status)!;
+  vet.draftClassSeason = undefined as unknown as number; vet.stats = []; vet.yearsPro = 6;
+  assert.equal(accruedSeasons(vet), 6, "a generated veteran's years before he was on file count");
+  assert.equal(practiceSquadContract(st, vet).baseSalary[0], PRACTICE_SQUAD_VETERAN_SALARY);
+  const vets = clubPlayers(st, cpu).filter((p) => p.id !== young.id && p.id !== vet.id).slice(0, PRACTICE_SQUAD_VETERAN_SLOTS);
+  for (const p of vets) { p.status = "ps"; p.draftClassSeason = undefined as unknown as number; p.stats = []; p.yearsPro = 5; }
+  assert.equal(practiceSquadEligible(st, vet, cpu), false, "the seventh veteran is not eligible");
+  assert.equal(practiceSquadEligible(st, young, cpu), true, "a young man still is");
+  console.log("ok    practice-squad eligibility follows accrued seasons and the veteran cap");
+}
+
+// Round 2: a CPU club keeps a drafted man inside his rookie window from its
+// squad on a reserve/future deal; an undrafted squad man walks at expiry.
+{
+  const st = newGame({ seed: 8 });
+  const cpu = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+  const [a, b] = clubPlayers(st, cpu).filter((p) => !p.status).slice(0, 2);
+  for (const p of [a, b]) { p.status = "ps"; p.contract = practiceSquadContract(st, p); }
+  a.draftedRound = 6; a.draftClassSeason = st.season - 1;
+  b.draftedRound = null;
+  expireContracts(st);
+  assert.equal(a.teamId, cpu, "the drafted squad man stays");
+  assert.equal(a.status, undefined, "on a futures deal, back in camp");
+  assert.deepEqual(a.contract!.baseSalary, [LEAGUE_MINIMUM]);
+  assert.equal(b.teamId, null, "the undrafted squad man walks");
+  console.log("ok    reserve/future deals keep a CPU club's drafted squad men");
 }
