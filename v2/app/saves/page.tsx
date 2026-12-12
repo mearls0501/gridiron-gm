@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { Button, Card, Empty, Pill, TeamMark } from "@/components/ui";
-import { PHASE_LABEL } from "@/components/Shell";
+import { phaseHeading } from "@/lib/view/leagueYear";
 import { exportSave, exportStoredSave, importSave, mergeSaveList, type SaveSummary } from "@/lib/store/save";
 import { markGuideStep } from "@/lib/view/guideProgress";
 
@@ -115,7 +115,7 @@ export default function SavesPage() {
                     <div className="text-xs text-[var(--color-muted)] tnum truncate">
                       {team ? (
                         <>
-                          {team.city} {team.name} · {s.season} {PHASE_LABEL[s.phase] ?? s.phase}
+                          {team.city} {team.name} · {phaseHeading(s.season, s.phase)}
                           {s.record ? ` · ${s.record}` : ""}
                           {" · saved "}
                           {new Date(s.updatedAt).toLocaleString()}

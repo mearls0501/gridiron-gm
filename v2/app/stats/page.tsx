@@ -564,7 +564,7 @@ export default function StatsPage() {
 
           <Card
             title="Team stats"
-            subtitle={`${state.season} · summed from every box score played`}
+            subtitle={`${state.season} season · summed from every box score played`}
             padded={false}
           >
             {!anyPlayed ? (

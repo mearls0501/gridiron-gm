@@ -59,8 +59,8 @@ export default function HistoryPage() {
   const span =
     view.firstSeason != null && view.lastSeason != null
       ? view.firstSeason === view.lastSeason
-        ? String(view.firstSeason)
-        : `${view.firstSeason}–${view.lastSeason}`
+        ? `${view.firstSeason} season`
+        : `${view.firstSeason}–${view.lastSeason} seasons`
       : "no seasons archived";
 
   return (

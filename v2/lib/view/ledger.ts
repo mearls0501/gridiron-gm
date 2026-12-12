@@ -1,4 +1,5 @@
 import { campaignOf, LEDGER_PHASES, LEDGER_PER_SEASON, LEDGER_SEASONS } from "../core/ledger";
+import { draftYearLabel } from "./draftYear";
 import { outcomeReports } from "../core/developmentOutcomes";
 import { playerName, presentedOvr } from "../core/ratings";
 import { formatMoney } from "../core/select";
@@ -66,6 +67,16 @@ const CAUSE_LABEL: Record<string, string> = {
 
 const k$ = (n: number | undefined) => formatMoney((n ?? 0) * 1000);
 
+/**
+ * "2029 · Offseason · Free Agency": the row's year by the league-year rule
+ * (`campaignOf`, the same rule as `leagueYear` in leagueYear.ts), then
+ * `ledgerWhen`. A tag-window-to-cutdown row stored in 2028 builds 2029 and
+ * reads 2029, the year the club header showed when it happened.
+ */
+export function ledgerStamp(e: LedgerEntry): string {
+  return `${campaignOf(e)} · ${ledgerWhen(e)}`;
+}
+
 /** When a row happened, within its season. */
 export function ledgerWhen(e: LedgerEntry): string {
   const phase = LEDGER_PHASES[e.ph] ?? "regular";
@@ -84,9 +95,15 @@ type Lookup = ReturnType<typeof lookup>;
  */
 function lookup(state: GameState) {
   const byId = new Map(state.players.map((p) => [p.id, p]));
+  // Names kept on the rows when housekeeping pruned the player (m3).
+  const gone = new Map<number, string>();
+  for (const e of state.ledger ?? []) for (const [id, nm, pos] of e.gone ?? []) gone.set(id, `${nm} (${pos})`);
   const name = (id: number) => {
     const p = byId.get(id);
-    return p ? `${playerName(p)} (${p.pos})` : `player #${id} (no longer on file)`;
+    if (p) return `${playerName(p)} (${p.pos})`;
+    // A save from before the names were kept: the player was pruned and
+    // nothing recorded his name.
+    return gone.get(id) ?? "a player no longer on file";
   };
   const names = (ids: number[] | undefined, max = 6) => {
     const list = (ids ?? []).map(name);
@@ -97,10 +114,15 @@ function lookup(state: GameState) {
   return { byId, name, names, club };
 }
 
-function pickText(state: GameState, code: number): string {
+/**
+ * A traded pick, labelled as the trade desk labels it (m4). The code stores
+ * the pick's class season; `draftYearLabel` is the one place that turns it
+ * into the draft it is used in ("2027 Draft").
+ */
+export function pickText(state: GameState, code: number): string {
   const c = Math.abs(code);
   const season = Math.floor(c / 10000), round = Math.floor((c % 10000) / 100), orig = c % 100;
-  return `${season} R${round} (${state.teams[orig]?.abbr ?? orig})`;
+  return `${draftYearLabel(season)} R${round} (${state.teams[orig]?.abbr ?? orig})`;
 }
 
 function schemeName(id: string | undefined): string {
@@ -325,7 +347,7 @@ export function ledgerRowView(state: GameState, e: LedgerEntry, index: number, l
   let note: string | null = null;
   if (e.k === "holdoutEnd" || e.k === "requestEnd") {
     const by = settledBy(state, e);
-    if (by) note = `Your move on record: ${describeLedgerEntry(state, by, lk)} (${by.s} · ${ledgerWhen(by)}).`;
+    if (by) note = `Your move on record: ${describeLedgerEntry(state, by, lk)} (${ledgerStamp(by)}).`;
     else if (e.c === "report") note = "The four-week clock ended it; no new deal was signed.";
     else if (e.c === "role" || e.c === "paid" || e.c === "both") {
       note = "No move of yours on this player is on record since the filing; the change came from the depth chart or the market.";
@@ -492,7 +514,7 @@ export function presentDecisionOutcomes(state: GameState, season: number): Decis
       if ((e.p?.length ?? 0) > 3) parts.push(`+${(e.p!.length - 3)} more`);
     } else if (e.k === "holdout" || e.k === "request") {
       const end = list.slice(i + 1).find((r) => (r.k === "holdoutEnd" || r.k === "requestEnd") && r.p?.[0] === e.p?.[0]);
-      parts.push(end ? `Ended ${end.s} · ${ledgerWhen(end)}: ${endText(end, (t) => state.teams[t!]?.abbr ?? "another club")}` : "Still open on record");
+      parts.push(end ? `Ended ${ledgerStamp(end)}: ${endText(end, (t) => state.teams[t!]?.abbr ?? "another club")}` : "Still open on record");
     } else if (e.k === "holdoutEnd" || e.k === "requestEnd") {
       const by = settledBy(state, e);
       parts.push(by ? `After your move: ${describeLedgerEntry(state, by, lk)}` : "No move of yours on record since the filing");
@@ -542,7 +564,7 @@ export function acquisitionText(state: GameState, playerId: number): string | nu
   const list = state.ledger ?? [];
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
-    const at = `${e.s} · ${ledgerWhen(e)}`;
+    const at = ledgerStamp(e);
     if (e.k === "trade" && e.q?.includes(playerId)) return `Acquired by trade from ${state.teams[e.t!]?.abbr ?? "another club"} (${at})`;
     if (!e.p?.includes(playerId)) continue;
     if (e.k === "sign" || e.k === "bidWon") return `${e.c === "udfa" ? "Signed undrafted" : "Signed as a free agent"}${e.a && e.c !== "fa" ? " by the game" : ""} (${at})`;

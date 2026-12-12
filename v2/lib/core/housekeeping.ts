@@ -1,4 +1,5 @@
-import { GameState, LogEntry } from "./types";
+import { keepLedgerNames } from "./ledger";
+import { GameState, LogEntry, Player } from "./types";
 
 /**
  * Save housekeeping.
@@ -78,9 +79,12 @@ export function trimLog(state: GameState): void {
  * guard, entirely on men who were never in the league.
  */
 export function pruneNeverPlayed(state: GameState): void {
-  state.players = state.players.filter(
-    (p) => !p.retired || p.stats.length > 0 || (p.postseasonUsage?.length ?? 0) > 0 || p.careerAwards.length > 0
-  );
+  const keep = (p: Player) =>
+    !p.retired || p.stats.length > 0 || (p.postseasonUsage?.length ?? 0) > 0 || p.careerAwards.length > 0;
+  // The decision ledger stores ids; a row naming a pruned player keeps his
+  // name and position on the row (playtest 3, m3). Pruning itself is unchanged.
+  if (state.ledger?.length) keepLedgerNames(state, state.players.filter((p) => !keep(p)));
+  state.players = state.players.filter(keep);
 }
 
 /**

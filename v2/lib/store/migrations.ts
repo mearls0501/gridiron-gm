@@ -13,6 +13,8 @@
  *      every beta save up to and including 79bf5ec (#293).
  *   2  the field is written. Migration 1→2 below.
  *   3  original team names and league terms. Migration 2→3 below.
+ *   4  ledger rows may carry `gone` (names of pruned players). Migration
+ *      3→4 below.
  *
  * Rules for a new migration:
  *   - Bump `SAVE_VERSION` and append one entry to `SAVE_MIGRATIONS`.
@@ -36,7 +38,7 @@ import { RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
 /** Encoded save document. Structurally a `GameState` with sparse stat rows. */
 export type RawSave = Record<string, unknown>;
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 /** Version assumed for a document without `saveVersion`. */
 export const UNVERSIONED_SAVE = 1;
 export const SAVE_VERSION_KEY = "saveVersion";
@@ -149,6 +151,31 @@ function migrateV2toV3(raw: RawSave): void {
   if (isObject(raw.sealedLive)) rewriteLog(raw.sealedLive.log);
 }
 
+/**
+ * 3 → 4: decision-ledger rows keep the names of players housekeeping prunes
+ * (`LedgerEntry.gone`, playtest 3 m3). New rows get it when a player they
+ * name is pruned at a later rollover, so nothing has to be filled here: a
+ * row whose player is still on file (retired or not) is covered from the
+ * next prune on, and a player an older build already pruned left no name to
+ * recover (that row reads "a player no longer on file").
+ *
+ * The step only normalises the shape: a `gone` that is not a list of
+ * `[id, name, position]` is dropped or filtered, so the ledger screen never
+ * reads junk. Idempotent; no RNG, no sim state.
+ */
+function migrateV3toV4(raw: RawSave): void {
+  if (!Array.isArray(raw.ledger)) return;
+  for (const e of raw.ledger) {
+    if (!isObject(e) || !("gone" in e)) continue;
+    const ok = Array.isArray(e.gone)
+      ? e.gone.filter((g): g is [number, string, string] =>
+        Array.isArray(g) && g.length === 3 && Number.isInteger(g[0]) && typeof g[1] === "string" && typeof g[2] === "string")
+      : [];
+    if (ok.length) e.gone = ok;
+    else delete e.gone;
+  }
+}
+
 export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
   {
     to: 2,
@@ -159,6 +186,11 @@ export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
     to: 3,
     summary: "original team names and league terms on clubs and stored news text",
     run: migrateV2toV3,
+  },
+  {
+    to: 4,
+    summary: "decision-ledger rows may carry the names of pruned players (gone)",
+    run: migrateV3toV4,
   },
 ];
 

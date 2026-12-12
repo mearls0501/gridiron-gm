@@ -1,6 +1,6 @@
 import { capHit } from "./select";
 import { contractApy } from "./contractApy";
-import { CoachingStaff, Contract, GameState, LedgerEntry, LedgerKind, Phase, POSITIONS, STARTERS } from "./types";
+import { CoachingStaff, Contract, GameState, LedgerEntry, LedgerKind, Phase, Player, POSITIONS, STARTERS } from "./types";
 
 /**
  * Decision ledger (Port D6).
@@ -13,7 +13,9 @@ import { CoachingStaff, Contract, GameState, LedgerEntry, LedgerKind, Phase, POS
  *   3. holdout and trade-request lifecycles (`psychology.ts`).
  *
  * Rows are small typed records (ids and numbers, money in $ thousands); the
- * text lives in `lib/view/ledger.ts`.
+ * text lives in `lib/view/ledger.ts`. The one exception is `gone`: a row
+ * keeps the name of a player it names once housekeeping prunes him
+ * (`keepLedgerNames`).
  *
  * Purity: recording reads state and appends to `state.ledger`. It draws no
  * RNG, writes no other field, and no sim decision reads the ledger, so a run
@@ -165,6 +167,28 @@ export function recordLedger(state: GameState, row: LedgerRow): void {
     for (const set of covering) for (const id of [...(e.p ?? []), ...(e.q ?? [])]) set.add(id);
   }
   trim(list);
+}
+
+/**
+ * Keep the names of players about to leave `state.players` on the rows that
+ * name them (playtest 3, m3). Rows store ids; `pruneNeverPlayed` drops
+ * retirees who never played, so without this a row read "player #215 (no
+ * longer on file)". Called with exactly the players being pruned, so the
+ * common row carries nothing extra and the snapshot ages out with its row.
+ *
+ * Writes only to `state.ledger`, draws no RNG, and no sim decision reads it.
+ */
+export function keepLedgerNames(state: GameState, leaving: readonly Player[]): void {
+  const list = state.ledger;
+  if (!list?.length || !leaving.length) return;
+  const byId = new Map(leaving.map((p) => [p.id, p]));
+  for (const e of list) {
+    for (const id of [...(e.p ?? []), ...(e.q ?? [])]) {
+      const p = byId.get(id);
+      if (!p || e.gone?.some((g) => g[0] === id)) continue;
+      (e.gone ??= []).push([id, `${p.firstName} ${p.lastName}`, p.pos]);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

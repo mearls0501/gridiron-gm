@@ -1553,6 +1553,14 @@ export interface LedgerEntry {
   n?: number[];
   /** Short names that cannot be looked up later (coaches, schemes). */
   nm?: string[];
+  /**
+   * Players this row names who have since left `state.players`:
+   * `[id, "First Last", position]`. Written by `keepLedgerNames` when the
+   * yearly housekeeping prunes a retiree who never played, so the row still
+   * reads "Released Quinn Delacroix (QB)". Missing = everyone it names is
+   * still on file (or the row predates this field).
+   */
+  gone?: [number, string, string][];
 }
 
 export interface GameState {
