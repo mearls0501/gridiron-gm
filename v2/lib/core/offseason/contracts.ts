@@ -819,12 +819,9 @@ export function signPlayer(
   const yrs = clamp(Math.round(years), 1, 6);
   const offer = Math.max(LEAGUE_MINIMUM, Math.round(apy));
 
-  const asking = askingPrice(state, p);
-  if (offer < asking * 0.92) {
-    return {
-      ok: false,
-      reason: `${p.lastName} wants at least $${(asking / 1e6).toFixed(1)}M per year.`,
-    };
+  const floor = minimumAcceptableApy(state, p);
+  if (offer < floor) {
+    return { ok: false, reason: `${p.lastName} wants at least ${formatFloor(floor)} per year.` };
   }
 
   const contract = startDealFor(state, teamId, makeContract(rng, offer, yrs, state.season, defaultGuaranteedYears(offer, yrs)));
@@ -848,6 +845,30 @@ export function signPlayer(
     text: `${state.teams[teamId].abbr} signed ${p.firstName} ${p.lastName} (${p.pos}) — ${yrs}yr / $${(offer / 1e6).toFixed(1)}M per year`,
   });
   return { ok: true };
+}
+
+/** Share of his asking price below which a free agent will not listen. */
+export const FA_ASKING_FLOOR = 0.92;
+
+/**
+ * The least a free agent will take, in whole dollars rounded up: the one
+ * number both the in-season signing check and the offseason bid floor use,
+ * and the one their refusal messages quote. Offers are whole dollars, so
+ * `offer >= this` is the same test as `offer >= asking * FA_ASKING_FLOOR`.
+ */
+export function minimumAcceptableApy(state: GameState, p: Player): number {
+  return Math.ceil(askingPrice(state, p) * FA_ASKING_FLOOR);
+}
+
+/**
+ * A floor for a refusal message, rounded UP to the shown precision ($10K, or
+ * $1K under $1M), so offering the quoted figure is always accepted.
+ * (`formatMoney` rounds to the nearest $100K above $10M: a $9.05M ask read
+ * "$9.1M" while $8.35M was accepted.)
+ */
+export function formatFloor(v: number): string {
+  if (v >= 1_000_000) return `$${(Math.ceil(v / 10_000) / 100).toFixed(2)}M`;
+  return `$${Math.ceil(v / 1_000)}K`;
 }
 
 /** True-OVR market. CPU / trades / 2-arg rostered callers stay here so the parent stream cannot move. */
@@ -1742,7 +1763,7 @@ function signForFill(
 export function fillRoster(
   state: GameState, teamId: number, rng: Rng,
   limit = rosterLimit(state.phase), stashPs = false,
-  fitCap = false,
+  fitCap = false, balance = false,
 ): void {
   const cpuFit = fitCap && teamId !== state.userTeamId;
   // 1. Position minimums first.
@@ -1750,7 +1771,7 @@ export function fillRoster(
     while (positionCount(state, teamId, pos) < POSITION_MIN[pos]) {
       if (rosterCount(state, teamId) >= limit) {
         // Cut the worst player at an over-stocked position to make room.
-        if (!cutWorstSurplus(state, teamId, pos)) break;
+        if (!cutWorstSurplus(state, teamId, pos, balance)) break;
       }
       // A post-carryover CPU refill does not draw a body it cannot sign.
       // Every other caller still generates, in the same place as before.
@@ -1799,9 +1820,9 @@ export function fillRoster(
   while (rosterCount(state, teamId) > limit && guard++ < 120) {
     if (limit === ROSTER_LIMIT && cutSpareUserSpecialist(state, teamId)) continue;
     if (stashPs && practiceSquadCount(state, teamId) < PRACTICE_SQUAD_LIMIT) {
-      if (moveWorstSurplus(state, teamId, null, "ps")) continue;
+      if (moveWorstSurplus(state, teamId, null, "ps", balance)) continue;
     }
-    if (!cutWorstSurplus(state, teamId, null)) break;
+    if (!cutWorstSurplus(state, teamId, null, balance)) break;
   }
 
   // 5. Final 53 only. Matt SIGNED 2026-10-08: CPU clubs, at most 3 active QBs.
@@ -1869,8 +1890,10 @@ export function fillCampRosters(state: GameState, rng: Rng): void {
  * included, plus the sunk draft capital that keeps a real club patient with
  * its own pick.
  */
-function cutWorstSurplus(state: GameState, teamId: number, protectPos: Position | null): boolean {
-  return moveWorstSurplus(state, teamId, protectPos, "cut");
+function cutWorstSurplus(
+  state: GameState, teamId: number, protectPos: Position | null, balance = false,
+): boolean {
+  return moveWorstSurplus(state, teamId, protectPos, "cut", balance);
 }
 
 /**
@@ -2061,6 +2084,9 @@ function signMinimum(state: GameState, teamId: number, p: Player, rng: Rng): num
  * User auto-fill. One-year league-minimum deals at the positions the club
  * is short, never past the position ceiling, and never a cut. A star on
  * the street is left there — this button does not spend the cap.
+ *
+ * It fills to the season's 53, not the camp ceiling of 90 (playtest 3 m5:
+ * a camp four short of 53 took 20 minimum deals the cutdown then released).
  */
 export function fillUserMinimum(
   state: GameState, teamId: number, rng: Rng,
@@ -2068,7 +2094,8 @@ export function fillUserMinimum(
   let signed = 0;
   let spent = 0;
   let guard = 0;
-  while (rosterCount(state, teamId) < rosterLimit(state.phase) && guard++ < 90) {
+  const target = Math.min(rosterLimit(state.phase), ROSTER_LIMIT);
+  while (rosterCount(state, teamId) < target && guard++ < 90) {
     const pos = userFillPosition(state, teamId);
     if (!pos) break;
     const pick = minimumFreeAgent(state, pos) ?? generateReplacement(state, pos, rng);
@@ -2118,7 +2145,9 @@ function activeAt(roster: readonly Player[]): Map<Position, number> {
   return counts;
 }
 
-function worstSurplus(state: GameState, teamId: number, protectPos: Position | null): Player | null {
+function worstSurplus(
+  state: GameState, teamId: number, protectPos: Position | null, balance = false,
+): Player | null {
   const roster = state.players.filter(
     (p) => p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p)
   );
@@ -2130,7 +2159,13 @@ function worstSurplus(state: GameState, teamId: number, protectPos: Position | n
     return (counts.get(p.pos) ?? 0) > POSITION_MIN[p.pos];
   });
   candidates.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
-  if (teamId === state.userTeamId) return userWorstSurplus(state, teamId, candidates);
+  if (teamId === state.userTeamId) {
+    if (balance) {
+      const over = overStockedSurplus(state, teamId, candidates, counts);
+      if (over) return over;
+    }
+    return userWorstSurplus(state, teamId, candidates);
+  }
   return firstAffordable(state, candidates) ?? null;
 }
 
@@ -2147,6 +2182,28 @@ function userWorstSurplus(state: GameState, teamId: number, candidates: Player[]
   if (nonQb) return nonQb;
   const safe = candidates.filter((p) => p.pos === "QB" && qbCutKeepsBackup(state, teamId, p));
   return firstAffordable(state, safe) ?? null;
+}
+
+/**
+ * User seat, the reviewed cutdown and Auto-fix only (playtest 3 m5): a
+ * surplus cut comes from an over-stocked position first, so the 53 keeps a
+ * sensible shape. Past the active ceiling (`POSITION_ACTIVE_MAX`) first,
+ * then past the depth target (`POSITION_TARGET`); within a tier, the same
+ * cut order. A quarterback still goes only when the backup left behind is
+ * at or above the thin-room floor. Null when nothing is over-stocked, and
+ * the ordinary user order decides. Headless runs and CPU clubs never pass
+ * `balance`, so their cuts do not move.
+ */
+function overStockedSurplus(
+  state: GameState, teamId: number, candidates: Player[], counts: Map<Position, number>,
+): Player | null {
+  const cuttable = (p: Player) => p.pos !== "QB" || qbCutKeepsBackup(state, teamId, p);
+  for (const ceiling of [POSITION_ACTIVE_MAX, POSITION_TARGET]) {
+    const pool = candidates.filter((p) => (counts.get(p.pos) ?? 0) > ceiling[p.pos] && cuttable(p));
+    const pick = firstAffordable(state, pool);
+    if (pick) return pick;
+  }
+  return null;
 }
 
 /** After cutting `qb`, the second-best healthy active quarterback is at or above the floor. */
@@ -2189,13 +2246,13 @@ function cutSpareUserSpecialist(state: GameState, teamId: number): boolean {
 }
 
 function moveWorstSurplus(
-  state: GameState, teamId: number, protectPos: Position | null, dest: "cut" | "ps"
+  state: GameState, teamId: number, protectPos: Position | null, dest: "cut" | "ps", balance = false,
 ): boolean {
   // `dest` stays in the signature because cutdown asks for a practice-squad
   // park. Doing that here would skip waivers on the camp cut. The in-season
   // slot free parks on its own; this path still waives.
   void dest;
-  const target = worstSurplus(state, teamId, protectPos);
+  const target = worstSurplus(state, teamId, protectPos, balance);
   if (!target) return false;
   cutPlayer(state, target.id);
   return true;
@@ -2599,7 +2656,7 @@ export function coverCpuCapInSeason(state: GameState, rng: Rng): void {
 export function reconcileRoster(
   state: GameState, teamId: number, rng: Rng,
   limit = rosterLimit(state.phase), stashPs = false,
-  afterCarryover = false,
+  afterCarryover = false, balance = false,
 ): void {
   // The GM cuts his own cap. Releasing for cap, or rewriting a deal he
   // signed down to the one-year minimum, is the 2052 Start the Season hatch.
@@ -2607,7 +2664,7 @@ export function reconcileRoster(
   const userSeat = teamId === state.userTeamId;
   for (let pass = 0; pass < 8; pass++) {
     if (!userSeat) enforceCap(state, teamId);
-    fillRoster(state, teamId, rng, limit, stashPs);
+    fillRoster(state, teamId, rng, limit, stashPs, false, balance && userSeat);
 
     const cap = teamCap(state, teamId);
     const count = rosterCount(state, teamId);

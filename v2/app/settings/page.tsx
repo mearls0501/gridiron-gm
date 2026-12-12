@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useGame } from "@/lib/store/game";
+import { READ_ONLY_HINT, useGame } from "@/lib/store/game";
 import { Button, Card, TeamMark } from "@/components/ui";
 import { phaseHeading } from "@/lib/view/leagueYear";
 import { downloadBugReport, exportSave, readBackupSummary, type BackupSummary } from "@/lib/store/save";
@@ -83,7 +83,7 @@ export default function SettingsPage() {
               maxLength={40}
               className="flex-1 bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
             />
-            <Button
+            <Button writes
               variant="primary"
               disabled={!dirty}
               onClick={() =>
@@ -132,6 +132,8 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={settings.firingEnabled}
+              disabled={readOnly}
+              title={readOnly ? READ_ONLY_HINT : undefined}
               onChange={(e) => {
                 const on = e.target.checked;
                 apply((s) => {
@@ -147,6 +149,8 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={settings.pauseOnStartingQb !== false}
+              disabled={readOnly}
+              title={readOnly ? READ_ONLY_HINT : undefined}
               onChange={(e) => {
                 const on = e.target.checked;
                 apply((s) => {
@@ -164,6 +168,8 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={settings.pauseOnStarterHoldout === true}
+              disabled={readOnly}
+              title={readOnly ? READ_ONLY_HINT : undefined}
               onChange={(e) => {
                 const on = e.target.checked;
                 apply((s) => {
@@ -250,7 +256,7 @@ export default function SettingsPage() {
                 Go back to the save from {describeBackup(backup)}? The current save becomes the backup, so you can undo this.
               </p>
               <div className="flex gap-2">
-                <Button
+                <Button writes
                   variant="danger"
                   disabled={restoring}
                   onClick={() => {
@@ -339,7 +345,7 @@ export default function SettingsPage() {
       >
         {confirming ? (
           <div className="flex items-center gap-2">
-            <Button
+            <Button writes
               variant="danger"
               disabled={deleting}
               onClick={() => {
@@ -354,7 +360,7 @@ export default function SettingsPage() {
             </Button>
           </div>
         ) : (
-          <Button variant="danger" onClick={() => setConfirming(true)}>
+          <Button writes variant="danger" onClick={() => setConfirming(true)}>
             Delete This Franchise
           </Button>
         )}

@@ -286,8 +286,13 @@ export function userCutdownLegal(state: GameState): boolean {
  * IR first and competes for the 53 (playtest 1 minor 14), and the surplus
  * cut prefers a non-quarterback and never thins the QB room below the
  * floor (`userWorstSurplus`).
+ *
+ * `balance` (the reviewed plan only, playtest 3 m5): surplus comes off the
+ * over-stocked positions first (`overStockedSurplus`). The headless
+ * cutdown inside `finalizeOffseason` does not pass it, so sim runs and the
+ * gate do not move.
  */
-export function runUserCutdown(state: GameState, rng: Rng): void {
+export function runUserCutdown(state: GameState, rng: Rng, opts: { balance?: boolean } = {}): void {
   if (userCutdownLegal(state)) return;
   const teamId = state.userTeamId;
   for (const p of state.players) {
@@ -295,7 +300,7 @@ export function runUserCutdown(state: GameState, rng: Rng): void {
       activateFromIr(state, p.id);
     }
   }
-  reconcileRoster(state, teamId, rng, ROSTER_LIMIT, true);
+  reconcileRoster(state, teamId, rng, ROSTER_LIMIT, true, false, opts.balance === true);
 }
 
 export interface FinalizeOptions {

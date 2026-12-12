@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useGame } from "@/lib/store/game";
+import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import {
   downloadBugReport,
   exportRawLastSave,
@@ -23,6 +23,7 @@ import { buildLabel, recordError } from "@/lib/view/bugReport";
  */
 export function CrashScreen({ error, reset }: { error: Error & { digest?: string }; reset?: () => void }) {
   const [status, setStatus] = useState<string | null>(null);
+  const canWrite = useCanWrite();
   /** The backup offered for restore, once the player has asked for it. */
   const [backup, setBackup] = useState<BackupSummary | null>(null);
 
@@ -39,7 +40,7 @@ export function CrashScreen({ error, reset }: { error: Error & { digest?: string
   };
 
   const btn =
-    "border rounded-lg px-3.5 py-1.5 text-sm cursor-pointer transition-colors border-[var(--color-line)] bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] text-[var(--color-text)]";
+    "border rounded-lg px-3.5 py-1.5 text-sm cursor-pointer transition-colors border-[var(--color-line)] bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] text-[var(--color-text)] disabled:opacity-40 disabled:cursor-not-allowed";
 
   return (
     <div role="alert" className="max-w-xl mx-auto my-12 px-4">
@@ -106,6 +107,8 @@ export function CrashScreen({ error, reset }: { error: Error & { digest?: string
               <button
                 type="button"
                 className={btn}
+                disabled={!canWrite}
+                title={canWrite ? undefined : READ_ONLY_HINT}
                 onClick={() =>
                   run("Restoring", async () => {
                     const ok = await useGame.getState().restorePrevious(backup.id);

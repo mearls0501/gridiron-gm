@@ -177,10 +177,6 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   },
   {
     status: "known",
-    text: "Auto-fix and the cutdown plan can leave a lopsided roster, such as too many quarterbacks. Check the plan before you apply it.",
-  },
-  {
-    status: "known",
     text: "Quarterbacks can still slide well past their consensus rank on draft day.",
   },
   {
@@ -194,14 +190,6 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   {
     status: "known",
     text: "In a franchise started on an earlier beta build, a few older decision-ledger entries may not name a player who retired without playing.",
-  },
-  {
-    status: "known",
-    text: "The in-season free-agent refusal message can quote a slightly higher minimum than the offer actually needs.",
-  },
-  {
-    status: "known",
-    text: "In a second, read-only tab, Play Week looks enabled but does nothing.",
   },
 ];
 

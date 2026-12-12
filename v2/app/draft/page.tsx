@@ -480,7 +480,7 @@ export default function DraftPage() {
                   <span className="text-xs text-[var(--color-faint)] truncate">
                     {scout.name} · {leanWord(scout.lean)}
                   </span>
-                  <Button size="sm" variant="ghost" onClick={() => pinFocus(p)}>Remove</Button>
+                  <Button writes size="sm" variant="ghost" onClick={() => pinFocus(p)}>Remove</Button>
                 </li>
               );
             })}
@@ -563,7 +563,7 @@ export default function DraftPage() {
           subtitle={`Scouting the ${draftYearLabel(state.season)}`}
           actions={
             state.phase === "offseason-draft" ? (
-              <Button variant="primary" size="sm" onClick={openDraftRoom}>
+              <Button writes variant="primary" size="sm" onClick={openDraftRoom}>
                 Open the draft room
               </Button>
             ) : undefined
@@ -587,7 +587,7 @@ export default function DraftPage() {
           </p>
           {canCloseWindow && (
             <div className="mt-3">
-              <Button size="sm" variant="ghost" onClick={closeWindow}>
+              <Button writes size="sm" variant="ghost" onClick={closeWindow}>
                 Close {WINDOW_LABEL[cal.window]}
               </Button>
             </div>
@@ -616,7 +616,7 @@ export default function DraftPage() {
           }
           actions={
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button
+              <Button writes
                 size="sm"
                 onClick={simToMe}
                 disabled={d.complete || myTurn || myUpcoming.length === 0 || simming || busy || draftAlert !== null}
@@ -632,7 +632,7 @@ export default function DraftPage() {
               >
                 Sim to my pick
               </Button>
-              <Button
+              <Button writes
                 size="sm"
                 variant={myTurn ? "ghost" : "default"}
                 onClick={simAll}
@@ -680,7 +680,7 @@ export default function DraftPage() {
                 {finishCap.line}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="primary" onClick={simAll} disabled={simming || busy}>
+                <Button writes size="sm" variant="primary" onClick={simAll} disabled={simming || busy}>
                   Confirm sim entire draft
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmSimAll(false)}>
@@ -845,7 +845,7 @@ export default function DraftPage() {
                     <span className="text-[var(--color-muted)]">No deal — you cannot cover their price for this slot.</span>
                   )}
                 </span>
-                <Button size="sm" onClick={() => doMoveUp(price)} disabled={!price}>
+                <Button writes size="sm" onClick={() => doMoveUp(price)} disabled={!price}>
                   Move up to #{onClock?.pick}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={dismissDraftAlert}>
@@ -874,7 +874,7 @@ export default function DraftPage() {
           title="The phones are ringing"
           subtitle="Clubs below you want this pick. Accepting moves you down and hands them the slot."
           actions={
-            <Button size="sm" variant="ghost" onClick={declineOffers}>
+            <Button writes size="sm" variant="ghost" onClick={declineOffers}>
               Decline all
             </Button>
           }
@@ -895,7 +895,7 @@ export default function DraftPage() {
                     <div className="text-[11px] text-[var(--color-faint)] mt-0.5">{o.rationale}</div>
                   </div>
                   {reviewOfferId !== o.id && (
-                    <Button size="sm" onClick={() => setReviewOfferId(o.id)}>
+                    <Button writes size="sm" onClick={() => setReviewOfferId(o.id)}>
                       Review
                     </Button>
                   )}
@@ -919,7 +919,7 @@ export default function DraftPage() {
           subtitle={`${onClockTeam?.abbr ?? ""} are on the clock at #${onClock?.pick ?? ""}. You can call about moving up.`}
         >
           {moveUpQuote === null ? (
-            <Button size="sm" onClick={getMoveUpQuote}>
+            <Button writes size="sm" onClick={getMoveUpQuote}>
               Ask their price
             </Button>
           ) : moveUpQuote === "NO_DEAL" ? (
@@ -936,7 +936,7 @@ export default function DraftPage() {
               <span className="text-sm">
                 They want: <span className="font-medium">{moveUpQuote}</span>
               </span>
-              <Button size="sm" variant="primary" onClick={() => doMoveUp(moveUpQuote)}>
+              <Button writes size="sm" variant="primary" onClick={() => doMoveUp(moveUpQuote)}>
                 Do it — move up to #{onClock?.pick}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setMoveUpQuote(null)}>
@@ -952,7 +952,7 @@ export default function DraftPage() {
           title={`Priority free agency — ${udfaTaken}/${UDFA_SIGNINGS_MAX}`}
           subtitle={`The draft is over. ${remaining} undrafted men are taking calls — sign up to ${UDFA_SIGNINGS_MAX} before the league picks the pool clean.`}
           actions={
-            <Button size="sm" variant="primary" onClick={finishUdfa}>
+            <Button writes size="sm" variant="primary" onClick={finishUdfa}>
               Finish — let the league chase the rest
             </Button>
           }
@@ -1126,7 +1126,7 @@ export default function DraftPage() {
                     const atCap = methodAtCap(state, focus.id, m);
                     const capReason = atCap ? methodCapReason(m) : null;
                     return (
-                      <Button
+                      <Button writes
                         key={m}
                         size="sm"
                         variant="ghost"
@@ -1159,7 +1159,7 @@ export default function DraftPage() {
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {([1, 2, 3, 4, 5] as const).map((t) => (
-                    <Button
+                    <Button writes
                       key={t}
                       size="sm"
                       variant="ghost" pressed={note.tier === t}
@@ -1170,21 +1170,21 @@ export default function DraftPage() {
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
-                  <Button
+                  <Button writes
                     size="sm"
                     variant="ghost" pressed={note.watch}
                     onClick={() => setNote(focus, { watch: !note.watch })}
                   >
                     {note.watch ? "★ Watching" : "☆ Watch"}
                   </Button>
-                  <Button
+                  <Button writes
                     size="sm"
                     variant="ghost" pressed={focusIds(state).includes(focus.id)}
                     onClick={() => pinFocus(focus)}
                   >
                     {focusIds(state).includes(focus.id) ? "On the focus list" : "Add to focus"}
                   </Button>
-                  <Button
+                  <Button writes
                     size="sm"
                     variant="ghost" pressed={note.avoid}
                     onClick={() => setNote(focus, { avoid: !note.avoid })}
@@ -1199,7 +1199,7 @@ export default function DraftPage() {
                     placeholder={note.note ?? "Scout's note…"}
                     className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1 text-xs placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] w-full"
                   />
-                  <Button
+                  <Button writes
                     size="sm"
                     onClick={() => {
                       setNote(focus, { note: noteDraft || undefined });
@@ -1519,7 +1519,7 @@ export default function DraftPage() {
                     <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                       {/* On a phone during the live draft the row is for picking; Scout and Room wait. */}
                       <span className={cx("contents", d && !d.complete && "max-sm:hidden")}>
-                      <Button
+                      <Button writes
                         size="sm"
                         variant="ghost"
                         onClick={() => scout(p, defaultMethod)}
@@ -1549,7 +1549,7 @@ export default function DraftPage() {
                       </Button>
                       </span>
                       {d && !d.complete && (
-                        <Button
+                        <Button writes
                           size="sm"
                           onClick={() => draftProspect(p)}
                           disabled={!myTurn}
@@ -1563,7 +1563,7 @@ export default function DraftPage() {
                         </Button>
                       )}
                       {d && d.complete && !d.udfaDone && (
-                        <Button
+                        <Button writes
                           size="sm"
                           onClick={() => signPriority(p)}
                           disabled={udfaFull}
@@ -1716,7 +1716,7 @@ function ClockOfferPanel({
         <Button size="sm" variant="ghost" onClick={onBack}>
           Back
         </Button>
-        <Button
+        <Button writes
           size="sm"
           variant={review.check.ok ? "primary" : "default"}
           onClick={onConfirm}

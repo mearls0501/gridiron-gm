@@ -266,7 +266,7 @@ export default function Hub() {
             {camp.weeksLeft > 0 && (
               <div className="flex flex-wrap gap-2" role="group" aria-label="Starters' playing time">
                 {(Object.keys(PRESEASON_PLAN_LABEL) as PreseasonPlan[]).map((plan) => (
-                  <Button
+                  <Button writes
                     key={plan}
                     size="sm"
                     pressed={camp.userPlan === plan}
@@ -527,7 +527,7 @@ export default function Hub() {
                       <Cell>
                         <div className="flex gap-1 justify-end">
                           <ContractProposalButton kind="tag-extension" playerId={p.id} label="Extend" />
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() =>
@@ -589,7 +589,7 @@ export default function Hub() {
                       <Cell>{formatMoney(tender)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
+                          <Button writes
                             size="sm"
                             onClick={() =>
                               apply((s) => {
@@ -602,7 +602,7 @@ export default function Hub() {
                           >
                             Pick up
                           </Button>
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() =>

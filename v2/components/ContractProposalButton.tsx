@@ -75,7 +75,7 @@ export function ContractProposalButton({
   const subject = proposal ? state.players.find((p) => p.id === proposal.plan.playerId) ?? null : null;
   return (
     <>
-      <Button size="sm" variant={variant} disabled={disabled || busy} title={title} onClick={open}>
+      <Button writes size="sm" variant={variant} disabled={disabled || busy} title={title} onClick={open}>
         {label}
       </Button>
       {proposal && (
@@ -128,7 +128,7 @@ export function ContractProposalButton({
           )}
           <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={close}>Cancel</Button>
-            <Button
+            <Button writes
               variant="primary"
               disabled={stale || busy || !proposal.plan.ok}
               onClick={() => {

@@ -148,6 +148,7 @@ export default function SavesPage() {
                     {confirmId === s.id ? (
                       <>
                         <Button
+                          writes={state?.id === s.id}
                           size="sm"
                           variant="danger"
                           onClick={async () => {
@@ -161,7 +162,7 @@ export default function SavesPage() {
                         <Button size="sm" variant="ghost" onClick={() => setConfirmId(null)}>Cancel</Button>
                       </>
                     ) : (
-                      <Button size="sm" variant="danger" onClick={() => setConfirmId(s.id)}>Delete</Button>
+                      <Button writes={state?.id === s.id} size="sm" variant="danger" onClick={() => setConfirmId(s.id)}>Delete</Button>
                     )}
                   </div>
                 </div>

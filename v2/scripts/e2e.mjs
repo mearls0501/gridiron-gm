@@ -62,6 +62,81 @@ function fail(msg) {
   console.log(`  FAIL  ${msg}`);
 }
 
+/**
+ * Playtest 3 m7: a second tab on the same franchise is read-only (#305's
+ * tab lock). Its phase action is the take-over prompt, not a live Play
+ * Week, and every action the read-only guard would refuse is disabled on
+ * the pages that carry them. Take over flips the roles both ways.
+ */
+const READ_ONLY_ROUTES = ["/", "/roster", "/week", "/depth-chart", "/free-agency", "/front-office", "/settings", "/draft", "/trades", "/staff"];
+const WRITE_NAMES = /^(Play Week|Start the Season|Sim ▾|Auto-fix|Auto-fill|Release|Rename|Confirm|Apply)/i;
+
+async function checkReadOnlySecondTab(ctx, first, base, fail) {
+  const second = await ctx.newPage();
+  const errors = [];
+  second.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await second.goto(base + "/", { waitUntil: "networkidle" });
+    await second.waitForSelector("[data-read-only]", { timeout: 8000 }).catch(() => null);
+    const hub = await second.evaluate(() => ({
+      banner: document.querySelector("[data-read-only]")?.textContent ?? "",
+      prompt: !!document.querySelector("[data-read-only-action]"),
+      livePrimary: [...document.querySelectorAll("[data-phase-action] button")]
+        .filter((b) => !b.disabled && !/Take over here/i.test(b.textContent || "")).map((b) => b.textContent.trim()),
+    }));
+    if (!/open in another tab\. Take over here\?/i.test(hub.banner)) fail(`second tab: no take-over banner (${hub.banner.slice(0, 80)})`);
+    else if (!hub.prompt) fail("second tab: the phase action is not the take-over prompt");
+    else if (hub.livePrimary.length) fail(`second tab: live phase action ${hub.livePrimary.join(", ")}`);
+    else console.log("  ok    second tab: read-only banner and take-over prompt instead of the phase action");
+
+    let locked = 0;
+    for (const r of READ_ONLY_ROUTES) {
+      await second.goto(base + r, { waitUntil: "networkidle" });
+      await second.waitForTimeout(250);
+      const read = await second.evaluate((src) => {
+        const names = new RegExp(src, "i");
+        const main = document.querySelector("main");
+        const all = [...(main?.querySelectorAll("button") ?? [])];
+        return {
+          locked: all.filter((b) => b.hasAttribute("data-read-only-locked")).length,
+          liveLocked: all.filter((b) => b.hasAttribute("data-read-only-locked") && !b.disabled).length,
+          liveWrites: all.filter((b) => !b.disabled && names.test((b.textContent || "").trim())).map((b) => b.textContent.trim()),
+          // The store's refusal toast: a write ran in this tab and was turned away.
+          error: /Use “Take over here” to play in this tab/.test(document.body.innerText) ? "refusal toast shown" : "",
+        };
+      }, WRITE_NAMES.source);
+      locked += read.locked;
+      if (read.liveLocked) fail(`second tab ${r}: ${read.liveLocked} action button(s) still enabled`);
+      if (read.liveWrites.length) fail(`second tab ${r}: enabled write button(s) ${read.liveWrites.join(", ")}`);
+      if (read.error) fail(`second tab ${r}: refused a write on its own (${read.error.slice(0, 80)})`);
+    }
+    if (locked === 0) fail("second tab: no action button was marked read-only");
+    else console.log(`  ok    second tab: ${locked} action buttons disabled across ${READ_ONLY_ROUTES.length} pages`);
+
+    // Take over here: the second tab plays, the first goes read-only.
+    await second.goto(base + "/", { waitUntil: "networkidle" });
+    await second.locator("[data-read-only] button").click();
+    await second.waitForSelector("[data-read-only]", { state: "detached", timeout: 8000 }).catch(() => null);
+    await first.waitForSelector("[data-read-only]", { timeout: 8000 }).catch(() => null);
+    const swapped = {
+      secondFree: !(await second.locator("[data-read-only]").count()) && !(await second.locator("[data-read-only-action]").count()),
+      firstLocked: !!(await first.locator("[data-read-only-action]").count()),
+    };
+    if (!swapped.secondFree) fail("second tab: still read-only after Take over here");
+    else if (!swapped.firstLocked) fail("first tab: phase action still live after the second tab took over");
+    else console.log("  ok    Take over here moves the franchise; the old tab shows the prompt");
+
+    // Hand it back so the run continues in the first tab.
+    await second.close();
+    await first.locator("[data-read-only] button").click();
+    await first.waitForSelector("[data-read-only]", { state: "detached", timeout: 8000 }).catch(() => null);
+    if (await first.locator("[data-read-only]").count()) fail("first tab: could not take the franchise back");
+    if (errors.length) fail(`second tab: page error ${errors[0].slice(0, 120)}`);
+  } finally {
+    if (!second.isClosed()) await second.close();
+  }
+}
+
 async function main() {
   const browser = await browserType.launch({
     executablePath: browserType === chromium ? process.env.PW_CHROMIUM || undefined : undefined,
@@ -119,6 +194,10 @@ async function main() {
   const hasHub = await page.getByRole("button", { name: /Start the Season/i }).count();
   if (!hasHub) fail("hub did not appear after creating a franchise");
   else console.log("  ok    franchise created, hub rendered");
+
+  await checkReadOnlySecondTab(ctx, page, BASE, fail);
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
 
   // Sit leftover: /saves New Franchise looked wired (router.push("/new")) but
   // Shell kept the loaded-franchise chrome, so the picker sat below the fold.

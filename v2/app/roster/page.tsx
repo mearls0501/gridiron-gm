@@ -267,7 +267,7 @@ export default function RosterPage() {
         >
           <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
             {state.phase === "preseason" && wire.some(({ entry }) => userHasClaim(entry, state.userTeamId)) && (
-              <Button
+              <Button writes
                 size="sm"
                 title="Settle the waiver window now. The calendar does not move and nothing else is signed."
                 onClick={() => apply((s) => {
@@ -346,7 +346,7 @@ export default function RosterPage() {
                           {row.entry.stash ? "Your waive — if unclaimed, he joins your PS" : "Your waive — if unclaimed, he becomes a free agent"}
                         </span>
                       ) : row.submitted ? (
-                        <Button
+                        <Button writes
                           size="sm"
                           variant="ghost"
                           onClick={() => move((s) => withdrawWaiverClaim(s, p.id), `Withdrew claim on ${playerName(p)}`)}
@@ -358,7 +358,7 @@ export default function RosterPage() {
                           Release someone to claim
                         </span>
                       ) : (
-                        <Button
+                        <Button writes
                           size="sm"
                           onClick={() => move((s) => submitWaiverClaim(s, p.id), `Claim submitted on ${playerName(p)}`)}
                         >
@@ -539,7 +539,7 @@ export default function RosterPage() {
                             {cutRefusal(state, p)}
                           </span>
                         ) : (
-                          <Button size="sm" variant="danger" onClick={() => release(p)}>
+                          <Button writes size="sm" variant="danger" onClick={() => release(p)}>
                             Confirm
                           </Button>
                         )}
@@ -550,7 +550,7 @@ export default function RosterPage() {
                     ) : (
                       <div className="flex items-center justify-end gap-1 whitespace-nowrap max-sm:flex-col max-sm:items-end max-sm:gap-0.5">
                         {canDesignateIr(p) && (
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() => move((s) => designateIr(s, p.id), `Designated ${playerName(p)} to IR`)}
@@ -559,7 +559,7 @@ export default function RosterPage() {
                           </Button>
                         )}
                         {canPlaceOnPs(state, p) && (
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() => move((s) => {
@@ -573,7 +573,7 @@ export default function RosterPage() {
                             Place on PS
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>
+                        <Button writes size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>
                           Release
                         </Button>
                       </div>
@@ -616,7 +616,7 @@ export default function RosterPage() {
                     const block = irActivationBlock(state, p);
                     return (
                       <div className="flex flex-col items-end gap-1">
-                        <Button
+                        <Button writes
                           size="sm"
                           variant="ghost"
                           disabled={block !== null}
@@ -656,7 +656,7 @@ export default function RosterPage() {
                 <Cell>{p.psElevations ?? 0} / 3</Cell>
                 <Cell>
                   {canElevateFromPs(state, p) && (
-                    <Button
+                    <Button writes
                       size="sm"
                       variant="ghost"
                       onClick={() => move((s) => elevateFromPs(s, p.id), `Elevated ${playerName(p)} from the practice squad`)}

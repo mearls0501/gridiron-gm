@@ -375,7 +375,7 @@ export default function FreeAgencyPage() {
                   <Cell>{formatMoney(b.apy)}</Cell>
                   <Cell>{formatMoney(bidGuaranteed(b, state.season))}</Cell>
                   <Cell align="right">
-                    <Button size="sm" onClick={() => cancelBid(b.playerId, playerName(p))}>
+                    <Button writes size="sm" onClick={() => cancelBid(b.playerId, playerName(p))}>
                       Withdraw
                     </Button>
                   </Cell>
@@ -511,7 +511,7 @@ export default function FreeAgencyPage() {
         subtitle={`${rows.length} of ${pool.length} available${offer ? " · finish or cancel your offer to sign someone else" : ""}`}
         actions={
           faPhase ? (
-            <Button
+            <Button writes
               size="sm"
               variant="primary"
               onClick={advanceMarket}
@@ -644,7 +644,7 @@ export default function FreeAgencyPage() {
                         <span className="text-xs text-[var(--color-muted)] tnum">
                           {Number.isFinite(total) && total > 0 ? formatMoney(total) : "—"} total
                         </span>
-                        <Button size="sm" onClick={() => submitOffer(p)}>
+                        <Button writes size="sm" onClick={() => submitOffer(p)}>
                           Offer
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setOffer(null)}>
@@ -652,7 +652,7 @@ export default function FreeAgencyPage() {
                         </Button>
                       </div>
                     ) : (
-                      <Button size="sm" onClick={() => startOffer(p, asking)}>
+                      <Button writes size="sm" onClick={() => startOffer(p, asking)}>
                         {faPhase && !marketDone ? (mine ? "Revise" : "Bid") : "Sign"}
                       </Button>
                     )}
@@ -774,7 +774,7 @@ export default function FreeAgencyPage() {
           )}
           <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={closeReview}>Cancel</Button>
-            <Button
+            <Button writes
               variant="primary"
               disabled={review.rev !== rev || busy || !review.plan.ok || (!!reviewOverbid && !overbidOk)}
               title={reviewOverbid && !overbidOk ? "Tick the box above to confirm this amount" : undefined}

@@ -55,6 +55,8 @@ export function PhaseAction({ state }: { state: GameState }) {
   const simLabel = useGame((s) => s.simLabel);
   const rev = useGame((s) => s.rev);
   const setError = useGame((s) => s.setError);
+  const readOnly = useGame((s) => s.readOnly);
+  const takeOver = useGame((s) => s.takeOver);
   const [confirming, setConfirming] = useState(false);
   const [cutdown, setCutdown] = useState<{ plan: RosterRepairPlan; rev: number } | null>(null);
   const [simMenu, setSimMenu] = useState(false);
@@ -102,6 +104,21 @@ export function PhaseAction({ state }: { state: GameState }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [simMenu]);
+
+  // Another tab owns the franchise: no Play Week that silently does
+  // nothing (playtest 3 m7). The phase action becomes the take-over prompt.
+  if (readOnly) {
+    return (
+      <div className="flex flex-wrap items-center gap-2" data-phase-action data-read-only-action>
+        <span className="text-xs text-[var(--color-muted)] max-w-[260px]">
+          This franchise is open in another tab. Take over here?
+        </span>
+        <Button variant="primary" size="lg" disabled={busy} onClick={() => void takeOver()}>
+          {busy ? "Taking over…" : "Take over here"}
+        </Button>
+      </div>
+    );
+  }
 
   const plan = phaseActionPlan(state);
   const issues = rosterIssues(state, state.userTeamId);

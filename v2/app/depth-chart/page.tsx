@@ -122,7 +122,7 @@ export default function DepthChartPage() {
         title={<Term k="depthChart">Depth Chart</Term>}
         subtitle={`${team.city} ${team.name} — ${team.depthChartManual ? "your order at edited positions" : "auto-sorted by rating"}`}
         actions={
-          <Button
+          <Button writes
             size="sm"
             onClick={autoSort}
             title="Rank every position by overall rating, dropping injured players to the bottom"
@@ -189,7 +189,7 @@ export default function DepthChartPage() {
                             <span className="text-[11px] text-[var(--color-faint)] tnum w-4 shrink-0">
                               {i + 1}
                             </span>
-                            <Button
+                            <Button writes
                               size="sm"
                               variant="ghost"
                               disabled={i === 0}
@@ -199,7 +199,7 @@ export default function DepthChartPage() {
                             >
                               ↑
                             </Button>
-                            <Button
+                            <Button writes
                               size="sm"
                               variant="ghost"
                               disabled={i === players.length - 1}
@@ -236,7 +236,7 @@ export default function DepthChartPage() {
                         </Cell>
                         <Cell className="w-[4.5rem]">
                           {i >= starters && p.injuryWeeks === 0 && !p.status && (
-                            <Button
+                            <Button writes
                               size="sm"
                               variant="ghost"
                               title="Promote to starter: move to the top of this position. Everyone else keeps their order."

@@ -224,7 +224,7 @@ export default function WeekPage() {
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button
+                    <Button writes
                       size="sm"
                       pressed={lean === PASS_LEAN_RUN}
                       onClick={() => apply((s) => {
@@ -234,7 +234,7 @@ export default function WeekPage() {
                     >
                       Run
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
                       pressed={lean == null}
                       onClick={() => apply((s) => {
@@ -244,7 +244,7 @@ export default function WeekPage() {
                     >
                       Coach
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
                       pressed={lean === PASS_LEAN_PASS}
                       onClick={() => apply((s) => {
@@ -262,7 +262,7 @@ export default function WeekPage() {
                     <span className="ml-2 normal-case tracking-normal">coach {sheet.coachAggression}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button
+                    <Button writes
                       size="sm"
                       pressed={agg === AGGRESSION_CONSERVATIVE}
                       onClick={() => apply((s) => {
@@ -272,7 +272,7 @@ export default function WeekPage() {
                     >
                       Conservative
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
                       pressed={agg == null}
                       onClick={() => apply((s) => {
@@ -282,7 +282,7 @@ export default function WeekPage() {
                     >
                       Coach
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
                       pressed={agg === AGGRESSION_AGGRESSIVE}
                       onClick={() => apply((s) => {
@@ -337,7 +337,7 @@ export default function WeekPage() {
                     : " — cap met. Sitting more healthy scratches is allowed."}
                 </p>
                 {gameday.stillNeed > 0 && (
-                  <Button
+                  <Button writes
                     size="sm"
                     disabled={busy}
                     title="Sit the same players Play Week would scratch. Your own selections stay."
@@ -365,7 +365,7 @@ export default function WeekPage() {
                       )}
                       <span className="ml-auto">
                         {sat ? (
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() => apply((s) => {
@@ -376,7 +376,7 @@ export default function WeekPage() {
                             Activate
                           </Button>
                         ) : (
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             disabled={!canSit(state, p) && p.injuryWeeks <= 0}

@@ -156,6 +156,17 @@ function tabLock(): TabLock {
 
 const READ_ONLY_MESSAGE = "This franchise is open in another tab. Use “Take over here” to play in this tab.";
 
+/**
+ * Tooltip on an action a read-only tab has switched off (playtest 3 m7).
+ * Every button whose click `refuseReadOnly` would refuse carries it.
+ */
+export const READ_ONLY_HINT = "This franchise is open in another tab. Take over here to play in this tab.";
+
+/** False while another tab owns the franchise. For controls that write. */
+export function useCanWrite(): boolean {
+  return !useGame((s) => s.readOnly);
+}
+
 /** True (and says so) when this tab may not change the franchise. */
 function refuseReadOnly(set: (partial: Partial<Store>) => void): boolean {
   if (tabLock().canWrite() && !takingOver) return false;

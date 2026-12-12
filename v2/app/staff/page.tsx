@@ -96,11 +96,11 @@ function CoachCard({
           {own && person && coachInFinalYear(person) && <Pill tone="warn">Final year</Pill>}
           {canEdit && (person ? (
             <>
-              <Button size="sm" onClick={onHire}>Compare &amp; replace</Button>
-              <Button size="sm" variant="danger" onClick={onFire}>Fire</Button>
+              <Button writes size="sm" onClick={onHire}>Compare &amp; replace</Button>
+              <Button writes size="sm" variant="danger" onClick={onFire}>Fire</Button>
             </>
           ) : (
-            <Button size="sm" variant={primaryHire ? "primary" : "default"} onClick={onHire}>Hire</Button>
+            <Button writes size="sm" variant={primaryHire ? "primary" : "default"} onClick={onHire}>Hire</Button>
           ))}
         </div>
       }
@@ -159,6 +159,8 @@ export default function StaffPage() {
   useEffect(() => {
     if (!state) return;
     if (state.teams[state.userTeamId]?.coaches && state.teams[state.userTeamId]?.owner) return;
+    // A read-only tab would only be refused; the owning tab heals the save.
+    if (useGame.getState().readOnly) return;
     apply((s) => { ensureCoaches(s); ensureOwners(s); });
   }, [state, apply]);
 
@@ -347,7 +349,7 @@ export default function StaffPage() {
                     person: c,
                     current: false,
                     action: (
-                      <Button size="sm" disabled={busy} onClick={() => openReview(hiring, c.id)}>
+                      <Button writes size="sm" disabled={busy} onClick={() => openReview(hiring, c.id)}>
                         {incumbent ? "Review" : "Hire"}
                       </Button>
                     ),
@@ -431,7 +433,7 @@ export default function StaffPage() {
           )}
           <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={closeReview}>Cancel</Button>
-            <Button
+            <Button writes
               variant={review.plan.hired ? "primary" : "danger"}
               disabled={review.rev !== rev || busy || !review.plan.ok}
               onClick={confirmReview}
