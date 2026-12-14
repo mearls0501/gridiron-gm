@@ -6,9 +6,9 @@ import { POSITION_VALUE } from "../ratings";
 import {
   FaBid, FaState, GameState, LEAGUE_MINIMUM, Player, POSITION_TARGET, Position, ROSTER_LIMIT, STARTERS,
 } from "../types";
-import { capHit, formatMoney, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
+import { capHit, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
 import {
-  FA_ASKING_FLOOR, askingPrice, cutPlayer, minimumAcceptableApy, negotiatedApy, rookieBillsByTeam, suggestedYears,
+  FA_ASKING_FLOOR, askingPrice, cutPlayer, formatFloor, minimumAcceptableApy, negotiatedApy, rookieBillsByTeam, suggestedYears,
 } from "./contracts";
 import {
   FrontOffice, Posture, SPEND_FLOOR, evaluate, frontOffice, spendBudget, teamOutlook,
@@ -494,9 +494,12 @@ export function placeUserBid(
   if (p.teamId !== null) return { ok: false, reason: "Player is already under contract" };
 
   const bid = bidFor(state.userTeamId, p, years, apy);
-  const asking = askingPrice(state, p);
-  if (!meetsAskingFloor(state, p, bid.apy)) {
-    return { ok: false, reason: `${p.lastName} will not listen below ${formatMoney(asking)} per year.` };
+  // The reply quotes the floor the check uses, rounded up (`formatFloor`),
+  // not his asking price: offering the quoted figure is always heard. Bids are
+  // whole dollars, so this is `meetsAskingFloor`.
+  const floor = askingFloor(state, p);
+  if (bid.apy < floor) {
+    return { ok: false, reason: `${p.lastName} will not listen below ${formatFloor(floor)} per year.` };
   }
 
   // Cap is checked against every bid the user already has outstanding, not just

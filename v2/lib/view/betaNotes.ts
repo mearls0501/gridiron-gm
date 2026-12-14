@@ -167,7 +167,7 @@ export const WHATS_NEW: BetaItem[] = [
   },
   {
     title: "Small fixes",
-    detail: "Two players on one club no longer wear the same jersey number after a training-camp week; a club with every number in use lets a waived player go to free agency instead of keeping him on its practice squad.",
+    detail: "Two players on one club no longer wear the same jersey number after a training-camp week; a club with every number in use lets a waived player go to free agency instead of keeping him on its practice squad. A free agent who turns down a low offseason bid now names the least he will take, the same figure he accepts.",
   },
 ];
 
