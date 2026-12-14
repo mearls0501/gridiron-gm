@@ -187,10 +187,9 @@ export function buildPairings(state: GameState, rng: Rng): Pairing[] {
  * sixteen 15-game weeks carrying two byes each. Naive "put it in the emptiest
  * week" wanders into dead ends every time.
  *
- * Strategy: pre-assign byes (weeks 1 and 18 are full, each other week hosts
- * exactly two), then place games most-constrained-first — the pairing whose two
- * teams have the fewest legal weeks in common goes down next. Restart with a
- * different bye layout if a placement dead-ends.
+ * Place the most constrained games first, falling back to local search.
+ * After either path, move boundary-week byes into the interior weeks while
+ * preserving every home/away pairing and the one-game-per-team weekly limit.
  */
 export function assignWeeks(
   state: GameState, pairings: Pairing[], rng: Rng
@@ -376,6 +375,36 @@ export function assignWeeks(
     }
     if ([...count.values()].some((v) => v !== GAMES_PER_TEAM)) return null;
     if ([...perWeek.values()].some((v) => v !== 1)) return null;
+
+    // A 17-game, 18-week schedule has 32 byes, in even-sized weekly groups:
+    // at least two weeks must be full. If a boundary week is not full, at
+    // least one interior week is. Swapping an alternating path between their
+    // matchings moves two boundary byes inward without changing opponents.
+    const slots = new Map<string, (typeof res)[number]>();
+    for (const g of res) for (const id of [g.homeId, g.awayId]) slots.set(`${g.week}:${id}`, g);
+    for (const boundary of [1, W]) {
+      let missing = teamIds.find(id => !slots.has(`${boundary}:${id}`));
+      while (missing !== undefined) {
+        const interior = Array.from({ length: W - 2 }, (_, i) => i + 2)
+          .find(w => teamIds.every(id => slots.has(`${w}:${id}`)));
+        if (interior === undefined) return null;
+        const path: typeof res = [];
+        let id = missing, week = interior;
+        let g = slots.get(`${week}:${id}`);
+        while (g) {
+          path.push(g);
+          id = g.homeId === id ? g.awayId : g.homeId;
+          week = week === interior ? boundary : interior;
+          g = slots.get(`${week}:${id}`);
+        }
+        for (const game of path) for (const teamId of [game.homeId, game.awayId]) slots.delete(`${game.week}:${teamId}`);
+        for (const game of path) {
+          game.week = game.week === interior ? boundary : interior;
+          for (const teamId of [game.homeId, game.awayId]) slots.set(`${game.week}:${teamId}`, game);
+        }
+        missing = teamIds.find(teamId => !slots.has(`${boundary}:${teamId}`));
+      }
+    }
     return res;
   };
 

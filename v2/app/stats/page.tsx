@@ -13,6 +13,8 @@ import {
 import {
   Button, Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Stat, Table, Tabs, TeamMark, cx,
 } from "@/components/ui";
+import { fmtInt } from "@/lib/view/format";
+import { isRetiredPlayer } from "@/lib/view/retiredPlayer";
 
 /**
  * League leaders by category, with a toggle that narrows the same tables to the
@@ -90,6 +92,23 @@ const PLAYER_TABS = Object.keys(CATEGORY) as PlayerTab[];
 // ---------------------------------------------------------------------------
 
 type SortDir = "asc" | "desc";
+
+/**
+ * Leader-table column sort. First click is descending on every column, and
+ * that direction is a plain numeric sort: the high totals lead.
+ *
+ * Ascending orders recorded totals from low to high, then the zeros. A zero
+ * on a counting stat is "none", and on a sparse column — blocks, forced
+ * fumbles, scores — that is most of the qualified list. Sorting those rows
+ * first ties them by player id, which stacks one club at the top and reads
+ * as unsorted until you scroll past the zeros. Volume columns are unaffected
+ * in practice: the table already drops players with none of the category's
+ * own stat, so their headline number is never zero.
+ */
+function compareLeader(a: number, b: number, dir: SortDir): number {
+  if (dir === "asc" && (a === 0) !== (b === 0)) return a === 0 ? 1 : -1;
+  return dir === "desc" ? b - a : a - b;
+}
 
 interface TeamCol {
   key: string;
@@ -231,7 +250,7 @@ export default function StatsPage() {
     const team = teamId !== null ? state!.teams[teamId] : null;
     return (
       <span className="flex items-center gap-2 min-w-0">
-        {team ? <TeamMark team={team} size={20} /> : <Pill>FA</Pill>}
+        {team ? <TeamMark team={team} size={20} /> : <Pill title={isRetiredPlayer(p) ? "Retired" : "Free agent"}>{isRetiredPlayer(p) ? "RET" : "FA"}</Pill>}
         <PosBadge pos={p.pos} />
         <PlayerLink p={p} className="min-w-0" />
       </span>
@@ -239,7 +258,7 @@ export default function StatsPage() {
   }
 
   // Every column carries its own accessor so any header can sort the table.
-  const COLS: Record<PlayerTab, { label: string; get: (l: SeasonStatLine) => number }[]> = {
+  const COLS: Record<PlayerTab, { label: string; hint?: string; get: (l: SeasonStatLine) => number }[]> = {
     passing: [
       { label: "Cmp/Att", get: (l) => l.passCmp },
       { label: "Pct", get: cmpPct },
@@ -271,6 +290,7 @@ export default function StatsPage() {
       { label: "INT", get: (l) => l.ints },
       { label: "PD", get: (l) => l.passDef },
       { label: "FF", get: (l) => l.ff },
+      { label: "Blk", hint: "Blocked kicks (FG, PAT)", get: (l) => l.blk ?? 0 },
     ],
     kicking: [
       { label: "FGM/FGA", get: (l) => l.fgm },
@@ -305,8 +325,12 @@ export default function StatsPage() {
     const sorted =
       pSort !== null && sortCols[pSort]
         ? base.slice().sort((a, b) => {
-            const d = sortCols[pSort].get(b.line) - sortCols[pSort].get(a.line);
-            return (pDir === "desc" ? d : -d) || a.player.id - b.player.id;
+            const d = compareLeader(
+              sortCols[pSort].get(a.line),
+              sortCols[pSort].get(b.line),
+              pDir,
+            );
+            return d || a.player.id - b.player.id;
           })
         : base;
     return limit > 0 ? sorted.slice(0, limit) : sorted;
@@ -319,7 +343,7 @@ export default function StatsPage() {
           <>
             <Cell>{l.passCmp}/{l.passAtt}</Cell>
             <Cell>{cmpPct(l).toFixed(1)}</Cell>
-            <Cell className="font-semibold">{l.passYds}</Cell>
+            <Cell className="font-semibold">{fmtInt(l.passYds)}</Cell>
             <Cell>{l.passTd}</Cell>
             <Cell>{l.passInt}</Cell>
             <Cell>{l.passLong > 0 ? l.passLong : "—"}</Cell>
@@ -330,7 +354,7 @@ export default function StatsPage() {
         return (
           <>
             <Cell>{l.rushAtt}</Cell>
-            <Cell className="font-semibold">{l.rushYds}</Cell>
+            <Cell className="font-semibold">{fmtInt(l.rushYds)}</Cell>
             <Cell>{ypc(l).toFixed(1)}</Cell>
             <Cell>{l.rushTd}</Cell>
             <Cell>{l.rushLong > 0 ? l.rushLong : "—"}</Cell>
@@ -341,7 +365,7 @@ export default function StatsPage() {
           <>
             <Cell>{l.targets}</Cell>
             <Cell>{l.rec}</Cell>
-            <Cell className="font-semibold">{l.recYds}</Cell>
+            <Cell className="font-semibold">{fmtInt(l.recYds)}</Cell>
             <Cell>{ypr(l).toFixed(1)}</Cell>
             <Cell>{l.recTd}</Cell>
             <Cell>{l.recLong > 0 ? l.recLong : "—"}</Cell>
@@ -356,6 +380,7 @@ export default function StatsPage() {
             <Cell>{l.ints}</Cell>
             <Cell>{l.passDef}</Cell>
             <Cell>{l.ff}</Cell>
+            <Cell>{l.blk ?? 0}</Cell>
           </>
         );
       case "kicking":
@@ -371,12 +396,12 @@ export default function StatsPage() {
         return (
           <>
             <Cell className="font-semibold">{l.kr}</Cell>
-            <Cell>{l.krYds}</Cell>
+            <Cell>{fmtInt(l.krYds)}</Cell>
             <Cell>{l.kr > 0 ? krAverage(l).toFixed(1) : "—"}</Cell>
             <Cell>{l.krLong > 0 ? l.krLong : "—"}</Cell>
             <Cell>{l.krTd}</Cell>
             <Cell className="font-semibold">{l.pr}</Cell>
-            <Cell>{l.prYds}</Cell>
+            <Cell>{fmtInt(l.prYds)}</Cell>
             <Cell>{l.pr > 0 ? prAverage(l).toFixed(1) : "—"}</Cell>
             <Cell>{l.prLong > 0 ? l.prLong : "—"}</Cell>
             <Cell>{l.prTd}</Cell>
@@ -481,7 +506,7 @@ export default function StatsPage() {
           {tab !== "team" && (
             <>
               <Button
-                variant={mine ? "primary" : "default"}
+                pressed={mine}
                 size="sm"
                 onClick={() => {
                   setMine(!mine);
@@ -539,7 +564,7 @@ export default function StatsPage() {
 
           <Card
             title="Team stats"
-            subtitle={`${state.season} · summed from every box score played`}
+            subtitle={`${state.season} season · summed from every box score played`}
             padded={false}
           >
             {!anyPlayed ? (
@@ -603,26 +628,30 @@ export default function StatsPage() {
                   "Rk",
                   L("Player"),
                   "GP",
-                  ...COLS[playerTab!].map((c, ci) => (
-                    <button
-                      key={c.label}
-                      onClick={() => {
-                        if (pSort === ci) setPDir(pDir === "desc" ? "asc" : "desc");
-                        else {
-                          setPSort(ci);
-                          setPDir("desc");
-                        }
-                      }}
-                      className={cx(
-                        "uppercase tracking-wider cursor-pointer hover:text-[var(--color-text)]",
-                        pSort === ci ? "text-[var(--color-accent)]" : ""
-                      )}
-                      title={`Sort by ${c.label}`}
-                    >
-                      {c.label}
-                      {pSort === ci ? (pDir === "desc" ? " ↓" : " ↑") : ""}
-                    </button>
-                  )),
+                  ...COLS[playerTab!].map((c, ci) => {
+                    const tip = c.hint ? `${c.hint}. Sort by ${c.label}` : `Sort by ${c.label}`;
+                    return (
+                      <button
+                        key={c.label}
+                        onClick={() => {
+                          if (pSort === ci) setPDir(pDir === "desc" ? "asc" : "desc");
+                          else {
+                            setPSort(ci);
+                            setPDir("desc");
+                          }
+                        }}
+                        className={cx(
+                          "uppercase tracking-wider cursor-pointer hover:text-[var(--color-text)]",
+                          pSort === ci ? "text-[var(--color-info)]" : ""
+                        )}
+                        title={tip}
+                        aria-label={c.hint ? tip : undefined}
+                      >
+                        {c.label}
+                        {pSort === ci ? (pDir === "desc" ? " ↓" : " ↑") : ""}
+                      </button>
+                    );
+                  }),
                 ]}
               >
                 {rows.map((r, i) => (

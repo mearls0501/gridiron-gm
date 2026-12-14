@@ -1,4 +1,5 @@
 import { Rng } from "../rng";
+import { observeUserAvailability } from "../developmentOutcomes";
 import { simulateGame } from "../sim/game";
 import { refreshDepthCharts } from "../generate";
 import { generateSchedule } from "../schedule";
@@ -19,6 +20,7 @@ import { resolveWaivers, settleWaivers } from "../waivers";
 import { runPsychology } from "../psychology";
 import { tickFutureClasses } from "../futureClass";
 import { tickFocusFilm } from "../scouting";
+import { withRosterIndex } from "../rosterIndex";
 
 /**
  * Share of in-season trade activity by distance from the deadline, derived
@@ -84,6 +86,8 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
   }
   declareGamedayInactives(state, dressing);
   dressEmergencyQuarterbacks(state, dressing);
+  // Read-only kickoff observation of the user's club. Zero RNG.
+  observeUserAvailability(state, games);
   onKickoff?.(state, games);
 
   // Who was fit at kickoff, so anything that turns serious during the games can
@@ -185,6 +189,10 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
  * so the UI can surface it without re-deriving the phase.
  */
 export function advance(state: GameState, onRegularKickoff?: RegularKickoffObserver): string {
+  return withRosterIndex(state, () => advanceStep(state, onRegularKickoff));
+}
+
+function advanceStep(state: GameState, onRegularKickoff?: RegularKickoffObserver): string {
   switch (state.phase) {
     case "preseason": {
       startRegularSeason(state);

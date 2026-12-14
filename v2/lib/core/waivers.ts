@@ -1,10 +1,15 @@
+import { watchUserClub } from "./ledger";
 import { GameState, Player, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
-import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, rosterCount, startSeason, teamCap } from "./select";
-import { placeOnPs, clearRosterSlot } from "./rosterStatus";
+import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
+import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "./rosterStatus";
 import { compareTeamsCore, leagueStandings } from "./season/standings";
 import { evaluate, teamOutlook, TeamOutlook } from "./frontOffice";
 import { POSITION_VALUE } from "./ratings";
-import { cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
+import { cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
+import { rosterMoved } from "./rosterIndex";
+import { cpuQbPlan } from "./qbPlan";
+import { cpuVeteranView } from "./scouting";
+import { contractApy } from "./contractApy";
 
 const TIME = typeof process !== "undefined" && process.env.WAIVER_TIME === "1";
 let resolvePass = 0;
@@ -37,7 +42,7 @@ export function waiverPriority(state: GameState): number[] {
 
 export function waiverWindowLabel(state: GameState): string {
   if (state.phase === "offseason-final") return "Resolves when you Start the Season.";
-  if (state.phase === "preseason") return "Resolves when the season starts.";
+  if (state.phase === "preseason") return "Resolve pending claims here before you set your 53, or they resolve when the season starts.";
   if (state.phase === "regular" || state.phase === "playoffs") {
     return "Resolves at the next Play Week.";
   }
@@ -173,13 +178,22 @@ function worseSurplus(state: GameState, idx: WaiverIdx, teamId: number, incoming
   const incomingWorth = bodyWorth(state, teamId, incoming, outlook);
   const roster = bag.members.filter((p) => p.pos === incoming.pos && isActiveRoster(p));
   if (roster.length <= POSITION_MIN[incoming.pos]) return null;
-  const worst = roster.slice().sort((a, b) => bodyWorth(state, teamId, a, outlook) - bodyWorth(state, teamId, b, outlook))[0];
+  // A claim is a choice. The man it replaces is one whose cut frees room
+  // and pulls no signing bonus forward: a club does not eat a bonus to swap
+  // one body for another off the wire. He can still go at the cutdown.
+  const worst = roster.filter((p) => !cutFreesNothing(p) && remainingBonusProration(p.contract) <= 0).sort((a, b) => bodyWorth(state, teamId, a, outlook) - bodyWorth(state, teamId, b, outlook))[0];
   if (!worst) return null;
   if (bodyWorth(state, teamId, worst, outlook) < incomingWorth) return worst;
   return null;
 }
 
 function cpuWants(state: GameState, idx: WaiverIdx, teamId: number, p: Player): boolean {
+  // A claim takes on his base. Behind a paid starter a quarterback is a
+  // backup, and a backup's claim is backup money (`cpuQbPlan`).
+  if (p.pos === "QB") {
+    const plan = cpuQbPlan(state, teamId, p, cpuVeteranView(state, teamId, p).ovr);
+    if (plan.moveOn || contractApy(p.contract) > plan.ceiling) return false;
+  }
   const hold = rosterLimit(state.phase);
   const bag = idx.bags[teamId];
   if (rosterN(bag) < hold) {
@@ -211,11 +225,17 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
     if (spaceOf(state, bag, teamId) + capHit(worse.contract) - deadMoney(worse.contract) < incoming) return false;
     cutPlayer(state, worse.id);
     removeMember(idx, teamId, worse.id);
-  } else if (teamId !== state.userTeamId && spaceOf(state, bag, teamId) < incoming) {
+  } else if (
+    // The user's room is the cap summary he sees, carryover included. A
+    // claim is a signing: it cannot take him over the cap any more than a
+    // free-agent offer can.
+    (teamId === state.userTeamId ? teamCap(state, teamId).space : spaceOf(state, bag, teamId)) < incoming
+  ) {
     return false;
   }
   if (rosterN(idx.bags[teamId]) >= hold) return false;
   p.teamId = teamId;
+  rosterMoved(state);
   clearRosterSlot(p);
   insertMember(idx, teamId, p);
   state.log.push({
@@ -228,37 +248,76 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
 }
 
 /**
- * Unclaimed after one window: his old club may park him on its practice
+ * Unclaimed after one window: a CPU club may park him on its practice
  * squad; otherwise he is a free agent, always (NFL waiver overview), and the
  * guarantee left on his deal lands on that club. An entry from before the
  * bonus was booked at the cut clears with no charge, once.
  * docs/waiver-clearing-design-2026-10-23.md
+ *
+ * The user's club stashes only the men he waived with Place on PS
+ * (`entry.stash`). A plain Release is never stashed back on his practice
+ * squad (playtest 3, 2026-12-10, m2; playtest 1 polish 5): that stash was a
+ * signing he did not make, re-signing the man he had just cut onto his cap
+ * at full salary. A player you release clears to free agency like any
+ * other; you can sign him back yourself.
  */
+export function stashesOwnCut(state: GameState, entry: WaiverClaim): boolean {
+  return entry.originalTeamId !== state.userTeamId || entry.stash === true;
+}
+
+/**
+ * The user's Place on PS: waive him, and if he clears, keep him on the
+ * practice squad. Same cut (and the same cap rules) as Release.
+ */
+export function waiveToPracticeSquad(state: GameState, playerId: number): ReturnType<typeof cutPlayer> {
+  const res = cutPlayer(state, playerId);
+  if (res.ok) {
+    const entry = state.waivers?.find((w) => w.playerId === playerId);
+    if (entry) entry.stash = true;
+  }
+  return res;
+}
+
 function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: WaiverClaim): void {
   const originalTeamId = entry.originalTeamId;
-  const hit = capHit(p.contract);
   const bag = idx.bags[originalTeamId];
   const space = spaceOf(state, bag, originalTeamId);
+  // A stash is a new practice-squad contract (playtest 3). His old deal is
+  // released either way, so the guarantee left on it lands on this club
+  // whether he is stashed or walks; the squad deal has to fit on top.
+  const owed = entry.bookedAtCut ? deadMoney(p.contract) : 0;
+  const psHit = capHit(practiceSquadContract(state, p));
   if (
+    stashesOwnCut(state, entry) &&
+    practiceSquadEligible(state, p, originalTeamId) &&
     psN(bag) < PRACTICE_SQUAD_LIMIT &&
-    space >= hit
+    space - owed >= psHit
   ) {
     p.teamId = originalTeamId;
+    rosterMoved(state);
     clearRosterSlot(p);
     const parked = placeOnPs(state, p.id);
     if (parked.ok) {
+      // The bonus was booked at the cut; an entry from before that rule
+      // clears with no charge, once (as below).
+      if (!entry.bookedAtCut && p.contract) {
+        p.contract = { ...p.contract, guaranteedYears: 0, signingBonus: 0, bonusProrationYears: 0 };
+      }
+      signPracticeSquadContract(state, p, originalTeamId, false);
       insertMember(idx, originalTeamId, p);
       return;
     }
     // The squad rejected him after he was marked active. Put him back on
     // the wire. Leaving teamId set counted him on the 53 and on waivers.
     p.teamId = null;
+    rosterMoved(state);
     clearRosterSlot(p);
   }
   const dead = entry.bookedAtCut ? deadMoney(p.contract) : 0;
   if (dead > 0) addDeadCap(state, originalTeamId, dead);
   p.contract = null;
   p.teamId = null;
+  rosterMoved(state);
   clearRosterSlot(p);
   state.log.push({
     season: state.season,
@@ -274,8 +333,14 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
  * claim slot puts that man on the NEXT window, not this one.
  */
 export function resolveWaivers(state: GameState): boolean {
+  if ((state.waivers ?? []).length === 0) return false;
+  // Claims awarded to the user, and the men he waived with Place on PS
+  // landing on his practice squad, are recorded on his ledger.
+  return watchUserClub(state, "waivers", () => resolveWindow(state));
+}
+
+function resolveWindow(state: GameState): boolean {
   const pending = state.waivers ?? [];
-  if (pending.length === 0) return false;
   state.waivers = [];
 
   resolvePass++;
@@ -335,4 +400,35 @@ export function settleWaivers(state: GameState): void {
     resolveWaivers(state);
   }
   if (TIME) console.timeEnd("settleWaivers");
+}
+
+export interface PreseasonClaimsResult {
+  ok: boolean;
+  reason?: string;
+  /** One line per claim the user had pending, in wire order. */
+  outcomes: string[];
+}
+
+/**
+ * Close the preseason waiver window now, so the user sees which claims
+ * landed before he sets his 53. Same settlement Start the Season runs; it
+ * does not advance the calendar, fill the roster, or draw the RNG.
+ */
+export function resolvePreseasonClaims(state: GameState): PreseasonClaimsResult {
+  const pending = (state.waivers ?? []).filter((w) => userHasClaim(w, state.userTeamId));
+  if (state.phase !== "preseason" || pending.length === 0) {
+    return { ok: false, reason: "No pending preseason claims to resolve.", outcomes: [] };
+  }
+  const claims = pending.map((w) => ({ id: w.playerId, player: getPlayer(state, w.playerId) }));
+  settleWaivers(state);
+  const outcomes = claims.map(({ id, player: p }) => {
+    const name = p ? `${p.firstName} ${p.lastName}` : `Player ${id}`;
+    if (p?.teamId === state.userTeamId) return `${name}: awarded to your active roster.`;
+    if (p?.teamId != null && p.status !== "ps") return `${name}: awarded to ${state.teams[p.teamId].abbr}.`;
+    if (rosterCount(state, state.userTeamId) >= rosterLimit(state.phase)) {
+      return `${name}: not awarded — no open roster slot.`;
+    }
+    return `${name}: not awarded — the contract did not fit under your cap.`;
+  });
+  return { ok: true, outcomes };
 }

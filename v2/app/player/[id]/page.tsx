@@ -1,5 +1,6 @@
 "use client";
 
+import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ReactNode, useState } from "react";
@@ -14,8 +15,11 @@ import { attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from
 import { boardGrade, consensusGrade, gradeContext, scoutedSchemeFit, verdictFor } from "@/lib/core/scouting-reports";
 import { isFutureProspect } from "@/lib/core/futureClass";
 import { draftYearLabel } from "@/lib/view/draftYear";
+import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectTesting } from "@/lib/view/scoutFog";
-import { capHit, deadMoney, formatMoney } from "@/lib/core/select";
+import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
+import { capHit, deadMoney } from "@/lib/core/select";
+import { formatMoney, fmtInt } from "@/lib/view/format";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
 import { askingPrice } from "@/lib/core/offseason/contracts";
 import {
@@ -71,25 +75,25 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         <>
           <Cell>{l.passCmp}/{l.passAtt}</Cell>
           <Cell>{l.passAtt > 0 ? cmpPct(l).toFixed(1) : "—"}</Cell>
-          <Cell className="font-semibold">{l.passYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.passYds)}</Cell>
           <Cell>{l.passTd}</Cell>
           <Cell>{l.passInt}</Cell>
           <Cell>{l.sacked}</Cell>
           <Cell>{l.passAtt > 0 ? passerRating(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.rushAtt}</Cell>
-          <Cell>{l.rushYds}</Cell>
+          <Cell>{fmtInt(l.rushYds)}</Cell>
         </>
       );
     case "rushing":
       return (
         <>
           <Cell>{l.rushAtt}</Cell>
-          <Cell className="font-semibold">{l.rushYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.rushYds)}</Cell>
           <Cell>{l.rushAtt > 0 ? ypc(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.rushTd}</Cell>
           <Cell>{l.fumbles}</Cell>
           <Cell>{l.rec}</Cell>
-          <Cell>{l.recYds}</Cell>
+          <Cell>{fmtInt(l.recYds)}</Cell>
           <Cell>{l.recTd}</Cell>
         </>
       );
@@ -98,7 +102,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         <>
           <Cell>{l.targets}</Cell>
           <Cell>{l.rec}</Cell>
-          <Cell className="font-semibold">{l.recYds}</Cell>
+          <Cell className="font-semibold">{fmtInt(l.recYds)}</Cell>
           <Cell>{l.rec > 0 ? ypr(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.recTd}</Cell>
           <Cell>{l.fumbles}</Cell>
@@ -126,7 +130,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
         </>
       );
     case "snaps":
-      return <Cell className="font-semibold">{l.snaps}</Cell>;
+      return <Cell className="font-semibold">{fmtInt(l.snaps)}</Cell>;
   }
 }
 
@@ -219,7 +223,7 @@ export default function PlayerPage() {
             title="No player with that id."
             hint="They may have retired out of the league, or the link came from a different franchise."
             action={
-              <Link href="/roster" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/roster" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to your roster
               </Link>
             }
@@ -231,6 +235,7 @@ export default function PlayerPage() {
 
   const team = p.teamId !== null ? state.teams[p.teamId] : null;
   const isUserPlayer = p.teamId === state.userTeamId;
+  const ledgerRows = ledgerCountFor(state, p.id);
   const injured = p.injuryWeeks > 0;
   const weights = POSITION_WEIGHTS[p.pos];
   const key = relevantAttrs(p.pos)
@@ -243,13 +248,17 @@ export default function PlayerPage() {
   const seasons = p.stats.slice().sort((a, b) => a.season - b.season);
   const totals = careerTotals(p);
   const known = knowsTrueRatings(state, p);
-  const fog = !p.prospect && !known;
+  // A retired player is out of the league for good: no market, no scouting.
+  const retired = isRetiredPlayer(p);
+  const career = retiredSummary(p);
+  const lastClub = career?.lastTeamId != null ? state.teams[career.lastTeamId] ?? null : null;
+  const fog = !p.prospect && !known && !retired;
   const future = isFutureProspect(state, p);
   const testing = p.prospect && p.profile ? prospectTesting(state, p) : null;
   const scheme = p.prospect && !future ? scoutedSchemeFit(state, p) : null;
   const scouted = fog ? veteranIntel(state, p) : null;
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
-  const showNumber = typeof p.number === "number" && !unsignedFa;
+  const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
   const shownOvr = presentedOvr(p.pos, p.ovr);
   const shownPot = presentedPot(p.pos, p.ovr, p.pot);
   const tier = known ? ovrTier(shownOvr) : null;
@@ -267,12 +276,25 @@ export default function PlayerPage() {
               ? future
                 ? `${draftYearLabel(p.draftClassSeason ?? state.season)} — not scoutable yet`
                 : draftYearLabel(p.draftClassSeason ?? state.season)
-              : team
-                ? `${team.city} ${team.name}`
-                : "Unsigned free agent"}
+              : retired
+                ? retiredLine(state, p)
+                : team
+                  ? `${team.city} ${team.name}`
+                  : "Unsigned free agent"}
           </p>
         </div>
-        {isUserPlayer && <Pill tone="accent">Your roster</Pill>}
+        <div className="flex flex-wrap items-center gap-3">
+          {ledgerRows > 0 && (
+            <Link
+              href={`/history?player=${p.id}#ledger`}
+              className="text-xs text-[var(--color-info)] hover:underline"
+              data-player-ledger-link
+            >
+              Decision ledger ({ledgerRows}) →
+            </Link>
+          )}
+          {isUserPlayer && <Pill tone="accent">Your roster</Pill>}
+        </div>
       </div>
 
       <Card>
@@ -281,7 +303,7 @@ export default function PlayerPage() {
             <TeamMark team={team} size={48} />
           ) : (
             <span className="inline-flex items-center justify-center w-12 h-12 rounded bg-[var(--color-surface-3)] text-[11px] font-semibold text-[var(--color-muted)]">
-              {p.prospect ? "DRAFT" : "FA"}
+              {p.prospect ? "DRAFT" : retired ? "RET" : "FA"}
             </span>
           )}
           <div className="min-w-0">
@@ -296,7 +318,7 @@ export default function PlayerPage() {
                 {p.firstName} {p.lastName}
               </span>
               {p.retired && <Pill tone="bad">Retired</Pill>}
-              {injured && (
+              {injured && !retired && (
                 <Pill tone="bad">
                   {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
                 </Pill>
@@ -304,7 +326,7 @@ export default function PlayerPage() {
             </div>
             <div className="text-xs text-[var(--color-muted)] mt-1 tnum">
               Age {p.age} · {p.yearsPro === 0 ? "Rookie" : `${p.yearsPro} year${p.yearsPro === 1 ? "" : "s"} pro`}
-              {team ? ` · ${team.division}` : ""}
+              {team ? ` · ${divisionName(team.division)}` : ""}
               {p.draftedRound !== null && p.draftedPick !== null
                 ? ` · Rd ${p.draftedRound}, pick ${p.draftedPick}`
                 : ""}
@@ -331,6 +353,21 @@ export default function PlayerPage() {
                     </div>
                   </div>
                 )}
+              </>
+            ) : retired && career ? (
+              <>
+                <div className="text-right">
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
+                    Seasons
+                  </div>
+                  <div className="text-lg font-semibold tnum">{career.seasons}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
+                    Games
+                  </div>
+                  <div className="text-lg font-semibold tnum">{career.games}</div>
+                </div>
               </>
             ) : (
               <>
@@ -390,6 +427,13 @@ export default function PlayerPage() {
               sub={p.draftedRound !== null ? `Drafted Rd ${p.draftedRound}` : "Undrafted so far"}
             />
           </>
+        ) : retired && career ? (
+          <>
+            <Stat label="Retired" value={career.retiredSeason ?? "—"} sub="After this season" />
+            <Stat label="Last club" value={lastClub?.abbr ?? "—"} sub={lastClub ? `${lastClub.city} ${lastClub.name}` : undefined} />
+            <Stat label="Seasons" value={career.seasons} sub="With a game played" />
+            <Stat label="Games" value={career.games} sub={`${career.gamesStarted} started`} />
+          </>
         ) : fog && scouted ? (
           <>
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
@@ -407,6 +451,20 @@ export default function PlayerPage() {
         )}
       </div>
 
+      {retired && career ? (
+        <Card title="Career">
+          <p className="text-sm" data-retired-career>
+            {p.firstName} {p.lastName} retired
+            {career.retiredSeason !== null ? ` after the ${career.retiredSeason} season` : ""}
+            {lastClub ? `, last with the ${lastClub.city} ${lastClub.name}` : ""}. He played{" "}
+            {career.seasons} season{career.seasons === 1 ? "" : "s"} and {career.games} game
+            {career.games === 1 ? "" : "s"} ({career.gamesStarted} started).
+          </p>
+          <p className="text-xs text-[var(--color-muted)] mt-2">
+            Retired players cannot be signed, traded or scouted. His record stays in the book.
+          </p>
+        </Card>
+      ) : (
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Contract" className="lg:col-span-1">
           {future ? (
@@ -423,7 +481,7 @@ export default function PlayerPage() {
                   ))}
                 </ul>
               )}
-              <Link href="/draft" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/draft" className="text-xs text-[var(--color-info)] hover:underline">
                 Future classes
               </Link>
             </div>
@@ -437,7 +495,7 @@ export default function PlayerPage() {
                 <Stat label="Class" value={p.draftClassSeason == null ? "—" : draftYearLabel(p.draftClassSeason)} />
                 <Stat label="Scouting" value={`${Math.round(p.scouted)}%`} />
               </div>
-              <Link href="/draft" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/draft" className="text-xs text-[var(--color-info)] hover:underline">
                 Go to the draft board
               </Link>
             </div>
@@ -450,7 +508,7 @@ export default function PlayerPage() {
               <p className="text-xs text-[var(--color-muted)]">
                 Offers below roughly 92% of that number get turned down.
               </p>
-              <Link href="/free-agency" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/free-agency" className="text-xs text-[var(--color-info)] hover:underline">
                 Open free agency
               </Link>
             </div>
@@ -511,7 +569,7 @@ export default function PlayerPage() {
                 )}
               </div>
               {isUserPlayer && (
-                <Link href="/finances" className="text-xs text-[var(--color-accent)] hover:underline">
+                <Link href="/finances" className="text-xs text-[var(--color-info)] hover:underline">
                   See the whole cap sheet
                 </Link>
               )}
@@ -612,6 +670,7 @@ export default function PlayerPage() {
           )}
         </Card>
       </div>
+      )}
 
       <Card title="Career Statistics" subtitle={`${p.pos} splits`} padded={false}>
         {seasons.length === 0 ? (

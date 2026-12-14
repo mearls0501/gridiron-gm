@@ -123,7 +123,7 @@ export function presentPotText(pos: Position, anchorOvr: number, label: string):
 /** Human-readable tier for UI. */
 export function ovrTier(ovr: number): { label: string; tone: string } {
   if (ovr >= 90) return { label: "Elite", tone: "elite" };
-  if (ovr >= 82) return { label: "Pro Bowl", tone: "great" };
+  if (ovr >= 82) return { label: "All-Star", tone: "great" };
   if (ovr >= 75) return { label: "Starter", tone: "good" };
   if (ovr >= 68) return { label: "Rotational", tone: "avg" };
   if (ovr >= 60) return { label: "Backup", tone: "weak" };
@@ -132,12 +132,4 @@ export function ovrTier(ovr: number): { label: string; tone: string } {
 
 export function playerName(p: Player): string {
   return `${p.firstName} ${p.lastName}`;
-}
-
-/** What the user is allowed to see for a prospect: a band, not the truth. */
-export function displayedOvr(p: Player): string {
-  if (!p.prospect) return String(p.ovr);
-  if (p.scoutedOvrLow == null || p.scoutedOvrHigh == null) return "?";
-  if (p.scoutedOvrHigh - p.scoutedOvrLow <= 2) return String(Math.round((p.scoutedOvrLow + p.scoutedOvrHigh) / 2));
-  return `${p.scoutedOvrLow}-${p.scoutedOvrHigh}`;
 }

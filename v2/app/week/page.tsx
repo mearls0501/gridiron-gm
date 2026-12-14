@@ -3,22 +3,29 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { Button, Card, Empty, Pill, PosBadge, cx, NewsText } from "@/components/ui";
-import { PHASE_LABEL } from "@/components/Shell";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { PhaseAction } from "@/components/PhaseAction";
+import { postseasonCardMode } from "@/lib/view/phaseAction";
+import { Button, Card, Pill, PosBadge, NewsText } from "@/components/ui";
+import { phaseHeading } from "@/lib/view/leagueYear";
+import { DecisionInbox } from "@/components/DecisionInbox";
 import { buildBriefing } from "@/lib/core/season/briefing";
 import { OFFSEASON_STEPS } from "@/lib/core/offseason";
 import { isActiveRoster, teamRoster } from "@/lib/core/select";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
 import { POSITIONS } from "@/lib/core/types";
 import {
-  activateFromInactive, canSit, gamedayInactiveView, isSat, scratchCandidates, sitPlayer,
+  activateFromInactive, canSit, fillGamedayInactives, gamedayInactiveView, isSat, scratchCandidates, sitPlayer,
 } from "@/lib/core/inactives";
 import { presentNewsText } from "@/lib/view/draftYear";
-import { isOnBye } from "@/lib/core/season/engine";
+import { presentNewsRatings } from "@/lib/view/newsRatings";
+import { userGameOutlook } from "@/lib/core/franchiseContext";
+import { Term } from "@/components/Term";
 import {
   AGGRESSION_AGGRESSIVE, AGGRESSION_CONSERVATIVE, PASS_LEAN_PASS, PASS_LEAN_RUN,
   callSheetView, setCallSheet,
 } from "@/lib/core/callSheet";
+import { fmtSigned } from "@/lib/view/format";
 
 /**
  * The weekly briefing: what just happened, what needs your decision, and
@@ -29,7 +36,7 @@ export default function WeekPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
-  const advance = useGame((s) => s.advance);
+  const busy = useGame((s) => s.busy || s.simming);
   const [showAllInactives, setShowAllInactives] = useState(false);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -38,52 +45,46 @@ export default function WeekPage() {
 
   const isOffseason = state.phase.startsWith("offseason");
   const step = isOffseason ? OFFSEASON_STEPS[state.phase] : null;
+  // Game prep only when the club kicks off this week: not on a bye, not on
+  // the Wild Card bye, not after elimination.
+  const preparingGame = (state.phase === "regular" || state.phase === "playoffs") &&
+    userGameOutlook(state).playsThisWeek;
+  const postseasonMode = postseasonCardMode(state.phase);
 
   return (
     <div className="space-y-4 max-w-5xl">
-      <div>
-        <h1 className="text-lg font-semibold">This Week</h1>
-        <p className="text-xs text-[var(--color-muted)]">
-          {state.season} {PHASE_LABEL[state.phase]}
-          {state.phase === "regular" && ` · Week ${state.week}`}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold">This Week</h1>
+          <p className="text-xs text-[var(--color-muted)]">
+            {phaseHeading(state.season, state.phase)}
+            {state.phase === "regular" && ` · Week ${state.week}`}
+          </p>
+        </div>
+        {/* The same phase action as the hub, so This Week can move the franchise on. */}
+        <div className="sm:ml-auto">
+          <PhaseAction state={state} />
+        </div>
       </div>
 
-      {/* ---- Needs your decision ------------------------------------------ */}
-      <Card
-        title="Needs Your Decision"
-        subtitle={b.actionItems.length === 0 ? undefined : "Handle these before you play the week."}
-        padded={false}
-      >
-        {b.actionItems.length === 0 ? (
-          <Empty title="Nothing needs action" hint="The desk is clear — play the week when you're ready." />
-        ) : (
-          <div className="divide-y divide-[var(--color-line-soft)]">
-            {b.actionItems.map((a, i) => (
-              <Link key={i} href={a.href} className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--color-surface-2)] transition-colors">
-                <span
-                  className={cx(
-                    "w-2 h-2 rounded-full shrink-0",
-                    a.urgent ? "bg-[var(--color-bad)]" : "bg-[var(--color-warn)]"
-                  )}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium">{a.label}</span>
-                  <span className="block text-xs text-[var(--color-muted)]">{a.detail}</span>
-                </span>
-                <span className="text-xs text-[var(--color-faint)] shrink-0">→</span>
-              </Link>
-            ))}
-          </div>
-        )}
-      </Card>
+      {postseasonMode !== "none" && <PostseasonStatus state={state} compact={postseasonMode === "compact"} />}
 
       {/* ---- Offseason: the current stage is the story --------------------- */}
       {isOffseason && step && (
         <Card title={step.title} subtitle={step.description}>
-          <Link href="/"><Button variant="primary">Go to the Hub</Button></Link>
+          <p className="text-sm text-[var(--color-muted)]">
+            {step.action ? `${step.action} when the desk below is clear.` : "Continue when the desk below is clear."}{" "}
+            <Link href="/" className="text-link">Open the Hub →</Link>
+          </p>
         </Card>
       )}
+
+      {/* ---- Needs your decision ------------------------------------------ */}
+      <DecisionInbox
+        items={b.actionItems}
+        state={state}
+        subtitle={preparingGame ? undefined : "Handle these before you continue."}
+      />
 
       {/* ---- The week that was --------------------------------------------- */}
       {b.yourGame && (
@@ -91,7 +92,7 @@ export default function WeekPage() {
           title={b.yourGame.won ? "The Week That Was — a win" : "The Week That Was"}
           subtitle={b.yourGame.final}
           actions={
-            <Link href={`/game/${b.yourGame.gameId}`} className="text-xs text-[var(--color-accent)]">
+            <Link href={`/game/${b.yourGame.gameId}`} className="text-xs text-[var(--color-info)]">
               Full box score →
             </Link>
           }
@@ -136,7 +137,7 @@ export default function WeekPage() {
         <Card title="Around the League" padded={false}>
           <div className="divide-y divide-[var(--color-line-soft)]">
             {b.headlines.map((h, i) => (
-              <div key={i} className="px-4 py-2.5 text-sm"><NewsText text={presentNewsText(h)} /></div>
+              <div key={i} className="px-4 py-2.5 text-sm"><NewsText text={presentNewsText(presentNewsRatings(state, h))} /></div>
             ))}
           </div>
         </Card>
@@ -185,12 +186,12 @@ export default function WeekPage() {
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">They're missing</div>
                 {b.opponent.out.length === 0 ? (
-                  <div className="text-sm text-[var(--color-muted)]">Fully healthy</div>
+                  <div className="text-sm text-[var(--color-muted)]">No unavailable players listed</div>
                 ) : (
                   b.opponent.out.map((s) => (
                     <div key={s.name} className="text-sm">
                       <span className="font-medium">{s.name}</span>
-                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · out {s.weeks} wk{s.weeks > 1 ? "s" : ""}</span>
+                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.reason}</span>
                     </div>
                   ))
                 )}
@@ -205,8 +206,7 @@ export default function WeekPage() {
       )}
 
       {/* ---- This week's call sheet --------------------------------------- */}
-      {state && (state.phase === "regular" || state.phase === "playoffs") &&
-        !isOnBye(state, state.userTeamId) && (() => {
+      {state && preparingGame && (() => {
           const sheet = callSheetView(state.teams[state.userTeamId]);
           const lean = sheet.passLean;
           const agg = sheet.aggression;
@@ -220,13 +220,13 @@ export default function WeekPage() {
                   <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
                     Run / pass lean
                     <span className="ml-2 normal-case tracking-normal">
-                      coach {sheet.coachPassBias >= 0 ? "+" : ""}{sheet.coachPassBias.toFixed(2)}
+                      coach {fmtSigned(sheet.coachPassBias, 2)}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button
+                    <Button writes
                       size="sm"
-                      variant={lean === PASS_LEAN_RUN ? "primary" : "default"}
+                      pressed={lean === PASS_LEAN_RUN}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { passLean: PASS_LEAN_RUN });
                         return "Call sheet: run-heavy";
@@ -234,9 +234,9 @@ export default function WeekPage() {
                     >
                       Run
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
-                      variant={lean == null ? "primary" : "default"}
+                      pressed={lean == null}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { passLean: undefined });
                         return "Call sheet: coach mix";
@@ -244,9 +244,9 @@ export default function WeekPage() {
                     >
                       Coach
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
-                      variant={lean === PASS_LEAN_PASS ? "primary" : "default"}
+                      pressed={lean === PASS_LEAN_PASS}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { passLean: PASS_LEAN_PASS });
                         return "Call sheet: pass-heavy";
@@ -262,9 +262,9 @@ export default function WeekPage() {
                     <span className="ml-2 normal-case tracking-normal">coach {sheet.coachAggression}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button
+                    <Button writes
                       size="sm"
-                      variant={agg === AGGRESSION_CONSERVATIVE ? "primary" : "default"}
+                      pressed={agg === AGGRESSION_CONSERVATIVE}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { aggression: AGGRESSION_CONSERVATIVE });
                         return "Call sheet: conservative 4th downs";
@@ -272,9 +272,9 @@ export default function WeekPage() {
                     >
                       Conservative
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
-                      variant={agg == null ? "primary" : "default"}
+                      pressed={agg == null}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { aggression: undefined });
                         return "Call sheet: coach 4th downs";
@@ -282,9 +282,9 @@ export default function WeekPage() {
                     >
                       Coach
                     </Button>
-                    <Button
+                    <Button writes
                       size="sm"
-                      variant={agg === AGGRESSION_AGGRESSIVE ? "primary" : "default"}
+                      pressed={agg === AGGRESSION_AGGRESSIVE}
                       onClick={() => apply((s) => {
                         setCallSheet(s, { aggression: AGGRESSION_AGGRESSIVE });
                         return "Call sheet: aggressive 4th downs";
@@ -294,18 +294,16 @@ export default function WeekPage() {
                     </Button>
                   </div>
                 </div>
-                <div className="pt-1 flex flex-wrap gap-2">
-                  <Link href="/play"><Button size="sm" variant="primary">Play the Game</Button></Link>
-                  <Button size="sm" onClick={() => advance()}>Play Week</Button>
-                </div>
+                <p className="pt-1 text-xs text-[var(--color-muted)]">
+                  Play the week from the top of the page, or call it snap by snap with Play the Game in Next Up.
+                </p>
               </div>
             </Card>
           );
         })()}
 
       {/* ---- Gameday inactives -------------------------------------------- */}
-      {state && (state.phase === "regular" || state.phase === "playoffs") &&
-        !isOnBye(state, state.userTeamId) && (() => {
+      {state && preparingGame && (() => {
           const gameday = gamedayInactiveView(state, state.userTeamId);
           const team = state.teams[state.userTeamId];
           const actives = teamRoster(state, state.userTeamId)
@@ -320,7 +318,7 @@ export default function WeekPage() {
           const shown = showAllInactives ? actives : shortList;
           return (
             <Card
-              title="Gameday Inactives"
+              title={<Term k="gamedayInactives">Gameday Inactives</Term>}
               subtitle={`${gameday.cap} actives this week${gameday.eightOl ? ` · 8 OL (${gameday.ol})` : ` · ${gameday.ol} OL`} · sit at least ${gameday.need}. Injured on the 53 already count.`}
               padded={false}
               actions={
@@ -331,11 +329,26 @@ export default function WeekPage() {
                 ) : undefined
               }
             >
-              <div className="px-4 py-2.5 text-xs text-[var(--color-muted)] border-b border-[var(--color-line-soft)]">
-                {gameday.injured} injured · {gameday.sat} sat · {gameday.credited} of {gameday.need} required
-                {gameday.stillNeed > 0
-                  ? ` — declare ${gameday.stillNeed} more, or Play Week will scratch extras.`
-                  : " — cap met. Sitting more healthy scratches is allowed."}
+              <div className="px-4 py-2.5 space-y-2 text-xs text-[var(--color-muted)] border-b border-[var(--color-line-soft)]">
+                <p>
+                  {gameday.injured} injured · {gameday.sat} sat · {gameday.credited} of {gameday.need} required
+                  {gameday.stillNeed > 0
+                    ? ` — declare ${gameday.stillNeed} more, or Play Week will scratch extras.`
+                    : " — cap met. Sitting more healthy scratches is allowed."}
+                </p>
+                {gameday.stillNeed > 0 && (
+                  <Button writes
+                    size="sm"
+                    disabled={busy}
+                    title="Sit the same players Play Week would scratch. Your own selections stay."
+                    onClick={() => apply((s) => {
+                      fillGamedayInactives(s, s.userTeamId);
+                      return "Remaining gameday scratches delegated for this week";
+                    })}
+                  >
+                    Delegate remaining scratches
+                  </Button>
+                )}
               </div>
               <div className="divide-y divide-[var(--color-line-soft)]">
                 {shown.map((p) => {
@@ -346,13 +359,13 @@ export default function WeekPage() {
                       <span className="font-medium min-w-0 truncate">{playerName(p)}</span>
                       <span className="text-xs text-[var(--color-faint)] tnum">{presentedOvr(p.pos, p.ovr)}</span>
                       {p.injuryWeeks > 0 && <Pill tone="warn">out</Pill>}
-                      {sat && <Pill tone="accent">inactive</Pill>}
+                      {sat && <Pill tone="neutral">inactive</Pill>}
                       {!sat && p.injuryWeeks <= 0 && suggested.has(p.id) && (
-                        <span className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">suggested</span>
+                        <Pill tone="neutral">Suggested</Pill>
                       )}
                       <span className="ml-auto">
                         {sat ? (
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() => apply((s) => {
@@ -363,7 +376,7 @@ export default function WeekPage() {
                             Activate
                           </Button>
                         ) : (
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             disabled={!canSit(state, p) && p.injuryWeeks <= 0}
@@ -392,7 +405,7 @@ export default function WeekPage() {
               <div key={inj.name} className="flex items-center gap-2 px-4 py-2.5 text-sm">
                 <PosBadge pos={inj.pos} />
                 <span className="font-medium">{inj.name}</span>
-                {inj.starter && <Pill tone="warn">starter</Pill>}
+                {inj.starter && <Pill tone="info">Starter</Pill>}
                 <span className="text-xs text-[var(--color-muted)] ml-auto">
                   {inj.desc} · {inj.weeks === 1 ? "back next week" : `${inj.weeks} weeks`}
                 </span>

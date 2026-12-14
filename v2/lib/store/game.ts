@@ -5,12 +5,27 @@ import { GameState } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
 import { newGame, NewGameOptions } from "../core/newGame";
 import { advance as advanceSeason } from "../core/season/engine";
-import { advanceOffseason } from "../core/offseason";
-import { createSave, saveGame, loadGame, listSaves, lastSaveId, deleteSave } from "./save";
+import { advanceHubOffseason } from "./startSeason";
+import {
+  createSave,
+  saveGame,
+  loadGame,
+  listSaves,
+  lastSaveId,
+  deleteSave,
+  saveFailureMessage,
+  restoreBackup,
+  setLastSaveId,
+  type SaveSummary,
+} from "./save";
+import { createSaveQueue } from "./saveQueue";
+import { browserTabLockDeps, createTabLock, type ReadOnlyReason, type TabLock, type TabLockStatus } from "./tabLock";
+import { requestPersistence, type PersistState } from "./persist";
 import { simToStepper, type SimTarget } from "./simTo";
 import { offseasonContinueStepper, openingOffseasonLabel } from "./offseasonContinue";
 import { draftNightStepper, drainDraftNight, type DraftNightMode, type DraftNightStep } from "./draftNight";
 import { isPendingForcedMove } from "../core/owner";
+import { beginUserAction, endUserAction } from "../core/ledger";
 import {
   DRAFT_PACE_MS,
   moveUpAlert,
@@ -66,6 +81,119 @@ function clearDraftSession(): void {
 }
 
 /**
+ * The franchise whose backup slot is frozen. Set when an action or sim threw
+ * part way: the state on screen may be half-changed. The disk copy at that
+ * moment is the last good save, so the first write after the failure still
+ * rolls it into the backup slot (`rolled`), and every later write leaves the
+ * slot alone instead of rolling a half-changed copy into it. Not save state.
+ */
+let backupPin: { id: string; rolled: boolean } | null = null;
+
+function pinBackup(id: string): void {
+  if (backupPin?.id !== id) backupPin = { id, rolled: false };
+}
+
+function writeFranchise(s: GameState): Promise<void> {
+  const pin = backupPin?.id === s.id ? backupPin : null;
+  return saveGame(s, { keepBackup: pin?.rolled === true }).then(() => {
+    if (pin && backupPin === pin) pin.rolled = true;
+  });
+}
+
+/** Every franchise write goes through this queue (see `saveQueue.ts`). Not save state. */
+const saveQueue = createSaveQueue<GameState>({
+  write: writeFranchise,
+  canWrite: () => tabLock().canWrite(),
+  onError: (e) => useGame.setState({ error: saveFailureMessage(e, "save") }),
+  onBlocked: () =>
+    useGame.setState({
+      error: "This franchise is open in another tab, so that change was not saved here.",
+    }),
+  onPendingChange: (pending) => useGame.setState({ savePending: pending }),
+});
+
+/** Persist the live franchise. Never throws; failures land in `error`. */
+function queueSave(s: GameState): Promise<void> {
+  return saveQueue.request(s);
+}
+
+/** Resolves when no save is in flight or waiting. */
+export function flushSaves(): Promise<void> {
+  return saveQueue.flush();
+}
+
+/** True while a franchise write has not yet committed. */
+export function savePending(): boolean {
+  return saveQueue.pending();
+}
+
+let lockInstance: TabLock | null = null;
+/** True between "Take over here" and the fresh copy being on screen. Not save state. */
+let takingOver = false;
+/**
+ * The tab lock, created on first use in a browser. Outside one (tests, the
+ * server render) every write is allowed.
+ */
+function tabLock(): TabLock {
+  if (lockInstance) return lockInstance;
+  const deps = typeof window === "undefined" ? { locks: null, channel: null } : browserTabLockDeps();
+  lockInstance = createTabLock({
+    ...deps,
+    drain: () => saveQueue.flush(),
+    onChange: (status: TabLockStatus) => {
+      // Mid-takeover the lock arrives before the save is reread from disk;
+      // `takeOver` lifts read-only itself once the fresh copy is on screen,
+      // so no move can land on the stale one.
+      if (takingOver && status.role === "writer") return;
+      useGame.setState({
+        readOnly: status.role === "readonly",
+        readOnlyReason: status.role === "readonly" ? status.reason : null,
+      });
+    },
+  });
+  return lockInstance;
+}
+
+const READ_ONLY_MESSAGE = "This franchise is open in another tab. Use “Take over here” to play in this tab.";
+
+/**
+ * Tooltip on an action a read-only tab has switched off (playtest 3 m7).
+ * Every button whose click `refuseReadOnly` would refuse carries it.
+ */
+export const READ_ONLY_HINT = "This franchise is open in another tab. Take over here to play in this tab.";
+
+/** False while another tab owns the franchise. For controls that write. */
+export function useCanWrite(): boolean {
+  return !useGame((s) => s.readOnly);
+}
+
+/** True (and says so) when this tab may not change the franchise. */
+function refuseReadOnly(set: (partial: Partial<Store>) => void): boolean {
+  if (tabLock().canWrite() && !takingOver) return false;
+  set({ error: READ_ONLY_MESSAGE });
+  return true;
+}
+
+const PERSIST_ASKED_KEY = "gridiron-gm:persist-asked";
+
+/** Ask the browser to keep the saves; record the answer. Never throws. */
+async function askPersistence(set: (partial: Partial<Store>) => void, onlyOnce: boolean): Promise<void> {
+  try {
+    if (onlyOnce) {
+      try {
+        if (localStorage.getItem(PERSIST_ASKED_KEY)) return;
+        localStorage.setItem(PERSIST_ASKED_KEY, "1");
+      } catch {
+        // Storage blocked: ask anyway; the answer is still useful.
+      }
+    }
+    set({ persistState: await requestPersistence() });
+  } catch {
+    // Never let the request disturb play.
+  }
+}
+
+/**
  * Single store holding the whole franchise.
  *
  * Every mutation goes through `apply`, which runs the change against the live
@@ -76,6 +204,13 @@ function clearDraftSession(): void {
  * Because the entire save is one document, a write is atomic — there is no way
  * to end up with a roster that saved but a schedule that didn't.
  */
+
+export interface ApplyOptions {
+  /** Ledger cause for a move the game chose on the user's request. */
+  cause?: string;
+  /** Internal: the sim step records its own moves. */
+  record?: false;
+}
 
 interface Store {
   state: GameState | null;
@@ -92,14 +227,39 @@ interface Store {
   error: string | null;
   toast: string | null;
   hydrated: boolean;
+  /** A franchise write has not committed yet. Not part of the save. */
+  savePending: boolean;
+  /** Another tab owns this franchise; this one may not change it. Not part of the save. */
+  readOnly: boolean;
+  readOnlyReason: ReadOnlyReason | null;
+  /** The browser's answer to `navigator.storage.persist()`, once known. Not part of the save. */
+  persistState: PersistState | null;
 
   bootstrap: () => Promise<void>;
   startNew: (opts: NewGameOptions) => Promise<void>;
   load: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  saves: () => Promise<GameState[]>;
+  /** List rows only; see `listSaves` for `onProgress`. */
+  saves: (onProgress?: (rows: SaveSummary[]) => void) => Promise<SaveSummary[]>;
+  /** Write the live franchise now (through the queue). */
+  saveNow: () => Promise<void>;
+  /** Take the franchise over from another tab, then reread it from disk. */
+  takeOver: () => Promise<boolean>;
+  /**
+   * Swap the backup slot back in as the main save and open it. Works without
+   * a loaded franchise (the crash screen). False when there is no backup or
+   * another tab owns the franchise.
+   */
+  restorePrevious: (id?: string) => Promise<boolean>;
+  /** Ask the browser to keep the saves (Settings). */
+  requestPersist: () => Promise<void>;
 
-  apply: (fn: (s: GameState) => string | void) => void;
+  /**
+   * False if the callback was blocked or failed; callers must retain unsaved edits.
+   * The change is diffed into the decision ledger as the user's move; `cause`
+   * records it as the game's instead (Auto-fix: the user asked, the game chose).
+   */
+  apply: (fn: (s: GameState) => string | void, opts?: ApplyOptions) => boolean;
   advance: () => void;
   simTo: (target: SimTarget) => Promise<void>;
   simDraft: (mode: DraftNightMode, pace: DraftPace) => Promise<void>;
@@ -117,7 +277,8 @@ async function continueOffseason(
   if (simActive) return;
   const s = get().state;
   if (!s) return;
-  if (s.phase !== "offseason-fa" && s.phase !== "offseason-draft") return;
+  if (s.phase !== "offseason-tag" && s.phase !== "offseason-fa" && s.phase !== "offseason-draft") return;
+  if (refuseReadOnly(set)) return;
 
   simActive = true;
   set({ simming: true, busy: true, simLabel: openingOffseasonLabel(s) });
@@ -144,10 +305,10 @@ async function continueOffseason(
       simLabel: null,
     });
     closed = true;
-    void saveGame(s).catch((e) =>
-      set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
-    );
+    void queueSave(s);
   } catch (e) {
+    // The state may be half-changed: keep the backup from before this run.
+    pinBackup(s.id);
     set({
       state: { ...s },
       rev: get().rev + 1,
@@ -173,6 +334,7 @@ async function simDraftNight(
   if (simActive) return;
   const s = get().state;
   if (!s?.draft || s.draft.complete) return;
+  if (refuseReadOnly(set)) return;
 
   simActive = true;
   if (!resume) pausedDraft = null;
@@ -200,9 +362,7 @@ async function simDraftNight(
         draftTape: drained.events.slice(-8),
       });
       closed = true;
-      void saveGame(s).catch((e) =>
-        set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
-      );
+      void queueSave(s);
       return;
     }
 
@@ -224,9 +384,7 @@ async function simDraftNight(
           error: null,
         });
         closed = true;
-        void saveGame(s).catch((e) =>
-          set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
-        );
+        void queueSave(s);
         return;
       }
       const result = step();
@@ -246,9 +404,7 @@ async function simDraftNight(
           draftTape: nextTape,
         });
         closed = true;
-        void saveGame(s).catch((e) =>
-          set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
-        );
+        void queueSave(s);
         return;
       }
       set({
@@ -260,6 +416,8 @@ async function simDraftNight(
       await yieldForPace(pace);
     }
   } catch (e) {
+    // The state may be half-changed: keep the backup from before this run.
+    pinBackup(s.id);
     set({
       state: { ...s },
       rev: get().rev + 1,
@@ -286,6 +444,10 @@ export const useGame = create<Store>((set, get) => ({
   error: null,
   toast: null,
   hydrated: false,
+  savePending: false,
+  readOnly: false,
+  readOnlyReason: null,
+  persistState: null,
 
   async bootstrap() {
     try {
@@ -293,7 +455,10 @@ export const useGame = create<Store>((set, get) => ({
       if (id) {
         const s = await loadGame(id);
         if (s) {
+          await tabLock().claim(s.id);
           set({ state: s, rev: get().rev + 1, hydrated: true });
+          // An existing franchise from before this build was never asked for.
+          void askPersistence(set, true);
           return;
         }
       }
@@ -309,6 +474,9 @@ export const useGame = create<Store>((set, get) => ({
       clearDraftSession();
       const s = newGame(opts);
       await createSave(s);
+      backupPin = null;
+      // A brand-new id: no other tab can hold it.
+      await tabLock().claim(s.id);
       set({
         state: s,
         rev: get().rev + 1,
@@ -317,18 +485,27 @@ export const useGame = create<Store>((set, get) => ({
         draftTape: [],
         draftAlert: null,
       });
+      // The player has just committed to a franchise: the right moment to
+      // ask the browser to keep it (Firefox shows a prompt; others decide).
+      void askPersistence(set, false);
     } catch (e) {
-      set({ busy: false, error: e instanceof Error ? e.message : "Could not create the franchise." });
+      set({ busy: false, error: saveFailureMessage(e, "create") });
     }
   },
 
   async load(id) {
     set({ busy: true, error: null });
     try {
+      // Let the franchise on screen finish writing before switching away.
+      await saveQueue.flush();
       const s = await loadGame(id);
       if (!s) throw new Error("That save could not be found.");
       clearDraftSession();
-      await saveGame(s);
+      backupPin = null;
+      const role = await tabLock().claim(s.id);
+      // Only remember it as the one to reopen. A full rewrite here would
+      // roll the backup slot onto a copy of the same save.
+      if (role !== "readonly") await setLastSaveId(s.id);
       set({
         state: s,
         rev: get().rev + 1,
@@ -343,19 +520,103 @@ export const useGame = create<Store>((set, get) => ({
   },
 
   async remove(id) {
+    if (get().state?.id === id && refuseReadOnly(set)) return;
     await deleteSave(id);
     if (get().state?.id === id) set({ state: null });
     set({ rev: get().rev + 1 });
   },
 
-  saves: () => listSaves(),
+  saves: (onProgress) => listSaves(onProgress),
 
-  apply(fn) {
-    if (simActive) return;
+  async saveNow() {
     const s = get().state;
-    if (!s) return;
+    if (s) await queueSave(s);
+  },
+
+  async takeOver() {
+    const id = get().state?.id;
+    if (!id) return false;
+    set({ busy: true });
+    takingOver = true;
+    try {
+      const role = await tabLock().takeOver();
+      if (role !== "writer") {
+        set({ busy: false, error: "Could not take the franchise over. Close the other tab and try again." });
+        return false;
+      }
+      // The other tab may have moved on since this one opened: start from disk.
+      const s = await loadGame(id);
+      if (!s) throw new Error("That save could not be found.");
+      clearDraftSession();
+      backupPin = null;
+      await setLastSaveId(id);
+      const now = tabLock().status();
+      set({
+        state: s,
+        rev: get().rev + 1,
+        busy: false,
+        error: null,
+        readOnly: now.role === "readonly",
+        readOnlyReason: now.role === "readonly" ? now.reason : null,
+        toast: "This tab has the franchise now",
+        draftTape: [],
+        draftAlert: null,
+      });
+      return true;
+    } catch (e) {
+      set({ busy: false, error: e instanceof Error ? e.message : "Could not take the franchise over." });
+      return false;
+    } finally {
+      takingOver = false;
+    }
+  },
+
+  async restorePrevious(idArg) {
+    const id = idArg ?? get().state?.id ?? (await lastSaveId());
+    if (!id) return false;
+    if (simActive) return false;
+    if (get().state?.id !== id) await tabLock().claim(id);
+    if (refuseReadOnly(set)) return false;
+    // Nothing from the state on screen may land on top of the restored copy.
+    await saveQueue.suspend();
+    try {
+      const restored = await restoreBackup(id);
+      if (!restored) return false;
+      backupPin = null;
+      clearDraftSession();
+      const s = await loadGame(id);
+      if (s) {
+        set({
+          state: s,
+          rev: get().rev + 1,
+          error: null,
+          toast: "Previous save restored",
+          draftTape: [],
+          draftAlert: null,
+        });
+      }
+      return true;
+    } finally {
+      saveQueue.resume();
+    }
+  },
+
+  async requestPersist() {
+    await askPersistence(set, false);
+  },
+
+  apply(fn, opts) {
+    if (simActive) return false;
+    const s = get().state;
+    if (!s) return false;
+    if (refuseReadOnly(set)) return false;
+    // Read-only snapshot for the decision ledger. No RNG, no writes.
+    const before = opts?.record === false ? null : beginUserAction(s);
+    let ok = false;
     try {
       const msg = fn(s);
+      ok = true;
+      endUserAction(s, before, true, opts?.cause);
       ensureJerseyNumbers(s);
       maybeRetireNumbersForHallOfFame(s);
       // Core mutates GameState in place for speed (a league is ~2,000 players,
@@ -369,11 +630,14 @@ export const useGame = create<Store>((set, get) => ({
         toast: typeof msg === "string" && msg ? msg : null,
         error: null,
       });
-      void saveGame(s).catch((e) =>
-        set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
-      );
+      void queueSave(s);
+      return true;
     } catch (e) {
+      if (!ok) endUserAction(s, before, false);
+      // The callback may have thrown half way: keep the backup from before it.
+      pinBackup(s.id);
       set({ error: e instanceof Error ? e.message : "Something went wrong." });
+      return false;
     }
   },
 
@@ -384,7 +648,7 @@ export const useGame = create<Store>((set, get) => ({
       !simActive &&
       !isPendingForcedMove(live) &&
       !live.forcedMove?.retired &&
-      (live.phase === "offseason-fa" || live.phase === "offseason-draft")
+      (live.phase === "offseason-tag" || live.phase === "offseason-fa" || live.phase === "offseason-draft")
     ) {
       void continueOffseason(set, get);
       return;
@@ -394,15 +658,16 @@ export const useGame = create<Store>((set, get) => ({
         return "The owner has ended your time here. Take an open chair or retire the save.";
       }
       if (s.forcedMove?.retired) return "You retired from the chair. The save remains.";
-      if (s.phase.startsWith("offseason")) return advanceOffseason(s);
+      if (s.phase.startsWith("offseason")) return advanceHubOffseason(s);
       return advanceSeason(s);
-    });
+    }, { record: false });
   },
 
   async simTo(target) {
     if (simActive) return;
     const s = get().state;
     if (!s) return;
+    if (refuseReadOnly(set)) return;
     if (isPendingForcedMove(s) || s.forcedMove?.retired) {
       get().apply((st) => {
         if (isPendingForcedMove(st)) {
@@ -438,10 +703,10 @@ export const useGame = create<Store>((set, get) => ({
         simLabel: null,
       });
       closed = true;
-      void saveGame(s).catch((e) =>
-        set({ error: e instanceof Error ? e.message : "Could not save. Your progress may be lost." })
-      );
+      void queueSave(s);
     } catch (e) {
+      // The state may be half-changed: keep the backup from before this run.
+      pinBackup(s.id);
       set({
         state: { ...s },
         rev: get().rev + 1,

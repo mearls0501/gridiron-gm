@@ -8,8 +8,19 @@ export function showNewGameScreen(pathname: string, hasFranchise: boolean): bool
 }
 
 /** Routes a fired or retired GM may open without being sent back to the desk. */
-const FORCED_MOVE_OPEN = new Set(["/forced-move", "/saves", "/settings", "/new"]);
+const FORCED_MOVE_OPEN = new Set(["/forced-move", "/saves", "/settings", "/new", "/beta", "/privacy"]);
 
 export function forcedMoveKeepsRoute(pathname: string): boolean {
   return FORCED_MOVE_OPEN.has(pathname);
+}
+
+/**
+ * Info pages that need no franchise. With no save loaded the Shell renders
+ * these bare instead of swapping in the new-game screen, so the privacy link
+ * on that screen goes somewhere.
+ */
+const STANDALONE = new Set(["/beta", "/privacy"]);
+
+export function isStandaloneRoute(pathname: string): boolean {
+  return STANDALONE.has(pathname);
 }

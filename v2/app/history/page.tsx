@@ -10,6 +10,7 @@ import {
   reasonLine,
 } from "@/lib/core/hallOfFame";
 import { retireUserNumber, userRetireCandidates } from "@/lib/core/jersey";
+import { DecisionLedger } from "@/components/DecisionLedger";
 import {
   Button, Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark,
 } from "@/components/ui";
@@ -28,7 +29,7 @@ function L(label: string) {
 function reasonTone(r: HofReason): "good" | "accent" | "warn" | "default" {
   if (r.kind === "champion") return "good";
   if (r.kind === "award") return "accent";
-  if (r.kind === "leader") return "warn";
+  if (r.kind === "leader") return "default";
   return "default";
 }
 
@@ -58,8 +59,8 @@ export default function HistoryPage() {
   const span =
     view.firstSeason != null && view.lastSeason != null
       ? view.firstSeason === view.lastSeason
-        ? String(view.firstSeason)
-        : `${view.firstSeason}–${view.lastSeason}`
+        ? `${view.firstSeason} season`
+        : `${view.firstSeason}–${view.lastSeason} seasons`
       : "no seasons archived";
 
   return (
@@ -72,10 +73,10 @@ export default function HistoryPage() {
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <Link href="/records" className="text-[var(--color-accent)] hover:underline">
+          <Link href="/records" className="text-link">
             Record Book
           </Link>
-          <Link href="/league" className="text-[var(--color-accent)] hover:underline">
+          <Link href="/league" className="text-link">
             League archive
           </Link>
         </div>
@@ -165,7 +166,7 @@ export default function HistoryPage() {
             title="No seasons in the books yet."
             hint="Finish a season to start the archive. Awards and leaders are taken from that year's history row — nothing is invented here."
             action={
-              <Link href="/" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to Hub
               </Link>
             }
@@ -180,6 +181,9 @@ export default function HistoryPage() {
               L("Awards"),
               L("Leaders"),
             ]}
+            // Phone: one compact row per season, awards as a short line under
+            // the record. The Awards and Leaders columns show from 640px.
+            cols={["key", "key", "key", "key", "sm", "sm"]}
           >
             {view.years.map((y) => {
               const champ = state.teams[y.championId];
@@ -188,7 +192,7 @@ export default function HistoryPage() {
                   <Cell align="left">
                     <Link
                       href={`/standings?season=${y.season}`}
-                      className="hover:text-[var(--color-accent)] transition-colors"
+                      className="hover:text-[var(--color-info)] transition-colors"
                     >
                       {y.season}
                     </Link>
@@ -198,15 +202,20 @@ export default function HistoryPage() {
                   </Cell>
                   <Cell align="left" className="tnum">
                     {y.record ?? "—"}
+                    {y.awards.length > 0 && (
+                      <span className="sm:hidden block text-[11px] text-[var(--color-faint)] whitespace-normal">
+                        {y.awards.map((a) => a.player ? `${a.label} ${a.player.lastName}` : a.label).join(" · ")}
+                      </span>
+                    )}
                   </Cell>
                   <Cell align="left" className="text-[var(--color-muted)]">
                     {y.finish ?? "—"}
                   </Cell>
-                  <Cell align="left">
+                  <Cell align="left" className="whitespace-nowrap">
                     {y.champion ? (
                       <Pill tone="good">Champion</Pill>
                     ) : y.runnerUp ? (
-                      <Pill tone="warn">Runner-up</Pill>
+                      <Pill tone="neutral">Runner-up</Pill>
                     ) : champ ? (
                       <span className="flex items-center gap-2 min-w-0">
                         <TeamMark team={champ} size={16} />
@@ -285,6 +294,8 @@ export default function HistoryPage() {
           </ul>
         </Card>
       )}
+
+      <DecisionLedger state={state} />
 
       <Card
         title="Franchise Hall of Fame"
@@ -398,8 +409,7 @@ export default function HistoryPage() {
               ))}
             </select>
           </label>
-          <Button
-            variant="primary"
+          <Button writes
             size="sm"
             disabled={retireUsed || !retireId}
             onClick={() => {

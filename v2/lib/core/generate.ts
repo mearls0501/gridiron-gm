@@ -19,6 +19,7 @@ import {
   salaryCap, defaultSettings,
   MAX_CONTRACT_SHARE,
 } from "./types";
+import { teamPool } from "./rosterIndex";
 
 // ---------------------------------------------------------------------------
 // Attributes
@@ -166,26 +167,41 @@ export function defaultGuaranteedYears(apy: number, years: number): number {
  * it, and duplicating this formula there would let the two drift apart.
  * Deterministic: no RNG, same inputs always give the same bonus.
  */
-export function signingBonusFor(apy: number, years: number, drafted = false): number {
+/**
+ * Share of a late-round rookie deal paid as signing bonus. The general
+ * formula gives every drafted deal about 14%, which is right for round four
+ * and several times the real slot from round five down (2024: about $100K in
+ * round seven, $150K-$250K in round six, $250K-$400K in round five, on deals
+ * of about $4.1M-$4.4M). These are the men cut in their first two camps, so
+ * the difference was most of the dead money draft picks left behind.
+ */
+const LATE_ROUND_BONUS_SHARE: Record<number, number> = { 5: 0.08, 6: 0.05, 7: 0.025 };
+
+export function signingBonusFor(apy: number, years: number, drafted = false, round?: number): number {
+  const late = drafted && round !== undefined ? LATE_ROUND_BONUS_SHARE[round] : undefined;
+  if (late !== undefined) return Math.round((apy * years * late) / 50_000) * 50_000;
   // Bigger deals carry proportionally more bonus.
   // Capped lower than real NFL megadeals: at 45% a freshly-signed star carried
   // three times his cap hit in dead money, which made him literally un-cuttable
   // and turned one misclick into an unrecoverable franchise.
-  // A league-minimum deal is all base. Clubs sign about thirty of them to
-  // fill a camp and cut most at the 53; with the 12% floor below, each cut
-  // left $100K-$350K behind, about $3.5M of dead money a club every year.
-  // A drafted rookie at the floor keeps his slot bonus (`rookieContract`).
-  if (apy <= LEAGUE_MINIMUM && !drafted) return 0;
   const bonusPct = clamp(0.14 + (apy / 30_000_000) * 0.14, 0.12, 0.32);
-  return Math.round((apy * years * bonusPct) / 50_000) * 50_000;
+  // A league-minimum deal is all base. Clubs sign about thirty of them to
+  // fill a camp and cut most at the 53; with the 12% floor above, each cut
+  // left $100K-$350K behind, about $3.5M of dead money a club every year.
+  // The bonus share then comes in over the next minimum's worth of pay, so
+  // a deal a dollar over the floor is not suddenly 12% bonus: nothing at
+  // the minimum, a quarter of the share at 1.25x, all of it from 2x up.
+  // A drafted rookie keeps his whole slot bonus (`rookieContract`).
+  const ramp = drafted ? 1 : clamp((apy - LEAGUE_MINIMUM) / LEAGUE_MINIMUM, 0, 1);
+  return Math.round((apy * years * bonusPct * ramp) / 50_000) * 50_000;
 }
 
 export function makeContract(
   rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
-  drafted = false,
+  drafted = false, round?: number,
 ): Contract {
   const total = apy * years;
-  const signingBonus = signingBonusFor(apy, years, drafted);
+  const signingBonus = signingBonusFor(apy, years, drafted, round);
   const prorationYears = Math.min(years, 5);
   const annualProration = signingBonus / prorationYears;
 
@@ -223,6 +239,7 @@ export function makeContract(
     bonusProrationYears: prorationYears,
     signedSeason: season,
     guaranteedYears: clamp(guaranteedYears, 0, years),
+    apy,
   };
 }
 
@@ -428,7 +445,11 @@ function makeRosterForTeam(
     p.contract = makeContract(rng, apy, years, state.season, Math.min(guaranteed, years));
 
     // Stagger existing deals so they don't all expire in the same offseason.
-    const elapsed = rng.int(0, years - 1);
+    // An older man is further into his: nobody signs a thirty-year-old for
+    // more than two years in this league (`yearsForAgeAndOvr`), so he does
+    // not open the game with four left and most of a bonus still to charge.
+    const maxLeft = p.age >= 33 ? 1 : p.age >= 30 ? 2 : years;
+    const elapsed = rng.int(Math.max(0, years - maxLeft), years - 1);
     if (elapsed > 0) {
       p.contract.yearsRemaining = years - elapsed;
       p.contract.baseSalary = p.contract.baseSalary.slice(elapsed);
@@ -446,7 +467,7 @@ function depthSlot(p: Player): number {
 }
 
 /** Injured, IR, and PS fall to the bottom. Rating breaks the rest. Id is stable. */
-function compareDepth(a: Player, b: Player): number {
+export function compareDepth(a: Player, b: Player): number {
   const as = depthSlot(a);
   const bs = depthSlot(b);
   if (as !== bs) return as - bs;
@@ -455,7 +476,7 @@ function compareDepth(a: Player, b: Player): number {
 }
 
 function rosterAt(state: GameState, team: Team, pos: Position): Player[] {
-  return state.players.filter((p) => p.teamId === team.id && !p.retired && p.pos === pos);
+  return teamPool(state, team.id).filter((p) => p.teamId === team.id && !p.retired && p.pos === pos);
 }
 
 function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
@@ -468,11 +489,20 @@ function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
  * order, so a new starter is not glued to the bottom.
  */
 function reconciledAt(state: GameState, team: Team, pos: Position): Player[] {
-  const roster = rosterAt(state, team, pos);
+  return reconcileDepthOrder(rosterAt(state, team, pos), team.depthChart[pos] ?? []);
+}
+
+/**
+ * Pure form of the reconciliation above: `roster` is the club's current
+ * players at one position, `stored` that position's saved chart. Shared with
+ * read-only role projections (`depthChart.ts`) so they place newcomers exactly
+ * as the weekly refresh does.
+ */
+export function reconcileDepthOrder(roster: readonly Player[], stored: readonly number[]): Player[] {
   const byId = new Map(roster.map((p) => [p.id, p]));
   const seen = new Set<number>();
   const kept: Player[] = [];
-  for (const id of team.depthChart[pos] ?? []) {
+  for (const id of stored) {
     const p = byId.get(id);
     if (p && !seen.has(id)) {
       kept.push(p);
@@ -492,7 +522,7 @@ function reconciledAt(state: GameState, team: Team, pos: Position): Player[] {
  * A legacy manual flag with no position list freezes every position's
  * relative order. A list freezes only the positions the user moved.
  */
-function positionIsManual(team: Team, pos: Position): boolean {
+export function positionIsManual(team: Team, pos: Position): boolean {
   if (!team.depthChartManual) return false;
   const listed = team.depthChartManualAt;
   if (!listed || listed.length === 0) return true;
@@ -525,6 +555,29 @@ export function refreshTeamDepthChart(state: GameState, team: Team, force = fals
     return;
   }
   for (const pos of POSITIONS) team.depthChart[pos] = depthList(state, team, pos).map((p) => p.id);
+}
+
+/** `compareDepth` with the injury tier removed: IR and PS still sort last. */
+function compareHealthyStanding(a: Player, b: Player): number {
+  return compareDepth({ ...a, injuryWeeks: 0 }, { ...b, injuryWeeks: 0 });
+}
+
+/**
+ * The user's chart after one of his own roster moves (a signing, a release,
+ * Auto-fill). Untouched positions re-sort by rating, but a player who is
+ * only hurt keeps his healthy standing (`healthyIndex`): playtest 2
+ * (2026-12-08, minor 6) watched a signing drop an 81-OVR QB1, out one week,
+ * to QB3, and the inbox's injured-starter list changed with it. The weekly
+ * refresh before kickoff still sorts the hurt below the healthy, so who
+ * plays is unchanged. Edited positions keep their order, as in
+ * `refreshTeamDepthChart`. User club only; no RNG.
+ */
+export function refreshUserDepthChart(state: GameState, team: Team): void {
+  for (const pos of POSITIONS) {
+    team.depthChart[pos] = positionIsManual(team, pos)
+      ? reconciledAt(state, team, pos).map((p) => p.id)
+      : rosterAt(state, team, pos).sort(compareHealthyStanding).map((p) => p.id);
+  }
 }
 
 /** Re-sort every team that hasn't been hand-edited. Edited charts are reconciled. */

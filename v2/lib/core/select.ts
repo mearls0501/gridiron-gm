@@ -1,14 +1,16 @@
 import {
-  GameState, Player, Position, Team, TeamRecord, Contract,
+  GameState, Phase, Player, Position, Team, TeamRecord, Contract,
   REGULAR_SEASON_WEEKS, ROSTER_LIMIT, rosterLimit, salaryCap,
 } from "./types";
+import { playerById, teamPool } from "./rosterIndex";
 
 /**
  * Read-only queries over GameState.
  *
  * These build indexes on demand rather than caching on the state object, so a
- * save file stays pure data. Rosters are ~1,900 players — a linear scan is
- * sub-millisecond and not worth the invalidation bugs a cache would introduce.
+ * save file stays pure data. Inside the engine's steps the per-club helpers
+ * read `rosterIndex` buckets instead of the whole array, which by season 20
+ * is mostly retirees; outside them they scan, as they always did.
  */
 
 export function playerMap(state: GameState): Map<number, Player> {
@@ -18,7 +20,7 @@ export function playerMap(state: GameState): Map<number, Player> {
 }
 
 export function getPlayer(state: GameState, id: number): Player | undefined {
-  return state.players.find((p) => p.id === id);
+  return playerById(state, id);
 }
 
 export function getTeam(state: GameState, id: number): Team {
@@ -28,7 +30,7 @@ export function getTeam(state: GameState, id: number): Team {
 }
 
 export function teamRoster(state: GameState, teamId: number): Player[] {
-  return state.players.filter((p) => p.teamId === teamId && !p.retired && !p.prospect);
+  return teamPool(state, teamId).filter((p) => p.teamId === teamId && !p.retired && !p.prospect);
 }
 
 /** Missing `status` is active — old saves and new signings. */
@@ -38,7 +40,7 @@ export function isActiveRoster(p: Player): boolean {
 
 export function rosterCount(state: GameState, teamId: number): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p)) n++;
   }
   return n;
@@ -46,7 +48,7 @@ export function rosterCount(state: GameState, teamId: number): number {
 
 export function irCount(state: GameState, teamId: number): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && !p.retired && !p.prospect && p.status === "ir") n++;
   }
   return n;
@@ -54,7 +56,7 @@ export function irCount(state: GameState, teamId: number): number {
 
 export function practiceSquadCount(state: GameState, teamId: number): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && !p.retired && !p.prospect && p.status === "ps") n++;
   }
   return n;
@@ -66,7 +68,7 @@ export function isOnWaivers(state: GameState, playerId: number): boolean {
 }
 
 export function freeAgents(state: GameState): Player[] {
-  return state.players.filter(
+  return teamPool(state, null).filter(
     (p) => p.teamId === null && !p.retired && !p.prospect && !isOnWaivers(state, p.id)
   );
 }
@@ -77,7 +79,7 @@ export function draftClass(state: GameState, season: number): Player[] {
 
 export function positionCount(state: GameState, teamId: number, pos: Position): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && p.pos === pos && !p.retired && !p.prospect && isActiveRoster(p)) n++;
   }
   return n;
@@ -249,15 +251,46 @@ export interface CapSummary {
   carryover: number;
 }
 
-export function teamCap(state: GameState, teamId: number): CapSummary {
+/**
+ * The NFL's top-51 rule. From the start of the league year until the season
+ * starts, a club's cap number counts only its 51 largest cap hits, plus all
+ * dead money (2020 CBA Article 13; `docs/nfl-reference.md` §4). Here that
+ * is free agency through the cutdown: `offseason-fa`, `offseason-draft` and
+ * camp (`offseason-final`). The franchise-tag window prices the coming
+ * league year on its own meter (`tagWindowCap`) and keeps the full count.
+ */
+export const TOP_51 = 51;
+
+export function top51Applies(phase: Phase): boolean {
+  return phase === "offseason-fa" || phase === "offseason-draft" || phase === "offseason-final";
+}
+
+/** Sum of the `TOP_51` largest of `hits`. Sorts `hits` in place. */
+export function top51Sum(hits: number[]): number {
+  hits.sort((a, b) => b - a);
+  let sum = 0;
+  for (let i = 0; i < Math.min(TOP_51, hits.length); i++) sum += hits[i];
+  return sum;
+}
+
+/**
+ * The club's cap sheet. In the top-51 phases (`top51Applies`) `committed`
+ * counts the 51 largest player hits; `fullCount` reads every hit regardless
+ * (carryover capture, and the cutdown's check before the season).
+ */
+export function teamCap(state: GameState, teamId: number, fullCount = false): CapSummary {
   const cap = salaryCap(state.season, startSeason(state));
   let committed = 0;
   let players = 0;
-  for (const p of state.players) {
+  const top51: number[] | null = !fullCount && top51Applies(state.phase) ? [] : null;
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId !== teamId || p.retired || p.prospect) continue;
-    committed += capHit(p.contract);
+    const hit = capHit(p.contract);
+    committed += hit;
+    top51?.push(hit);
     players++;
   }
+  if (top51 && top51.length > TOP_51) committed = top51Sum(top51);
   const dead = state.teams[teamId]?.deadCap ?? 0;
   const paidOut = state.teams[teamId]?.salaryPaidOut ?? 0;
   const carryover = state.teams[teamId]?.capCarryover ?? 0;
@@ -276,15 +309,16 @@ export function teamCap(state: GameState, teamId: number): CapSummary {
  * Most unused room a club may bank, as a share of the cap the snapshot
  * is taken against.
  *
- * The CBA carries unused room in full (`docs/nfl-reference.md` §4).
- * Observed rolls are a small share of the cap. Over The Cap's 2025
- * carryover list (2024 unused room): max $50,096,964 (49ers), 19.6% of
- * the $255.4M 2024 cap; median $6,348,893 (2.5%). A ceiling at 20%
- * keeps every one of those rolls. A yearly haircut would cut the
- * ordinary median, which the league does not do. Proposed; pending
- * Matt's sign-off.
+ * The CBA carries unused room in full (`docs/nfl-reference.md` §4), and
+ * the largest real roll on Over The Cap's 2025 list is $50,096,964 (49ers),
+ * 19.6% of the $255.4M 2024 cap. This sat at 20% to keep that roll. But the
+ * median there is $6,348,893 (2.5%), and here every CPU club banked about
+ * 8% of the cap a year and held it: the average carry was $57M by the
+ * fourth season, at the ceiling, and the cap bound almost nobody.
+ * At 8% the carry is one ordinary year of unused room, not three.
+ * Matt SIGNED 2026-11-14: "do A at 8%", "ship the 8% ceiling".
  */
-export const CAP_CARRYOVER_MAX_SHARE = 0.20;
+export const CAP_CARRYOVER_MAX_SHARE = 0.08;
 
 /** Bank unused room, floored at 0 and capped at `CAP_CARRYOVER_MAX_SHARE` of `cap`. */
 export function capCarryoverBank(unused: number, cap: number): number {
@@ -292,9 +326,13 @@ export function capCarryoverBank(unused: number, cap: number): number {
   return Math.max(0, Math.min(Math.round(unused), limit));
 }
 
-/** Unused room this league year, floored at 0. Includes unused prior carryover. */
+/**
+ * Unused room this league year, floored at 0. Includes unused prior carryover.
+ * Every hit counts: carryover is captured at the cutdown, while the top-51
+ * meter is still on, and must not bank room the 53 will need.
+ */
 export function unusedCapSpace(state: GameState, teamId: number): number {
-  return Math.max(0, Math.round(teamCap(state, teamId).space));
+  return Math.max(0, Math.round(teamCap(state, teamId, true).space));
 }
 
 /** Snapshot leftover space per club, banked at the carryover ceiling. */
@@ -428,11 +466,20 @@ export function rosterIssues(state: GameState, teamId: number): RosterIssue[] {
       detail: `Release ${n - hold} player${n - hold === 1 ? "" : "s"}.`,
     });
   } else if (n < ROSTER_LIMIT) {
-    issues.push({
-      kind: "underLimit",
-      message: `Roster under the limit: ${n}/${hold}`,
-      detail: `Sign ${ROSTER_LIMIT - n} more player${ROSTER_LIMIT - n === 1 ? "" : "s"}.`,
-    });
+    const need = `${ROSTER_LIMIT - n} more player${ROSTER_LIMIT - n === 1 ? "" : "s"}`;
+    // Camp holds up to 90 but the season needs 53: name both limits rather
+    // than "45/90 · Sign 8 more", which read as eight short of ninety.
+    issues.push(hold === ROSTER_LIMIT
+      ? {
+        kind: "underLimit",
+        message: `Roster under the limit: ${n}/${hold}`,
+        detail: `Sign ${need}.`,
+      }
+      : {
+        kind: "underLimit",
+        message: `Camp roster ${n}/${hold}: ${ROSTER_LIMIT - n} short of the ${ROSTER_LIMIT}-man season roster`,
+        detail: `Sign ${need} to reach ${ROSTER_LIMIT} for the season. Camp itself holds up to ${hold}.`,
+      });
   }
 
   const cap = teamCap(state, teamId);

@@ -17,6 +17,7 @@ import { recordSeasonHistory } from "../core/offseason/progression";
 import { advance } from "../core/season/engine";
 import { divisionPlaceLabel, divisionRankLabel, divisionStandings } from "../core/season/standings";
 import { winPct } from "../core/select";
+import { divisionName } from "../core/names";
 import { presentFranchiseHistory } from "../core/hallOfFame";
 import { defaultSettings, type Game, type GameState, type TeamRecord } from "../core/types";
 import { presentSeasonReview } from "./seasonReview";
@@ -88,8 +89,8 @@ function withoutPlace(records: TeamRecord[]): TeamRecord[] {
   const bos = teamId(st, "BOS");
   const bkn = teamId(st, "BKN");
   const live = divisionRankLabel(st, bos, st.season);
-  assert.equal(live, "1st in AFC East");
-  assert.equal(divisionRankLabel(st, bkn, st.season), "2nd in AFC East");
+  assert.equal(live, "1st in Frontier East");
+  assert.equal(divisionRankLabel(st, bkn, st.season), "2nd in Frontier East");
 
   const history = recordSeasonHistory(st);
   st.history.push(history);
@@ -112,7 +113,7 @@ function withoutPlace(records: TeamRecord[]): TeamRecord[] {
 
   st.games = [];
   const flipped = divisionRankLabel(st, bos, st.season);
-  assert.equal(flipped, "1st in AFC East", "the stamp survives the games being dropped");
+  assert.equal(flipped, "1st in Frontier East", "the stamp survives the games being dropped");
   const bare = withoutPlace(history.standings);
   const recomputed = divisionStandings(
     { ...st, history: [{ ...history, standings: bare }] },
@@ -122,7 +123,7 @@ function withoutPlace(records: TeamRecord[]): TeamRecord[] {
   assert.equal(recomputed[0].teamId, bkn, "without the stamp, division record puts Brooklyn first");
   assert.notEqual(
     divisionPlaceLabel(1, "AFC East"),
-    `${place(recomputed.findIndex((r) => r.teamId === bos) + 1)} in AFC East`,
+    `${place(recomputed.findIndex((r) => r.teamId === bos) + 1)} in Frontier East`,
   );
 
   assert.equal(presentFranchiseHistory(st).years.find((y) => y.season === st.season)?.finish, live);
@@ -132,9 +133,9 @@ function withoutPlace(records: TeamRecord[]): TeamRecord[] {
   for (const row of legacy.history[0].standings) delete row.divisionPlace;
   assert.equal(
     presentFranchiseHistory(legacy).years.find((y) => y.season === st.season)?.finish,
-    "2nd in AFC East",
+    "2nd in Frontier East",
   );
-  assert.equal(presentSeasonReview(legacy).userFinish, "2nd in AFC East");
+  assert.equal(presentSeasonReview(legacy).userFinish, "2nd in Frontier East");
 }
 
 // A season where some club's official place is not the one point
@@ -142,26 +143,35 @@ function withoutPlace(records: TeamRecord[]): TeamRecord[] {
 // sim rule changes (seed 42's user club, then seed 49's, each lasted one
 // change), so the seat is moved onto whichever club has the case after the
 // season is played. The chair is an id; nothing below reads owner state.
-const st = newGame({ seed: 42 });
-st.settings = defaultSettings();
-st.settings.firingEnabled = false;
-st.settings.pauseOnStartingQb = false;
-advance(st);
-runSimTo(st, "champion");
-assert.equal(st.phase, "offseason-recap");
-
-const season = st.season;
-const seat = st.teams.find((t) => {
-  st.userTeamId = t.id;
-  const place = divisionStandings(st, t.division, season).findIndex((r) => r.teamId === t.id) + 1;
-  return pointDiffRank(st, t.division, season) !== place;
-});
-assert.ok(seat, "seed 42's first season has a club point differential misplaces");
+// One seed lasted one change each time, so the season is taken from the
+// first of a few seeds that has the case.
+function seasonWithCase() {
+  for (const seed of [42, 49, 7, 11, 23, 101]) {
+    const st = newGame({ seed });
+    st.settings = defaultSettings();
+    st.settings.firingEnabled = false;
+    st.settings.pauseOnStartingQb = false;
+    advance(st);
+    runSimTo(st, "champion");
+    assert.equal(st.phase, "offseason-recap");
+    const season = st.season;
+    const seat = st.teams.find((t) => {
+      st.userTeamId = t.id;
+      const place = divisionStandings(st, t.division, season).findIndex((r) => r.teamId === t.id) + 1;
+      return pointDiffRank(st, t.division, season) !== place;
+    });
+    if (seat) return { st, season, seat };
+  }
+  return null;
+}
+const found = seasonWithCase();
+assert.ok(found, "one of the seeds has a first season where point differential misplaces a club");
+const { st, season, seat } = found;
 st.userTeamId = seat.id;
 const team = st.teams[st.userTeamId];
 const official = divisionStandings(st, team.division, season);
 const officialRank = official.findIndex((r) => r.teamId === team.id) + 1;
-const label = `${place(officialRank)} in ${team.division}`;
+const label = `${place(officialRank)} in ${divisionName(team.division)}`;
 assert.equal(divisionRankLabel(st, team.id, season), label);
 assert.notEqual(
   pointDiffRank(st, team.division, season),

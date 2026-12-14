@@ -225,6 +225,11 @@ function parseRetirements(state: GameState, season: number): RetirementRow[] {
   return rows;
 }
 
+/** Role context next to production: games, starts and snaps change the comparison. */
+export function usageLine(l: SeasonStatLine): string {
+  return `${l.games} GP · ${l.gamesStarted} GS · ${l.snaps} snaps`;
+}
+
 function deriveDevelopment(state: GameState, season: number, userTeamId: number): DevelopmentRow[] {
   const rows: DevelopmentRow[] = [];
   for (const p of state.players) {
@@ -241,8 +246,8 @@ function deriveDevelopment(state: GameState, season: number, userTeamId: number)
       player: p,
       teamId: now.teamId ?? p.teamId,
       delta,
-      thisLine: summarizeLine(now),
-      priorLine: summarizeLine(prior),
+      thisLine: `${usageLine(now)} · ${summarizeLine(now)}`,
+      priorLine: `${usageLine(prior)} · ${summarizeLine(prior)}`,
     });
   }
   rows.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));

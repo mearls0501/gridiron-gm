@@ -147,6 +147,14 @@ ok("CPU enforceCap sort is unchanged");
   atCutdownDoor(st);
   const { stars } = plantOverCap(st, uid);
   const deals = new Map(stars.map((p) => [p.id, dealSnapshot(p)]));
+  // Keep this fixture about surplus worth. A spare kicker or punter on the
+  // user's seat is shed first at the delegated cutdown (rosterCap.test.ts).
+  for (const pos of ["K", "P"] as const) {
+    st.players
+      .filter((p) => p.teamId === uid && p.pos === pos && !p.retired && !p.prospect && !p.status)
+      .slice(1)
+      .forEach((p) => { p.pos = "WR"; });
+  }
   const fas = st.players.filter((p) => p.teamId === null && !p.retired && !p.prospect);
   const extras: Player[] = [];
   const r = new Rng(3);
@@ -183,8 +191,9 @@ ok("user 53-man trim still cuts lowest worth and leaves the deals");
   const over = { kind: "overCap" as const, message: "Over the salary cap by $12.50M" };
   const under = { kind: "underLimit" as const, message: "Roster under the limit: 50/53" };
   const heavy = { kind: "overLimit" as const, message: "Roster over the limit: 91/90" };
-  assert.equal(hubAdvanceBlock("offseason-final", [over]), over.message);
-  assert.equal(hubAdvanceBlock("preseason", [over]), over.message);
+  const overLine = `${over.message}. Release or restructure on /finances.`;
+  assert.equal(hubAdvanceBlock("offseason-final", [over]), overLine, "the cutdown block names the overage and /finances");
+  assert.equal(hubAdvanceBlock("preseason", [over]), overLine);
   assert.equal(hubAdvanceBlock("offseason-final", [under]), null);
   assert.equal(hubAdvanceBlock("preseason", [under]), "Fix your roster before the season starts.");
   assert.equal(hubAdvanceBlock("offseason-final", [heavy]), "Fix your roster before the season starts.");
@@ -192,10 +201,22 @@ ok("user 53-man trim still cuts lowest worth and leaves the deals");
   assert.equal(hubAdvanceBlock("offseason-fa", [over]), null);
   assert.equal(hubAdvanceBlock("offseason-final", []), null);
 
-  const still = autoFixComplianceToast(-12_500_000);
+  // Regular season, 53 active: only the cap decides.
+  const st = newGame({ seed: 3 });
+  st.phase = "regular";
+  st.week = 2;
+  const uid = st.userTeamId;
+  while (rosterCount(st, uid) > ROSTER_LIMIT) {
+    const extra = rostered(st, uid).find((p) => p.status !== "ir" && p.status !== "ps")!;
+    extra.teamId = null;
+  }
+  const room = teamCap(st, uid).space;
+  st.teams[uid].deadCap = (st.teams[uid].deadCap ?? 0) + room + 12_500_000;
+  const still = autoFixComplianceToast(st);
   assert.match(still, /Still over the salary cap by \$12\.5M/);
   assert.match(still, /\/finances/);
-  assert.equal(autoFixComplianceToast(1_000), "Roster and cap brought back into compliance");
+  st.teams[uid].deadCap -= 12_501_000;
+  assert.equal(autoFixComplianceToast(st), "Roster and cap brought back into compliance");
 }
 ok("Start the Season block names the overage; Auto-fix does not claim a book it left over");
 

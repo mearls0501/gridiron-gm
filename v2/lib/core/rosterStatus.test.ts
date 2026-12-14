@@ -25,7 +25,7 @@ import {
 import { rosterCapView } from "../view/rosterCap";
 import { injuredStarterDetail } from "./season/briefing";
 import {
-  activateFromIr, autoActivateFromIr, autoDesignateIr, canDesignateIr, designateIr,
+  activateFromIr, autoActivateFromIr, autoDesignateIr, canDesignateIr, designateIr, irActivationBlock,
   elevateFromPs, foldPracticeSquad, placeOnPs, resetSeasonRosterFlags, tickIrGames,
 } from "./rosterStatus";
 
@@ -219,30 +219,46 @@ function starterIds(st: ReturnType<typeof newGame>, teamId: number): number[] {
 }
 
 // Cutdown extras hit waivers first; unclaimed stash to PS (up to 16).
-{
+// A CPU club: the user's released extras are never stashed (playtest 3 m2,
+// below).
+for (const who of ["cpu", "user"] as const) {
   const st = newGame({ seed: 11 });
   st.phase = "offseason-final";
+  const club = who === "user" ? st.userTeamId : st.teams.find((t) => t.id !== st.userTeamId)!.id;
   const fas = st.players.filter((p) => p.teamId === null && !p.retired && !p.prospect);
   const rng = new Rng(st.rngState);
+  const n0 = rosterCount(st, club);
+  const ps0 = practiceSquadCount(st, club);
   for (let i = 0; i < 7; i++) {
-    fas[i].teamId = st.userTeamId;
+    fas[i].teamId = club;
     fas[i].pos = "WR";
     fas[i].ovr = 20;
     fas[i].pot = 20;
     fas[i].age = 29;
     fas[i].draftedRound = null;
+    // Young enough for the squad's standard tier (2 or fewer accrued
+    // seasons); seven veterans would overrun the 6 veteran slots.
+    fas[i].yearsPro = 1;
+    fas[i].stats = [];
     fas[i].contract = makeContract(rng, LEAGUE_MINIMUM, 1, st.season, 0);
   }
-  assert.equal(rosterCount(st, st.userTeamId), 60);
-  reconcileRoster(st, st.userTeamId, rng, ROSTER_LIMIT, true);
-  assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT);
-  assert.equal(practiceSquadCount(st, st.userTeamId), 0, "cutdown extras wait on waivers");
-  assert.equal((st.waivers ?? []).length, 7);
-  for (const w of st.waivers ?? []) {
-    assert.equal(isOnWaivers(st, w.playerId), true);
-  }
+  assert.equal(rosterCount(st, club), n0 + 7);
+  reconcileRoster(st, club, rng, ROSTER_LIMIT, true);
+  assert.equal(rosterCount(st, club), ROSTER_LIMIT);
+  assert.equal(practiceSquadCount(st, club), ps0, "cutdown extras wait on waivers");
+  const waived = (st.waivers ?? []).filter((w) => w.originalTeamId === club).map((w) => w.playerId);
+  assert.equal(waived.length, n0 + 7 - ROSTER_LIMIT);
+  for (const id of waived) assert.equal(isOnWaivers(st, id), true);
   resolveWaivers(st);
-  assert.equal(practiceSquadCount(st, st.userTeamId), 7);
+  if (who === "cpu") {
+    assert.equal(practiceSquadCount(st, club), ps0 + waived.length);
+  } else {
+    assert.equal(practiceSquadCount(st, club), ps0, "the user's released extras are not stashed on his PS");
+    for (const id of waived) {
+      const p = st.players.find((x) => x.id === id)!;
+      assert.notEqual(p.teamId, club, "a released extra is claimed elsewhere or a free agent");
+    }
+  }
   st.rngState = rng.state;
 }
 
@@ -272,8 +288,11 @@ function starterIds(st: ReturnType<typeof newGame>, teamId: number): number[] {
   campDonor.pos = "QB";
   campDonor.ovr = 90;
   const campRng = new Rng(camp.rngState);
-  reconcileRoster(camp, cpuId, campRng);
-  assert.ok(positionCount(camp, cpuId, "QB") >= 4, "camp reconcile is not the 53 cutdown");
+  // The fill, not `reconcileRoster`: camp fill signs past the cap, and the
+  // cap release that follows now takes minimum deals first, quarterbacks
+  // among them. The cutdown flag lives in the fill.
+  fillRoster(camp, cpuId, campRng);
+  assert.ok(positionCount(camp, cpuId, "QB") >= 4, "camp fill is not the 53 cutdown");
 
   const season = newGame({ seed: 21 });
   season.phase = "regular";
@@ -338,13 +357,20 @@ function starterIds(st: ReturnType<typeof newGame>, teamId: number): number[] {
   const st = newGame({ seed: 1 });
   enterDraft(st);
   simEntireDraft(st);
+  const userBefore = rosterCount(st, st.userTeamId);
   const rng = new Rng(st.rngState);
   enterCampAfterDraft(st, rng);
   st.rngState = rng.state;
 
+  // Camp fill is CPU-only (playtest 2026-12-06 M1): the user's camp is theirs.
   const userN = rosterCount(st, st.userTeamId);
-  assert.ok(userN > 60, `user camp roster ${userN} should sit well above 53 toward 90`);
-  assert.ok(userN <= CAMP_ROSTER_LIMIT);
+  assert.equal(userN, userBefore, "camp fill does not sign for the user");
+  for (const t of st.teams) {
+    if (t.id === st.userTeamId) continue;
+    const n = rosterCount(st, t.id);
+    assert.ok(n > 60, `${t.abbr} camp roster ${n} should sit well above 53 toward 90`);
+    assert.ok(n <= CAMP_ROSTER_LIMIT);
+  }
   assert.equal(rosterIssues(st, st.userTeamId).filter((i) => i.kind === "overLimit").length, 0);
 
   finalizeOffseason(st);
@@ -513,10 +539,62 @@ console.log("irps: ok");
   starters[0].injuryWeeks = IR_MIN_GAMES - 1;
   starters[1].injuryWeeks = IR_MIN_GAMES;
   const short = injuredStarterDetail([starters[0]]);
-  assert.match(short, /promote the backup or eat the snaps/);
+  assert.match(short, /skipped automatically/);
+  assert.doesNotMatch(short, /eat the snaps/);
   assert.doesNotMatch(short, /IR/);
   const long = injuredStarterDetail([starters[1]]);
-  assert.match(long, /Designate IR/);
+  assert.match(long, /Review IR eligibility/);
   assert.match(long, new RegExp(`${IR_MIN_GAMES}`));
   console.log("ok    injured starter — IR when the absence is long enough");
+}
+
+// A healed stint from a prior league year returns in the offseason or the
+// next preseason without the 4-game minimum or a new-season designation.
+// A stint placed this preseason, and every in-season stint, keeps both rules.
+{
+  const st = newGame({ seed: 161026 });
+  assert.equal(st.phase, "preseason");
+  const p = clubPlayers(st, st.userTeamId)[0];
+  p.status = "ir";
+  p.injuryWeeks = 0;
+  p.irGames = 0;
+  p.irSeason = st.season - 1;
+  st.teams[st.userTeamId].irReturnsUsed = IR_RETURN_DESIGNATIONS;
+  assert.equal(irActivationBlock(st, p), null);
+  assert.equal(activateFromIr(st, p.id).ok, true);
+  assert.equal(st.teams[st.userTeamId].irReturnsUsed, IR_RETURN_DESIGNATIONS, "offseason return spends no designation");
+  assert.equal(p.irSeason, undefined, "activation clears the stint year");
+
+  p.status = "ir";
+  p.irSeason = st.season - 1;
+  p.injuryWeeks = 2;
+  assert.match(irActivationBlock(st, p)!, /Still injured/);
+  p.injuryWeeks = 0;
+  const replacement = cheapestFa(st);
+  replacement.teamId = st.userTeamId;
+  assert.match(irActivationBlock(st, p)!, /No open 53-man roster slot/);
+  assert.equal(activateFromIr(st, p.id).ok, false);
+  replacement.teamId = null;
+
+  st.phase = "regular";
+  assert.match(irActivationBlock(st, p)!, new RegExp(`${IR_MIN_GAMES} games`));
+  st.phase = "offseason-final";
+  assert.equal(irActivationBlock(st, p), null);
+
+  // Placed this preseason: in-season rules.
+  st.phase = "preseason";
+  p.irSeason = st.season;
+  assert.match(irActivationBlock(st, p)!, new RegExp(`${IR_MIN_GAMES} games`));
+
+  // Legacy save: no stint year on the player.
+  const legacy = JSON.parse(JSON.stringify(st)) as typeof st;
+  delete legacy.players.find((x) => x.id === p.id)!.irSeason;
+  assert.equal(activateFromIr(legacy, p.id).ok, true);
+
+  // designateIr stamps the year.
+  const q = clubPlayers(st, st.userTeamId).find((x) => isActiveRoster(x) && x.id !== p.id)!;
+  q.injuryWeeks = IR_MIN_GAMES + 2;
+  assert.equal(designateIr(st, q.id).ok, true);
+  assert.equal(q.irSeason, st.season);
+  console.log("ok    IR — prior-year stint returns in the offseason without a designation");
 }

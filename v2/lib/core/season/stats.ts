@@ -20,7 +20,7 @@ const STAT_KEYS = [
   "passAtt", "passCmp", "passYds", "passTd", "passInt", "sacked", "sackYds",
   "rushAtt", "rushYds", "rushTd", "fumbles", "fumblesLost",
   "targets", "rec", "recYds", "recTd",
-  "tackles", "tfl", "sacks", "ints", "intYds", "passDef", "ff", "fr", "defTd", "safeties",
+  "tackles", "tfl", "sacks", "ints", "intYds", "passDef", "ff", "fr", "defTd", "safeties", "blk",
   "fgm", "fga", "xpm", "xpa",
   "punts", "puntYds", "puntsInside20",
   "kr", "krYds", "krTd", "pr", "prYds", "prTd",
@@ -286,7 +286,8 @@ export function prAverage(l: SeasonStatLine): number {
 
 /** "MM:SS" from a seconds count, for time of possession. */
 export function clockString(seconds: number): string {
-  const m = Math.floor(Math.max(0, seconds) / 60);
-  const s = Math.round(Math.max(0, seconds) % 60);
+  const total = Math.round(Math.max(0, seconds));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
 }

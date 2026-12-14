@@ -1,16 +1,19 @@
 "use client";
 
+import type { ColumnPriority } from "@/lib/view/tableColumns";
 import { Fragment, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useGame } from "@/lib/store/game";
-import { Conference, TeamRecord } from "@/lib/core/types";
+import { TeamRecord } from "@/lib/core/types";
 import { recordString, winPct } from "@/lib/core/select";
 import {
   divisionStandings, conferenceStandings, leagueStandings, computeSeeds,
   seasonHasResults,
 } from "@/lib/core/season/standings";
-import { DIVISIONS } from "@/lib/core/names";
+import { CONFERENCES, DIVISIONS, conferenceName, divisionName } from "@/lib/core/names";
 import { Card, Cell, Pill, Row, Table, Tabs, TeamMark, cx } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
+import { standingsCaption } from "@/lib/view/leagueYear";
 
 /**
  * Standings by division, conference (with the seven-seed playoff cut) and the
@@ -28,9 +31,11 @@ function pct(r: TeamRecord): string {
   return winPct(r).toFixed(3).replace(/^0/, "");
 }
 
+/** One set of column floors for all eight division tables, so the columns line up card to card. */
+const DIVISION_WIDTHS = ["100%", "2.5rem", "2.5rem", "2.5rem", "3.5rem", "3.25rem", "3.25rem", "3.5rem", "4.25rem", "4.25rem"];
+
 function diff(r: TeamRecord): string {
-  const d = r.pf - r.pa;
-  return d > 0 ? `+${d}` : `${d}`;
+  return fmtSigned(r.pf - r.pa);
 }
 
 function subRecord(w: number, l: number, t: number): string {
@@ -73,6 +78,8 @@ function StandingsBody() {
   const fullHead = [
     L("Team"), "W", "L", "T", "PCT", "PF", "PA", "DIFF", "DIV", "CONF",
   ];
+  // Phone: name, W, L, PCT and the differential; the rest from 640px.
+  const fullCols: ColumnPriority[] = ["key", "key", "key", "sm", "key", "sm", "sm", "key", "sm", "sm"];
 
   function teamCell(teamId: number, prefix?: string) {
     const t = state!.teams[teamId];
@@ -83,7 +90,7 @@ function StandingsBody() {
         )}
         <TeamMark team={t} size={20} />
         <span className="truncate">
-          {t.city} {t.name}
+          <span className="max-sm:hidden">{t.city} </span>{t.name}
         </span>
         {teamId === userId && <Pill tone="accent">You</Pill>}
       </span>
@@ -116,8 +123,8 @@ function StandingsBody() {
           <h1 className="text-lg font-semibold">Standings</h1>
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {archived
-              ? `${viewingSeason} · final`
-              : `${state.season} · through week ${state.week}`}
+              ? `${viewingSeason} season · final`
+              : standingsCaption(state)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -153,8 +160,8 @@ function StandingsBody() {
       {tab === "division" && (
         <div className="grid gap-4 lg:grid-cols-2">
           {DIVISIONS.map((d) => (
-            <Card key={d} title={d} padded={false}>
-              <Table head={fullHead}>
+            <Card key={d} title={divisionName(d)} padded={false}>
+              <Table head={fullHead} cols={fullCols} widths={DIVISION_WIDTHS}>
                 {divisionStandings(state, d, viewingSeason).map((r) => fullRow(r))}
               </Table>
             </Card>
@@ -164,11 +171,11 @@ function StandingsBody() {
 
       {tab === "conference" && (
         <div className="grid gap-4 xl:grid-cols-2">
-          {(["AFC", "NFC"] as Conference[]).map((conf) => {
+          {CONFERENCES.map((conf) => {
             const rows = conferenceStandings(state, conf, viewingSeason);
             return (
-              <Card key={conf} title={conf} subtitle="Top seven seeds make the playoffs" padded={false}>
-                <Table head={[L("Team"), "Rec", "PCT", "PF", "PA", "DIFF", "CONF"]}>
+              <Card key={conf} title={conferenceName(conf)} subtitle="Top seven seeds make the playoffs" padded={false}>
+                <Table head={[L("Team"), "Rec", "PCT", "PF", "PA", "DIFF", "CONF"]} cols={["key", "key", "key", "sm", "sm", "key", "sm"]} widths={["100%", "4.5rem", "3.5rem", "3.25rem", "3.25rem", "3.5rem", "4.25rem"]}>
                   {rows.map((r, i) => {
                     const node = (
                       <Row key={r.teamId} highlight={r.teamId === userId}>
@@ -221,6 +228,7 @@ function StandingsBody() {
                 ? [L("Team"), "Seed", "W", "L", "T", "PCT", "PF", "PA", "DIFF", "DIV", "CONF"]
                 : [L("Team"), "W", "L", "T", "PCT", "PF", "PA", "DIFF", "DIV", "CONF"]
             }
+            cols={showSeeds ? ["key", "key", ...fullCols.slice(1)] : fullCols}
           >
             {leagueStandings(state, viewingSeason).map((r, i) => {
               const seed = seeds.get(r.teamId);

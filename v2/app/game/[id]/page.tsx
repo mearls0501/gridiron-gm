@@ -1,5 +1,6 @@
 "use client";
 
+import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ReactNode, useRef, useState } from "react";
@@ -17,9 +18,10 @@ import {
   Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Stat, Table, Tabs, TeamMark, cx,
 } from "@/components/ui";
 import {
-  clockLabel, downDistance, driveBar, drivePlays, driveResultLabel, driveResultTone,
+  clockLabel, downDistance, driveBar, drivePlays, driveResultLabelFor, driveResultTone,
   formatVisiblePlay, quarterLabel, spotLabel, visiblePlays,
 } from "@/lib/view/playByPlay";
+import { fmtInt, fmtSigned } from "@/lib/view/format";
 
 /**
  * Full box score for a single game.
@@ -81,10 +83,19 @@ function asLine(gs: PlayerGameStat): SeasonStatLine {
 interface Group {
   key: string;
   label: string;
-  head: string[];
+  head: ReactNode[];
   qualifies: (s: PlayerGameStat) => boolean;
   rank: (s: PlayerGameStat) => number;
   cells: (s: PlayerGameStat) => ReactNode;
+}
+
+/** Header gloss for an abbreviation. `blk` is field goals and extra points only. */
+function HeaderTip({ label, tip }: { label: string; tip: string }) {
+  return (
+    <abbr title={tip} className="no-underline cursor-help">
+      {label}
+    </abbr>
+  );
 }
 
 const GROUPS: Group[] = [
@@ -97,7 +108,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell>{s.passCmp}/{s.passAtt}</Cell>
-        <Cell className="font-semibold">{s.passYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.passYds)}</Cell>
         <Cell>{s.passTd}</Cell>
         <Cell>{s.passInt}</Cell>
         <Cell>{s.passLong > 0 ? s.passLong : "—"}</Cell>
@@ -115,7 +126,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell>{s.rushAtt}</Cell>
-        <Cell className="font-semibold">{s.rushYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.rushYds)}</Cell>
         <Cell>{ypc(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.rushTd}</Cell>
         <Cell>{s.rushLong > 0 ? s.rushLong : "—"}</Cell>
@@ -133,7 +144,7 @@ const GROUPS: Group[] = [
       <>
         <Cell>{s.targets}</Cell>
         <Cell>{s.rec}</Cell>
-        <Cell className="font-semibold">{s.recYds}</Cell>
+        <Cell className="font-semibold">{fmtInt(s.recYds)}</Cell>
         <Cell>{ypr(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.recTd}</Cell>
         <Cell>{s.recLong > 0 ? s.recLong : "—"}</Cell>
@@ -143,10 +154,14 @@ const GROUPS: Group[] = [
   {
     key: "defense",
     label: "Defense",
-    head: ["Tkl", "TFL", "Sacks", "INT", "INT Yds", "PD", "FF", "FR", "TD"],
+    head: [
+      "Tkl", "TFL", "Sacks", "INT", "INT Yds", "PD", "FF", "FR",
+      <HeaderTip key="blk" label="Blk" tip="Blocked kicks (FG, PAT)" />,
+      "TD",
+    ],
     qualifies: (s) =>
       s.tackles > 0 || s.sacks > 0 || s.ints > 0 || s.tfl > 0 ||
-      s.passDef > 0 || s.ff > 0 || s.fr > 0 || s.defTd > 0,
+      s.passDef > 0 || s.ff > 0 || s.fr > 0 || s.defTd > 0 || s.blk > 0,
     rank: (s) => s.tackles + s.sacks * 3 + s.ints * 4 + s.defTd * 6,
     cells: (s) => (
       <>
@@ -158,6 +173,7 @@ const GROUPS: Group[] = [
         <Cell>{s.passDef}</Cell>
         <Cell>{s.ff}</Cell>
         <Cell>{s.fr}</Cell>
+        <Cell>{s.blk ?? 0}</Cell>
         <Cell>{s.defTd}</Cell>
       </>
     ),
@@ -186,7 +202,7 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell className="font-semibold">{s.punts}</Cell>
-        <Cell>{s.puntYds}</Cell>
+        <Cell>{fmtInt(s.puntYds)}</Cell>
         <Cell>{puntAverage(asLine(s)).toFixed(1)}</Cell>
         <Cell>{s.puntLong > 0 ? s.puntLong : "—"}</Cell>
         <Cell>{s.puntsInside20}</Cell>
@@ -205,12 +221,12 @@ const GROUPS: Group[] = [
     cells: (s) => (
       <>
         <Cell className="font-semibold">{s.kr}</Cell>
-        <Cell>{s.krYds}</Cell>
+        <Cell>{fmtInt(s.krYds)}</Cell>
         <Cell>{s.kr > 0 ? krAverage(asLine(s)).toFixed(1) : "—"}</Cell>
         <Cell>{s.krLong > 0 ? s.krLong : "—"}</Cell>
         <Cell>{s.krTd}</Cell>
         <Cell className="font-semibold">{s.pr}</Cell>
-        <Cell>{s.prYds}</Cell>
+        <Cell>{fmtInt(s.prYds)}</Cell>
         <Cell>{s.pr > 0 ? prAverage(asLine(s)).toFixed(1) : "—"}</Cell>
         <Cell>{s.prLong > 0 ? s.prLong : "—"}</Cell>
         <Cell>{s.prTd}</Cell>
@@ -310,7 +326,7 @@ export default function GamePage() {
             title="That game is not in this franchise."
             hint="Only the current season's games are kept in full. Older results live in the league history."
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to the schedule
               </Link>
             }
@@ -334,7 +350,7 @@ export default function GamePage() {
             title="This game has not been played yet."
             hint={`Scheduled for ${game.playoffRound ? roundLabel(game.playoffRound) : `week ${game.week}`}. Advance the season to play it.`}
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Back to the schedule
               </Link>
             }
@@ -367,6 +383,11 @@ export default function GamePage() {
   const periodLabels = Array.from({ length: periods }, (_, i) => quarterLabel(i + 1));
   const pbpLinked = !!box.plays?.length;
   const hasDrives = !!(box.drives?.length || box.plays?.length);
+  const driveSource = {
+    plays: box.plays,
+    scoringPlays: box.scoringPlays,
+    drives: box.drives,
+  };
   const shown: BoxView = !hasDrives && view === "drives" ? "summary" : view;
 
   function jumpToDrive(n: number) {
@@ -385,19 +406,56 @@ export default function GamePage() {
             className={cx(
               "text-sm truncate",
               won && "font-semibold",
-              t.id === userTeamId && "text-[var(--color-accent)]"
+              t.id === userTeamId && "text-[var(--color-info)]"
             )}
           >
             {t.city} {t.name}
           </div>
           <div className="text-xs text-[var(--color-faint)] uppercase tracking-wider">
-            {t.division}
+            {divisionName(t.division)}
           </div>
         </div>
         <div className={cx("text-2xl tnum ml-3", won ? "font-semibold" : "text-[var(--color-muted)]")}>
           {score}
         </div>
       </div>
+    );
+  }
+
+  function rowsFor(grp: Group, teamId: number) {
+    return box.players
+      .filter((s) => s.teamId === teamId && grp.qualifies(s))
+      .sort((a, b) => grp.rank(b) - grp.rank(a) || a.playerId - b.playerId);
+  }
+
+  function GroupTable({ grp, rows }: { grp: Group; rows: PlayerGameStat[] }) {
+    return (
+      <Table head={[L("Player"), ...grp.head]}>
+        {rows.map((s) => {
+          const p = players.get(s.playerId);
+          return (
+            <Row key={`${grp.key}-${s.playerId}`}>
+              <Cell align="left">
+                {p ? (
+                  <span className="flex items-center gap-2 min-w-0">
+                    <PosBadge pos={p.pos} />
+                    <PlayerLink p={p} className="min-w-0" />
+                    {s.started && <Pill tone="info" title="Started the game">Starter</Pill>}
+                    {s.twoPtAtt > 0 && (
+                      <Pill tone={s.twoPtMade > 0 ? "good" : "default"}>
+                        2PT {s.twoPtMade}/{s.twoPtAtt}
+                      </Pill>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-[var(--color-faint)]">Unknown player</span>
+                )}
+              </Cell>
+              {grp.cells(s)}
+            </Row>
+          );
+        })}
+      </Table>
     );
   }
 
@@ -410,10 +468,12 @@ export default function GamePage() {
         </Card>
       );
     }
-    const sections = GROUPS.map((grp) => ({
-      grp,
-      rows: rows.filter(grp.qualifies).sort((a, b) => grp.rank(b) - grp.rank(a) || a.playerId - b.playerId),
-    })).filter((s) => s.rows.length > 0);
+    // Returns carries a kick column and a punt column. Beside the other club
+    // that table is wider than the card, so PR Lng scrolls out of sight.
+    // It renders once, full width, under both clubs.
+    const sections = GROUPS.filter((grp) => grp.key !== "returns")
+      .map((grp) => ({ grp, rows: rowsFor(grp, t.id) }))
+      .filter((s) => s.rows.length > 0);
 
     return (
       <Card
@@ -435,32 +495,7 @@ export default function GamePage() {
               <div className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
                 {grp.label}
               </div>
-              <Table head={[L("Player"), ...grp.head]}>
-                {group.map((s) => {
-                  const p = players.get(s.playerId);
-                  return (
-                    <Row key={`${grp.key}-${s.playerId}`}>
-                      <Cell align="left">
-                        {p ? (
-                          <span className="flex items-center gap-2 min-w-0">
-                            <PosBadge pos={p.pos} />
-                            <PlayerLink p={p} className="min-w-0" />
-                            {s.started && <Pill>ST</Pill>}
-                            {s.twoPtAtt > 0 && (
-                              <Pill tone={s.twoPtMade > 0 ? "good" : "default"}>
-                                2PT {s.twoPtMade}/{s.twoPtAtt}
-                              </Pill>
-                            )}
-                          </span>
-                        ) : (
-                          <span className="text-[var(--color-faint)]">Unknown player</span>
-                        )}
-                      </Cell>
-                      {grp.cells(s)}
-                    </Row>
-                  );
-                })}
-              </Table>
+              <GroupTable grp={grp} rows={group} />
             </div>
           ))
         )}
@@ -491,6 +526,33 @@ export default function GamePage() {
     );
   }
 
+  function ReturnsBoard() {
+    const grp = GROUPS.find((g) => g.key === "returns");
+    if (!grp) return null;
+    const blocks = [away, home]
+      .map((t) => ({ t, rows: rowsFor(grp, t.id) }))
+      .filter((b) => b.rows.length > 0);
+    if (blocks.length === 0) return null;
+    return (
+      <Card title="Returns" subtitle="Kickoff and punt returns" padded={false}>
+        {blocks.map(({ t, rows }) => (
+          <div
+            key={t.id}
+            className="border-b border-[var(--color-line-soft)] last:border-0"
+            data-box-group="returns"
+          >
+            <div className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[var(--color-faint)] flex items-center gap-2">
+              <TeamMark team={t} size={16} />
+              <span className={cx(t.id === userTeamId && "text-[var(--color-info)]")}>{t.abbr}</span>
+              <span className="normal-case tracking-normal">{t.city} {t.name}</span>
+            </div>
+            <GroupTable grp={grp} rows={rows} />
+          </div>
+        ))}
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -501,7 +563,7 @@ export default function GamePage() {
             {game.playoffRound ? roundLabel(game.playoffRound) : `Week ${game.week}`} · Final
           </p>
         </div>
-        <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+        <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
           Full schedule
         </Link>
       </div>
@@ -584,7 +646,7 @@ export default function GamePage() {
       </div>
 
       <Card title="Team Stats" padded={false}>
-        <Table head={[L("Stat"), away.abbr, home.abbr]}>
+        <Table head={[L("Stat"), away.abbr, home.abbr]} widths={["100%", "7rem", "7rem"]} className="max-w-3xl">
           {COMPARISON.map((c) => {
             const diff = c.edge(box.away, box.home);
             return (
@@ -651,11 +713,12 @@ export default function GamePage() {
                 const t = state.teams[d.offenseId];
                 const bar = driveBar(d);
                 const tone = driveResultTone(d.result);
+                const tag = driveResultLabelFor(d, driveSource);
                 const selected = pbpLinked && selectedDrive === d.n;
                 const row = (
                   <>
                     <div className="flex items-center gap-2 text-sm">
-                      <span className={cx("text-xs tnum w-6", selected ? "text-[var(--color-accent)]" : "text-[var(--color-faint)]")}>
+                      <span className={cx("text-xs tnum w-6", selected ? "text-[var(--color-info)]" : "text-[var(--color-faint)]")}>
                         {d.n}
                       </span>
                       <TeamMark team={t} size={18} />
@@ -665,9 +728,9 @@ export default function GamePage() {
                       </span>
                       <span className="ml-auto flex items-center gap-2">
                         <span className="text-xs tnum text-[var(--color-muted)]">
-                          {d.plays} play{d.plays === 1 ? "" : "s"} · {d.yards > 0 ? "+" : ""}{d.yards}
+                          {d.plays} play{d.plays === 1 ? "" : "s"} · {fmtSigned(d.yards)}
                         </span>
-                        <Pill tone={tone}>{driveResultLabel(d.result)}</Pill>
+                        <Pill tone={tone}>{tag}</Pill>
                       </span>
                     </div>
                     <div className="mt-1.5 h-2 rounded-full bg-[var(--color-surface-3)] relative overflow-hidden">
@@ -705,7 +768,7 @@ export default function GamePage() {
                     )}
                     aria-current={selected ? "true" : undefined}
                     aria-controls={pbpDriveId(d.n)}
-                    aria-label={`Drive ${d.n}, ${t.abbr}, ${driveResultLabel(d.result)}, ${d.plays} plays. Show snaps in play by play`}
+                    aria-label={`Drive ${d.n}, ${t.abbr}, ${tag}, ${d.plays} plays. Show snaps in play by play`}
                     data-drive-n={d.n}
                     data-selected={selected ? "true" : "false"}
                     onClick={() => jumpToDrive(d.n)}
@@ -729,6 +792,7 @@ export default function GamePage() {
           <div
             ref={pbpScroller}
             className="divide-y divide-[var(--color-line-soft)] max-h-[32rem] xl:max-h-[calc(100vh-14rem)] overflow-y-auto"
+            tabIndex={0}
           >
             {(box.drives ?? []).length > 0
               ? (box.drives ?? []).map((d) => {
@@ -750,12 +814,12 @@ export default function GamePage() {
                         className={cx(
                           "px-3 py-1.5 text-[11px] uppercase tracking-wider flex items-center gap-2",
                           on
-                            ? "text-[var(--color-accent)] bg-[var(--color-accent-dim)] shadow-[inset_3px_0_0_var(--color-accent)]"
+                            ? "text-[var(--color-info)] bg-[var(--color-accent-dim)] shadow-[inset_3px_0_0_var(--color-accent)]"
                             : "text-[var(--color-faint)] bg-[var(--color-surface-2)]",
                         )}
                       >
                         <TeamMark team={t} size={16} />
-                        Drive {d.n} · {t.abbr} · {driveResultLabel(d.result)}
+                        Drive {d.n} · {t.abbr} · {driveResultLabelFor(d, driveSource)}
                       </div>
                       {snaps.map((row, i) => (
                         <div key={`${d.n}-${i}`}>
@@ -811,9 +875,12 @@ export default function GamePage() {
       )}
 
       {shown === "players" && (
-      <div className="grid gap-4 xl:grid-cols-2">
-        <TeamPlayerStats t={away} />
-        <TeamPlayerStats t={home} />
+      <div className="space-y-4">
+        <div className="grid gap-4 xl:grid-cols-2">
+          <TeamPlayerStats t={away} />
+          <TeamPlayerStats t={home} />
+        </div>
+        <ReturnsBoard />
       </div>
       )}
     </div>

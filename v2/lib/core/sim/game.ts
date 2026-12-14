@@ -12,6 +12,7 @@ import { isSat } from "../inactives";
 import { emergencyQuarterback } from "../emergencyQb";
 import { effectiveCoach, type SimOpts, type SnapInfo } from "../callSheet";
 import { coordinatorPlayYards, vacantStcFgDelta, vacantStcPuntDelta } from "../coaches";
+import { teamPool } from "../rosterIndex";
 
 /**
  * Drive-and-play simulation.
@@ -99,7 +100,7 @@ const blankPlayerStat = blankPlayerGameStat;
  * cares about, and pre-sorting here would change its tie-breaking.
  */
 function healthyRosterFor(state: GameState, team: Team): Player[] {
-  return state.players.filter(
+  return teamPool(state, team.id).filter(
     (p) => p.teamId === team.id && !p.retired && !p.prospect && p.injuryWeeks <= 0 &&
       p.status !== "ir" && p.status !== "ps" && !isSat(team, p.id)
   );
@@ -265,6 +266,142 @@ export function tackleCreditRate(kind: TackleCreditKind): number {
 export function creditsTackle(scoring: boolean, kind: TackleCreditKind, roll: number): boolean {
   if (scoring) return false;
   return roll < tackleCreditRate(kind);
+}
+
+/**
+ * Coverage tackle on a live, non-scoring kick or punt return. The stop goes to
+ * one man on the kicking club at the 2021–2024 REG own-tackle rate on such a
+ * return (nfl-reference.md §5.14). A touchback, a fair catch, a downed punt
+ * and a return touchdown credit nobody.
+ */
+export type CoverageKind = "kickoff" | "punt";
+
+export const COVERAGE_TACKLE_CREDIT: Record<CoverageKind, { credited: number; plays: number }> = {
+  kickoff: { credited: 2740, plays: 3585 },
+  punt: { credited: 2935, plays: 3656 },
+};
+
+export function coverageCreditRate(kind: CoverageKind): number {
+  const row = COVERAGE_TACKLE_CREDIT[kind];
+  return row.plays > 0 ? row.credited / row.plays : 0;
+}
+
+/** A return touchdown credits nothing. Any other live return credits when `roll` is under the traced rate. */
+export function creditsCoverage(scoring: boolean, kind: CoverageKind, roll: number): boolean {
+  if (scoring) return false;
+  return roll < coverageCreditRate(kind);
+}
+
+/**
+ * Kick events that relabel a play the engine already rolled.
+ *
+ * A blocked field goal is a flat share of the misses (`plays`). A blocked
+ * extra point is drawn only on a miss, at `(events / attempts) / missProb`,
+ * so the unconditional rate stays the traced blocked-per-attempt figure when
+ * this engine misses more often than the league. A punt fair catch is a share
+ * of the punts that were not returned and not a touchback (`plays`). Counts
+ * are 2021–2024 REG (nfl-reference.md §5.14). None changes an outcome.
+ */
+export type KickEventKind = "fgBlocked" | "xpBlocked" | "puntFairCatch";
+
+export const KICK_EVENT: Record<KickEventKind, { events: number; plays: number; attempts?: number }> = {
+  fgBlocked: { events: 78, plays: 639 },
+  xpBlocked: { events: 31, plays: 247, attempts: 4854 },
+  puntFairCatch: { events: 2352, plays: 4255 },
+};
+
+export function kickEventRate(kind: KickEventKind): number {
+  const row = KICK_EVENT[kind];
+  return row.plays > 0 ? row.events / row.plays : 0;
+}
+
+/**
+ * Block probability for an extra point the engine has already ruled a miss.
+ * `events / attempts` is the traced rate per attempt. Dividing by this kick's
+ * miss probability keeps that rate when the make chance is not the league's.
+ * A zero row draws nothing. The coin is capped at 1.
+ */
+export function blockRateGivenMiss(kind: "xpBlocked", missProb: number): number {
+  const row = KICK_EVENT[kind];
+  const attempts = row.attempts ?? 0;
+  if (!(row.events > 0) || !(attempts > 0) || !(missProb > 0)) return 0;
+  return Math.min(1, (row.events / attempts) / missProb);
+}
+
+/**
+ * Onside attempts by a trailing club in the fourth quarter, 2021–23 REG.
+ * Onside kicks over kickoffs, by clock left and deficit (nfl-reference.md
+ * §5.14). A cell of zero draws nothing. Matt signed this table as the
+ * attempt rate ("use the table"); it is not one coin and not a threshold.
+ */
+export type OnsideClockBin = "15:00-5:01" | "5:00-3:01" | "3:00-2:01" | "2:00-1:01" | "1:00-0:00";
+export type OnsideDeficitBin = "1-8" | "9-16" | "17+";
+
+export const ONSIDE_ATTEMPT: Record<
+  OnsideClockBin,
+  Record<OnsideDeficitBin, { onsides: number; kickoffs: number }>
+> = {
+  "15:00-5:01": {
+    "1-8": { onsides: 0, kickoffs: 219 },
+    "9-16": { onsides: 6, kickoffs: 89 },
+    "17+": { onsides: 10, kickoffs: 40 },
+  },
+  "5:00-3:01": {
+    "1-8": { onsides: 1, kickoffs: 58 },
+    "9-16": { onsides: 18, kickoffs: 26 },
+    "17+": { onsides: 6, kickoffs: 11 },
+  },
+  "3:00-2:01": {
+    "1-8": { onsides: 8, kickoffs: 26 },
+    "9-16": { onsides: 7, kickoffs: 7 },
+    "17+": { onsides: 3, kickoffs: 11 },
+  },
+  "2:00-1:01": {
+    "1-8": { onsides: 28, kickoffs: 29 },
+    "9-16": { onsides: 13, kickoffs: 13 },
+    "17+": { onsides: 2, kickoffs: 6 },
+  },
+  "1:00-0:00": {
+    "1-8": { onsides: 30, kickoffs: 31 },
+    "9-16": { onsides: 8, kickoffs: 12 },
+    "17+": { onsides: 1, kickoffs: 5 },
+  },
+};
+
+/** 2021–23 recoveries, the signed row. The republished count is 14/153; §5.14 did not recompute it. */
+export const ONSIDE_RECOVERY = { recovered: 14, attempts: 154 };
+
+/** Kickoff restraining line, 2021–23 Rule 6. A safety kick is the 20; this engine does not kick those. */
+export const ONSIDE_KICK_SPOT = 35;
+/** Ten yards in advance of that line: the kicking team's 45 (§4). The receiving club's own yard line for the same spot is 55. */
+export const ONSIDE_RESTRAINING_YARDLINE = ONSIDE_KICK_SPOT + 10;
+
+export function onsideRecoveryRate(): number {
+  return ONSIDE_RECOVERY.attempts > 0 ? ONSIDE_RECOVERY.recovered / ONSIDE_RECOVERY.attempts : 0;
+}
+
+/**
+ * Attempt rate for one kickoff. Zero unless the kicking club trails in the
+ * fourth quarter, and then the §5.14 cell. A negative clock is the 0:00 bin.
+ * Overtime, a lead, and a tie are zero. A zero cell draws nothing.
+ */
+export function trailingOnsideRate(
+  quarter: number,
+  overtime: boolean,
+  clockSeconds: number,
+  deficit: number,
+): number {
+  if (quarter !== 4 || overtime || !(deficit >= 1)) return 0;
+  const s = clockSeconds < 0 ? 0 : clockSeconds;
+  if (s > QUARTER_SECONDS) return 0;
+  const clock: OnsideClockBin = s >= 301 ? "15:00-5:01"
+    : s >= 181 ? "5:00-3:01"
+    : s >= 121 ? "3:00-2:01"
+    : s >= 61 ? "2:00-1:01"
+    : "1:00-0:00";
+  const bucket: OnsideDeficitBin = deficit <= 8 ? "1-8" : deficit <= 16 ? "9-16" : "17+";
+  const row = ONSIDE_ATTEMPT[clock][bucket];
+  return row.kickoffs > 0 ? row.onsides / row.kickoffs : 0;
 }
 
 const PLAYOFF_ROUND_INDEX: Record<PlayoffRound, number> = { WC: 0, DIV: 1, CONF: 2, SB: 3 };
@@ -520,6 +657,21 @@ function* runGameSim(
     (state.seed ^ Math.imul((game.id + 1) >>> 0, 0x9e3779b9) ^ 0x71a0c1e5) >>> 0,
   );
 
+  // Its own stream. A coverage draw must not move `rng` or re-roll a scrimmage credit.
+  const coverageRng = new Rng(
+    (state.seed ^ Math.imul((game.id + 1) >>> 0, 0x9e3779b9) ^ 0x5c07e4a6) >>> 0,
+  );
+
+  // Its own stream. A kick-event label must not move `rng` or either credit stream.
+  const kickEventRng = new Rng(
+    (state.seed ^ Math.imul((game.id + 1) >>> 0, 0x9e3779b9) ^ 0x2c1b3c6d) >>> 0,
+  );
+
+  // Its own stream. An onside coin must not move `rng`, the kick-event labels, or either credit stream.
+  const onsideRng = new Rng(
+    (state.seed ^ Math.imul((game.id + 1) >>> 0, 0x9e3779b9) ^ 0x0a51de11) >>> 0,
+  );
+
   /**
    * A child stream for the play-economy mechanics — receiver carries and
    * kneel-downs. One parent draw seeds it, so however many decisions those
@@ -577,6 +729,51 @@ function* runGameSim(
     if (!tackleCreditRng.chance(tackleCreditRate(kind))) return;
     statFor(p, ctx).tackles++;
     gameTackles.set(ctx.team.id, (gameTackles.get(ctx.team.id) ?? 0) + 1);
+  };
+  /**
+   * Coverage tackle for the kicking club: the depth-chart slots past the
+   * starters at LB, S and CB, or those whole units when no backup is dressed.
+   * No hit. A zero rate draws nothing.
+   */
+  const creditCoverageTackle = (ctx: Ctx, kind: CoverageKind) => {
+    const rate = coverageCreditRate(kind);
+    if (!(rate > 0)) return;
+    if (!creditsCoverage(false, kind, coverageRng.next())) return;
+    const dressed = (unit: Player[]) => unit.filter((p) => !ctx.out.has(p.id));
+    const backups = dressed([
+      ...ctx.starters.LB.slice(STARTERS.LB),
+      ...ctx.starters.S.slice(STARTERS.S),
+      ...ctx.starters.CB.slice(STARTERS.CB),
+    ]);
+    const unit = backups.length
+      ? backups
+      : dressed([...ctx.starters.LB, ...ctx.starters.S, ...ctx.starters.CB]);
+    if (unit.length === 0) return;
+    const p = coverageRng.weighted(unit, (x) => Math.max(1, sc(x, "tkl") - 34));
+    statFor(p, ctx).tackles++;
+    gameTackles.set(ctx.team.id, (gameTackles.get(ctx.team.id) ?? 0) + 1);
+    opts?.onCoverageTackle?.(ctx.team.id, p.id, kind);
+  };
+  /** One coin on the kick-event stream. A zero rate draws nothing. */
+  const kickEvent = (kind: KickEventKind): boolean => {
+    const rate = kickEventRate(kind);
+    return rate > 0 && kickEventRng.chance(rate);
+  };
+  /**
+   * Credit a blocked kick to a DT, EDGE or LB starter on the depth chart who
+   * has taken a snap this game. That man already has a box row, so the credit
+   * adds no row. Nobody is credited when no such man exists.
+   */
+  const creditBlock = (ctx: Ctx) => {
+    const front = [
+      ...ctx.starters.DT.slice(0, STARTERS.DT),
+      ...ctx.starters.EDGE.slice(0, STARTERS.EDGE),
+      ...ctx.starters.LB.slice(0, STARTERS.LB),
+    ].filter((p) => !ctx.out.has(p.id) && (pstats.get(p.id)?.snaps ?? 0) >= 0.5);
+    if (front.length === 0) return;
+    const p = kickEventRng.pick(front);
+    statFor(p, ctx).blk++;
+    opts?.onKickBlock?.(ctx.team.id, p.id);
   };
   const playScores = (yl: number, yds: number) => yl + yds >= 100 || yl + yds <= 0;
   /** Bend a weighted tackle draw. A sack or a forced fumble still names the man who made the stop. */
@@ -932,7 +1129,7 @@ function* runGameSim(
   const scoringPlays: ScoringPlay[] = [];
   const playLog: PlayEvent[] = [];
   /** Set by `defensiveTd` so the snap row can name the returner. */
-  let lastDefTd: { id: number; home: boolean } | null = null;
+  let lastDefTd: { id: number; yards: number; home: boolean } | null = null;
   const emit = (
     e: Omit<PlayEvent, "q" | "clock" | "homeScore" | "awayScore"> &
       Partial<Pick<PlayEvent, "q" | "clock" | "homeScore" | "awayScore">>,
@@ -1102,13 +1299,17 @@ function* runGameSim(
     const st = statFor(k, ctx);
     st.xpa++;
     st.snaps++;
-    if (rng.chance(clamp(0.86 + (att(k, "kac") - 50) * 0.0022, 0.80, 0.985))) {
+    const makeP = clamp(0.86 + (att(k, "kac") - 50) * 0.0022, 0.80, 0.985);
+    if (rng.chance(makeP)) {
       st.xpm++;
       award(ctx.team.id, 1, "Extra point good");
       emit({ kind: "xp", result: "good", yards: 0, down: 0, toGo: 0, yardLine, offenseId: ctx.team.id, playerId: k.id });
     } else {
-      record(ctx.team.id, "Extra point MISSED");
-      emit({ kind: "xp", result: "miss", yards: 0, down: 0, toGo: 0, yardLine, offenseId: ctx.team.id, playerId: k.id });
+      const rate = blockRateGivenMiss("xpBlocked", 1 - makeP);
+      const blocked = rate > 0 && kickEventRng.chance(rate);
+      if (blocked) creditBlock(isHome ? ctxAway : ctxHome);
+      record(ctx.team.id, blocked ? "Extra point BLOCKED" : "Extra point MISSED");
+      emit({ kind: "xp", result: blocked ? "blocked" : "miss", yards: 0, down: 0, toGo: 0, yardLine, offenseId: ctx.team.id, playerId: k.id });
     }
   };
 
@@ -1122,6 +1323,27 @@ function* runGameSim(
     const receiving = receivingIsHome ? ctxHome : ctxAway;
     const kicking = receivingIsHome ? ctxAway : ctxHome;
     const kickerId = kicking.starters.K[0]?.id;
+    // Trailing, fourth quarter only. The coin is onsideRng. A decline leaves
+    // the parent touchback draw where it was. An attempt skips it. Recovery
+    // is the flat 2021–23 rate. The ball is dead on the restraining line:
+    // the kicking club's 45, which is the receiving club's 55. No return.
+    const deficit = -scoreDiffFor(kicking.team.id === home.id);
+    const attemptRate = trailingOnsideRate(quarter, overtime, clock, deficit);
+    if (attemptRate > 0 && onsideRng.chance(attemptRate)) {
+      const recoveryRate = onsideRecoveryRate();
+      const recovered = recoveryRate > 0 && onsideRng.chance(recoveryRate);
+      offenseIsHome = recovered ? kicking.team.id === home.id : receivingIsHome;
+      startDrive(recovered ? ONSIDE_RESTRAINING_YARDLINE : 100 - ONSIDE_RESTRAINING_YARDLINE);
+      emit({
+        kind: "kickoff",
+        result: recovered ? "gain" : "loss",
+        yards: 0,
+        down, toGo, yardLine,
+        offenseId: off().team.id,
+        ...(kickerId !== undefined ? { kickerId } : {}),
+      });
+      return;
+    }
     offenseIsHome = receivingIsHome;
 
     if (rng.chance(0.62)) {
@@ -1168,6 +1390,7 @@ function* runGameSim(
       return;
     }
 
+    if (returner) creditCoverageTackle(kicking, "kickoff");
     startDrive(clamp(TOUCHBACK_YARDLINE + (ret - 23), 5, 60));
     emit({
       kind: "kickoff", result: "return", yards: ret,
@@ -1217,9 +1440,11 @@ function* runGameSim(
       });
       kickoff();
     } else {
-      record(ctx.team.id, `${k.lastName} ${distance} yd field goal is NO GOOD`);
+      const blocked = kickEvent("fgBlocked");
+      if (blocked) creditBlock(def());
+      record(ctx.team.id, `${k.lastName} ${distance} yd field goal is ${blocked ? "BLOCKED" : "NO GOOD"}`);
       emit({
-        kind: "fg", result: "miss", yards: distance,
+        kind: "fg", result: blocked ? "blocked" : "miss", yards: distance,
         down, toGo, yardLine, offenseId: ctx.team.id, playerId: k.id,
       });
       changePossession(clamp(100 - Math.max(yardLine - 8, 20), 1, 99));
@@ -1288,6 +1513,7 @@ function* runGameSim(
         kickoff();
         return;
       }
+      if (returner) creditCoverageTackle(ctx, "punt");
       spot = clamp(spot + ret, 1, 99);
       emit({
         kind: "punt", result: "return", yards: Math.round(gross),
@@ -1298,7 +1524,7 @@ function* runGameSim(
     }
 
     emit({
-      kind: "punt", result: "gain", yards: Math.round(gross),
+      kind: "punt", result: kickEvent("puntFairCatch") ? "fair_catch" : "gain", yards: Math.round(gross),
       down, toGo, yardLine, offenseId: ctx.team.id, playerId: p?.id,
     });
     changePossession(spot);
@@ -1306,7 +1532,7 @@ function* runGameSim(
 
   /** Interception or fumble returned all the way. */
   const defensiveTd = (defender: Player, defCtx: Ctx, kind: "INT" | "fumble", retYds: number) => {
-    lastDefTd = { id: defender.id, home: defCtx.team.id === home.id };
+    lastDefTd = { id: defender.id, yards: retYds, home: defCtx.team.id === home.id };
     const st = statFor(defender, defCtx);
     st.defTd++;
     if (kind === "INT") st.intYds += retYds;
@@ -1466,7 +1692,8 @@ function* runGameSim(
         if (recoverer) {
           statFor(recoverer, d).fr++;
           if (rng.chance(0.12 + (spot < 30 ? 0.08 : 0))) {
-            defensiveTd(recoverer, d, "fumble", 100 - spot);
+            // `spot` is offence-relative, so the defence is `spot` yards out.
+            defensiveTd(recoverer, d, "fumble", spot);
             return { ...NO_PLAY(rng.int(8, 16)), scored: true, result: "fumble", scorerId: carrier.id };
           }
         }
@@ -1770,11 +1997,14 @@ function* runGameSim(
         ds.ints++;
         ds.passDef++;
         const retYds = Math.round(clamp(rng.normal(12, 12), 0, 99));
-        ds.intYds += retYds;
         if (rng.chance(0.15)) {
-          defensiveTd(defender, d, "INT", Math.max(retYds, 20));
+          // A pick-six covers the field from the catch. The catch is at the
+          // line of scrimmage, or deeper when the drawn return is longer.
+          // `defensiveTd` books the yards, once.
+          defensiveTd(defender, d, "INT", Math.max(retYds, clamp(yardLine, 1, 99)));
           return { ...NO_PLAY(rng.int(8, 18)), scored: true, isPass: true, result: "int", passerId: qb.id, targetId: target.id };
         }
+        ds.intYds += retYds;
       }
       return {
         yards: 0, timeUsed: rng.int(8, 20), turnover: true, touchdown: false,
@@ -2192,7 +2422,7 @@ function* runGameSim(
         playerId: outcome.passerId ?? outcome.scorerId ?? undefined,
         targetId: outcome.targetId ?? (outcome.isPass ? outcome.scorerId ?? undefined : undefined),
       };
-      const defTd = lastDefTd as { id: number; home: boolean } | null;
+      const defTd = lastDefTd as { id: number; yards: number; home: boolean } | null;
       if (defTd) {
         // P2: the PAT and kickoff were logged inside the play function. Put
         // the snap ahead of them, with the score the return made.
@@ -2203,6 +2433,7 @@ function* runGameSim(
           awayScore: snapAway + (defTd.home ? 0 : 6),
           ...row,
           returnerId: defTd.id,
+          returnYards: defTd.yards,
         });
       } else {
         emit(row);

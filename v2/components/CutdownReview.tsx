@@ -1,0 +1,141 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { useGame } from "@/lib/store/game";
+import { formatMoney } from "@/lib/view/format";
+import { adoptPlannedState, type RosterRepairPlan } from "@/lib/view/rosterRepair";
+import { Button } from "./ui";
+import { Term } from "./Term";
+
+/**
+ * Start the Season with an illegal roster (playtest 2, 2026-12-08, N1).
+ * The cutdown plan was run on a copy; this lists its cuts, signings and cap
+ * effect. Apply adopts exactly that plan and starts the season in the same
+ * click. "Fix it myself" changes nothing. A plan made before the franchise
+ * changed cannot be applied.
+ *
+ * The "after" cap figure is the season-start room: the plan applied and
+ * camp closed by the same code Start the Season runs (`previewSeasonStart`),
+ * every contract counted (playtest 3, 2026-12-10, M1). A plan that would
+ * not start the season says so, names the next step, and offers only to
+ * apply the cuts and stay in camp. It never starts a season it cannot
+ * finish starting.
+ */
+export function CutdownReview({
+  plan, rev, onClose,
+}: {
+  plan: RosterRepairPlan;
+  rev: number;
+  onClose: () => void;
+}) {
+  const liveRev = useGame((s) => s.rev);
+  const apply = useGame((s) => s.apply);
+  const advance = useGame((s) => s.advance);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const stale = liveRev !== rev;
+
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+  }, []);
+
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
+
+  function applyCutsOnly() {
+    close();
+    apply((s) => {
+      if (useGame.getState().rev !== rev) return "The franchise changed. Start the Season again to re-plan the cutdown.";
+      adoptPlannedState(s, plan.state);
+      return plan.toast;
+    }, { cause: "cutdownplan" });
+  }
+
+  function applyAndStart() {
+    close();
+    let adopted = false;
+    const applied = apply((s) => {
+      if (useGame.getState().rev !== rev) return "The franchise changed. Start the Season again to re-plan the cutdown.";
+      adoptPlannedState(s, plan.state);
+      adopted = true;
+      return plan.toast;
+    }, { cause: "cutdownplan" });
+    if (applied && adopted) advance();
+  }
+
+  const hasCuts = plan.changes.length > 0;
+  const blocked = !plan.compliant;
+  const door = plan.seasonStart;
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={onClose}
+      aria-labelledby="cutdown-review-title"
+      data-cutdown-review
+      className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-xl dialog-h overflow-y-auto space-y-4"
+    >
+      <h2 id="cutdown-review-title" className="font-semibold">
+        {hasCuts ? "Review the cutdown to 53" : "The season cannot start yet"}
+      </h2>
+      {hasCuts ? (
+        <p className="text-sm">
+          Your roster is not a legal 53 yet. Nothing below has happened. Apply this plan and start the season,
+          or set the 53 yourself on the roster page.
+        </p>
+      ) : (
+        <p className="text-sm">
+          Your 53 is set, but camp counts only your 51 largest cap hits. When the season starts, every contract counts.
+        </p>
+      )}
+      {hasCuts && (
+        <ul className="text-sm space-y-1.5 list-disc pl-5">
+          {plan.changes.map((change, i) => <li key={i}>{change}</li>)}
+        </ul>
+      )}
+      <div className="text-sm tnum space-y-1" data-cutdown-cap>
+        <p>Cap space now: {formatMoney(plan.capBefore)} (camp count: your 51 largest cap hits).</p>
+        <p>
+          When the season starts: <span data-cutdown-cap-after className={plan.capAfter < 0 ? "text-[var(--color-bad)]" : undefined}>{formatMoney(plan.capAfter)}</span>
+          {door && <> · {door.roster} active</>} (every contract, {hasCuts ? "dead money from this plan, " : "dead money, "}practice squad and IR counted).
+        </p>
+      </div>
+      {blocked && (
+        <div className="text-sm text-[var(--color-warn)] space-y-1" data-cutdown-blocked>
+          <p>{door?.block ?? "This plan does not reach a legal roster under the cap."}</p>
+          <p>
+            {hasCuts ? "This plan is not enough on its own. " : ""}
+            Restructure a contract on <Link href="/finances" onClick={close} className="underline">Finances</Link>, or
+            release more players on <Link href="/roster" onClick={close} className="underline">Roster</Link>, then press
+            Start the Season again.
+          </p>
+        </div>
+      )}
+      {hasCuts && (
+        <p className="text-xs text-[var(--color-muted)]">
+          Released players pass <Term k="waivers">waivers</Term> first. Anyone unclaimed becomes a free agent; any guaranteed
+          money left on his deal stays on your cap.
+        </p>
+      )}
+      {stale && (
+        <p className="text-sm text-[var(--color-bad)]">The franchise changed. Close this and start the season again.</p>
+      )}
+      <div className="dialog-footer flex flex-wrap justify-end gap-2">
+        <Link href="/roster" onClick={close}><Button>Fix it myself</Button></Link>
+        <Button onClick={close}>Cancel</Button>
+        {blocked ? (
+          hasCuts && (
+            <Button writes variant="primary" disabled={stale} onClick={applyCutsOnly}>
+              Apply the plan, stay in camp
+            </Button>
+          )
+        ) : (
+          <Button writes variant="primary" disabled={stale} onClick={applyAndStart}>
+            Apply and start the season
+          </Button>
+        )}
+      </div>
+    </dialog>
+  );
+}

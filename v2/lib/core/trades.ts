@@ -11,6 +11,10 @@ import {
 import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./frontOffice";
 import { askingPrice } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
+import { playerById, rosterMoved, teamPool } from "./rosterIndex";
+import { cpuQbPlan } from "./qbPlan";
+import { cpuVeteranView } from "./scouting";
+import { contractApy, stampApy } from "./contractApy";
 
 /**
  * Trades.
@@ -248,6 +252,14 @@ export function acquiredCapHit(c: Player["contract"]): number {
   return c && c.yearsRemaining > 0 ? c.baseSalary[0] ?? 0 : 0;
 }
 
+/**
+ * Value points per share of the cap a trade pulls forward. Twice the 340 the
+ * contract surplus uses: room spent on a man who is gone buys nothing, where
+ * an overpaid man still plays. At 340 CPU clubs moved about 230 bonus deals
+ * in four seasons and pulled $160M forward doing it.
+ */
+export const ACCEL_PRICE = 680;
+
 export function playerTradeValue(
   state: GameState, teamId: number, p: Player, posture: Posture
 ): number {
@@ -269,7 +281,7 @@ export function playerTradeValue(
   // same window. The acquiring club does not carry the bonus, so its number
   // does not move.
   const accel = p.teamId === teamId ? acceleratedBonus(p.contract) : 0;
-  const accelAdj = clamp(accel / Math.max(1, teamCap(state, teamId).cap) * 340, 0, 70);
+  const accelAdj = clamp(accel / Math.max(1, teamCap(state, teamId).cap) * ACCEL_PRICE, 0, 140);
 
   // Somebody who cannot stay on the field is worth less than his rating.
   const health = p.injuryWeeks > 0 ? 1 - clamp(p.injuryWeeks / 30, 0, 0.55) : 1;
@@ -290,7 +302,7 @@ export function assetValue(
   state: GameState, teamId: number, a: TradeAsset, posture: Posture
 ): number {
   if (a.kind === "player") {
-    const p = state.players.find((x) => x.id === a.playerId);
+    const p = playerById(state, a.playerId);
     return p ? playerTradeValue(state, teamId, p, posture) : 0;
   }
   const pick = findPick(state, a);
@@ -359,7 +371,7 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
   ] as [number, TradeAsset[]][]) {
     for (const a of assets) {
       if (a.kind === "player") {
-        const p = state.players.find((x) => x.id === a.playerId);
+        const p = playerById(state, a.playerId);
         if (!p) return { ok: false, reason: "A player in this deal no longer exists." };
         if (p.teamId !== teamId) {
           return { ok: false, reason: `${p.lastName} is not on that roster.` };
@@ -385,12 +397,12 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
   ] as [number, TradeAsset[], TradeAsset[]][]) {
     const leaving = out.filter((a) => {
       if (a.kind !== "player") return false;
-      const p = state.players.find((x) => x.id === a.playerId);
+      const p = playerById(state, a.playerId);
       return !!p && isActiveRoster(p);
     }).length;
     const arriving = incoming.filter((a) => {
       if (a.kind !== "player") return false;
-      const p = state.players.find((x) => x.id === a.playerId);
+      const p = playerById(state, a.playerId);
       return !!p && isActiveRoster(p);
     }).length;
     const after = rosterCount(state, teamId) - leaving + arriving;
@@ -408,13 +420,13 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
       const delta = new Map<Position, number>();
       for (const a of out) {
         if (a.kind !== "player") continue;
-        const p = state.players.find((x) => x.id === a.playerId)!;
+        const p = playerById(state, a.playerId)!;
         if (!isActiveRoster(p)) continue;
         delta.set(p.pos, (delta.get(p.pos) ?? 0) - 1);
       }
       for (const a of incoming) {
         if (a.kind !== "player") continue;
-        const p = state.players.find((x) => x.id === a.playerId)!;
+        const p = playerById(state, a.playerId)!;
         if (!isActiveRoster(p)) continue;
         delta.set(p.pos, (delta.get(p.pos) ?? 0) + 1);
       }
@@ -432,13 +444,13 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
     let change = 0;
     for (const a of out) {
       if (a.kind !== "player") continue;
-      const p = state.players.find((x) => x.id === a.playerId)!;
+      const p = playerById(state, a.playerId)!;
       change += Math.round(remainingBonusProration(p.contract)) + departingPaidOut(state, p.contract)
         - capHit(p.contract);
     }
     for (const a of incoming) {
       if (a.kind !== "player") continue;
-      const p = state.players.find((x) => x.id === a.playerId)!;
+      const p = playerById(state, a.playerId)!;
       change += arrivingCapHit(state, p.contract);
     }
     if (teamCap(state, teamId).space - change < 0) {
@@ -460,7 +472,7 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
     return;
   }
 
-  const p = state.players.find((x) => x.id === a.playerId);
+  const p = playerById(state, a.playerId);
   if (!p || p.teamId === null || !p.contract) return;
 
   // The club that paid the signing bonus keeps what is left of it, and the
@@ -472,8 +484,9 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
 
   // The receiving club inherits base salary and whatever of it is guaranteed
   // (docs/nfl-reference.md, "Trade cap accounting"); the bonus stays behind.
-  p.contract = { ...p.contract, signingBonus: 0, bonusProrationYears: 0 };
+  p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
   p.teamId = toTeamId;
+  rosterMoved(state);
 }
 
 /** Re-point every unexercised slot at its current owner after a mid-draft swap. */
@@ -499,7 +512,7 @@ export function resolveAsset(
   state: GameState, a: TradeAsset
 ): { kind: "player"; player: Player } | { kind: "pick"; pick: PickOwnership } | null {
   if (a.kind === "player") {
-    const player = state.players.find((x) => x.id === a.playerId);
+    const player = playerById(state, a.playerId);
     return player ? { kind: "player", player } : null;
   }
   const pick = findPick(state, a);
@@ -508,7 +521,7 @@ export function resolveAsset(
 
 export function describeAsset(state: GameState, a: TradeAsset): string {
   if (a.kind === "player") {
-    const p = state.players.find((x) => x.id === a.playerId);
+    const p = playerById(state, a.playerId);
     return p ? `${p.firstName} ${p.lastName} (${p.pos}, ${p.ovr})` : "a player";
   }
   const owner = state.teams[a.originalTeamId];
@@ -601,7 +614,7 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
   const incoming = packageValue(state, offer.toTeamId, offer.give, posture);
   const outgoing = packageValue(state, offer.toTeamId, offer.get, posture);
   const legality = checkTrade(state, offer);
-  if (outgoing <= 0 && incoming <= 0) {
+  if (outgoing <= 0 && incoming <= 0 || takesPaidQbBehindStarter(state, offer.toTeamId, offer.give)) {
     return { accept: false, margin: 0, incoming, outgoing, legal: legality.ok, illegalReason: legality.reason };
   }
 
@@ -619,6 +632,26 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
     legal: legality.ok,
     illegalReason: legality.reason,
   };
+}
+
+/**
+ * A CPU club does not trade for a quarterback on more than backup money
+ * when he would not start, or would start only by releasing a paid one
+ * (`cpuQbPlan`). The user's club decides for itself.
+ */
+function wantsQbAtPrice(state: GameState, teamId: number, p: Player): boolean {
+  if (p.pos !== "QB" || teamId === state.userTeamId) return true;
+  const plan = cpuQbPlan(state, teamId, p, cpuVeteranView(state, teamId, p).ovr);
+  return !plan.moveOn && contractApy(p.contract) <= plan.ceiling;
+}
+
+function takesPaidQbBehindStarter(state: GameState, teamId: number, assets: TradeAsset[]): boolean {
+  for (const a of assets) {
+    if (a.kind !== "player") continue;
+    const p = playerById(state, a.playerId);
+    if (p && !wantsQbAtPrice(state, teamId, p)) return true;
+  }
+  return false;
 }
 
 function tradeableFrom(state: GameState, teamId: number, posture: Posture): Player[] {
@@ -668,7 +701,7 @@ const MAX_NEEDS = 5;
  */
 function qualityPositionCount(state: GameState, teamId: number, pos: Position): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (
       p.teamId === teamId &&
       p.pos === pos &&
@@ -755,7 +788,8 @@ export function proposeTrade(
   // the shop is often empty once free agency has stripped expiring deals.
   // Asking about a real body at a position of need is the phone call. The
   // buyer's own books (`myGain`) still have to like it.
-  let targets = tradeableFrom(state, toTeamId, theirs).filter((p) => wants.has(p.pos));
+  let targets = tradeableFrom(state, toTeamId, theirs)
+    .filter((p) => wants.has(p.pos) && wantsQbAtPrice(state, fromTeamId, p));
   if (targets.length === 0 && pool === "inquiry") {
     const asked = new Set<number>();
     for (const o of state.tradeOffers ?? []) {
@@ -773,6 +807,7 @@ export function proposeTrade(
     targets = teamRoster(state, toTeamId).filter((p) => {
       if (!p.contract || p.retired || p.prospect || !isActiveRoster(p)) return false;
       if (asked.has(p.id) || !holes.has(p.pos)) return false;
+      if (!wantsQbAtPrice(state, fromTeamId, p)) return false;
       return p.ovr >= REPLACEMENT_OVR;
     });
   }
@@ -835,7 +870,7 @@ export function proposeTrade(
   if (
     rosterCount(state, fromTeamId) - give.filter((a) => {
       if (a.kind !== "player") return false;
-      const p = state.players.find((x) => x.id === a.playerId);
+      const p = playerById(state, a.playerId);
       return !!p && isActiveRoster(p);
     }).length + 1 > ROSTER_LIMIT
     && !state.phase.startsWith("offseason")
@@ -1284,7 +1319,7 @@ function incomingNeedsBody(state: GameState, fromTeamId: number, give: TradeAsse
   let leaving = 0;
   for (const a of give) {
     if (a.kind !== "player") continue;
-    const p = state.players.find((x) => x.id === a.playerId);
+    const p = playerById(state, a.playerId);
     if (p && isActiveRoster(p)) leaving++;
   }
   return rosterCount(state, fromTeamId) - leaving + 1 > ROSTER_LIMIT;
@@ -1303,7 +1338,7 @@ function reshapeUserOffer(
 ): TradeOffer | null {
   const got = base.get.find((a) => a.kind === "player");
   if (!got || got.kind !== "player") return null;
-  const target = state.players.find((p) => p.id === got.playerId);
+  const target = playerById(state, got.playerId);
   if (!target) return null;
   const { posture } = teamOutlook(state, base.fromTeamId);
 
@@ -1513,7 +1548,13 @@ export function generateUserOffers(state: GameState, rng: Rng, max = 2): TradeOf
     const built = proposeTrade(state, from, state.userTeamId, rng);
     if (!built) continue;
     if (state.tradeOffers.some((o) => o.fromTeamId === from)) continue;
+    // A call the calling club cannot complete is not a call. The inquiry
+    // pass below already refuses one; this pass did not, so a club with
+    // $6.5M of room could leave a $7.5M ask in the inbox that Accept then
+    // refused. A legal call draws exactly as before.
+    if (!checkTrade(state, built).ok) continue;
     const offer = reshapeUserOffer(state, built, shapeRng, seen) ?? built;
+    if (!checkTrade(state, offer).ok) continue;
     offer.id = state.nextTradeId ?? 1;
     state.nextTradeId = (state.nextTradeId ?? 1) + 1;
     seen.add(giveShapeKey(offer.give));
@@ -1546,7 +1587,7 @@ export function acceptOffer(state: GameState, offerId: number): TradeCheck {
     state.tradeOffers = (state.tradeOffers ?? []).filter((o) => o.id !== offerId);
     const club = state.teams[offer.fromTeamId]?.abbr ?? "They";
     const hurt = offer.get
-      .map((a) => (a.kind === "player" ? state.players.find((p) => p.id === a.playerId) : undefined))
+      .map((a) => (a.kind === "player" ? playerById(state, a.playerId) : undefined))
       .find((p) => p && (p.injuryWeeks > 0 || p.status === "ir"));
     return {
       ok: false,

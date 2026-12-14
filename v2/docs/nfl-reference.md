@@ -376,6 +376,95 @@ Published "hit rates" range from **24.5%** ("franchise QB",
 spread, not a data dispute. **The game needs both tiers**: "held the job" and
 "became the franchise."
 
+### 2.6b Where quarterbacks go in the draft, and against the consensus board (2026-12-11)
+
+Added for playtest 3 m6 (QBs sliding far past their consensus rank).
+
+**Draft slots.** Source D ([nflverse `draft_picks`](https://github.com/nflverse/nflverse-data/releases/download/draft_picks/draft_picks.csv),
+last-modified 2026-12-09), `position == QB`, classes 2000–2025 (26 classes).
+
+| per class | median | mean | p75 | p90 | min | max |
+|---|---:|---:|---:|---:|---:|---:|
+| QBs in the top 10 | 2 | **1.88** | 2.75 | 3 | 0 | 5 |
+| QBs in the top 32 | 3 | **3.00** | 4 | 4.5 | 1 | 6 |
+| QBs drafted | 12.5 | 12.2 | 13.75 | 14.5 | 7 | 17 |
+| pick of the 1st QB | **1** | 3.2 | 1.75 | 9.5 | 1 | 20 |
+| pick of the 2nd QB | **7.5** | 16.1 | 23.5 | 35.5 | 2 | 74 |
+| pick of the 3rd QB | 22 | 30.1 | 46 | 74 | 3 | 86 |
+
+A QB went first overall in 19 of 26 classes and in the top 3 in 23; 16
+classes had two or more in the top 10; three had none (2000, 2013, 2022).
+
+**Against the consensus board.** NFL Mock Draft Database consensus big board,
+2016–2025, read from Wayback snapshots of
+`https://www.nflmockdraftdatabase.com/big-boards/YEAR/` (2020–2025 are true
+pre-draft snapshots, Apr 16 2020 … Apr 21 2025; 2016–2019 were archived after
+the draft and are lower confidence). Slide = pick − consensus rank. Arif
+Hasan's consensus board (Zone Coverage, 2016–2018) ranks QBs lower than MDDB
+and is kept apart; no other machine-readable board was found.
+
+| MDDB, QBs | n | median slide | p75 | p90 | more than 5 late | more than 10 late | more than 15 late |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| consensus rank ≤ 10, 2016–25 | 25 | **0** | 3.0 | 7.6 | 16% | **8%** | 8% |
+| consensus rank ≤ 32, 2016–25 | 38 | 0 | 4.5 | 18.4 | 21% | 13% | 13% |
+| consensus rank ≤ 10, 2020–25 only | 17 | 0 | 1.0 | 14.4 | 18% | 12% | 12% |
+
+The fall tail is nearly binary: a top QB goes near his rank or drops a
+round or more (Sanders 2025 #6 → 144, Levis 2023 #9 → 33, Willis 2022 #14 →
+86). Going early is as common (Penix and Nix 2024 −23, Mahomes 2017 −17,
+D. Jones 2019 −16).
+
+**What the sim did.** `cpuBoardValue` priced a QB prospect by his rating
+today against the club's starter today (`startersAt`), so a 21-year-old was
+worth nothing to a club with a better veteran, with no view of the job
+opening or of the rookie growing into it. `cpuQbPlan` (#317) already prices
+a veteran QB by succession (starter old, 33+, or in his last year). The
+media consensus (`qbDemandFactor`, #308) is the league-wide sum of the same
+start test, so it was right that 12+ clubs would start the top QB; the
+draft AI was the outlier. Main `e45ee0e`, 12 seeds × 12 seasons: QBs with a
+consensus rank ≤ 10 went more than 10 picks late 31% of the time (non-QBs
+10%; real QBs 8%), the first QB went at a median pick of 4 (real 1), and
+1.35 QBs a class went in the top 10 (real 1.88).
+
+**What it does now (playtest 3, m6; refit 2026-12-12).** The board and the
+media share one succession read (`lib/core/qbPlan.ts`, `draftQbBar`): when the
+starter is 33+ or in his last year, the job reads a quarter of the way toward
+replacement (`QB_SUCCESSION_OPEN` 0.25). On the CPU board:
+
+- half a prospect's believed room counts as growth inside his rookie deal
+  (`QB_DRAFT_GROWTH` 0.5), toward whether he takes the job (`startsHere`) but
+  not toward how badly the club needs a QB;
+- the succession read applies only to a prospect who projects past the
+  starter, the "better than the incumbent" condition `cpuQbPlan` asks of a
+  veteran;
+- a club that drafted a QB in rounds 1–3 in this class or the two before
+  (`hasQbSuccessor`) reads the job as held and credits no growth. The media
+  board applies the same successor test.
+
+The first fit applied succession to every QB prospect and counted growth in
+both terms. That drafted 14.4 QBs a class: on 6 seeds × 12 seasons half the
+QB picks in rounds 2–7 came from clubs under the succession test (31–37% on
+main). Same 12 × 12 panel:
+
+| | main | first fit | now | real |
+|---|---:|---:|---:|---:|
+| consensus top-10 QBs more than 10 picks late | 31% | 21% | **20%** | 8% (MDDB) |
+| QBs in the top 10, per class | 1.35 | 1.94 | **1.77** | 1.88 |
+| QBs in the top 32, per class | 2.86 | 3.83 | 3.62 | 3.00 |
+| QBs drafted, per class | 11.65 | 14.4 | 12.57 | 11.6 |
+| pick of the 1st QB, median / p90 | 4 / 18 | 3 / 12 | 3 / 13 | 1 / 9.5 |
+| pick of the 2nd QB, median | 13 | 8 | 9 | 7.5 |
+
+What is left: 14 dial settings and rule variants were measured, and every
+one that brought slides to 21% or under left 3.3–3.6 QBs in the top 32 and
+12.3–13.2 drafted. The extra QBs go at picks 11–32. Main already takes 1.4 a
+class there (real 1.1) from clubs whose starter is about as good as the
+prospect. The two dials move QBs up the board, but they cannot move them only
+to the clubs at the top of it. With both dials at zero the branch drafts
+12.2 a class (main 11.65), which is within the panel's run-to-run noise of
+about ±0.4. Tying a club's QB need to its record or draft slot would be a new
+mechanism, for Matt to schedule.
+
 ### 2.7 Late emergence — confidence MEDIUM, and it contradicts folklore
 
 Source S, 2013–2019 classes, n=1,782, all observed through year 7. A
@@ -454,6 +543,47 @@ readings, not new targets: Packet D panel pooled **4/120 (3.3%)**
 (pre-#156, under the floor); #156 QB startsHere panel at `5f64073`
 pooled **13/121 (10.7%)**, all-classes **25/229 (10.9%)**. No mechanism.
 
+**Band re-signed 2026-12-05 (Matt): 7–22%.** The ceiling moves from 16 to 22
+and the floor stays at 7. The reference is 4 events in 35 QBs, so it allows
+roughly 4–26%. The pinned sim (Node 22.23.4) reads about 15–16.5% on every
+recent five-seed panel, with about ±3.3 points of panel noise. A 16 ceiling
+failed about half of all panels; 22 keeps a real jump (25% or more) red. The
+rise from about 4% (`5f64073`) came from #164 and #197 moving more QBs off
+their first club. Churn is not too high, though: see §2.7c. The sim's QBs
+win 9+ starts after a move more often than the NFL's (42% vs 26%), but that
+also rests on the same 35 QBs, so it is a thing to watch, not to tune.
+
+**Gate read on a 40-season horizon (2026-12-11, playtest 3 gate follow-up,
+Matt approved).** At 24 seasons a seed holds only the draft classes 8–16
+(burn-in 8, year 8 inside the horizon), so the five-seed panel pooled about
+110 QBs and the rate's standard error was about 4 points: main `e45ee0e`
+read 26.61 (29/109) against the 26.7 ceiling while #317's 30-seed rate was
+22.1% (127/575). `careers.ts --path2-horizon 40` (the gate's careers step)
+reads every other careers table at 24 seasons as before, then plays the same
+league on to 40 and reads only the pooled `careers.path2BurnIn*` row there
+(classes 8–32). On main's five gate seeds that pools **68/277 = 24.5%**
+(standard error about 2.6), with the old read kept report-only as
+`careers.path2BurnIn24*`. The cost is the careers step's extra 16 seasons:
+about 5 minutes a seed instead of about 2.5, roughly +12 minutes on a
+five-seed full gate (Node 22.23.4, Apple Silicon).
+
+Two QB-movement shares the panel also emits, report-only
+(`careers.path2BurnInStartedEarlyPct`, `careers.path2BurnInMovedStarterPct`),
+on main's 40-season five-seed read: drafted QBs with 9+ starts in years 1–3
+**36–42%** (real 43/117 = 36.8%); the population is **22.4%** of drafted QBs
+(real 30.2%), so only about 60% of the sim's early starters have a
+bottom-third season against 81% of the NFL's; and **51%** of the population
+win 9+ starts at another club in years 4–8 (real 9/35 = 26%). Neither cause
+is clear enough to fix here. A young QB starts in the sim when the depth
+chart rates him above the veteran, and nothing in the engine makes a
+rookie's play worse than his rating, so the sim's early starters are rarely
+bottom-third; real clubs start rookies on bad rosters and rookies play below
+their talent. And every CPU route values a QB by his rating (`cpuQbPlan`),
+with no memory of how he played, so a failed young starter whose rating has
+grown is hired as a starter elsewhere; real clubs discount the bad film.
+Both are model changes (a rookie experience term in the engine; a
+production term in QB valuation) for Matt to schedule, not dials. Not gated.
+
 ### 2.7a QBs drafted per class — the §2.7 population base
 
 Added 2026-10-05 (Wave 4.4 Packet C). Source D, the same
@@ -487,6 +617,88 @@ quarterbacks are not capped by this sentence.
 The panel read is `drift.qbsPerClub53`. Expect **≤ 3.0**. No new
 baseline row. Before the rule, the firing-rule panel on `1d24605`
 read about **3.90**, and the #156 panel at `5f64073` read **3.908**.
+
+### 2.7c QB club changes, years 1–8 — nflverse rosters (2026-12-05)
+
+Sources: [nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2017.csv)
+2002–2025 (status codes per the
+[nflreadr roster-status dictionary](https://ftp.fau.de/cran/web/packages/nflreadr/vignettes/dictionary_roster_status.html):
+DEV = practice squad) and nflverse `draft_picks`, which also reproduces the
+§2.7 path-2 pool exactly (35 QBs, 4 events).
+
+Counting rule: a drafted QB's club in every regular-season and playoff week
+of career years 1–8, any status including practice squad. A club change is a
+week whose club differs from the last club he was seen with, starting from the
+drafting club. Weeks with no club are skipped. A waiver claim, a release then
+a signing elsewhere, a trade, an FA signing or a PS signing with another club
+each count once. Only 2017+ is usable (practice-squad data starts in 2017;
+earlier in-season moves are badly under-recorded), and offseason-only stints
+are invisible, so these are floors.
+
+| draft round | club changes per QB, y1–8 | excluding PS |
+|---|---|---|
+| all | **2.89** | 2.51 |
+| round 1 | 2.22 | 2.05 |
+| rounds 2–3 | 2.69 | 2.23 |
+| round 4+ | 3.43 | 2.94 |
+
+Years 1–4 come from the 2017–22 classes (n=65), years 5–8 from 2013–18
+(n=69). In-season changes are about 1.0 per QB and between-season about 1.9.
+
+Path-2 pool (§2.7, 35 QBs): **80%** (28/35) are on another club in years 4–8;
+**26%** (9/35) win 9+ starts at a non-bad club; **26%** post a top-10 season at
+any club.
+
+Sim at `6ce0422`, seeds 6–10, under the same rule: **2.18** per QB (round 1
+1.76, rounds 2–3 2.43, round 4+ 2.34), with 82% moved and 42% winning 9+
+starts after a move. An earlier "about 8.8" figure counted every transaction
+leg and same-club returns; it is not comparable.
+
+### 2.7d What a club pays its second quarterback — OTC contracts (2026-12-10)
+
+Added for playtest 3 M2 (CPU clubs paying two starters). Source:
+[nflverse `historical_contracts`](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet),
+which is Over The Cap's contract table (`apy_cap_pct` is OTC's APY over the
+cap of the signing year; nflverse timestamp 2026-12-10 02:14 EST).
+
+Computation, 2015–2025 (11 league years, 32 clubs = 352 club-seasons). For
+each QB, his club in year Y is the `season_history` row for Y with a cap
+number above zero. His deal in Y is the latest `year_signed ≤ Y` whose term
+covers Y. On each club-season the QBs are ranked by that deal's
+`apy_cap_pct`; the second is the club's **QB2**. 350 club-seasons have one.
+
+| | share of the cap (APY) |
+|---|---:|
+| QB2 median | **1.0%** |
+| QB2 75th percentile | 1.8% |
+| QB2 90th percentile | 2.8% |
+| QB2 95th percentile | **3.9%** |
+| QB2 maximum (2022 Rams, Mayfield on his Browns fifth-year option) | 7.4% |
+
+Clubs carrying **two** QBs at or above a share, per league year:
+
+| threshold | club-seasons in 352 | per league year |
+|---|---:|---:|
+| ≥ 12% | 0 | 0 |
+| ≥ 8% | **0** | 0 |
+| ≥ 5% | 3 (2017 MIA Tannehill + Cutler, 2020 NO Brees + Hill, 2022 LAR Stafford + Mayfield) | 0–1 |
+
+The highest QB APY share each year runs 17.9–24.5% at signing (Burrow
+2023, 24.5%); against the current cap §4's top-five mean is 20.1%.
+
+**Path-2 population base (added 2026-12-11, for the §2.7 burn-in row).**
+Same §2.7 datasets and start-week rule (led his club in REG pass attempts
+that week, ≥ 8 attempts). Of the 117 QBs drafted 2010–2019, **43 (36.8%)**
+had a season in career years 1–3 with ≥ 9 start-weeks; §2.7's population is
+35 of 116 (30.2%), so 35 of those 43 (81%) had a bottom-third season. The
+§2.7 event rate 4/35 = 11.4% has a 95% Clopper–Pearson interval of
+**3.2–26.7%**. The burn-in band's ceiling of 22 is not from this data: it was
+set from sim panels (about 15–16.5% ± 3.3) on 2026-12-05.
+
+What the sim reads (`lib/core/qbPlan.ts`, Matt to sign): a CPU club pays a
+QB who will not start at most **3.9%** of the cap (QB2 95th percentile), and a
+QB paid above that is on a starter's deal. The harness check is "clubs with
+two QBs at ≥ 8% of the cap": real **0** a year.
 
 ### 2.8 Undrafted free agents — confidence MEDIUM
 
@@ -615,8 +827,8 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   elevations).** Added 2026-09-02. Not in T/D/S/P. Same calendar source as the
   90-man camp note (`docs/front-office-design-2026-07-28.md` Part 5). Skip the
   +1 international PS slot. Elevations are 3 per player everywhere, including
-  playoffs. The 6-vested-veteran PS cap is omitted: `yearsPro` is not an
-  accrued-season count, and inventing one would be a new career-accrual system.
+  playoffs. The veteran cap (6 with 3+ accrued seasons) is applied from
+  2026-12-12 through an accrued-season proxy; see "Practice-squad pay".
   Ungated published rules. CPU clubs fill the opened 53 slot after
   Designate IR (elevate from that club's PS, else street FA) on a child
   RNG stream; the user club still signs its own replacement. Not a new
@@ -624,6 +836,101 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   Designate IR (elevate from that club's PS, else street FA) on a child
   RNG stream; the user club still signs its own replacement. Not a new
   measured rate.
+- **Practice-squad pay (playtest 3).** Added 2026-12-11. 2020 NFL-NFLPA
+  CBA Article 33, as hosted by Over The Cap
+  (https://overthecap.com/collective-bargaining-agreement/article/33; the
+  NFLPA PDF would not download, and ESPN's 2025 explainer,
+  https://www.espn.ph/nfl/story/_/id/46078884/what-nfl-practice-squads-eligibility-salary-rules-know,
+  matches it). Weekly minimums by league year, standard tier:
+  2020 $8,400, 2021 $9,200, 2022 $11,500, 2023 $12,000, **2024 $12,500**,
+  2025 $13,000, 2026 $13,750 … 2030 $16,750. The veteran tier (in practice
+  3+ accrued seasons) is negotiated between $16,800 and $21,300 a week in
+  2024. There is no separate 2-accrued-season rate. A season is 18 paid
+  weeks (17 games and the bye; ESPN — the CBA text does not state a count).
+  Article 33 bars bonuses, guarantees and incentives; Article 13 §5(c) puts
+  practice-squad salaries in Team Salary. Article 26 ¶5 minimum active
+  salary for 0 credited seasons: 2024 $795,000, 2025 $840,000, 2026
+  $885,000.
+
+  | year | standard season pay | share of cap | ÷ rookie minimum |
+  |---|---:|---:|---:|
+  | 2024 | $225,000 | 0.088% | 0.283 |
+  | 2025 | $234,000 | 0.084% | 0.279 |
+  | 2026 | $247,500 | 0.082% | 0.280 |
+
+  The sim's money is on the 2024 scale (`LEAGUE_MINIMUM` $795,000 is the 2024
+  rookie minimum and does not grow), so `PRACTICE_SQUAD_SALARY` is
+  **$225,000**: a one-year deal, no bonus, no guarantee. Every man parked on a
+  squad signs one: a CPU club's unclaimed cut, the user's Place on PS, and a
+  CPU in-season slot freed to the squad. His old deal is released, and what
+  the club still owes on it (the bonus at the waive, the guarantee when he
+  clears) is dead money, as for any release. Off the squad (elevation, the
+  cutdown fold, a claim) he is on a league-minimum active deal. Before this a
+  stash kept the full contract (playtest 3: $795K–$840K each, and up to
+  $26M on a CPU squad). The veteran tier is not modelled: it needs accrued
+  seasons directly. **Eligibility (playtest 3, round 2)** follows Article 33
+  as the league runs it now: a man with 2 or fewer accrued seasons, or one of
+  a club's 6 veterans with 3+ (ESPN 2025; the CBA text had 2, then 4). An
+  accrued season is six or more regular-season games on full-pay status
+  (2020 CBA Article 8); the sim counts seasons with 6+ games played, a lower
+  bound, and a generated veteran's years before he was on file
+  (`accruedSeasons`). A veteran on a squad is paid the 2024 veteran floor,
+  $16,800 × 18 = **$302,400** (`PRACTICE_SQUAD_VETERAN_SALARY`). A squad deal
+  runs one season. A CPU club keeps a drafted man inside his rookie window
+  from its squad on the league's reserve/future deal: one year at the
+  minimum, signed when the season ends. Before squad deals existed, a stashed
+  rookie kept his rookie contract. Re-signing every squad man filled CPU
+  rosters before free agency and cut CPU signings by two thirds. The first
+  round used a 3×-minimum market-value line here to quiet `verify`'s bargain
+  check; that check now skips squad players, whose rate is set by the CBA
+  rather than negotiated. Ungated published rule.
+- **Free-agent pool (playtest 3, m10).** Added 2026-12-11. Source:
+  [nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2017.csv)
+  2017–2025 (file last-modified 2026-12-11). "On a club" is any
+  regular-season row whose status is not CUT or RET (practice squad, DEV,
+  and reserve lists included); a club missing in its bye week carries its
+  previous roster; playoff weeks are left out; 2016 has almost no
+  practice-squad rows and is not used. Offseason and camp moves are
+  invisible in this data.
+
+  *In-season pool.* Players on a club in some week of Y−1 and on no club at
+  week 1 of Y: 852 / 804 / 518 / 868 / 868 / 823 / 781 for Y = 2018–2024
+  (2020 was the COVID year). 23–36% of them sign during Y; 68–72% are on no
+  club in Y or Y+1. Counting anyone on a club in Y−1 **or** Y−2, the street
+  pool is 1,113–1,820 at week 1 (1,200–1,500 since 2021) and about the same
+  at week 9; that is an upper bound, retirees included. League-wide street
+  arrivals in season run 33–40 a week (27–34 non-rookies, about 80% of them
+  to a practice squad).
+
+  *Return after time out.* Cohort: on a club in season Y (2017–2024), on no
+  club at week 1 of Y+1 (n = 6,346).
+
+  | age at Sep 1 of Y+1 | signs in Y+1 | absent all of Y+1, back in Y+2 | absent two seasons, ever back | ever back |
+  |---|---:|---:|---:|---:|
+  | all | 27.9% | 4.9% | 1.1% | 32.0% |
+  | ≤ 25 | 31.9% | 7.3% | 2.1% | 38.4% |
+  | 26–28 | 29.0% | 5.2% | 0.9% | 33.0% |
+  | 29–31 | 25.9% | 2.6% | 0.3% | 25.9% |
+  | 32+ | 17.1% | 1.7% | 0.4% | 19.2% |
+
+  So a man who sits out a whole season plays again about 5% of the time
+  (about 2% from 29), and after two seasons out about 1%. The sim's recap
+  now retires an unsigned man who sat out the league year just played (no
+  regular-season or playoff line, not waived during it; a camp cut counts,
+  as he would in this data) at 1 − (back next year + rest × ever back):
+  **90.7% / 93.9% / 97.1% / 97.9%** by those age bands
+  (`satOutNeverReturns`). A man cut during the season keeps the old
+  `unsignedAttrition` curve for one more camp, and so does a drafted man
+  inside his four-year rookie window (round 2, 2026-12-12). On main, 4 seeds ×
+  10 seasons with no sat-out retirement, drafted men in their first three
+  years who sat out were signed again 51% of the time and played again 11.6%,
+  against 3.9% for everyone else who sat out. Retiring them pushed
+  `careers.survivalMae` from 5.6 to 9.9. CPU camps that run out of street
+  free agents sign undrafted camp bodies to reach 90, as real clubs fill with
+  undrafted rookies (§2.8). The pool reduction is kept; main's camps average
+  88.3, not 90. Before this the curve let
+  camp bodies sit out year after year and the in-season pool reached about
+  1,150 by season six (playtest 3 saw 1,160). Ungated.
 - **Waiver wire.** Added 2026-09-02. Not in T/D/S/P — there is no waiver
   table in those datasets. Design doc Part 5
   (`docs/front-office-design-2026-07-28.md`): everyone cut passes through
@@ -757,15 +1064,87 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
 - **Retirement acceleration.** Added 2026-09-27 (Wave 4.2 Packet 3,
   Matt SIGNED). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13: when a
   player retires, unamortized signing bonus accelerates into the club's
-  cap. This sim charges `deadMoney` — remaining proration (void-year
-  remainder included) plus remaining guaranteed base, the same figure a
-  waiver clear already uses — at `runProgression`, before the contract
-  is cleared. `clearDeadCap` at FA open still wipes prior-year dead.
+  cap. This sim charges remaining proration (void-year remainder
+  included) plus the guaranteed base of the seasons he has not played
+  (`retirementDeadMoney`) at `runProgression`, before the contract is
+  cleared. Retirement runs at the recap, after the league year's games,
+  so that year's base is already paid and is not charged again; from the
+  next league year on this is the same figure a waiver clear uses
+  (`deadMoney`). The code charged the bonus alone from 2026-11-14 until
+  Matt's 2026-12-09 decision to match this paragraph. `clearDeadCap` at FA open still wipes prior-year dead.
   The same retirement figure is re-posted immediately after that wipe
   so it sits on the new league year (the opening-day book
   `drift.deadMoneyPct` reads), matching where void-year acceleration
   already lands. No June-1 split. Ungated. No band on
   `drift.deadMoneyPct`.
+  **Playtest 3 (m9), 2026-12-11.** The code charged one year of bonus too
+  much: the contract has not rolled at the recap, so "uncharged" still
+  counted the proration of the season just played, which that season's cap
+  hit had already charged. `retirementDeadMoney` now leaves it out, so the
+  figure is exactly `deadMoney` after the roll, as this paragraph says.
+  Real retirement charges, from news and analysis pieces that cite Over The
+  Cap or Spotrac (Spotrac blocks scripted access and OTC team pages start at
+  2026, so none is primary; dollars over the published league cap):
+  Brady 2023 TB **$35.1M, 15.6%** (void years; CBS Sports "Agent's Take",
+  2023 dead money), Luck 2019 IND $24.8M split 2019/2020 (9.8% in 2019; the
+  Colts did not recoup), Donald 2024 LAR 9.3% (voids), Calvin Johnson 2016
+  DET 8.3%, Carr 2025 NO 6.9%, Brees 2021 NO 6.1%; a typical star retirement
+  is 1–6%. Largest void-year accelerations 2019–2025: Brady 15.6%, Cousins
+  2024 MIN 11.2%, then 3.6–5.9%. Largest club-season dead money, 2015–2025:
+  CHI 2022 44.1%, ATL 2022 42.1%, HOU 2022 39.0%, then 33–39% (ESPN,
+  Pro Football Rumors citing OTC). One part of this rule has no real
+  counterpart: a retiring player forfeits the salary he does not play for
+  (Carr gave up $30M), so the guaranteed base of unplayed seasons is Matt's
+  2026-12-09 choice, not a league rule.
+  The other driver was CPU void years: a contending club over 90% committed
+  put four on its biggest deal, usually the quarterback's, leaving 10–24% of
+  the cap to land at once on expiry or retirement. CPU clubs now add only as
+  many as keep that remainder within **6%** of the cap
+  (`CPU_VOID_TAIL_SHARE`, the top of the real 3.6–5.9% range outside the two
+  QB outliers); the user's desk is not limited.
+- **Per-year cap charge and APY (playtest 3, m8).** Added 2026-12-11.
+  Source: [nflverse `historical_contracts`](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet)
+  (Over The Cap's contract table; file last-modified 2026-12-11 07:01 GMT).
+  Each row's `season_history` gives the cap number per season as the deal
+  stands now: restructures are in it, future years are OTC projections, a
+  void year is a row with cap number 0, and the as-signed schedule is not
+  kept. Computation: deals signed 2015–2024 with `apy_cap_pct` ≥ 0.10,
+  franchise tags and deals of one year or less dropped (**n = 117**; 35 QBs at
+  ≥ 0.15). A deal's window runs from `year_signed` to the year before his next
+  contract, while he is with the signing club; real years are cap number > 0;
+  ratio = cap number / APY; cap share uses the published caps (2015 $143.28M
+  … 2024 $255.4M, 2025 $279.2M, 2026 $301.2M).
+
+  | all 117 deals | median | p75 | p90 | p95 | max |
+  |---|---:|---:|---:|---:|---:|
+  | year-1 cap / APY | 0.38 | 0.67 | 0.89 | 1.02 | 1.35 |
+  | peak cap / APY, seasons played (≤ 2025) | 0.88 | 1.06 | 1.13 | **1.19** | **1.41** |
+  | peak cap / APY, projected years included | 1.00 | 1.12 | 1.35 | 1.42 | 1.91 |
+  | final real year / APY | 0.80 | 1.04 | 1.15 | 1.27 | 1.91 |
+  | peak cap hit, % of that year's cap | 10.3 | 13.5 | 15.5 | 17.3 | **20.9** |
+
+  Deals that ran to their last year with no new deal (n = 12): final year /
+  APY median 0.94, max 1.30. In seasons actually played, 4.3% of deals had a
+  year above 1.25× APY and 0.9% above 1.4×; none above 1.5×. The league's
+  largest single-season cap hit ran **14.7–20.9%** of the cap each year
+  2015–2025 (Garoppolo 2018, 20.9%), with 0–5 players a year at 15% or more.
+
+  What the game does. `makeContract` writes a gentle escalation
+  (0.94 + 0.04 i) with the bonus prorated over min(years, 5); measured on
+  deals of ≥ 10% of the cap across a 12-seed × 12-season panel, the peak
+  season charges at most about 1.1× the APY and the largest single-season
+  hit is about 22% of the cap. The shape is flatter than the real one
+  (real deals open at about 0.4× and balloon later), on purpose: the cap
+  economy is tuned to it, and every year sits inside the real p95 of 1.19.
+  It is not changed. **APY is the average per year as signed** — new money
+  over the real years, the figure OTC prints, fixed for the life of the deal
+  (`Contract.apy`, written by `makeContract`; save migration 4 → 5 fills
+  older deals). The #310 reading, value left over real years left, charged
+  the whole void-year remainder to the final real season: a 22% QB deal
+  with four void years read 28.3% of the cap in its last year (Fitzgibbon,
+  playtest 3), above the real 24.5% top. A restructure, void years, a trade
+  or a cut leave the stored APY alone, as #310 required of the old reading.
+  Ungated.
 - **Trade cap accounting.** Added 2026-10-20 (#185, Matt asked for the
   real-NFL rule). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13,
   Section 6(b)(ii): a contract assigned to another club by trade or
@@ -789,6 +1168,24 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   anywhere in this sim), the pro-rata in-season base after a deadline
   deal, and salary retention by the trading club. Ungated published
   rule — no band.
+- **Top-51 rule (offseason cap count).** Added 2026-12-09 (Matt
+  approved). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13 (Salary Cap):
+  from the start of the league year until the regular season, a club's
+  Team Salary counts only its 51 highest Salary Cap charges, plus dead
+  money and other charges that are not player contracts; once the season
+  starts every contract counts. The exact section was not re-read from
+  the session that wrote this row (the rule is the one cap trackers such
+  as Over The Cap label "Top 51"). This sim
+  applies it from free agency through the cutdown (`offseason-fa`,
+  `offseason-draft`, `offseason-final`) in `teamCap`, to every club
+  including the user's (header, signing rules and the camp Start the
+  Season gate). The tag window keeps its own coming-year meter. Two reads
+  stay on the full count: carryover capture at the cutdown
+  (`unusedCapSpace`), and a full-count check after the calendar rolls in
+  `finalizeOffseason`, so no club starts the regular season over the cap.
+  CPU free agency also holds back the club's own projected rookie bill at
+  its cap checks (`rookieBillsByTeam`), as #293 already did for the user.
+  Ungated published rule — no band.
 - **Cap carryover (unused Room).** Added 2026-09-14 (Wave 3.8
   Packet 4, Matt SIGNED). Not in T/D/S/P. 2020 NFL-NFLPA CBA
   Article 13: unused Salary Cap Room from a League Year is added
@@ -1113,6 +1510,279 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   about $12.88M and $11.56M. Both sit above every deal on these
   pages. HANDOFF, 2026-10-12, records the path that printed a $6.91M
   punter ask. No baseline in this note.
+
+- **Onside kick spot and legal recovery.** Added 2026-11-27. The
+  citation kicking-game Stage 2 was blocked on
+  (`docs/decisions-kicking-game-2026-11-19.md`, lines B2 and B3).
+  Not a rate. The attempt rates stay in §5.14. Ungated. No baseline.
+
+  **2021–23, the signed era.** A free kick, onside included, is one
+  kick. The 2023 book does not name an onside kick and does not
+  require a declaration. Read from the 2023 Official Playing Rules
+  of the National Football League (copyright © 2023, National
+  Football League; Roger Goodell, Commissioner),
+  <https://nyc3.digitaloceanspaces.com/sportsarchive-documents/prod/653cbada531b8/2023-rulebook_final.pdf>.
+  An NFL-hosted copy of that edition was not found in this session.
+  The PDF's own title page is what was read.
+
+  - Rule 6, Section 1, Article 1. The kick is made from any point on
+    the kicking team's restraining line, between the inbounds lines.
+  - Article 2. That line is the kicking team's 35-yard line on a
+    kickoff, and its 20-yard line on a safety kick, unless a distance
+    penalty moves it. The receiving team's restraining line is the
+    yard line 10 yards in advance of the kicking team's line.
+  - "In advance" is nearer the goal the receiving team is defending
+    (the same book's definition of forward, beyond, or in advance).
+    The 2025 book, cited below, numbers that definition Rule 3,
+    Section 12, Article 2, and names a yard line by the yards from
+    that team's goal (Rule 3, Section 11, Article 9: 19 yards from
+    Team A's goal is A's 19). Read with those two sentences, 10 yards
+    in advance of the kicking team's 35 is the kicking team's 45.
+    The 2023 book contains the same two sentences, including the
+    A's-19 / B's-49 example. The 45 is that reading. It is not a
+    separate number printed in Rule 6.
+  - Article 4(c). The kicking team may legally touch, catch, or
+    recover the ball only if it first touches a receiving-team
+    player, or if it reaches or crosses the receiving team's
+    restraining line.
+  - Article 4(d)(1). A catch or recovery by the kicking team is dead.
+    A legal one belongs to the kicking team at the dead-ball spot.
+    The kicking team does not advance it.
+  - Article 4(a). If the receiving team catches or recovers the ball,
+    it may advance.
+  - Article 4(e). If the ball comes to rest and no player tries to
+    possess it, it is dead and belongs to the receiving team there.
+  - Section 2, Article 4, Item 1. Touching, catching, or recovering
+    before the ball reaches the receiving team's restraining line,
+    unless a receiving-team player has already touched it, is illegal
+    touching. The penalty is a loss of five yards, or the receiving
+    team takes possession at the spot of the illegal touch.
+  - Article 5. A free kick downed in the end zone, out of bounds
+    behind the receiving team's goal line, striking the goal, or
+    touching the ground in the end zone before the receiving team
+    touches it, is a touchback. The dead-ball spot is the 25.
+
+  **2024 dynamic kickoff.** A 2024 Official Playing Rules PDF was not
+  retrieved. What was read is NFL.com, "2024 NFL Season: Explaining
+  rules for new dynamic kickoff",
+  <https://www.nfl.com/news/2024-nfl-season-explaining-rules-for-new-dynamic-kickoff>,
+  and "NFL owners pass new hybrid kickoff rule at Annual League
+  Meeting",
+  <https://www.nfl.com/news/nfl-owners-pass-new-kickoff-rule-at-annual-league-meeting>.
+  The operations.nfl.com URL named in §5.14
+  (<https://operations.nfl.com/updates/football-ops/new-nfl-kickoff-rule/>)
+  returned 404 and was not read.
+
+  - The ball is still kicked from the 35. The other 10 kicking-team
+    players line up with one foot on the receiving team's 40. The
+    receiving team's setup zone is the five yards between its 35 and
+    its 30. The landing zone runs from the receiving team's goal line
+    to its 20. The owners-meeting report says this rule was for 2024
+    only, subject to renewal in 2025.
+  - Onside kicks: only in the fourth quarter, only when trailing, and
+    only after declaring the kick to the officials. The explainer's
+    next sentence is "There are no changes to the rules concerning
+    onside kicks." That sentence is what leaves the 2023 10-yard
+    recovery in place. The page does not restate the 10-yard line,
+    the 45, or a rule/section/article.
+  - Touchbacks on that page, which are not the onside kick: a kick
+    that hits the landing zone and is then downed in the end zone is
+    spotted at the 20; a kick into the end zone that is downed there,
+    or that goes out the back, is spotted at the 30; a kick short of
+    the landing zone, or out of bounds, is spotted at the 40.
+  - A limit of two onside kicks a game is not on either page. It is
+    not used below. Not sourced.
+
+  **2025, the form made permanent.** 2025 Official Playing Rules,
+  <https://static.www.nfl.com/image/upload/fl_attachment/league/tautmcaqh6x5stgtl2yl.pdf>.
+  The front matter says Rule 6 makes permanent the kickoff form used
+  in 2024, and that 6-1-6 changes the kicking team's alignment on an
+  onside kick and lets a trailing team declare one at any time.
+
+  - Rule 3, Section 17, Article 5, Item 3. An onside kick is a free
+    kick the kicking team tries to recover legally, from its
+    restraining line out to the far edge of the onside setup zone.
+  - Rule 6, Section 1, Article 1(c). It is the trailing team that
+    puts the ball in play, and it must declare that form to the
+    officials.
+  - Article 6. At any time during the game, a trailing team may
+    declare an onside kick by telling the Referee before the play
+    clock starts. That clock is the 25-second clock that starts after
+    the Back Judge hands the kicker the ball. The Referee tells the
+    receiving team before starting it.
+  - Article 6(b). The kicking team's restraining line is its 35, or
+    its 20 after a safety, unless a distance penalty moves it.
+  - Article 6(g). The receiving team's restraining line is 10 yards
+    in advance of that line. From an unmoved 35, that is the kicking
+    team's 45, by the yard-line definition above.
+  - Article 6(e). Legal touching, catching, or recovery by the
+    kicking team requires that the ball first touch a receiving-team
+    player, or that it reach or cross the receiving team's
+    restraining line.
+  - Article 6(f). A kicking-team catch or recovery is dead. A legal
+    one belongs to the kicking team at the dead-ball spot.
+  - Article 6(i). A receiving-team catch or recovery may be advanced.
+  - Article 6(h). Until the kick, every receiving-team player is
+    inbounds and behind his restraining line, and at least eight but
+    no more than nine stand between that line and a spot 15 yards
+    behind it. That strip is the onside kick setup zone.
+  - Article 6(j). A ball that comes to rest, with nobody trying to
+    possess it, is dead and belongs to the receiving team there.
+  - Article 6(k), and the penalty under it. An onside kick that goes
+    untouched past the setup zone is dead, belongs to the receiving
+    team, and costs 15 yards from the kicking team's restraining line.
+  - Section 2, Article 5, Item 1. The same illegal-touch rule as
+    2023: five yards, or the receiving team takes the ball at the
+    spot of the touch.
+  - Article 2 is the ordinary kickoff, not the onside kick. The
+    kicker's line is the 35 (the 20 after a safety). The other ten
+    players line up on the receiving team's 40. The receiving team's
+    restraining line is its own 35. Its setup zone is the five yards
+    back to its 30. The landing zone is from its 20 to its goal line.
+  - Article 5 of the 2025 book does not use the 2024 page's 30. A
+    kick that has touched the ground or a player in the landing zone,
+    and is then downed in the end zone by the receiving team or goes
+    out of bounds behind the goal line, is dead at the 20. A kick that
+    has not first touched the landing zone, and goes out of bounds
+    behind the goal line, strikes the goal, or lands at or beyond the
+    goal line and is downed in the end zone by the receiving team, is
+    dead at the 35. A kick short of the landing zone
+    is a different penalty (Section 2, Article 4): the receiving team
+    may take the ball 25 yards from the spot of the kick, at the
+    out-of-bounds spot, or at the short spot if that is less than 25
+    yards. The book does not print "the 40" for that penalty.
+
+  **2026 change table. The articles were not read.**
+  <https://operations.nfl.com/rules-officiating/2026-nfl-rulebook>
+  is a contents page plus a change table. It describes 6-1-6 as
+  "Permits the kicking team to declare an onside kick at any time
+  during the game." That sentence does not mention trailing. It
+  describes 6-1-3 as modifying the receiving team's alignment in the
+  setup zone, and 6-1-5 as modifying the dead-ball spot after a
+  touchback when the kickoff is from the 50. The 2026 text of those
+  articles is not on the page. The 35, the 10-yard line, the setup
+  zone, and the 2025 touchback spots are not re-confirmed for 2026.
+  Not sourced past those three sentences.
+
+- **Blocked punt: the charge, the yards, the recovery, the safety.**
+  Added 2026-11-27. The citation line B4 was blocked on. Not a rate.
+  The 42 / 8,587 count stays in §5.14. Ungated. No baseline.
+
+  **Whether it counts as a punt, and the punter's yards.** NFL Guide
+  for Statisticians, copyright © 2025, National Football League, last
+  modified 2025,
+  <https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf>.
+  The Punts section, the Blocked Kicks section, and the punting
+  qualification line.
+
+  - A blocked punt is scored only when the punted ball does not go
+    beyond the line of scrimmage. A deflected punt that travels beyond
+    the line, in the air or on the ground, is not a blocked punt.
+  - It is charged as a punt to the team, and not to the individual
+    punter. The qualification line repeats it: blocked punts are not
+    charged to the individual punter.
+  - A player is not charged with a punt unless he actually punts the
+    ball. If the snap is good and he is tackled before he punts, or
+    while he is running, the play is a rush. A fake is a rush, a pass,
+    or a sack.
+  - The original blocked punt is still recorded after whatever
+    follows, except a second kick by the kicking team. If they
+    recover and kick again, only the final kick is counted.
+  - On the team report, punts equal punt returns plus fair catches
+    plus punts out of bounds plus punt touchbacks plus punts downed
+    plus punts blocked. The block is its own term in that sum.
+  - The guide's fumble definitions, which were read, do not mention a
+    blocked punt. The guide does not use the word turnover for this
+    play. The sourced claim is the one above: it is a team punt.
+  - **The punter's yards are not stated, because he is not charged.**
+    Punts in general are measured from the line of scrimmage to where
+    the impetus ends, or the ball goes out of bounds, or it is downed.
+    No example applies that sentence to a blocked punt. The guide
+    prints no length for one: not zero, not the distance back to the
+    recovery, not a negative. Do not invent one.
+  - If the kicking team recovers behind the line and runs, that
+    advance is miscellaneous yardage. A first down or a touchdown on
+    the run is credited as a first down rushing, and the yards stay
+    miscellaneous. A forward pass after the recovery is a pass. Being
+    tackled behind the line after the recovery is not "yards lost
+    attempting to pass."
+  - A defensive player's advance of a blocked punt is not a punt
+    return. It is miscellaneous yards.
+
+  **Recovery behind the line, and beyond it.** 2025 Official Playing
+  Rules, the same PDF as the onside row, Rule 9. The 2023 book, the
+  same PDF as the onside row, was checked on two of these sentences
+  and they match: a scrimmage kick that touches the kickers' goal
+  post is a safety (Rule 9, Section 4, Article 3), and the receivers
+  may advance any kick they catch or recover (Rule 9, Section 3,
+  Article 3). The rest of this geometry is from the 2025 articles,
+  which were read through.
+
+  - Section 1, Article 1. A punt is from on or behind the line of
+    scrimmage. The kick is beyond the line only when the kicker's
+    entire body and the ball are beyond the line at the kick.
+  - Section 2, Article 1. Touching behind the line by a kicking-team
+    player is legal, including after the ball has crossed the line
+    and come back.
+  - Section 2, Article 2, Note 2. A receiving-team player who is
+    touched by the kick in the immediate vicinity of the line, while
+    trying to block it, is deemed not to have touched it.
+  - Section 3, Article 1. The kicking team may advance a catch or
+    recovery behind the line, including one that crossed and came
+    back. If the ball came back untouched by the receiving team
+    beyond the line, the same series continues, unless the advance
+    reaches the line to gain. If the receiving team had touched it
+    beyond the line, the kicking team's recovery is a new series.
+  - Section 3, Article 3. The receiving team may advance any kick it
+    catches or recovers. That includes a recovery behind the line.
+  - Section 3, Article 2. A kicking-team catch or recovery beyond the
+    line is dead at the spot. It is a new series for the kickers only
+    if the receiving team has touched the ball beyond the line.
+    Otherwise the receivers get the ball there, first and 10.
+    Touching by the receiving team behind the line does not make a
+    recovery beyond the line legal.
+  - Section 3, Article 4, and Section 4, Article 4. A ball recovered
+    by both teams at once, or lying in the field with nobody trying
+    to recover it, or going out of bounds between the goal lines,
+    belongs to the receiving team at the dead-ball spot.
+
+  **When it is a safety.** The same 2025 rulebook, plus the Safeties
+  section of the Guide for Statisticians.
+
+  - Rule 3, Section 16. The impetus of a kick belongs to the team that
+    kicked it, unless an opponent muffs a ball that is at rest or
+    nearly at rest, bats a kicked or fumbled ball, bats a grounded
+    backward pass, or illegally kicks the ball. Blocking the kick is
+    not on that list.
+  - Rule 3, Section 28, and Rule 11, Section 5, Article 1(b). It is a
+    safety when a team's impetus sends the ball behind its own goal
+    line, and the ball is dead in the end zone in that team's
+    possession, or out of bounds behind the goal line.
+  - Rule 9, Section 4, Article 3. A scrimmage kick that touches the
+    kickers' goal post, upright, or crossbar is dead, and it is a
+    safety.
+  - Rule 9, Section 5, Article 1, Exception 1. A foul by the offense
+    in its own end zone is a safety if the defense chooses to enforce
+    the penalty there.
+  - Rule 11, Section 2, Article 1(d). A player who is legally inbounds
+    and secures a loose ball on, above, or behind the opponent's goal
+    line scores a touchdown. A receiving-team recovery in the kicking
+    team's end zone is that case. It is not a safety. The safety
+    requires the ball dead in the kicking team's possession, or out
+    of bounds from the kicking team's impetus.
+  - The guide credits a safety to the player who downs an opponent
+    behind that opponent's goal line, who causes him to step out of
+    bounds there, or who blocks a kick and the ball goes out of the
+    end zone. Its Example I is a punt blocked at the offense's 4, the
+    punter recovering in the end zone, and a cornerback downing him
+    there. The safety is credited to the cornerback. The example is
+    the guide's own illustration. It is not a measured rate.
+  - **Not sourced.** A length for the team punt on a block. A length
+    for the punter. A sentence that calls the play a turnover. The
+    2009 GSIS event manual
+    (<https://www.nflgsis.com/gsis/Documentation/StadiumGuides/Events_And_Attributes.pdf>,
+    last modified 4/22/2009) was not used. It is sixteen years older
+    than the guide above.
 
 These stay ungated. A guard on a number nobody knows is worse than no guard.
 
@@ -1740,6 +2410,34 @@ gate: 54.439 +/-3, or 51.439–57.439%. A second hardcoded 52–58% range incorr
 failed a default 51.702786% sample that the locked band accepts. All weather and
 rest measurements retain their existing sampling and guards.
 
+**Post-bye update** (designed 2026-10-19 on `b037ad1`; ported to main 2026-12-03, Matt approved).
+`conditions.byeWinPct` now owns standard panel IDs 1–5 in both gate tiers,
+including `--seeds 1`. Each panel uses the conditions harness's six fresh
+leagues: `panelSeed(5150, panel) + index * 977`, index 0–5. A regular-season
+game counts only when exactly one team has 13+ rest days; a tie stays in the
+denominator as a non-win. Each panel's wins/games percentage is computed, then
+the arithmetic mean of the five percentages is taken, matching the gate's
+panel aggregation. Pooled wins/games is report-only. Complete REG boxes,
+recorded rest, every panel exactly once and six league records per panel are
+required. `scripts/byePanel.ts` runs once under the gate's `ownsPanel` fence;
+its canonical metric is listed in `requiredMetrics`, so it is graded in fast
+mode too, where the conditions harness does not run. The conditions harness
+keeps its single reading as `conditions.byeWinPctSample` /
+`conditions.byeGamesSample`, both diagnostic. Other weather and home-field
+metrics keep their sampling and guards.
+
+Measured on Node v22.23.4. Main `32ddfc0`: panels
+**46.875 / 54.2169 / 54.375 / 48.75 / 48.125%**, mean **50.4684%**, 806
+eligible games. With the boundary-week bye fix: **56.5934 / 48.9130 /
+52.2472 / 53.7234 / 51.0753%**, mean **52.5105%**, 918 eligible games (482
+wins, 4 ties). Both are inside the unchanged **53.37 +/-9** band. Moving
+boundary byes inward makes more games eligible (806 → 918, the same counts the
+2026-10-19 investigation found). These are measurements, not new NFL targets.
+Original investigation:
+`/Users/mearls/Documents/Gridiron GM/bye-rate-investigation-2026-10-19`,
+`bye-panel-validation-2026-10-19`. No simulation, rest multiplier or
+baseline-value change.
+
 **RB #5.** Expanded 2026-10-18, user-authorized after a fixed 100-pair
 before/after study. The canonical `statcheck.rb5RushYds` is the arithmetic
 mean of **100** complete REG rank-five observations on panel IDs **1–100**,
@@ -1760,6 +2458,27 @@ The study ran 200 fresh REG seasons / 54,400 games using exact Git copies of
 Reproducible evidence:
 `/Users/mearls/Documents/Gridiron GM/rb-matched-panel-2026-10-18/`.
 This changes simulation sampling only, not reference data or simulation rates.
+
+**Receiving #10 update** (designed 2026-10-19 on `49b3ac6`; ported to main 2026-12-03, Matt approved).
+The canonical `statcheck.wr10RecYds` now owns standard panel IDs 1–5 in FAST
+and FULL, including `--seeds 1`. Each panel observes one fresh league on
+`panelSeed(8675309, panel)`, the existing statcheck seed mix. Current REG
+box-score receiving yards are summed by player and the tenth-highest positive
+total across **all players** is taken, the prior leaderboard definition (no
+WR-only filter). Complete REG boxes before any played playoff, finite rows, no
+duplicate player within a box and at least ten receiving observations are
+required. The five rank-ten values are averaged; missing, duplicate, invalid
+or incomplete samples fail. `scripts/wrPanel.ts` runs once rather than nesting
+inside the gate's outer panel. The single statcheck reading remains diagnostic
+as `statcheck.wr10RecYdsSample`; other statcheck metrics keep their sampling.
+
+Measured on Node v22.23.4. Main `32ddfc0`: **1076/1038/1136/1078/1057**,
+mean **1077.0** (identical to main's per-seed `statcheck` readings for
+`GG_SEED=1..5`). With the boundary-week bye fix: **1079/1082/1136/1117/1094**,
+mean **1101.6**. Both are inside the unchanged **1105.8 +/-97** band; the NFL
+reference remains **1208**. The branch's default single reading is 1119.
+This is a measurement change, not receiving-model tuning. Original evidence:
+`/Users/mearls/Documents/Gridiron GM/wr10-panel-validation-2026-10-19`.
 
 **Milestone reference.** `docs/milestone-reference.json` preserves integer
 counts for all 27 game and 19 season thresholds, separately for 2021–2024 REG.
@@ -2206,6 +2925,70 @@ came in the last 5:00 of the fourth quarter. No recovery was returned for a
 touchdown (`own_kickoff_recovery_td` 0). By season: 57 / 56 / 41 / 50
 attempts, 9 / 3 / 2 / 3 recovered. The kicking side is `defteam` on a
 kickoff row; its margin is `-score_differential`.
+
+#### Onside attempt rate by situation — traced 2026-11-19, not locked
+
+Matt signed this table as the Stage 2 onside attempt rate on 2026-11-19. Nothing is built or gated on it yet.
+
+Added for kicking-game Stage 2 (`docs/decisions-kicking-game-2026-11-19.md`,
+line B3). The table above counts attempts. This one gives the denominator:
+every kickoff by a trailing club in the fourth quarter, and how many of them
+were onside. Same definitions as above (`kickoff_attempt` 1, onside by `desc`,
+the kicking side is `defteam`, its margin is `-score_differential`, clock is
+`game_seconds_remaining`). 2021–23, REG.
+
+Onside kicks over kickoffs, by clock left and the kicking club's deficit:
+
+| clock left | down 1–8 | down 9–16 | down 17+ |
+|---|---:|---:|---:|
+| 15:00–5:01 | 0 / 219 | 6 / 89 | 10 / 40 |
+| 5:00–3:01 | 1 / 58 | 18 / 26 | 6 / 11 |
+| 3:00–2:01 | 8 / 26 | 7 / 7 | 3 / 11 |
+| 2:00–1:01 | 28 / 29 | 13 / 13 | 2 / 6 |
+| 1:00–0:00 | 30 / 31 | 8 / 12 | 1 / 5 |
+
+Pooled windows, down 1–16:
+
+| window | onside / kickoffs | rate | recovered |
+|---|---:|---:|---:|
+| last 5:00 | 113 / 202 | **0.559** | 9 |
+| last 3:00 | 94 / 118 | **0.797** | 8 |
+| last 2:00 | 79 / 85 | **0.929** | 8 |
+
+What the rows say:
+
+- **One coin over the last 5:00 has the wrong shape.** A club down one score
+  kicks deep until about 3:00 (1 of 58 between 5:00 and 3:01) and kicks onside
+  almost every time under 2:00 (58 of 60). A club down two scores kicks onside
+  from 5:00 in (46 of 58).
+- A club down 17 or more rarely tries (12 of 33 in the last 5:00).
+- 141 of the 153 onside kicks in 2021–23 are in this table. The other 12 were
+  not by a trailing club in the fourth quarter.
+- Volume: a trailing club kicked off in the last 5:00 **235** times in 1,630
+  team-games, **0.144** a team-game; **202** of those were down 1–16, **0.124**.
+  The engine measured 0.090 a team-game for that row on 2026-11-11, before
+  #257. The engine has fewer late trailing kickoffs than the league. A finding,
+  not tuned.
+- 2024, for reference only (a different rule: the kick must be declared): 40 of
+  79 in the last 5:00 down 1–16, 31 of 38 in the last 2:00.
+
+**Files.** The four nflverse files were downloaded again on 2026-11-19 and
+have been republished since the block above was written. Their bytes and
+SHA-256 differ from the §5.13 table:
+
+| file | bytes | SHA-256 |
+|---|---:|---|
+| play_by_play_2021.csv.gz | 19,537,756 | `c4d090bad9c7a73c43be227aad27f1f0c2ce08a73f213447ba4cce9d61fc92e6` |
+| play_by_play_2022.csv.gz | 19,589,505 | `b5ed86bb48777dbbad57609dcd3203237d913c5fd6cd8de9d1712e5a3538dcd7` |
+| play_by_play_2023.csv.gz | 19,668,734 | `a5d1e76aa3f3857b356edd9de33cefb73bfd23f1cfbf3d5354f7a69e70fe80e9` |
+| play_by_play_2024.csv.gz | 19,570,836 | `04a20f23586401dc33f938d5f6c38447f4bf939c61a2308290862a0c4d0ce977` |
+
+Against the block above, the new files give 2,777 / 2,698 / 2,698 / 2,803
+kickoffs (was 2,779 / 2,703 / 2,698 / 2,803), 56 / 56 / 41 / 50 onside kicks
+(was 57 / 56 / 41 / 50) and 9 / 3 / 2 / 3 recovered (unchanged). 2021–23 is
+**153** attempts, **14** recovered, where the block above has 154 and 14. The
+rows above were not recomputed. The one-kick difference is the republished
+2021 file, not a change of definition.
 
 #### Punts (2021–24 pooled)
 

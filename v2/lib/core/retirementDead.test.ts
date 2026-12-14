@@ -1,21 +1,23 @@
 /**
- * Retirement accelerates remaining proration + guaranteed base onto dead cap.
- *
- * Same figure as a waiver clear (`deadMoney`). Posted at the retirement,
- * then re-posted after `clearDeadCap` so it is the new league year's dead
- * money. Cuts, expires, and a player who does not retire do not take this path.
+ * Retirement accelerates remaining bonus proration onto dead cap, plus the
+ * guaranteed base of the seasons he has not played (`docs/nfl-reference.md`
+ * §4; Matt 2026-12-09, superseding 2026-11-14 "bonus only"). Retirement runs
+ * at the recap, so this year's base is already paid and is not charged again.
+ * Posted at the retirement, then re-posted after `clearDeadCap` so it is the
+ * new league year's dead money. Cuts, expires, and a player who does not
+ * retire do not take this path.
  *
  * Run: npx tsx lib/core/retirementDead.test.ts
  */
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
-import { clearDeadCap, deadMoney, remainingBonusProration } from "./select";
+import { clearDeadCap, deadMoney, remainingBonusProration, teamCap } from "./select";
 import { Contract, Player, PRACTICE_SQUAD_LIMIT } from "./types";
-import { applyVoidYears, cutPlayer, expireContracts } from "./offseason/contracts";
+import { applyVoidYears, CPU_VOID_TAIL_SHARE, cpuVoidYearsFor, cutPlayer, expireContracts, MAX_VOID_YEARS } from "./offseason/contracts";
 import { runFreeAgencyOpen } from "./offseason";
 import {
-  chargeRetirementAcceleration, reapplyRetirementDead, runProgression,
+  chargeRetirementAcceleration, reapplyRetirementDead, retirementChance, runProgression,
 } from "./offseason/progression";
 import { placeOnPs } from "./rosterStatus";
 import { resolveWaivers } from "./waivers";
@@ -38,6 +40,20 @@ function install(p: Player, c: Contract): void {
   p.contract = c;
   p.retired = false;
   p.prospect = false;
+}
+
+/**
+ * Independent of the code: the proration not yet charged once the season just
+ * played has been charged its own share, + guaranteed base of the seasons not
+ * yet played. That is `deadMoney` after the year rolls (playtest 3, m9).
+ */
+function retirementFigure(c: Contract): number {
+  const elapsed = Math.max(0, c.years - c.yearsRemaining) + (c.startsNextLeagueYear ? 0 : 1);
+  const annual = c.bonusProrationYears > 0 ? c.signingBonus / c.bonusProrationYears : 0;
+  const proration = annual * Math.max(0, c.bonusProrationYears - elapsed);
+  let unplayed = 0;
+  for (let i = 1; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) unplayed += c.baseSalary[i] ?? 0;
+  return Math.round(proration + unplayed);
 }
 
 /** Independent of `deadMoney`: remaining proration + remaining guaranteed base. */
@@ -65,7 +81,8 @@ function fatDeal(): Contract {
   };
 }
 
-// (1) Retire with leftover bonus and guarantees → deadMoney, both pieces.
+// (1) Retire with leftover bonus and guarantees → the bonus plus the
+//     guaranteed base of the seasons he has not played.
 {
   const st = newGame({ seed: 41 });
   const teamId = st.userTeamId;
@@ -79,9 +96,17 @@ function fatDeal(): Contract {
   st.teams[teamId].retirementDeadPending = 0;
 
   const dead = chargeRetirementAcceleration(st, p);
-  assert.equal(dead, parts.total);
-  assert.equal(st.teams[teamId].deadCap, parts.total);
-  assert.equal(st.teams[teamId].retirementDeadPending, parts.total);
+  // fatDeal: $10M bonus over 5; base [1, 2, 3, 4]M, two guaranteed years.
+  // This year's $1M is paid and its $2M proration charged; next year's
+  // guaranteed $2M is not paid, and $8M of bonus is not charged.
+  assert.equal(dead, Math.round(parts.proration) - 2_000_000 + 2_000_000);
+  // The reference rule: the same figure a waiver clear uses once the year rolls.
+  const rolled = { ...p.contract!, yearsRemaining: 3, baseSalary: [2_000_000, 3_000_000, 4_000_000], guaranteedYears: 1 };
+  assert.equal(dead, deadMoney(rolled), "retirement charges what a cut would after the roll");
+  assert.equal(dead, retirementFigure(p.contract!));
+  assert.ok(dead > Math.round(parts.proration) - 2_000_000, "the guaranteed base counts, not the bonus alone");
+  assert.equal(st.teams[teamId].deadCap, dead);
+  assert.equal(st.teams[teamId].retirementDeadPending, dead);
   assert.equal(p.contract?.signingBonus, 10_000_000, "charge happens before the contract is cleared");
   assert.equal(p.teamId, teamId);
   for (const t of st.teams) {
@@ -89,7 +114,19 @@ function fatDeal(): Contract {
     assert.equal(t.deadCap, 0);
     assert.equal(t.retirementDeadPending ?? 0, 0);
   }
-  ok("retirement charges proration + guaranteed base via deadMoney");
+  ok("retirement charges the remaining bonus and the unplayed guaranteed base");
+}
+
+// (1b) A playoff signing has played none of his deal: his first guaranteed year counts.
+{
+  const st = newGame({ seed: 40 });
+  const teamId = st.userTeamId;
+  const p = rostered(st, teamId);
+  install(p, { ...fatDeal(), startsNextLeagueYear: true });
+  st.teams[teamId].deadCap = 0;
+  const dead = chargeRetirementAcceleration(st, p);
+  assert.equal(dead, Math.round(remainingBonusProration(p.contract)) + 1_000_000 + 2_000_000);
+  ok("a playoff signing's unplayed first year is charged too");
 }
 
 // (2) Zero leftover → no charge.
@@ -139,7 +176,7 @@ function fatDeal(): Contract {
   st.waivers = [{ playerId: p.id, originalTeamId: teamId }];
   st.teams[teamId].deadCap = 0;
   const dead = chargeRetirementAcceleration(st, p);
-  assert.equal(dead, deadMoney(fatDeal()));
+  assert.equal(dead, retirementFigure(fatDeal()));
   assert.equal(st.teams[teamId].deadCap, dead);
   ok("waiver-wire retirement charges the original club");
 }
@@ -182,7 +219,7 @@ function fatDeal(): Contract {
   p.pot = 40;
   p.ceiling = 40;
   silenceExcept(st, p);
-  const expected = deadMoney(p.contract);
+  const expected = retirementFigure(p.contract!);
   st.teams[teamId].deadCap = 0;
   const snap = JSON.parse(JSON.stringify(st)) as typeof st;
 
@@ -202,7 +239,7 @@ function fatDeal(): Contract {
     assert.equal(s.teams[teamId].retirementDeadPending, expected);
   }
   assert.ok(retired, "an old rostered player retired inside the seed search");
-  ok("runProgression charges deadMoney before clearing the contract");
+  ok("runProgression charges the retirement figure before clearing the contract");
 }
 
 // (7) A player who does not retire is untouched. Expire and waiver clears
@@ -320,4 +357,50 @@ function fatDeal(): Contract {
   assert.equal(st.teams[teamId].deadCap, dead);
   assert.equal(st.teams[teamId].retirementDeadPending ?? 0, 0);
   ok("runFreeAgencyOpen keeps retirement dead and wipes the prior-year extra");
+}
+
+// A rostered man with bonus still to earn out retires a quarter as often.
+// Unsigned, or with the bonus charged out, the chance is the old one.
+{
+  const st = newGame({ seed: 7 });
+  const p = rostered(st, st.teams.find((t) => t.id !== st.userTeamId)!.id);
+  p.age = 31;
+  p.ovr = 68;
+  const c = p.contract!;
+  p.contract = { ...c, years: 3, yearsRemaining: 3, baseSalary: [2_000_000, 2_000_000, 2_000_000], signingBonus: 3_000_000, bonusProrationYears: 3 };
+  assert.ok(remainingBonusProration(p.contract) > 0);
+  const owed = retirementChance(p);
+  p.contract = { ...p.contract, signingBonus: 0, bonusProrationYears: 0 };
+  const plain = retirementChance(p);
+  assert.ok(plain > 0);
+  assert.ok(Math.abs(owed - plain * 0.25) < 1e-12, "a quarter of the chance while bonus is owed");
+  p.contract = { ...p.contract, signingBonus: 3_000_000, bonusProrationYears: 3 };
+  const team = p.teamId;
+  p.teamId = null;
+  assert.ok(retirementChance(p) > plain, "a man without a club is not held by a bonus");
+  p.teamId = team;
+  ok("a rostered man with bonus left on his deal retires a quarter as often");
+}
+
+// (m9) CPU clubs leave at most CPU_VOID_TAIL_SHARE of the cap in void-year
+// remainder. Four void years on a max QB deal left 10–24% to land at once.
+{
+  const st = newGame({ seed: 44 });
+  const teamId = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+  const p = rostered(st, teamId);
+  const cap = teamCap(st, teamId).cap;
+  const big = Math.round(cap * 0.20);
+  install(p, { years: 5, yearsRemaining: 5, baseSalary: [0, 0, 0, 0, 0].map(() => Math.round(big * 0.68)),
+    signingBonus: Math.round(big * 5 * 0.32), bonusProrationYears: 5, signedSeason: st.season, guaranteedYears: 2 });
+  const n = cpuVoidYearsFor(st, teamId, p);
+  assert.ok(n < MAX_VOID_YEARS, `a max deal does not take four (${n})`);
+  const left = remainingBonusProration(p.contract);
+  if (n > 0) {
+    assert.ok((left / (5 + n)) * n <= cap * CPU_VOID_TAIL_SHARE, "the remainder fits the ceiling");
+    assert.ok((left / (5 + n + 1)) * (n + 1) > cap * CPU_VOID_TAIL_SHARE || n === MAX_VOID_YEARS, "one more would not");
+  }
+  install(p, { years: 4, yearsRemaining: 4, baseSalary: [3_000_000, 3_100_000, 3_200_000, 3_300_000],
+    signingBonus: 2_000_000, bonusProrationYears: 4, signedSeason: st.season, guaranteedYears: 1 });
+  assert.equal(cpuVoidYearsFor(st, teamId, p), MAX_VOID_YEARS, "a small deal can still take four");
+  ok("CPU void years keep the remainder within the real typical acceleration");
 }

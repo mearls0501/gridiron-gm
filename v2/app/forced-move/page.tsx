@@ -57,7 +57,7 @@ export default function ForcedMovePage() {
               ? `${from.owner?.name ?? "The owner"} ended your time with the ${from.city} ${from.name}. Season over — not game over.`
               : `Now GM of the ${state.teams[state.userTeamId].city} ${state.teams[state.userTeamId].name}.`
         }
-        actions={move.retired ? <Pill tone="warn">retired</Pill> : pending ? <Pill tone="bad">forced move</Pill> : <Pill tone="good">hired</Pill>}
+        actions={move.retired ? <Pill tone="neutral">retired</Pill> : pending ? <Pill tone="bad">forced move</Pill> : <Pill tone="good">hired</Pill>}
       >
         <p className="text-sm text-[var(--color-muted)]">
           Open chairs are CPU clubs whose owner also hit the fire line. Arrival is a rebuild;
@@ -83,7 +83,7 @@ export default function ForcedMovePage() {
                         {t.owner?.name ?? "Owner"} · patience {t.owner?.patience.toFixed(2)} · {outlook.posture}
                       </div>
                     </div>
-                    <Button size="sm" variant="primary" onClick={() => takeChair(id)}>
+                    <Button writes size="sm" onClick={() => takeChair(id)}>
                       Take chair
                     </Button>
                   </div>
@@ -98,7 +98,7 @@ export default function ForcedMovePage() {
         <Card title="Retire this save" subtitle="Keeps the file. You can export it.">
           <div className="flex flex-wrap gap-2">
             {pending && (
-              <Button variant="danger" onClick={retire}>Retire</Button>
+              <Button writes variant="danger" onClick={retire}>Retire</Button>
             )}
             <Button variant="ghost" onClick={() => exportSave(state)}>Export save</Button>
             {move.retired && (

@@ -1,6 +1,6 @@
 import { GameState, TeamRecord, Conference, PlayoffSeed } from "../types";
 import { computeRecords, winPct } from "../select";
-import { DIVISIONS } from "../names";
+import { DIVISIONS, divisionName } from "../names";
 
 /**
  * Standings and playoff seeding.
@@ -113,8 +113,9 @@ export function divisionStandings(
 
 const PLACE = ["st", "nd", "rd", "th"];
 
+/** "1st in Frontier East" from a place and a stored division key. */
 export function divisionPlaceLabel(place: number, division: string): string {
-  return `${place}${PLACE[Math.min(place - 1, 3)]} in ${division}`;
+  return `${place}${PLACE[Math.min(place - 1, 3)]} in ${divisionName(division)}`;
 }
 
 /**

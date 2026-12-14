@@ -158,6 +158,15 @@ export interface Contract {
   signedSeason: number;
   guaranteedYears: number; // leading years that cannot be cut without full cost
   /**
+   * Average per year as signed: new money over the real years of the deal,
+   * the figure Over The Cap calls APY. Fixed for the life of the deal: a
+   * restructure, void years, a trade or a cut does not change it, and the
+   * year roll does not either. `contractApy` reads it. Save migration 4→5
+   * fills it on older deals (`estimateSigningApy`). See
+   * `docs/nfl-reference.md` §4 "Per-year cap charge and APY".
+   */
+  apy?: number;
+  /**
    * Dummy years after the real term over which leftover bonus is prorated.
    * Missing = 0 so older saves and generated deals load unchanged.
    * Cap is MAX_VOID_YEARS (4). See `docs/nfl-reference.md` §4.
@@ -218,6 +227,8 @@ export interface SeasonStatLine {
   // Defense
   tackles: number; tfl: number; sacks: number; ints: number; intYds: number;
   passDef: number; ff: number; fr: number; defTd: number; safeties: number;
+  /** Blocked field goals and extra points. */
+  blk: number;
 
   // Kicking
   fgm: number; fga: number; xpm: number; xpa: number; longFg: number;
@@ -303,6 +314,12 @@ export interface Player {
   status?: "ir" | "ps";
   /** Games spent on the current IR stint. Missing = 0. */
   irGames?: number;
+  /**
+   * League year the current IR stint began. Missing on stints written before
+   * this field: those are treated as last year's and may return in the
+   * offseason without a new-season designation.
+   */
+  irSeason?: number;
   /** Practice-squad elevations used this season (max 3). Missing = 0. */
   psElevations?: number;
 
@@ -445,7 +462,7 @@ export interface Team {
   /**
    * Unused cap space carried into this league year. Missing = 0 so older
    * saves and year-0 generation load unchanged. The snapshot banks at most
-   * 20% of the cap (`CAP_CARRYOVER_MAX_SHARE`). See `docs/nfl-reference.md` §4.
+   * 8% of the cap (`CAP_CARRYOVER_MAX_SHARE`). See `docs/nfl-reference.md` §4.
    */
   capCarryover?: number;
   /**
@@ -652,6 +669,8 @@ export type PlayResult =
   | "td"
   | "good"
   | "miss"
+  | "blocked"
+  | "fair_catch"
   | "fail"
   | "gain"
   | "loss"
@@ -680,6 +699,8 @@ export interface PlayEvent {
   kickerId?: number;
   /** Interception or fumble returned for a touchdown on this snap: the returner. */
   returnerId?: number;
+  /** The length of that return. Absent on a box saved before the field existed. */
+  returnYards?: number;
   homeScore: number;
   awayScore: number;
 }
@@ -849,12 +870,19 @@ export interface GameSettings {
    * on that quarterback. Missing on a save written before the field means on.
    */
   pauseOnStartingQb: boolean;
+  /**
+   * Opt-in, off by default: a Hub sim also stops when one of the user's
+   * starters newly begins a holdout. A holdout already running when the
+   * click started does not stop it. Missing on an older save means off.
+   */
+  pauseOnStarterHoldout: boolean;
 }
 
 export function defaultSettings(): GameSettings {
   return {
     firingEnabled: true,
     pauseOnStartingQb: true,
+    pauseOnStarterHoldout: false,
   };
 }
 
@@ -1334,7 +1362,7 @@ export const GAME_RECORD_LABEL: Record<GameRecordKey, string> = {
 /**
  * One waived player awaiting the next claim window. Still on `state.players`
  * with `teamId` null; not a free agent until the window closes unclaimed
- * and the original club cannot stash him on its practice squad.
+ * and the original club does not stash him on its practice squad.
  */
 export interface WaiverClaim {
   playerId: number;
@@ -1347,6 +1375,13 @@ export interface WaiverClaim {
    * (`docs/waiver-clearing-design-2026-10-23.md`): it clears with no charge.
    */
   bookedAtCut?: boolean;
+  /**
+   * The user waived him to keep him: Place on PS on /roster. If he clears,
+   * he goes to the user's practice squad. A plain Release never sets it, so
+   * a player the user cut is not stashed back on his squad (playtest 3 m2).
+   * CPU clubs stash without it. Missing = false.
+   */
+  stash?: boolean;
 }
 
 /**
@@ -1451,6 +1486,92 @@ export interface SeasonCounters {
 
 export const STATE_VERSION = 1;
 
+/**
+ * User kickoffs observed in one season, counted once per game id. Counts may
+ * overlap (an injured player can also be on IR). Observation only: no RNG.
+ */
+export interface AvailabilityObservation {
+  season: number;
+  teamId: number;
+  gameIds: number[];
+  players: { playerId: number; observedGames: number; injuryGames: number; irGames: number; holdoutGames: number }[];
+}
+
+/** One user-roster player at annual progression. `before`/`after` are true OVR. */
+export interface DevelopmentReviewRow {
+  playerId: number;
+  before: number;
+  after: number;
+  focus: boolean;
+  /** Injury weeks remaining at season close. */
+  injuryWeeks: number;
+  capHit: number;
+  /** contract.yearsRemaining at season close. */
+  contractYears: number;
+  regular?: { games: number; starts: number; snaps: number };
+  postseason?: { games: number; starts: number; snaps: number };
+  availability?: AvailabilityObservation["players"][number];
+}
+
+/** Annual before/after OVR snapshot of the user's roster, written in runRecap. */
+export interface DevelopmentReview {
+  season: number;
+  teamId: number;
+  budget?: StaffBudget;
+  players: DevelopmentReviewRow[];
+}
+
+/**
+ * What a decision-ledger row records. User actions come from the store's
+ * `apply`; rows with `a: 1` are moves the game made for the user's club.
+ * See `lib/core/ledger.ts` for the meaning of each kind's numbers.
+ */
+export type LedgerKind =
+  | "sign" | "draft" | "claim" | "trade" | "cut" | "retire" | "expire"
+  | "resign" | "extend" | "restructure" | "void" | "tag" | "option" | "tagYear"
+  | "ir" | "activate" | "ps" | "promote"
+  | "inactives" | "depth"
+  | "coach" | "budget" | "scheme" | "focus"
+  | "bid" | "withdraw" | "bidWon" | "bidLost"
+  | "holdout" | "request" | "holdoutEnd" | "requestEnd"
+  | "hired" | "fired";
+
+/**
+ * One decision-ledger row. Compact on purpose: ids and numbers only; the
+ * text is rendered by `lib/view/ledger.ts`. Money is in $ thousands.
+ */
+export interface LedgerEntry {
+  /** `state.season` when recorded (offseason rows carry the closing season). */
+  s: number;
+  /** Week in the regular season / playoffs; 0 otherwise. */
+  w: number;
+  /** Index into `LEDGER_PHASES`. */
+  ph: number;
+  k: LedgerKind;
+  /** 1 = the game acted on the user club's behalf. Missing = the user. */
+  a?: 1;
+  /** Cause (game rows), demand reason, coach role, or another qualifier. */
+  c?: string;
+  /** Players: the subject, or the players sent in a trade. */
+  p?: number[];
+  /** Players received in a trade, or demoted in a depth change. */
+  q?: number[];
+  /** The other club. */
+  t?: number;
+  /** Key numbers; meaning per kind. */
+  n?: number[];
+  /** Short names that cannot be looked up later (coaches, schemes). */
+  nm?: string[];
+  /**
+   * Players this row names who have since left `state.players`:
+   * `[id, "First Last", position]`. Written by `keepLedgerNames` when the
+   * yearly housekeeping prunes a retiree who never played, so the row still
+   * reads "Released Quinn Delacroix (QB)". Missing = everyone it names is
+   * still on file (or the row predates this field).
+   */
+  gone?: [number, string, string][];
+}
+
 export interface GameState {
   version: number;
   id: string;
@@ -1465,6 +1586,19 @@ export interface GameState {
   season: number;
   phase: Phase;
   week: number;          // 1..18 during regular season
+
+  /** Latest annual development snapshot. Missing on older saves. */
+  developmentReview?: DevelopmentReview;
+  /** Last ten annual snapshots, latest included. Missing on older saves. */
+  developmentHistory?: DevelopmentReview[];
+  /** Last ten seasons of user kickoff availability. Missing on older saves. */
+  availabilityHistory?: AvailabilityObservation[];
+  /**
+   * Decision ledger: the user's moves, moves the game made for the user's
+   * club, and demand lifecycles. Bounded (`lib/core/ledger.ts`). Missing on
+   * older saves; nothing is reconstructed.
+   */
+  ledger?: LedgerEntry[];
 
   nextPlayerId: number;
   /**
@@ -1604,6 +1738,8 @@ export const MAX_CONTRACT_SHARE = 0.22;
 export const SALARY_CAP_BASE = 255_000_000;
 export const CAP_GROWTH = 0.06;
 export const LEAGUE_MINIMUM = 795_000;
+/** A drafted man's first four seasons: the rookie deal (`rookieContract`, 4 years). */
+export const ROOKIE_WINDOW_SEASONS = 4;
 export const ROSTER_LIMIT = 53;
 /**
  * Training-camp holding cap. Published NFL camp roster is 90 before the
@@ -1617,6 +1753,37 @@ export const CAMP_ROSTER_LIMIT = 90;
  * not computed from T/D/S/P. See `docs/nfl-reference.md` §4.
  */
 export const PRACTICE_SQUAD_LIMIT = 16;
+/**
+ * A practice-squad contract's pay for one league year: the 2020 CBA
+ * Article 33 minimum for 2024, $12,500 a week, over 18 paid weeks. The sim's
+ * money is on the 2024 scale (`LEAGUE_MINIMUM` is the 2024 rookie minimum,
+ * $795,000), so this is 0.283 of that minimum. No bonus and no guarantee
+ * (Article 33). The veteran tier ($16,800–$21,300 a week in 2024) needs
+ * accrued seasons, which this sim does not keep (`yearsPro` counts seasons
+ * elapsed), so every stash is paid the standard rate.
+ * `docs/nfl-reference.md` §4 "Practice-squad pay".
+ */
+export const PRACTICE_SQUAD_SALARY = 225_000;
+
+/**
+ * The veteran tier (in practice 3+ accrued seasons): negotiated between
+ * $16,800 and $21,300 a week in 2024 (Article 33). The sim pays the floor,
+ * $16,800 × 18 = $302,400. `docs/nfl-reference.md` §4 "Practice-squad pay".
+ */
+export const PRACTICE_SQUAD_VETERAN_SALARY = 302_400;
+
+/**
+ * Practice-squad players with 3+ accrued seasons a club may carry: 6 (the
+ * current rule, ESPN 2025; the 2020 CBA text had 2, then 4). Everyone else on
+ * a squad must have 2 or fewer. `docs/nfl-reference.md` §4.
+ */
+export const PRACTICE_SQUAD_VETERAN_SLOTS = 6;
+
+/**
+ * Regular-season games that make an accrued season: full-pay status for six
+ * or more (2020 CBA Article 8). The sim reads games played, a lower bound.
+ */
+export const ACCRUED_SEASON_GAMES = 6;
 export const IR_RETURN_DESIGNATIONS = 8;
 export const IR_MIN_GAMES = 4;
 export const PS_ELEVATIONS_PER_PLAYER = 3;

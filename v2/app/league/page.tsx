@@ -4,12 +4,15 @@ import Link from "next/link";
 import { useGame } from "@/lib/store/game";
 import { GameState, LogEntry } from "@/lib/core/types";
 import { computeRecords, recordString } from "@/lib/core/select";
-import { DIVISIONS } from "@/lib/core/names";
+import { DIVISIONS, divisionName } from "@/lib/core/names";
 import { teamOutlook } from "@/lib/core/frontOffice";
 import { presentNewsText } from "@/lib/view/draftYear";
+import { presentNewsRatings } from "@/lib/view/newsRatings";
 import {
   Card, Cell, Empty, Pill, PlayerLink, Row, Table, TeamMark, cx,
 } from "@/components/ui";
+import { fmtSigned } from "@/lib/view/format";
+import { leagueYear } from "@/lib/view/leagueYear";
 
 /**
  * League overview: every team's shape at a glance, the running transaction log,
@@ -20,17 +23,17 @@ const LOG_TONE: Record<LogEntry["kind"], "default" | "good" | "bad" | "warn" | "
   transaction: "accent",
   injury: "bad",
   result: "good",
-  milestone: "warn",
+  milestone: "accent",
   draft: "accent",
   system: "default",
 };
 
 const LOG_TEXT: Record<LogEntry["kind"], string> = {
-  transaction: "text-[var(--color-accent)]",
+  transaction: "text-[var(--color-info)]",
   injury: "text-[var(--color-bad)]",
   result: "text-[var(--color-good)]",
-  milestone: "text-[var(--color-warn)]",
-  draft: "text-[var(--color-accent)]",
+  milestone: "text-[var(--color-info)]",
+  draft: "text-[var(--color-info)]",
   system: "text-[var(--color-muted)]",
 };
 
@@ -56,7 +59,7 @@ export default function LeaguePage() {
       <div>
         <h1 className="text-lg font-semibold">League</h1>
         <p className="text-xs text-[var(--color-muted)] mt-0.5">
-          {state.season} · 32 teams · {state.players.filter((p) => !p.retired && !p.prospect).length} players
+          {leagueYear(state)} · 32 teams · {state.players.filter((p) => !p.retired && !p.prospect).length} players
         </p>
       </div>
 
@@ -65,7 +68,7 @@ export default function LeaguePage() {
           {DIVISIONS.map((div) => (
             <div key={div}>
               <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">
-                {div}
+                {divisionName(div)}
               </div>
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 {state.teams
@@ -96,7 +99,7 @@ export default function LeaguePage() {
                                 d < 0 && "text-[var(--color-bad)]"
                               )}
                             >
-                              {d > 0 ? "+" : ""}{d}
+                              {fmtSigned(d)}
                             </span>
                           </div>
                           {t.frontOffice && (
@@ -118,7 +121,9 @@ export default function LeaguePage() {
         </div>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Stacked, not side by side: Season History has five columns and
+          clipped its ROY names in a half-width card at 1440. */}
+      <div className="grid gap-4">
         <Card title="Recent Activity" subtitle="Newest first" padded={false}>
           {feed.length === 0 ? (
             <Empty
@@ -126,11 +131,11 @@ export default function LeaguePage() {
               hint="Signings, injuries, results and milestones show up here as the season runs."
             />
           ) : (
-            <ul className="divide-y divide-[var(--color-line-soft)] max-h-[520px] overflow-y-auto">
+            <ul className="divide-y divide-[var(--color-line-soft)] max-h-[520px] overflow-y-auto" tabIndex={0}>
               {feed.map((e, i) => (
                 <li key={`${e.season}-${e.week}-${i}`} className="flex items-start gap-3 px-4 py-2.5">
                   <Pill tone={LOG_TONE[e.kind]}>{e.kind}</Pill>
-                  <span className={cx("text-xs flex-1 min-w-0", LOG_TEXT[e.kind])}>{presentNewsText(e.text)}</span>
+                  <span className={cx("text-xs flex-1 min-w-0", LOG_TEXT[e.kind])}>{presentNewsText(presentNewsRatings(state, e.text))}</span>
                   <span className="text-[11px] text-[var(--color-faint)] tnum shrink-0">
                     {e.season} W{e.week}
                   </span>
@@ -145,7 +150,7 @@ export default function LeaguePage() {
           subtitle="Champions and award winners"
           padded={false}
           actions={
-            <Link href="/history" className="text-xs text-[var(--color-accent)] hover:underline">
+            <Link href="/history" className="text-xs text-[var(--color-info)] hover:underline">
               Franchise History
             </Link>
           }
@@ -181,7 +186,7 @@ export default function LeaguePage() {
                     <Cell align="left">
                       <Link
                         href={`/standings?season=${h.season}`}
-                        className="hover:text-[var(--color-accent)] transition-colors"
+                        className="hover:text-[var(--color-info)] transition-colors"
                       >
                         {h.season}
                       </Link>

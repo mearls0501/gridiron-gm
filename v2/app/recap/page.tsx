@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { PhaseAction } from "@/components/PhaseAction";
+import { postseasonCardMode } from "@/lib/view/phaseAction";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { hasSeasonReview, presentSeasonReview } from "@/lib/view/seasonReview";
 import { Button, Card, Empty } from "@/components/ui";
 
 /**
- * Dedicated Season Review. Linked from the hub phase card. Reads awards,
- * retirements, and year-over-year production from the save — nothing is
- * invented, and the writer is not called.
+ * Dedicated Season Review. Linked from the hub phase card. Reads recorded
+ * development outcomes, awards, retirements, and year-over-year production
+ * from the save — nothing is invented, and the writer is not called.
  */
 export default function RecapPage() {
   const state = useGame((s) => s.state);
@@ -43,11 +46,12 @@ export default function RecapPage() {
   }
 
   const view = presentSeasonReview(state);
+  const postseasonMode = postseasonCardMode(state.phase);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-3">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold">{view.season} Season Review</h1>
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {view.userRecord}
@@ -57,10 +61,10 @@ export default function RecapPage() {
               : " · From the season archive."}
           </p>
         </div>
-        <Link href="/">
-          <Button size="sm" variant="ghost">Hub</Button>
-        </Link>
+        {/* Same phase action as the hub: Continue to the Franchise Tag at Season Review. */}
+        <PhaseAction state={state} />
       </div>
+      {postseasonMode !== "none" && <PostseasonStatus state={state} compact={postseasonMode === "compact"} />}
       <SeasonReviewPanels state={state} view={view} />
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
   CoachPerson,
@@ -9,13 +9,13 @@ import {
 } from "@/lib/core/types";
 import {
   COACH_ROLES,
-  ensureCoachMarket,
+  coachInFinalYear,
   ensureCoaches,
-  fireCoach,
-  hireCoach,
-  roleLabel,
   staffSlot,
 } from "@/lib/core/coaches";
+import { coachCandidates, planCoachChange, type CoachChangePlan } from "@/lib/view/coachComparison";
+import { adoptPlannedState } from "@/lib/view/rosterRepair";
+import { CoachComparison } from "@/components/CoachComparison";
 import { ensureOwners, isPendingForcedMove, ownerJobView, patienceScaleLabel } from "@/lib/core/owner";
 import { archivedPriorWins, ownerCardPace, ownerCardVerdict, ownerMarginSub } from "@/lib/view/ownerPace";
 import { schemeById } from "@/lib/core/staff";
@@ -28,7 +28,8 @@ import {
   scoutRecords,
   userScouts,
 } from "@/lib/core/scoutStaff";
-import { formatMoney } from "@/lib/core/select";
+import { formatMoney, fmtDec, fmtSigned } from "@/lib/view/format";
+import { Term } from "@/components/Term";
 import {
   Button, Card, Cell, Empty, Pill, Row, Stat, Table, TeamMark,
 } from "@/components/ui";
@@ -56,6 +57,8 @@ function CoachCard({
   role,
   season,
   canEdit,
+  own,
+  primaryHire,
   onFire,
   onHire,
 }: {
@@ -63,6 +66,10 @@ function CoachCard({
   role: CoachRole;
   season: number;
   canEdit: boolean;
+  /** The user's own club: its chairs are never refilled for him. */
+  own: boolean;
+  /** The first empty chair gets the one primary Hire. */
+  primaryHire: boolean;
   onFire: () => void;
   onHire: () => void;
 }) {
@@ -74,26 +81,36 @@ function CoachCard({
         ["Def", person.defense],
         ["Dev", person.development],
         ["Agg", person.aggression],
-        ["Pass", person.passBias >= 0 ? `+${person.passBias.toFixed(2)}` : person.passBias.toFixed(2)],
-        ["Shad", person.shadowTendency.toFixed(2)],
+        ["Pass", fmtSigned(person.passBias, 2)],
+        ["Shad", fmtDec(person.shadowTendency, 2)],
       ] as const).filter(([k]) => fields.dials.includes(k))
     : [];
   return (
     <Card
       title={ROLE_TITLE[role]}
-      subtitle={person ? person.name : "Vacant"}
+      subtitle={person ? person.name : "No one in this chair"}
+      className={!person ? "ring-1 ring-[var(--color-bad)]" : undefined}
       actions={
-        canEdit ? (
-          person ? (
-            <Button size="sm" variant="danger" onClick={onFire}>Fire</Button>
+        <div className="flex flex-wrap items-center gap-1 justify-end">
+          {!person && <Pill tone="bad">Vacant</Pill>}
+          {own && person && coachInFinalYear(person) && <Pill tone="warn">Final year</Pill>}
+          {canEdit && (person ? (
+            <>
+              <Button writes size="sm" onClick={onHire}>Compare &amp; replace</Button>
+              <Button writes size="sm" variant="danger" onClick={onFire}>Fire</Button>
+            </>
           ) : (
-            <Button size="sm" variant="primary" onClick={onHire}>Hire</Button>
-          )
-        ) : undefined
+            <Button writes size="sm" variant={primaryHire ? "primary" : "default"} onClick={onHire}>Hire</Button>
+          ))}
+        </div>
       }
     >
       {!person || !term ? (
-        <Empty title="This chair is empty" hint="Hire from the market." />
+        <p className="text-sm text-[var(--color-bad)]" data-vacant-chair={role}>
+          {role === "hc"
+            ? "No head coach. Hire one from the market."
+            : "This chair is empty. It costs the club on the field every game until you hire."}
+        </p>
       ) : (
         <div className="space-y-3">
           <div className={fields.scheme ? "grid gap-2 sm:grid-cols-3" : "grid gap-2 sm:grid-cols-2"}>
@@ -101,6 +118,12 @@ function CoachCard({
             <Stat label="Salary" value={formatMoney(person.salary)} sub="cash / year · not cap" />
             {fields.scheme && <Stat label="Scheme" value={schemeName(person.scheme)} />}
           </div>
+          {own && coachInFinalYear(person) && (
+            <p className="text-xs text-[var(--color-warn)]" data-final-year={role}>
+              His contract ends at Season Review and coaches are not re-signed. Hire a replacement
+              then, or the chair stays empty.
+            </p>
+          )}
           <div className={fields.dials.length > 4 ? "grid grid-cols-3 gap-2 text-center sm:grid-cols-6" : "grid grid-cols-2 gap-2 text-center sm:grid-cols-4"}>
             {dials.map(([k, v]) => (
               <div key={k} className="rounded-lg border border-[var(--color-line-soft)] bg-[var(--color-surface-2)] px-2 py-2">
@@ -119,12 +142,25 @@ export default function StaffPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
+  const busy = useGame((s) => s.busy || s.simming);
+  const setError = useGame((s) => s.setError);
   const [viewId, setViewId] = useState<number | null>(null);
   const [hiring, setHiring] = useState<CoachRole | null>(null);
+  const [review, setReview] = useState<{ plan: CoachChangePlan; rev: number } | null>(null);
+  const reviewDialog = useRef<HTMLDialogElement>(null);
+  const marketRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hiring) marketRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [hiring]);
+  useEffect(() => {
+    if (review && !reviewDialog.current?.open) reviewDialog.current?.showModal();
+  }, [review]);
 
   useEffect(() => {
     if (!state) return;
     if (state.teams[state.userTeamId]?.coaches && state.teams[state.userTeamId]?.owner) return;
+    // A read-only tab would only be refused; the owning tab heals the save.
+    if (useGame.getState().readOnly) return;
     apply((s) => { ensureCoaches(s); ensureOwners(s); });
   }, [state, apply]);
 
@@ -135,15 +171,45 @@ export default function StaffPage() {
   const pace = state && job ? ownerCardPace(state, teamId, job) : null;
   const verdict = state && job ? ownerCardVerdict(state, teamId, job) : null;
 
+  // Compare first: the market as it will stand once the incumbent is let go,
+  // read off a copy. Nothing is fired or restocked until a change is confirmed.
   const market = useMemo(() => {
     if (!state || !hiring) return [];
-    const pool = state.coachMarket ?? [];
-    if (hiring === "hc") return pool;
-    return pool.filter((c) => c.role === hiring);
+    return coachCandidates(state, hiring);
   }, [state, rev, hiring]);
+
+  function openReview(role: CoachRole, coachId: number | null) {
+    if (!state) return;
+    try {
+      setReview({ plan: planCoachChange(state, role, coachId), rev });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not plan that staff change.");
+    }
+  }
+
+  function closeReview() {
+    reviewDialog.current?.close();
+    setReview(null);
+  }
+
+  function confirmReview() {
+    const planned = review;
+    if (!planned) return;
+    closeReview();
+    let adopted = false;
+    apply((s) => {
+      if (useGame.getState().rev !== planned.rev) return "The franchise changed. Review the staff change again.";
+      if (!planned.plan.ok || !planned.plan.state) return planned.plan.message;
+      adoptPlannedState(s, planned.plan.state);
+      adopted = true;
+      return planned.plan.message;
+    });
+    if (adopted) setHiring(null);
+  }
 
   if (!state || !team) return null;
   void rev;
+  const vacant = COACH_ROLES.filter((role) => !staffSlot(team, role));
   const lastSeasonWins =
     state.phase === "regular" ? archivedPriorWins(state, teamId) : job?.recentWins ?? null;
 
@@ -171,7 +237,7 @@ export default function StaffPage() {
           <select
             className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1 text-sm text-[var(--color-text)]"
             value={teamId}
-            onChange={(e) => { setViewId(Number(e.target.value)); setHiring(null); }}
+            onChange={(e) => { setViewId(Number(e.target.value)); setHiring(null); setReview(null); }}
           >
             {state.teams.map((t) => (
               <option key={t.id} value={t.id}>
@@ -202,7 +268,7 @@ export default function StaffPage() {
           actions={<Pill tone={seatTone}>{job.firingEnabled ? cardSeat : "firing off"}</Pill>}
         >
           <div className="grid gap-2 sm:grid-cols-4 mb-3">
-            <Stat label="Patience" value={job.owner.patience.toFixed(2)} sub={patienceScaleLabel()} />
+            <Stat label={<Term k="ownerPatience">Patience</Term>} value={job.owner.patience.toFixed(2)} sub={patienceScaleLabel()} />
             <Stat
               label="Weighted wins"
               value={pace.weightedWins.toFixed(1)}
@@ -229,6 +295,15 @@ export default function StaffPage() {
         </Card>
       )}
 
+      {mine && vacant.length > 0 && (
+        <p role="status" className="text-sm text-[var(--color-bad)]" data-staff-vacancies>
+          {vacant.length === 1
+            ? `The ${ROLE_TITLE[vacant[0]]} chair is empty.`
+            : `${vacant.length} coaching chairs are empty.`}{" "}
+          Your club&apos;s chairs are not refilled for you. Hire from the market below.
+        </p>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         {COACH_ROLES.map((role) => (
           <CoachCard
@@ -236,18 +311,60 @@ export default function StaffPage() {
             role={role}
             season={state.season}
             person={staffSlot(team, role)}
-            canEdit={mine}
-            onFire={() => apply((s) => {
-              const r = fireCoach(s, teamId, role);
-              return r.ok ? `Fired the ${roleLabel(role)}` : r.reason;
-            })}
-            onHire={() => {
-              apply((s) => { ensureCoachMarket(s); });
-              setHiring(role);
-            }}
+            canEdit={mine && !busy}
+            own={mine}
+            primaryHire={role === vacant[0]}
+            onFire={() => openReview(role, null)}
+            onHire={() => setHiring(role)}
           />
         ))}
       </div>
+
+      {/* The market opens right under the chairs and scrolls into view. */}
+      {hiring && mine && (() => {
+        const incumbent = staffSlot(team, hiring);
+        return (
+          <div ref={marketRef} className="scroll-mt-28 min-w-0">
+          <Card
+            title={`${incumbent ? "Replace" : "Hire"} the ${ROLE_TITLE[hiring]}`}
+            subtitle={
+              incumbent
+                ? `${incumbent.name} against the market. Review a candidate to see the dismissal and hire as one step; nothing changes until you confirm.`
+                : "Unemployed coaches. Their dials fill the vacant chair in the call sheet."
+            }
+            actions={<Button size="sm" variant="ghost" onClick={() => setHiring(null)}>Close</Button>}
+            padded={false}
+          >
+            {market.length === 0 ? (
+              <Empty title="The market is empty" hint="Wait for the carousel." />
+            ) : (
+              <CoachComparison
+                team={team}
+                role={hiring}
+                rows={[
+                  { key: "incumbent", label: incumbent ? "Incumbent" : "Vacant chair", person: incumbent, current: true },
+                  ...market.map((c) => ({
+                    key: String(c.id),
+                    label: `Candidate · was ${ROLE_TITLE[c.role]}`,
+                    person: c,
+                    current: false,
+                    action: (
+                      <Button writes size="sm" disabled={busy} onClick={() => openReview(hiring, c.id)}>
+                        {incumbent ? "Review" : "Hire"}
+                      </Button>
+                    ),
+                  })),
+                ]}
+              />
+            )}
+            <p className="text-xs text-[var(--color-muted)] px-4 py-3">
+              Plays: the pass lean, aggression and shadow the sim would use with this coach in the chair,
+              call-sheet overrides included. Salary is cash, not cap.
+            </p>
+          </Card>
+          </div>
+        );
+      })()}
 
       {mine && (
         <Card
@@ -276,44 +393,57 @@ export default function StaffPage() {
         </Card>
       )}
 
-      {hiring && mine && (
-        <Card
-          title={`Hire a ${ROLE_TITLE[hiring]}`}
-          subtitle="Unemployed coaches. Their dials replace the vacant chair in the call sheet."
-          actions={<Button size="sm" variant="ghost" onClick={() => setHiring(null)}>Close</Button>}
+      {review && mine && (
+        <dialog
+          ref={reviewDialog}
+          onCancel={() => setReview(null)}
+          aria-labelledby="coach-review-title"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-4xl dialog-h overflow-y-auto space-y-4 text-left whitespace-normal"
         >
-          {market.length === 0 ? (
-            <Empty title="The market is empty" hint="Fire someone or wait for the carousel." />
+          <h2 id="coach-review-title" className="font-semibold">
+            {review.plan.hired
+              ? review.plan.incumbent ? "Review replacement" : "Review hire"
+              : "Review dismissal"} · {ROLE_TITLE[review.plan.role]}
+          </h2>
+          {review.plan.ok ? (
+            <>
+              <p className="text-sm">
+                {review.plan.hired && review.plan.incumbent
+                  ? `Fires ${review.plan.incumbent.name} and hires ${review.plan.hired.name} in one step. `
+                  : review.plan.hired
+                    ? `Hires ${review.plan.hired.name} into the vacant chair. `
+                    : `Fires ${review.plan.incumbent?.name ?? "the incumbent"} and leaves the chair vacant. ${review.plan.role === "hc" ? "" : "An empty coordinator chair costs the club until it is filled. "}`}
+                {review.plan.hired ? `First season coaching: ${review.plan.hired.hiredSeason}.` : ""}
+              </p>
+              <CoachComparison
+                compact
+                team={team}
+                role={review.plan.role}
+                rows={[
+                  { key: "before", label: "Now", person: review.plan.incumbent ?? undefined, current: true },
+                  { key: "after", label: "After", person: review.plan.hired ?? undefined, current: true },
+                ]}
+              />
+            </>
           ) : (
-            <Table
-              head={["Coach", "Was", "Scheme", "Off", "Def", "Deal", ""]}
-            >
-              {market.map((c) => (
-                <Row key={c.id}>
-                  <Cell align="left">{c.name}</Cell>
-                  <Cell>{ROLE_TITLE[c.role]}</Cell>
-                  <Cell>{schemeName(c.scheme)}</Cell>
-                  <Cell>{c.offense}</Cell>
-                  <Cell>{c.defense}</Cell>
-                  <Cell>{formatMoney(c.salary)}</Cell>
-                  <Cell>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => apply((s) => {
-                        const r = hireCoach(s, teamId, c.id, hiring);
-                        if (r.ok) setHiring(null);
-                        return r.ok ? `Hired ${c.name}` : r.reason;
-                      })}
-                    >
-                      Hire
-                    </Button>
-                  </Cell>
-                </Row>
-              ))}
-            </Table>
+            <p role="status" className="text-sm text-[var(--color-bad)]">{review.plan.message}</p>
           )}
-        </Card>
+          {review.rev !== rev && (
+            <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
+          )}
+          <div className="dialog-footer flex justify-end gap-2">
+            <Button onClick={closeReview}>Cancel</Button>
+            <Button writes
+              variant={review.plan.hired ? "primary" : "danger"}
+              disabled={review.rev !== rev || busy || !review.plan.ok}
+              onClick={confirmReview}
+            >
+              {review.plan.hired
+                ? review.plan.incumbent ? "Confirm replacement" : "Confirm hire"
+                : "Confirm dismissal"}
+            </Button>
+          </div>
+        </dialog>
       )}
     </div>
   );

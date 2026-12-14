@@ -1,3 +1,4 @@
+import { watchUserClub } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer } from "../generate";
 import { assignJerseyOnJoin, ensureJerseyNumbers } from "../jersey";
@@ -7,13 +8,17 @@ import {
   Position, POSITION_TARGET, POSITIONS, salaryCap, STARTERS,
 } from "../types";
 import { positionCount, rosterCount, startSeason } from "../select";
+import { contractApy } from "../contractApy";
 import { draftOrder } from "../season/standings";
 import { Posture, REPLACEMENT_OVR, frontOffice, teamOutlook } from "../frontOffice";
 import { appendPickOwners, dropSpentInboxOffers, ensurePickInventory, executeTrade, pickValue, picksOwnedBy } from "../trades";
 import { TradeAsset, TradeOffer } from "../types";
 import { consensusScore, cpuExpectedView, cpuProspectView, cpuSchemeFitBelief, generateProspectProfile, riskDiscount } from "../scouting";
 import { creditUserDraft } from "../scoutStaff";
+import { consensusValues } from "../scouting-reports";
 import { NEUTRAL_SHARE, share } from "../staff";
+import { playerById, rosterMoved, teamPool } from "../rosterIndex";
+import { QB_DRAFT_GROWTH, draftQbBar, hasQbSuccessor, incumbentQb } from "../qbPlan";
 
 /**
  * Draft class generation, scouting and the draft itself.
@@ -214,7 +219,7 @@ export function initialScoutingPass(state: GameState, season: number, parent: Rn
  * starting jobs at that position, or replacement level if there is nobody.
  */
 function startersAt(state: GameState, teamId: number, pos: Position): number {
-  const group = state.players
+  const group = teamPool(state, teamId)
     .filter((p) => p.teamId === teamId && p.pos === pos && !p.retired && !p.prospect)
     .map((p) => p.ovr)
     .sort((a, b) => b - a);
@@ -224,12 +229,17 @@ function startersAt(state: GameState, teamId: number, pos: Position): number {
   return group[jobs - 1];
 }
 
+export function draftQbIncumbent(state: GameState, teamId: number, successor = hasQbSuccessor(state, teamId)): number {
+  const now = startersAt(state, teamId, "QB");
+  return successor ? now : draftQbBar(now, incumbentQb(state, teamId, -1));
+}
+
 export function canScout(_state: GameState, _teamId: number): boolean {
   return true;
 }
 
 export function spendScouting(state: GameState, _teamId: number, playerId: number, rng: Rng): boolean {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p || !p.prospect) return false;
   scoutProspect(p, 22, rng);
   return true;
@@ -328,7 +338,7 @@ export function rookieContract(
 ) {
   const slot = overallPick ?? midRoundOverall(round);
   const apy = rookieSlotApy(state, slot, round);
-  return makeContract(rng, apy, 4, state.season, defaultGuaranteedYears(apy, 4), true);
+  return makeContract(rng, apy, 4, state.season, defaultGuaranteedYears(apy, 4), true, round);
 }
 
 // ---------------------------------------------------------------------------
@@ -343,12 +353,6 @@ export interface UfaMove {
   tier: number;
 }
 
-function contractApy(p: Player): number {
-  const c = p.contract;
-  if (!c || c.years <= 0) return 0;
-  const base = c.baseSalary.reduce((a, b) => a + b, 0);
-  return Math.round((base + c.signingBonus) / c.years);
-}
 
 function lastClubThisSeason(p: Player, season: number): number | null {
   const postseason = p.postseasonUsage?.find((s) => s.season === season);
@@ -395,7 +399,7 @@ export function qualifyingUfaMoves(state: GameState): UfaMove[] {
     const from = lastClubThisSeason(p, state.season);
     if (from == null || from === p.teamId) continue;
     if (waivedThisOffseason(state, p)) continue;
-    const apy = contractApy(p);
+    const apy = contractApy(p.contract);
     const games = p.stats.find((s) => s.season === state.season)?.games ?? 0;
     const tier = compensatoryTier(apy, cap, games);
     if (tier == null) continue;
@@ -562,7 +566,7 @@ export function initDraft(state: GameState, rng: Rng): DraftState {
 }
 
 export function availableProspects(state: GameState, season: number): Player[] {
-  return state.players.filter(
+  return teamPool(state, null).filter(
     (p) => p.prospect && p.draftClassSeason === season && p.teamId === null && !p.retired
   );
 }
@@ -603,7 +607,25 @@ function cpuBoardValue(
   // us, which is his projection measured against the man currently doing the
   // job. A club with an elite starter has no need at that position no matter
   // how many bodies it is carrying; a club with a bad one has enormous need.
-  const incumbent = startersAt(state, teamId, p.pos);
+  // A quarterback is drafted to take the job inside his rookie deal, not on
+  // draft night (playtest 3, m6; nfl-reference §2.6b):
+  // - part of his believed growth counts toward whether he takes the job
+  //   (`startsHere`, QB_DRAFT_GROWTH), not toward how badly the club needs a
+  //   QB (`marginal`): counting it in both put a QB at the top of every late
+  //   board (round 2 of the fix: 14.4 QBs drafted a class against 11.6);
+  // - the job reads partly open under `cpuQbPlan`'s succession test only for
+  //   a prospect who projects past the starter, the same "better than the
+  //   incumbent" condition that plan asks of a veteran. Applied to every QB
+  //   prospect, it made half the round 2–7 QB picks succession picks;
+  // - a club that already drafted its next QB (`hasQbSuccessor`) reads the
+  //   job as held and credits no growth.
+  const successor = p.pos === "QB" && hasQbSuccessor(state, teamId);
+  const starter = startersAt(state, teamId, p.pos);
+  const grown = view.ovr + room * QB_DRAFT_GROWTH;
+  const incumbent = p.pos !== "QB" || successor || grown <= starter
+    ? starter
+    : draftQbIncumbent(state, teamId, false);
+  const jobOvr = p.pos === "QB" && !successor ? grown : view.ovr;
   const marginal = clamp((view.ovr - incumbent) / 20, -0.6, 1);
   const thin = positionCount(state, teamId, p.pos) < POSITION_TARGET[p.pos] ? 0.35 : 0;
   const need = clamp(marginal + thin, -0.6, 1);
@@ -645,7 +667,7 @@ function cpuBoardValue(
   // need term alone was far too weak a lever against the salary multiplier.
   // Quarterbacks have no 0.25 floor. A prospect the club reads below its
   // starter does not keep a quarter of sqrt(POSITION_VALUE.QB).
-  const startsHere = clamp((view.ovr - incumbent + 6) / 12, p.pos === "QB" ? 0 : 0.25, 1);
+  const startsHere = clamp((jobOvr - incumbent + 6) / 12, p.pos === "QB" ? 0 : 0.25, 1);
   const above = Math.max(1, perceived - REPLACEMENT_OVR + upside);
   // Medical and character checks are table stakes for a real department, so
   // known risk prices in league-wide rather than per-club.
@@ -685,10 +707,11 @@ export function makePick(state: GameState, playerId: number, rng: Rng): boolean 
   const pick = d.picks[d.onClock];
   if (!pick) return false;
 
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p || !p.prospect || p.teamId !== null) return false;
 
   p.teamId = pick.teamId;
+  rosterMoved(state);
   p.prospect = false;          // becomes a normal player — one namespace, always
   p.draftedRound = pick.round;
   p.draftedPick = pick.pick;
@@ -761,7 +784,12 @@ export function cpuPick(state: GameState, rng: Rng): void {
   }
 
   const { posture } = teamOutlook(state, pick.teamId);
-  const scored = pool
+  // A delegated user pick does not take a second kicker or punter. A board
+  // with nothing else on it still picks.
+  const delegated = pick.teamId === state.userTeamId
+    ? pool.filter((p) => (p.pos !== "K" && p.pos !== "P") || positionCount(state, pick.teamId, p.pos) === 0)
+    : pool;
+  const scored = (delegated.length > 0 ? delegated : pool)
     .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture) }))
     .sort((a, b) => b.v - a.v);
 
@@ -784,7 +812,8 @@ export function stepFullDraft(state: GameState, rng: Rng): boolean {
   // The clock market runs headlessly too — a simmed draft is still a draft.
   if (pick.teamId !== state.userTeamId && slotRng.chance(0.4)) tryCpuClockTrade(state, slotRng);
   // Auto-pick for the user when they choose to sim the whole thing.
-  cpuPick(state, slotRng);
+  if (pick.teamId === state.userTeamId) watchUserClub(state, "draft", () => cpuPick(state, slotRng));
+  else cpuPick(state, slotRng);
   commitStream(state, pick, slotRng, rng);
   return true;
 }
@@ -824,7 +853,7 @@ export function udfaContract(state: GameState, rng: Rng) {
 /** How many priority UDFAs this club has already signed from the live class. */
 export function udfaSignedCount(state: GameState, teamId: number): number {
   const season = state.draft?.season ?? state.season;
-  return state.players.filter(
+  return teamPool(state, teamId).filter(
     (p) =>
       p.teamId === teamId &&
       !p.prospect &&
@@ -839,11 +868,12 @@ export function signUdfa(state: GameState, teamId: number, playerId: number, rng
   const d = state.draft;
   if (!d || !d.complete) return false;
   if (udfaSignedCount(state, teamId) >= UDFA_SIGNINGS_MAX) return false;
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p || !p.prospect || p.teamId !== null) return false;
   if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) return false;
 
   p.teamId = teamId;
+  rosterMoved(state);
   p.prospect = false;
   p.contract = udfaContract(state, rng);
   assignJerseyOnJoin(state, p);
@@ -923,14 +953,12 @@ export function draftBoard(state: GameState, sortBy: "board" | "pos" = "board"):
   const d = state.draft;
   if (!d) return [];
   const pool = availableProspects(state, d.season);
-  const mid = (p: Player) =>
-    p.scoutedOvrLow != null && p.scoutedOvrHigh != null
-      ? (p.scoutedOvrLow + p.scoutedOvrHigh) / 2
-      : 50;
-  // Positional value nudges the board; it must not multiply it. Multiplying put
-  // every quarterback above every other prospect regardless of grade, which
-  // reads as a broken board rather than a premium on the position.
-  const boardScore = (p: Player) => mid(p) + (POSITION_VALUE[p.pos] - 1) * 4;
+  // Public consensus order — the same value the Consensus column ranks by,
+  // centred on `consensusScore`, the CPU's anchor. Never the legacy
+  // `scoutedOvr*` band: `makePick` wipes it, and it is not what clubs draft on.
+  // Display only: the CPU never reads this order.
+  const value = consensusValues(state, pool);
+  const boardScore = (p: Player) => value.get(p.id) ?? 0;
   const sorted = pool.slice().sort((a, b) => {
     if (sortBy === "pos" && a.pos !== b.pos) return a.pos.localeCompare(b.pos);
     return boardScore(b) - boardScore(a) || a.id - b.id;

@@ -198,16 +198,21 @@ function ok(label: string) { console.log("ok   ", label); }
   ok("CPU re-sign outcomes are unchanged");
 }
 
-// Hub and /finances both call the office. The step is not a second desk.
+// Hub and /finances both call the office, through the same review dialog.
+// The step is not a second desk.
 {
   const hub = readFileSync(new URL("../../app/page.tsx", import.meta.url), "utf8");
   const finances = readFileSync(new URL("../../app/finances/page.tsx", import.meta.url), "utf8");
+  const proposal = readFileSync(new URL("./contractProposal.ts", import.meta.url), "utf8");
   assert.match(hub, /resignStepRows/);
   assert.match(hub, /hubResignWalkWarning/);
-  assert.match(hub, /submitOfficeOffer/);
+  assert.match(hub, /ContractProposalButton/);
+  assert.match(hub, /kind="meet-asking"/);
   assert.match(hub, /Meet asking/);
-  assert.match(finances, /submitOfficeOffer/);
+  assert.match(finances, /ContractProposalButton/);
+  assert.match(finances, /kind="meet-asking"/);
   assert.match(finances, /Meet asking/);
+  assert.match(proposal, /submitOfficeOffer/);
   ok("Hub and /finances share the contract-office offer");
 }
 

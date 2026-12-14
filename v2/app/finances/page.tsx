@@ -6,22 +6,22 @@ import {
   capHit,
   capSavingsFromCut,
   deadMoney,
-  formatMoney,
   teamRoster,
 } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
+import { leagueYear } from "@/lib/view/leagueYear";
 import {
   addVoidYearsPreview,
-  applyRestructure,
-  applyVoidYears,
   extensionAskingApy,
   isOfficeExtensionEligible,
   officeExtensionTerms,
   restructurePreview,
-  submitOfficeOffer,
 } from "@/lib/core/offseason/contracts";
+import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { POSITION_GROUP, POSITIONS, Player } from "@/lib/core/types";
 import { presentedOvr } from "@/lib/core/ratings";
 import { screenCap, screenCapHit } from "@/lib/view/resignStep";
+import { Term } from "@/components/Term";
 import {
   Bar,
   Button,
@@ -36,6 +36,7 @@ import {
   Stat,
   Table,
 } from "@/components/ui";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * Contract office.
@@ -61,7 +62,6 @@ function proration(p: Player): number {
 export default function FinancesPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
-  const apply = useGame((s) => s.apply);
 
   const [showAll, setShowAll] = useState(false);
 
@@ -99,37 +99,15 @@ export default function FinancesPage() {
   const restructureTargets = contracts.filter((p) => restructurePreview(state, teamId, p).ok);
   const voidTargets = contracts.filter((p) => addVoidYearsPreview(state, teamId, p).ok);
 
-  function extend(p: Player, meetAsk: boolean) {
-    apply((s) => submitOfficeOffer(s, s.userTeamId, p.id, meetAsk).message);
-  }
-
-  function restructure(p: Player) {
-    apply((s) => {
-      const preview = restructurePreview(s, s.userTeamId, p);
-      const r = applyRestructure(s, s.userTeamId, p.id);
-      if (!r.ok) return r.reason ?? "That deal could not be restructured.";
-      return `Restructured ${p.firstName} ${p.lastName} — saved ${formatMoney(preview.savings)} this season`;
-    });
-  }
-
-  function addVoids(p: Player) {
-    apply((s) => {
-      const preview = addVoidYearsPreview(s, s.userTeamId, p);
-      const r = applyVoidYears(s, s.userTeamId, p.id);
-      if (!r.ok) return r.reason ?? "Void years could not be added.";
-      return `Added ${preview.add} void year${preview.add === 1 ? "" : "s"} to ${p.firstName} ${p.lastName} — saved ${formatMoney(preview.savings)} this season`;
-    });
-  }
-
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Finances</h1>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Stat label="Salary Cap" value={formatMoney(cap.cap)} sub={`${state.season} season`} />
+        <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${leagueYear(state)} league year`} />
         <Stat
-          label="Carryover"
+          label={<Term k="carryover">Carryover</Term>}
           value={formatMoney(cap.carryover)}
-          sub={cap.carryover > 0 ? "Unused room from last year" : "None this season"}
+          sub={cap.carryover > 0 ? "Unused room from last year" : "None this league year"}
         />
         <Stat
           label="Committed"
@@ -137,16 +115,16 @@ export default function FinancesPage() {
           sub={`${Math.round((cap.committed / cap.cap) * 100)}% of the cap`}
         />
         <Stat
-          label="Dead Money"
+          label={<Term k="deadMoney">Dead Money</Term>}
           value={formatMoney(cap.dead)}
-          sub={cap.dead > 0 ? "Paid to players no longer here" : "None this season"}
+          sub={cap.dead > 0 ? "Paid to players no longer here" : "None this league year"}
           tone={cap.dead > 0 ? "warn" : undefined}
         />
         <Stat
-          label="Cap Space"
+          label={<Term k="capSpace">Cap Space</Term>}
           value={formatMoney(cap.space)}
           sub={cap.space < 0 ? "Over the cap" : `${cap.players} players under contract`}
-          tone={cap.space < 0 ? "bad" : "good"}
+          tone={capSpaceTone(cap.space)}
         />
       </div>
 
@@ -155,7 +133,7 @@ export default function FinancesPage() {
           title={`Over the cap by ${formatMoney(-cap.space)}`}
           subtitle={
             restructureTargets.length > 0 || voidTargets.length > 0
-              ? `${restructureTargets.length} deal${restructureTargets.length === 1 ? "" : "s"} can convert base into bonus; ${voidTargets.length} can add void years.`
+              ? <>{restructureTargets.length} deal{restructureTargets.length === 1 ? "" : "s"} can <Term k="restructure">convert base into bonus</Term>; {voidTargets.length} can add void years.</>
               : "No multi-year deal has convertible base. Release someone on the roster."
           }
         >
@@ -164,17 +142,23 @@ export default function FinancesPage() {
               {restructureTargets.slice(0, 8).map((p) => {
                 const preview = restructurePreview(state, teamId, p);
                 return (
-                  <Button key={p.id} size="sm" onClick={() => restructure(p)}>
-                    {p.lastName} · save {formatMoney(preview.savings)}
-                  </Button>
+                  <ContractProposalButton
+                    key={p.id}
+                    kind="restructure"
+                    playerId={p.id}
+                    label={`${p.lastName} · save ${formatMoney(preview.savings)}`}
+                  />
                 );
               })}
               {voidTargets.slice(0, 8).map((p) => {
                 const preview = addVoidYearsPreview(state, teamId, p);
                 return (
-                  <Button key={`void-${p.id}`} size="sm" onClick={() => addVoids(p)}>
-                    {p.lastName} · +{preview.add} void · save {formatMoney(preview.savings)}
-                  </Button>
+                  <ContractProposalButton
+                    key={`void-${p.id}`}
+                    kind="void"
+                    playerId={p.id}
+                    label={`${p.lastName} · +${preview.add} void · save ${formatMoney(preview.savings)}`}
+                  />
                 );
               })}
             </div>
@@ -255,7 +239,11 @@ export default function FinancesPage() {
             hint="Every cap figure on this page is zero until the roster has signed players."
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", "Cap Hit", "Base", "Bonus", "Yrs", "Void", "Dead if Cut", "Save if Cut", ""]}>
+          <Table
+            head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Save if Cut", ""]}
+            cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
+            sticky="last"
+          >
             {rows.map((p) => {
               const dead = deadMoney(p.contract);
               const savings = capSavingsFromCut(p.contract);
@@ -285,50 +273,46 @@ export default function FinancesPage() {
                   <Cell className="text-[var(--color-muted)]">{formatMoney(proration(p))}</Cell>
                   <Cell>{p.contract?.yearsRemaining ?? 0}</Cell>
                   <Cell>{p.contract?.voidYears ?? 0}</Cell>
-                  <Cell className={cx(dead > 0 && "text-[var(--color-bad)]")}>{formatMoney(dead)}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}</Cell>
                   <Cell className={cx(savings > 0 ? "text-[var(--color-good)]" : savings < 0 && "text-[var(--color-bad)]")}>
                     {formatMoney(savings)}
                   </Cell>
                   <Cell>
-                    <div className="flex gap-1 justify-end">
-                      <Button
-                        size="sm"
+                    <div className="flex gap-1 justify-end max-sm:flex-col max-sm:items-end">
+                      <ContractProposalButton
+                        kind="offer"
+                        playerId={p.id}
+                        label="Offer"
                         disabled={!canExtend}
                         title={
                           ext && ask
-                            ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(ask)}.`
+                            ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(Math.max(ask, ext.apy))}.`
                             : state.phase === "offseason-final"
                               ? "A tagged tender is extended on the Hub."
                               : "A tagged tender is extended on the July 15 desk in camp."
                         }
-                        onClick={() => extend(p, false)}
-                      >
-                        Offer
-                      </Button>
-                      <Button
-                        size="sm"
+                      />
+                      <ContractProposalButton
+                        kind="meet-asking"
+                        playerId={p.id}
+                        label="Meet asking"
                         disabled={!canExtend}
-                        title={ask ? `Meet the ${formatMoney(ask)} ask` : undefined}
-                        onClick={() => extend(p, true)}
-                      >
-                        Meet asking
-                      </Button>
-                      <Button
-                        size="sm"
+                        title={ask && ext ? `Meet the ${formatMoney(Math.max(ask, ext.apy))} ask` : undefined}
+                      />
+                      <ContractProposalButton
+                        kind="restructure"
+                        playerId={p.id}
+                        label="Restructure"
                         disabled={!rest.ok}
                         title={rest.ok ? `Save ${formatMoney(rest.savings)} this year` : rest.reason}
-                        onClick={() => restructure(p)}
-                      >
-                        Restructure
-                      </Button>
-                      <Button
-                        size="sm"
+                      />
+                      <ContractProposalButton
+                        kind="void"
+                        playerId={p.id}
+                        label="Add void years"
                         disabled={!voids.ok}
                         title={voids.ok ? `Add ${voids.add} void year${voids.add === 1 ? "" : "s"} — save ${formatMoney(voids.savings)} this year` : voids.reason}
-                        onClick={() => addVoids(p)}
-                      >
-                        Add void years
-                      </Button>
+                      />
                     </div>
                   </Cell>
                 </Row>

@@ -10,9 +10,11 @@ import {
   blankRecordBook, careerRecords, CAREER_KEYS, CAREER_LABEL, CareerKey,
   franchiseCareerRecords, LeaderEntry, seasonRecords,
 } from "@/lib/core/season/records";
+import { isRetiredPlayer } from "@/lib/view/retiredPlayer";
 import {
   Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Table, Tabs, TeamMark,
 } from "@/components/ui";
+import { fmtInt } from "@/lib/view/format";
 
 /**
  * The record book.
@@ -38,7 +40,7 @@ const TABS: { value: Tab; label: string }[] = [
 
 /** Sacks are half-credited; everything else is a whole number. */
 function fmt(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return fmtInt(v, 1);
 }
 
 /** Left-aligned header cell (Table right-aligns everything after column 0). */
@@ -67,9 +69,9 @@ export default function RecordsPage() {
     return id === null ? null : state!.teams[id] ?? null;
   }
 
-  function TeamCell({ id }: { id: number | null }) {
+  function TeamCell({ id, retired }: { id: number | null; retired?: boolean }) {
     const t = teamOf(id);
-    return t ? <TeamMark team={t} size={20} /> : <Pill>FA</Pill>;
+    return t ? <TeamMark team={t} size={20} /> : <Pill>{retired ? "RET" : "FA"}</Pill>;
   }
 
   function when(season: number, week: number) {
@@ -101,7 +103,7 @@ export default function RecordsPage() {
                     <PosBadge pos={e.pos} />
                     <Link
                       href={`/player/${e.playerId}`}
-                      className="truncate hover:text-[var(--color-accent)] transition-colors"
+                      className="truncate hover:text-[var(--color-info)] transition-colors"
                     >
                       {e.playerName}
                     </Link>
@@ -146,7 +148,7 @@ export default function RecordsPage() {
                 <Cell align="left" className="text-[var(--color-faint)]">{i + 1}</Cell>
                 <Cell align="left">
                   <span className="flex items-center gap-2 min-w-0">
-                    <TeamCell id={e.teamId} />
+                    <TeamCell id={e.teamId} retired={isRetiredPlayer(e.player)} />
                     <PosBadge pos={e.player.pos} />
                     <PlayerLink p={e.player} className="min-w-0" />
                   </span>
@@ -242,7 +244,7 @@ export default function RecordsPage() {
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {subtitleFor[tab]} · through {state.season}
             {" · "}
-            <Link href="/history" className="text-[var(--color-accent)] hover:underline">
+            <Link href="/history" className="text-link">
               Franchise History
             </Link>
           </p>
@@ -256,7 +258,7 @@ export default function RecordsPage() {
             title="The record book is empty."
             hint="Records populate as games are played — every finished game is checked against the all-time lists, and season and career marks build up from there."
             action={
-              <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+              <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
                 Go to the schedule
               </Link>
             }

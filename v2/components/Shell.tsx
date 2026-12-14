@@ -5,12 +5,25 @@ import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { toastDismissApplies } from "@/lib/store/simToast";
-import { forcedMoveKeepsRoute, showNewGameScreen } from "@/lib/view/newGameRoute";
-import { computeRecords, recordString, formatMoney } from "@/lib/core/select";
+import { forcedMoveKeepsRoute, isStandaloneRoute, showNewGameScreen } from "@/lib/view/newGameRoute";
+import { computeRecords, recordString } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { screenCap } from "@/lib/view/resignStep";
 import { isPendingForcedMove } from "@/lib/core/owner";
+import type { GameState } from "@/lib/core/types";
+import { seasonReviewInNav } from "@/lib/view/phaseAction";
+import { installErrorCapture } from "@/lib/view/bugReport";
+import { guideStepForPath } from "@/lib/view/firstHub";
+import { markGuideStep } from "@/lib/view/guideProgress";
+import { PHASE_LABEL, phaseHeading } from "@/lib/view/leagueYear";
 import { cx, TeamMark } from "./ui";
 import { NewGameScreen } from "./NewGameScreen";
+import { ReadOnlyBanner, useSaveGuard } from "./SaveGuard";
+import { capSpaceTone } from "@/lib/view/tone";
+
+// Module scope, not an effect: a crash in the shell's first render happens
+// before any effect runs, and the bug report should still carry it.
+installErrorCapture();
 
 /**
  * App shell: navigation, phase banner, and the guard that keeps every screen
@@ -59,23 +72,23 @@ const NAV_GROUPS: NavGroup[] = [
   ] },
 ];
 
-export const PHASE_LABEL: Record<string, string> = {
-  preseason: "Preseason",
-  regular: "Regular Season",
-  playoffs: "Playoffs",
-  "offseason-recap": "Season Review",
-  "offseason-tag": "Franchise Tag",
-  "offseason-fa": "Free Agency",
-  "offseason-draft": "Draft",
-  "offseason-final": "Roster Cutdown",
-};
+/** Phase names; the year comes from `phaseHeading` (lib/view/leagueYear.ts). */
+export { PHASE_LABEL };
 
 /** Play the Game exists only while there is a game to play; it joins "Now". */
 function navGroups(phase: string): NavGroup[] {
-  if (phase !== "regular") return NAV_GROUPS;
-  return NAV_GROUPS.map((g) =>
-    g.title === "Now" ? { ...g, links: [...g.links, { href: "/play", label: "Play the Game" }] } : g
-  );
+  if (phase === "regular") {
+    return NAV_GROUPS.map((g) =>
+      g.title === "Now" ? { ...g, links: [...g.links, { href: "/play", label: "Play the Game" }] } : g
+    );
+  }
+  // Season Review is the live phase: it joins "Now" so it is never only one hub link away.
+  if (seasonReviewInNav(phase as GameState["phase"])) {
+    return NAV_GROUPS.map((g) =>
+      g.title === "Now" ? { ...g, links: [...g.links, { href: "/recap", label: "Season Review" }] } : g
+    );
+  }
+  return NAV_GROUPS;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -83,6 +96,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [navOpen, setNavOpen] = useState(false);
+  useSaveGuard();
 
   useEffect(() => {
     void bootstrap();
@@ -91,6 +105,13 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setNavOpen(false);
   }, [pathname]);
+
+  // First-season guide: opening the depth chart or finances ticks its step.
+  const saveId = state?.id;
+  useEffect(() => {
+    const step = guideStepForPath(pathname);
+    if (step) markGuideStep(saveId, step);
+  }, [pathname, saveId]);
 
   useEffect(() => {
     if (!state) return;
@@ -113,6 +134,17 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-sm text-[var(--color-muted)]">Loading…</div>
       </div>
+    );
+  }
+
+  if (!state && isStandaloneRoute(pathname)) {
+    return (
+      <main className="max-w-3xl mx-auto px-4 py-6 animate-in">
+        <Link href="/" className="tap inline-flex items-center text-xs text-[var(--color-muted)] hover:text-[var(--color-text)] mb-4">
+          ← Gridiron GM
+        </Link>
+        {children}
+      </main>
     );
   }
 
@@ -148,7 +180,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
               <div className="flex items-baseline gap-2 min-w-0 text-xs text-[var(--color-muted)] leading-tight tnum">
                 <span className="truncate">
-                  {state.season} · {PHASE_LABEL[state.phase] ?? state.phase}
+                  {phaseHeading(state.season, state.phase, " · ")}
                   {state.phase === "regular" && ` · Week ${state.week}`}
                 </span>
                 <span data-record className="shrink-0 whitespace-nowrap">{recordString(rec)}</span>
@@ -169,7 +201,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <div
                   className={cx(
                     "text-xs font-semibold tnum",
-                    cap.space < 0 ? "text-[var(--color-bad)]" : "text-[var(--color-good)]"
+                    `text-[var(--color-${capSpaceTone(cap.space)})]`
                   )}
                 >
                   {formatMoney(cap.space)}
@@ -240,6 +272,7 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
+      <ReadOnlyBanner />
 
       <main className="max-w-[1400px] mx-auto px-4 py-5 animate-in">{children}</main>
 

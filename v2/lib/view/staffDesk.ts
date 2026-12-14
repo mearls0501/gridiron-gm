@@ -8,8 +8,10 @@ export function staffCardFields(role: CoachRole): { scheme: boolean; dials: read
 
 /**
  * A coordinator hired this offseason has not coached a year of the new
- * deal. The card shows the full term (`years`), not the leftover
- * `yearsRemaining` the market body arrived with. Display only.
+ * deal, so every season he has left is his term. The card shows
+ * `yearsRemaining`, the same number the hire review showed
+ * (`coachHireYears`) and the one the contract tick counts down; the market
+ * body's original `years` is not the deal the club signed. Display only.
  */
 export function coachTermLabel(
   person: { role: CoachRole; years: number; yearsRemaining: number; hiredSeason: number },
@@ -17,7 +19,7 @@ export function coachTermLabel(
 ): { value: string; sub: string } {
   const hiredThisOffseason = person.role !== "hc" && person.hiredSeason > season;
   if (hiredThisOffseason) {
-    const y = person.years;
+    const y = person.yearsRemaining;
     return { value: `${y} yr`, sub: `${y} year deal · full term` };
   }
   return {

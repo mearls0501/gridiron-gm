@@ -43,7 +43,10 @@ interface Measures {
   fumblesLost: number;
 }
 
-function run(mutate: (st: GameState) => void): Measures {
+/** Per-game values for every measure except fgPct, which only exists as a ratio. */
+type PerGame = Record<Exclude<keyof Measures, "fgPct">, number[]>;
+
+function run(mutate: (st: GameState) => void): { m: Measures; games: PerGame } {
   const st = JSON.parse(JSON.stringify(base)) as GameState;
   mutate(st);
   for (const t of st.teams) autoSortDepthChart(st, t);
@@ -56,6 +59,9 @@ function run(mutate: (st: GameState) => void): Measures {
   let fgm = 0;
   let fga = 0;
   const wr1 = st.teams[TEAM].depthChart.WR[0];
+  const games = Object.fromEntries(
+    (Object.keys(m) as (keyof Measures)[]).filter((k) => k !== "fgPct").map((k) => [k, [] as number[]]),
+  ) as PerGame;
 
   for (let i = 0; i < N; i++) {
     // A fresh RNG per game, seeded by the game index. Sharing one stream meant
@@ -72,6 +78,7 @@ function run(mutate: (st: GameState) => void): Measures {
       played: false, homeScore: 0, awayScore: 0, playoffRound: null, boxScore: null,
     };
     const r = simulateGame(st, game, rng);
+    const before = { ...m };
     m.points += r.homeScore;
     m.pointsAllowed += r.awayScore;
     m.teamPassYds += r.box.home.passYards;
@@ -89,11 +96,29 @@ function run(mutate: (st: GameState) => void): Measures {
         fga += ps.fga;
       }
     }
+    for (const k of Object.keys(games) as (keyof PerGame)[]) games[k].push(m[k] - before[k]);
   }
   for (const k of Object.keys(m) as (keyof Measures)[]) m[k] /= N;
   m.fgPct = fga > 0 ? (fgm / fga) * 100 : 0;
-  return m;
+  return { m, games };
 }
+
+/**
+ * Standard error of the mean paired difference (high minus low, game by game).
+ * Game i faces the same random sequence in both trials, so the spread of the
+ * per-game differences is the noise on the swing itself. fgPct has no per-game
+ * value and gets no error bar.
+ */
+function pairedSe(lo: PerGame, hi: PerGame, k: keyof Measures): number {
+  if (k === "fgPct") return 0;
+  const d = hi[k].map((v, i) => v - lo[k][i]);
+  const mean = d.reduce((a, b) => a + b, 0) / d.length;
+  const variance = d.reduce((a, b) => a + (b - mean) ** 2, 0) / (d.length - 1);
+  return Math.sqrt(variance / d.length);
+}
+
+/** A backwards swing inside this many standard errors is not evidence of a backwards attribute. */
+const WRONG_SIGN_SE = 2;
 
 /** Set one attribute on the top `count` players at a position on a team. */
 function setAttr(pos: Position, k: AttrKey, v: number, teamId: number, count: number) {
@@ -175,11 +200,12 @@ const results: { probe: Probe; swing: number; lo: number; hi: number }[] = [];
 
 for (const probe of PROBES) {
   const teamId = probe.team === "own" ? TEAM : OPP;
-  const lo = run(setAttr(probe.pos, probe.attr, LOW, teamId, probe.count));
-  const hi = run(setAttr(probe.pos, probe.attr, HIGH, teamId, probe.count));
-  const loV = lo[probe.metric];
-  const hiV = hi[probe.metric];
+  const loRun = run(setAttr(probe.pos, probe.attr, LOW, teamId, probe.count));
+  const hiRun = run(setAttr(probe.pos, probe.attr, HIGH, teamId, probe.count));
+  const loV = loRun.m[probe.metric];
+  const hiV = hiRun.m[probe.metric];
   const swing = hiV - loV;
+  const se = pairedSe(loRun.games, hiRun.games, probe.metric);
   results.push({ probe, swing, lo: loV, hi: hiV });
 
   // Noise floor: repeated runs of the same state are identical (seeded), so any
@@ -191,7 +217,11 @@ for (const probe of PROBES) {
   // against sacks taken sat exactly here and oscillated between NO EFFECT and
   // WRONG SIGN across seeds on unchanged code, which is a guard reporting at
   // random rather than an attribute working backwards.
+  // A backwards swing must also clear the paired noise. EDGE.prs against points
+  // on seed 1 read +0.5 with a paired SE near the size of the swing: a null
+  // the 1% line called backwards, while the other four seeds ran -0.7 to -2.0.
   if (rel < 0.01 || Math.abs(swing) < 0.05) { verdict = "NO EFFECT"; dead++; }
+  else if (Math.sign(swing) !== probe.sign && Math.abs(swing) <= WRONG_SIGN_SE * se) verdict = "noise";
   else if (Math.sign(swing) !== probe.sign) { verdict = "WRONG SIGN"; wrongSign++; }
   else if (rel < 0.04) verdict = "weak";
   else verdict = "ok";
@@ -200,7 +230,7 @@ for (const probe of PROBES) {
     `  ${(probe.pos + "." + probe.attr).padEnd(12)} ${probe.metric.padEnd(14)}` +
     ` ${loV.toFixed(1).padStart(8)} ${hiV.toFixed(1).padStart(8)}` +
     ` ${(swing >= 0 ? "+" : "") + swing.toFixed(1)}`.padStart(10) +
-    `   ${verdict}`
+    `   ${verdict}${verdict === "noise" ? ` (se ${se.toFixed(2)})` : ""}`
   );
 }
 

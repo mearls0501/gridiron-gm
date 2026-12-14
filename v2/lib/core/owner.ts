@@ -1,3 +1,4 @@
+import { fillVacatedCpuChairs } from "./coaches";
 import { teamOutlook, type Posture } from "./frontOffice";
 import { runCpuFranchiseTags } from "./offseason/contracts";
 import { makeCoachName } from "./names";
@@ -505,6 +506,9 @@ export function acceptGmChair(
   if (state.phase === "offseason-tag" || state.phase === "offseason-recap") {
     runCpuFranchiseTags(state, new Rng(state.rngState), [fromTeamId]);
   }
+  // The club he left is a CPU club now. The recap carousel skipped its open
+  // chairs while it was his; fill them now rather than a season from now.
+  fillVacatedCpuChairs(state, fromTeamId);
   state.log.push({
     season: state.season,
     week: state.week,

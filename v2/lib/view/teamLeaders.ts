@@ -4,6 +4,7 @@ import {
   isReceivingLeaderPos,
   RECEIVING_LEADER_POS,
 } from "../core/season/stats";
+import { fmtInt } from "./format";
 
 /**
  * Team / receiving leaders as the Hub card and /stats receiving board
@@ -74,15 +75,15 @@ function bestOnClub(
 }
 
 function passText(l: SeasonStatLine): string {
-  return `${l.passYds} yds, ${l.passTd} TD, ${l.passInt} INT`;
+  return `${fmtInt(l.passYds)} yds, ${l.passTd} TD, ${l.passInt} INT`;
 }
 
 function rushText(l: SeasonStatLine): string {
-  return `${l.rushYds} yds, ${l.rushTd} TD`;
+  return `${fmtInt(l.rushYds)} yds, ${l.rushTd} TD`;
 }
 
 function recText(l: SeasonStatLine): string {
-  return `${l.rec} rec, ${l.recYds} yds, ${l.recTd} TD`;
+  return `${l.rec} rec, ${fmtInt(l.recYds)} yds, ${l.recTd} TD`;
 }
 
 function defText(l: SeasonStatLine): string {

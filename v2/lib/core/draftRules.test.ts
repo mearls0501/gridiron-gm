@@ -18,7 +18,9 @@ import {
   buildDraftPicks,
   COMP_PICK_ORIGIN,
   computeCompensatoryAwards,
+  cpuPick,
   initDraft,
+  makePick,
   qualifyingUfaMoves,
   rookieContract,
   rookieSlotApy,
@@ -200,3 +202,23 @@ for (const regularClub of [null, 0, 1]) {
 }
 
 console.log("ok    draftRules — slot scale, compensatory picks, and postseason club attribution");
+
+// A delegated user pick does not take a second punter; drafting him by hand still works.
+for (const manual of [false, true]) {
+  const st = newGame({ seed: 161026 });
+  st.phase = "offseason-draft";
+  st.draft = initDraft(st, new Rng(st.rngState));
+  st.draft.picks[0].teamId = st.userTeamId;
+  assert.ok(st.players.some((p) => p.teamId === st.userTeamId && p.pos === "P" && !p.status), "user already has a punter");
+  const prospects = st.players.filter((p) => p.prospect && p.draftClassSeason === st.season);
+  const punter = prospects[0];
+  const receiver = prospects[1];
+  for (const p of prospects.slice(2)) p.retired = true;
+  punter.pos = "P";
+  receiver.pos = "WR";
+  if (manual) assert.equal(makePick(st, punter.id, new Rng(st.rngState)), true);
+  else cpuPick(st, new Rng(st.rngState));
+  assert.equal((manual ? punter : receiver).teamId, st.userTeamId);
+  assert.equal((manual ? receiver : punter).teamId, null);
+}
+console.log("ok    draftRules — delegated user pick skips a spare specialist");

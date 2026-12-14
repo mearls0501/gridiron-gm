@@ -711,7 +711,8 @@ export function calendarView(state: GameState): {
   methods: ScoutingMethod[];
 } {
   const s = state.scouting;
-  const w = s?.season === state.season && s.window ? s.window : windowFloor(state);
+  const stored = s?.season === state.season && SCOUTING_WINDOWS.includes(s.window) ? s.window : windowFloor(state);
+  const w = SCOUTING_WINDOWS[Math.min(windowIndex(windowCeiling(state)), Math.max(windowIndex(windowFloor(state)), windowIndex(stored)))];
   const visits = s?.season === state.season && typeof s.visitsRemaining === "number"
     ? s.visitsRemaining
     : PRIVATE_VISIT_CAP;
@@ -756,10 +757,21 @@ export function publicIntel(state: GameState, p: Player): UserIntel {
   return defaultIntel(state, p);
 }
 
+/**
+ * The public band is always centred on `consensusScore` — the same number
+ * every CPU club anchors its draft read to (`cpuExpectedView`) and the
+ * clock-trade shortlist sorts by. It never reads the legacy `scoutedOvr*`
+ * band. That band is a separate, noisier roll (`initialScoutingPass`) that
+ * `makePick` wipes, so ranking on it printed a consensus the league did not
+ * draft on and re-ranked a man the moment he was picked ("#2" before, "#129"
+ * after; playtest M8). A future class reads this same function, so its
+ * consensus does not move when the class is promoted to the live draft.
+ */
 function defaultIntel(state: GameState, p: Player): UserIntel {
   const season = p.draftClassSeason ?? 0;
-  const ovrLow = p.scoutedOvrLow ?? Math.max(30, Math.round(consensusScore(state, p)) - 6);
-  const ovrHigh = p.scoutedOvrHigh ?? Math.min(99, Math.round(consensusScore(state, p)) + 6);
+  const consensus = Math.round(consensusScore(state, p));
+  const ovrLow = Math.max(30, consensus - 6);
+  const ovrHigh = Math.min(99, consensus + 6);
   const potMid = clamp(p.pot + stableNormal(state.seed, season, 0xfa11, p.id) * 7, 35, 99);
   return {
     effort: p.scouted ?? 0,
@@ -873,8 +885,9 @@ export function runScoutingMethod(
   if (method === "interview") intel.character = p.profile.characterRisk;
 
   // Effort mirrors to the legacy field for display and sorting. The BAND
-  // does not: `p.scoutedOvr*` is the pristine public baseline the whole
-  // market grades from, and mirroring the user's private band onto it made
+  // does not: the public baseline the whole market grades from is
+  // `consensusScore` (see `defaultIntel`), and mirroring the user's private
+  // band onto the shared legacy `p.scoutedOvr*` made
   // the consensus follow the user's homework around — you could never
   // disagree with a market that was copying you (found by Matt, 2026-08-01).
   p.scouted = intel.effort;

@@ -1,5 +1,679 @@
 # HANDOFF — 2026-08-02
 
+## 2026-12-05 — QB churn is not too high; path-2 burn-in band re-signed 7–22
+
+Supersedes the "next" step in the entry below. That entry planned a fix to the cutdown and weekly QB trims (#164, #197). The follow-up measurement says no fix is needed.
+
+**QB churn, counted like the NFL.** A drafted QB's club week by week in career years 1–8, practice squad included; one count per real club change.
+- NFL (nflverse rosters, 2017+): **2.89** club changes per QB. Round 1: 2.22. Rounds 2–3: 2.69. Round 4+: 3.43.
+- Sim on main (`6ce0422`, seeds 6–10): **2.18**. Round 1: 1.76. Rounds 2–3: 2.43. Round 4+: 2.34.
+- The "about 8.8" figure in the entry below counted every transaction leg, so a waive followed by a claim counted twice, and returns to the same club counted too. It isn't comparable.
+- Under the NFL rule, the real excess (3.2–3.4) existed only between #197 and #246. #247 or #249 brought churn back below the NFL.
+- Full table and sources: `nfl-reference.md` §2.7c.
+
+**Why the row still reads about 16%.** It isn't how often QBs move: 82% of the path-2 population is on another club in years 4–8, against the NFL's 80%. It's what happens next: **42%** win 9+ starts at the new club, against the NFL's **26%**. The NFL side is the same 35 QBs, so this is something to watch, not a basis for tuning.
+
+**Fix prototypes measured and dropped** (seeds 6–10; local branches deleted):
+
+| prototype | churn per QB | burn-in row | canaries |
+|---|---|---|---|
+| park the 4th QB on the practice squad | 1.70 | 8.9% | move |
+| exempt rookie-deal QBs from the weekly trim | 1.93 | 14.4% | unchanged |
+| trim QBs at the deadline only | 1.90 | 19.1% (noise) | move |
+
+All three push churn further below the NFL. The fourth idea, blocking CPU claims that would take a club over the QB max, would change nothing, because claims already respect the ceiling (`waivers.ts` ~191). In-season QB trims come mostly from IR returns (`autoActivateFromIr`, `rosterStatus.ts` ~205) and never from claims.
+
+**Decision (Matt, 2026-12-05).** No churn fix. `careers.path2BurnInTop10PrPct` is re-signed from **7–16 to 7–22**. The 4/35 reference allows roughly 4–26%. The pinned sim reads about 15–16.5% on every recent panel, with about ±3.3 points of noise. A ceiling of 16 failed about half of all panels; 22 still fails a real jump to 25% or more. `nfl` stays 11.4.
+
+## 2026-12-05 — Path-2 burn-in drift: the QB roster caps moved it, not the measurement
+
+Diagnosis only. No sim change, no `scripts/` edit, no `baselines.json` edit, no band change, no re-lock. Matt's decision is recorded below.
+
+### What the row counts
+
+`careers.path2BurnInTop10PrPct` (`scripts/careers.ts`, `path2Counts`, burn-in filter `draftSeason >= startSeason + 8`). It covers drafted QBs from the burn-in classes whose career year 8 is recorded, which is 9 classes and about 100 QBs a seed.
+
+- **Population:** the QBs who had a bottom-third passer-rating season, with 9 or more starts, in years 1–3. The clubs where those seasons happened are their "bad clubs".
+- **Event:** a top-10 passer-rating season among QBs with 9 or more starts, in years 4–8, at a club that is not one of his bad clubs.
+
+The row needs two things to happen: the QB later gets good, and he has changed clubs by then. A QB who becomes good at the club that drafted him does not count.
+
+### Readings
+
+Every row below is this Mac Studio (arm64), Node **22.23.4**, 24 seasons, `GG_SEED` as listed. Runs used a scratch copy of each commit's own `careers.ts`. The copy adds only read-only club-move tracking and a JSON dump. Seed 1 at `61b3a70` reproduced the VM's 3/25 from #248, so this machine, the VM and the copy agree.
+
+| commit | seeds | events/pop | % |
+|---|---|---|---|
+| `5f64073` (#156) | 6–10 | 5/121 (2/22, 3/23, 0/26, 0/25, 0/25) | 4.1 |
+| `977d578` (#164, three QBs on the 53) | 6–10 | 11/128 | 8.6 |
+| `99f1cae` (#181) | 6–10 | 14/132 | 10.6 |
+| `f4b260d` (#194, parent of #197) | 6–9 | 9/101 | 8.9 |
+| `d46e132` (#197, roster sanity) | 6–10 | 19/130 | 14.6 |
+| `a453c24` (#222) | 6–13 | 23/195 | 11.8 |
+| `61b3a70` (#246) | 6–13 | 32/193 | 16.6 |
+| `696dea1` (#267), from the #271 PR | 6–10 | 18/114 | 15.8 |
+| `de0e1bb` (#277) | 6–10 | 21/128 | 16.4 |
+
+Pooled over the same Node and machine: before #197 (`5f64073`, `977d578`, `99f1cae`, `f4b260d`) **39/482 = 8.1%**. From #197 on (`d46e132` to `de0e1bb`) **113/760 = 14.9%**.
+
+The older references in the `baselines.json` note were Studio panels on seeds 1–5 taken before the Node pin (#252), with no Node version recorded. Those are `5f64073` 13/121, `977d578` 13/135, `594bf84` 10/123 and `a393ac9` 7/116. `docs/panel-a453c24-investigation.md` shows that Node majors play different leagues. Those readings are not comparable to these. On pinned Node, `5f64073` reads 4.1% on seeds 6–10, not 10.7%.
+
+The `61b3a70` → `93cfb23` "step" on seeds 1–5 (VM 11/113 to Studio 19/114) is panel noise. `61b3a70` already reads 22/123 on seeds 6–10.
+
+### Mechanism: QB churn, not QB development
+
+These counts cover every horizon QB, roughly 380–500 per panel, so they are steadier than the k-of-n row. "Club changes" counts every club change of a drafted QB in career years 1–8. A waiver counts as one change and the signing that follows as another.
+
+| commit | top-10 season in yrs 4–8, any club | top-10 at a non-drafting club | club changes per QB |
+|---|---|---|---|
+| `5f64073` | 19.1% | 2.7% | 5.15 |
+| `977d578` | 20.9% | 4.4% | 6.46 |
+| `99f1cae` | 21.6% | 4.7% | 6.17 |
+| `f4b260d` (s6–9) | 23.3% | 6.7% | 5.88 |
+| `d46e132` | 22.3% | 8.3% | 8.82 |
+| `a453c24` (s6–10) | 23.6% | 7.9% | 8.73 |
+| `61b3a70` (s6–10) | 22.3% | 10.2% | 8.79 |
+
+How often QBs get good stays roughly flat, at about 20–23%. What changes is how many of those good seasons come after a move. That is enough to move the numerator, because 30 of the 48 top-10 QBs at `61b3a70` (seeds 6–10) only did it at their old club.
+
+- **The population hardly moved:** 121–132 per five seeds throughout. Events moved, from 5 to about 20 per panel.
+- **How bad-club QBs left** (`61b3a70`, seeds 6–10, against `5f64073`):
+  - moved to another club in preseason: 44 against 7;
+  - released in the regular season: 19 against 4.
+  - Of the 22 events at `61b3a70`, 7 first left their bad club in preseason and 5 were released in season. At `5f64073`, all 5 events left as free agents.
+- **#164 `977d578`**, `capQuarterbacksOn53` (`lib/core/offseason/contracts.ts:1752`, `QB_53_MAX = 3` at :1724). Cutdown waives every active QB past three. Waived QBs clear through waivers and are claimed by other clubs. Club changes per QB go from 5.15 to 6.46. #160 (firing rule) is in the same range and was not split out.
+- **#197 `d46e132`**, `trimCpuRosterSanity` (`contracts.ts:1792`, called from `season/engine.ts:72,281` and `season/playoffs.ts:168,269`). It applies `POSITION_ACTIVE_MAX` (`QB: 3`, `lib/core/types.ts:55`) every week of the season and playoffs, and the fill respects the same max. QBs above three are now also cut in season. Club changes per QB go from 5.88 at the parent to 8.67 on the same seeds, and the row goes from 9/101 to 19/130.
+- **After #197:** no further step. Club changes stay about 8.7–8.8 and the row sits around 15–17%. `a453c24` reads 11.8%, which is within noise of its neighbours.
+
+### Verdict
+
+This is a real behavioural shift, not a measurement artefact. The burn-in formula did not change, and the population size did not change. Two signed QB roster-cap rules (#164 and #197) push more young QBs off their first club, and more of their later good seasons now count as "second scene" successes.
+
+Whether that is realistic was not checked here. The row (about 15–16%) now sits above the NFL's 11.4% (4/35), but inside the signed 7–16% band. This repo has no NFL reference for drafted-QB club changes, so whether 8.7 changes per QB over 8 years is too much churn is open.
+
+A second point: the "about 11% earlier" baseline was partly a Node artefact. On pinned Node, the pre-#164 tree reads 4.1%, under the floor of 7.
+
+### Decision (Matt, 2026-12-05)
+
+Treat this as a realism question, not a band problem. Don't widen or re-sign the band, and carry the row as a known red until a fix lands. Next: compare sim QB club changes against NFL transaction data, then propose a change to the cutdown and weekly QB trims (#164, #197) with panel and canary numbers for sign-off.
+
+### Options considered
+
+1. **Fix the cause.** Limit the QB churn, e.g. let the in-season trim park a fourth QB on the practice squad instead of cutting him, or stop the trim from cutting a QB on a rookie deal. Trade-off: it changes two signed rules and moves the league everywhere. It would need a new panel and new canary re-locks.
+2. **Re-sign the band.** Accept the cap rules as intended and re-lock around the pinned-Node panels, which read about 15–17% on three panels. Trade-off: the band moves further from the NFL's 11.4%, and the row stops being a check on the second-scene dial.
+3. **Change the measurement.** For example, pool 10 seeds (the row is ±3 points per 5-seed panel), or count the event at any club. Trade-off: this changes the definition Matt signed on 2026-10-08. The any-club form would no longer measure a second scene at all.
+
+## 2026-12-03 — callSheet aggression check: sampling, not a lost effect
+
+The old check played seed 14's first user game once per setting on the state's own stream and asserted aggressive fourthDownAtt >= conservative. The two sides share a stream only until the first decision the dial changes (a 4th down or a two-point try), so one pair is one noisy draw. The bye fix moved seed 14's first game; it read 2/2 on main and 5/4 on this branch. `sim/`, `callSheet.ts`, `season/engine.ts` and `rng.ts` are identical between `32ddfc0` and this branch.
+
+Controlled comparison, Node v22.23.4: seeds 1–40, first user game, 50 paired streams each (2,000 pairs), each replay on a fresh copy of the kickoff state. Conservative → aggressive: main 1.479 → 1.725 4th-down attempts a game (+0.246, P(aggr >= cons) 0.919); this branch 1.492 → 1.744 (+0.251, 0.929). Same effect on both. Note `simulateGame` writes to the state it is given, so replays must not reuse one state.
+
+The test now pools 200 paired replays (seeds 11–20, twenty streams each, fresh copies) and asserts aggressive > conservative and at least one pair differs. It reads +38 on main and +57 here; across six stream sets +37..+65 (main) and +43..+67 (branch). With both sides at 50 it reads exactly 0 and fails. About 4s slower.
+
+## 2026-12-03 — Port: WR10 receiving guard on the standard five-seed panel
+
+Rebuilt `49b3ac6`. `scripts/wrPanel.ts` owns panels 1–5 and emits the canonical `statcheck.wr10RecYds` once in both tiers, listed in `requiredMetrics`. `statcheck.ts` keeps its reading as `wr10RecYdsSample`. Node v22.23.4: main 1077.0 (1076/1038/1136/1078/1057, the same values main's gate reads per seed), this branch 1101.6 (1079/1082/1136/1117/1094), band 1105.8 +/-97. The branch default reading is 1119, inside the band, so the October "976 default miss" note became a generic out-of-band check. Fixtures are this branch's values. `docs/baselines.json` did not move.
+
+## 2026-12-03 — Port: post-bye guard on the standard five-seed panel
+
+Rebuilt `b037ad1` onto the bye fix. `scripts/byePanel.ts` owns panels 1–5 (six leagues each) and emits the canonical `conditions.byeWinPct` once, in both tiers. `gate.ts` gains `requiredMetrics`, so a fast gate fails if that metric goes missing. `conditions.ts` keeps its reading as `byeWinPctSample` / `byeGamesSample`. Measured on Node v22.23.4: main 50.4684% (806 games), this branch 52.5105% (918 games), band 53.37 +/-9. Test fixtures in `guardMeasurements.test.ts` are this branch's 30 league records, not the October ones. The branch's default conditions sample reads 99/178 = 55.62%, inside the band, so the October "default sample stays outside" assertion became a generic out-of-band check. `docs/baselines.json` did not move.
+
+## 2026-12-03 — Port: boundary-week byes and budget edits during a sim
+
+Rebuilt `274b4df` (codex/franchise-management, 2026-10-19) onto main `32ddfc0`. Matt approved the port. Evidence for the original diagnosis: `/Users/mearls/Documents/Gridiron GM/bye-budget-validation-2026-10-19`.
+
+**Byes.** Both week-assignment paths could leave byes in Week 1 and Week 18. The shared validator in `assignWeeks` now swaps an alternating path between a short boundary week and a full interior week, so Weeks 1 and 18 are full. Every home/away pairing, 17 games a team and one game a team a week are kept. The swap draws no RNG. Stored calendars are not rewritten; a new season gets the fix. `lib/core/schedule.test.ts` (60 schedules) and a Week 1/18 check in `verify.ts` guard it.
+
+**Budget.** Store `apply` now returns whether it ran the callback. Front Office clears a pending budget edit only when `apply` accepted it, disables Commit, focus and scheme buttons while a sim runs, and says why. `lib/store/budgetCommit.test.ts` covers it.
+
+**Moved by the new schedule, not re-locked.** `userOffers` tag 1753242794 → 1130484809, FA 281680557 → 475005533; `trimIdentity` 1304 → 1451 cuts, rng 2039138727 → 597692413 (Node v22.23.4). Both wait for Matt. `callSheet.test.ts` seed 14's single-game aggression check read 4 aggressive vs 5 conservative; that was sampling, not a lost effect (see below).
+
+## 2026-12-03 — Nominal depth roles and available-starter matchup advice (port of c6be6e1 + 8d5fe9b)
+
+Matt approved porting two `codex/franchise-management` commits onto main. Re-implemented, not cherry-picked. No merge.
+
+**Roles.** `lib/core/depthChart.ts` `positionOrders(state)` is the nominal order every role read now uses: valid current-club/current-position ids in stored order, departed/retired/missing/duplicate ids dropped, prospects excluded, unlisted players slotted by health then rating. That slotting is #197's (`reconcileDepthOrder`, now exported from `generate.ts`, the same function `refreshDepthCharts` uses for edited positions), not the old branch's append-at-bottom. Listed players are never re-sorted, so an injury or holdout since the last refresh does not rewrite a role. Psychology (`isStarter`, last-starter comparison, holdout/trade eligibility, request resolution, `tradeRequestDetail`) reads it, one lookup per `runPsychology` pass. Fresh and refreshed charts read exactly as stored (three seeds plus a mid-season league in `psychology.test.ts`).
+
+**Why it moves seeded careers.** In-season CPU trades and claims land after the week's refresh and before psychology, so main called a newly acquired starter "off the depth chart" and let him file a role complaint. Seed `seedFor(8675309)`: 18 stale lists by week 2. Correcting that changes filings (holdouts 38→42, trade requests 54→56 in that season) and the stream after.
+
+**Matchup advice.** `briefingStarters` fills STARTERS slots from that order after skipping injured, IR, PS, declared-inactive and live holdouts. Group averages, "Their best" and edges use it; a short group gets a depth-review note instead of an edge against zero. "They're missing" lists the reason. Hurt-starter action items and the injury list still read the raw chart (out of scope).
+
+**Canaries, measured on Node v22.23.4, not rewritten (awaiting Matt):** `trimIdentity` 1304 cuts / rng 2039138727 → **1417** cuts / rng **2390133993**; `userOffers` tag 1753242794 → **1328969994**, FA 281680557 → **1561091176**.
+
+**Gate.** `npm run gate:serial`: the two canary steps above, plus `statcheck.leadPassYds` 5512 vs 4730 ±700 on gate seed 0 (main: 4669). Not a level shift: twelve seeds (GG_SEED 0–11) average 4700 on main and 4754 here, 4685 without seed 0. Every other metric is within baseline.
+
+## 2026-11-28 — Canary re-lock signed
+
+Matt signed the re-lock on 2026-11-27, 10:10 PM ET ("do it"). Re-measured on Node v22.23.4 before the literals were written, and the four values reproduced: `trimIdentity` seed 42, opening 2030, **1358** cuts, rng **2445514809**; `userOffers` tag **1753242794**, FA **281680557**. Those four are now the literals in the tests. The cut list in `trimIdentity.test.ts` is the 1358 ids from that walk. `scripts/` and `docs/baselines.json` did not move. `npm run gate:serial` on Node v22.23.4: **GATE PASS**, 71 metrics, exit 0. No merge.
+
+## 2026-11-28 — Onside kicks (kicking-game Stage 2, this half only)
+
+Onside kicks only. Blocked punts stay a later packet. The attempt is the §5.14 clock-by-deficit table for a trailing club in the fourth quarter (Matt, 2026-11-19, "use the table"). Recovery is the signed 2021–23 row, 14/154. The ball is dead on the restraining line in §4: the kick is from the 35, ten yards in advance is the kicking club's 45, and that same spot is the receiving club's 55. No return, no touchdown, no user prompt, no attribute tilt. `docs/baselines.json` did not move. `scripts/` did not move. `nfl-reference.md` did not move. The four canary literals were measured and left as they were.
+
+**Stream.** `onsideRng`, keyed (seed, game id) with its own salt, the same shape as `kickEventRng`. A cell of zero draws nothing. A decline draws on that stream only, so the parent touchback draw stays put. An attempt skips the parent touchback and return draws. It does not draw on the parent, the kick-event stream, or either tackle stream.
+
+**What an attempt does.** The kicking club keeps the ball on a recovery, at its own 45, first and 10, and the play is dead there. Otherwise the receiving club takes it at its own 55, the same spot, and does not advance. The row is a kickoff with `yards` 0 and no returner: `gain` when the kicking club recovers, `loss` when it does not. No `kr` line, no points, no turnover. A safety is still `changePossession(45)`, not a kickoff, so a free kick after a safety never consults the table.
+
+**Measured, five regular seasons, seeds 1, 11, 42, 99, 12345.** 6,800 games, 13,600 team-games. Node v22.23.4.
+
+| | sim | §5.14 |
+|---|---:|---:|
+| onside attempts | 1,083 (43.3 a season) | ~51 a season, all situations |
+| attempts per team-game | **0.0796** | |
+| last 5:00, trailing, any deficit | 911, **0.0670** a team-game | **0.077** (126 / 1,630) |
+| last 5:00, down 1–16 | 792, **0.0582** a team-game | 113 / 202 of those kickoffs |
+| qualifying kickoffs, last 5:00, down 1–16 | 1,256, **0.0924** a team-game | **0.124** |
+| recovered | 100 / 1,083 = **0.0923** | 14 / 154 = **0.0909** |
+| outside the fourth quarter | 0 | 12 of 153 were outside trailing-Q4 |
+
+The 0.077 is last-5:00 trailing attempts per team-game, not every onside. This build's all-attempt rate is 0.0796 because the table also kicks onside earlier in the quarter when the deficit is two scores or more. The last-5:00 slice is 0.0670, under 0.077, for the reason already written on 2026-11-19: the engine has fewer of those kickoffs (0.0924 a team-game here, 0.090 on 2026-11-11, 0.124 in the league). Not tuned.
+
+**Canaries, measured, not rewritten.** An attempt changes the parent stream, so both fingerprints move. The first one lands in the opening regular season, before the tag window, and the same shift is still in the stream at the 2030 cutdown.
+
+| | locked | measured |
+|---|---:|---:|
+| `trimIdentity` seed 42, opening 2030, cuts | 1412 | **1358** |
+| `trimIdentity` rng | 3165849988 | **2445514809** |
+| `userOffers` tag | 4171186477 | **1753242794** |
+| `userOffers` FA | 108340363 | **281680557** |
+
+The inquiry check in `userOffers` still passes: seeds 11, 42, and 99 add no parent draws past the empty shop. The two absolute states are what fail.
+
+**Gate, Node v22.23.4, `npm run gate:serial`.** Before: **GATE PASS**, 71 metrics, exit 0. After: **GATE FAIL**, 2 problems, both canary exits (`useroffers`, `trimidentity`). 48 of the 71 metrics moved and stayed inside their bands. `calibrate.scoreMismatches` 0. `verify` 348 checks, 0 failures. `determinism.failures` 0. On the 300-game calibrate sample: points 23.52 → 24.37, tie rate 0.667% → 0, punts 3.247 → 3.313, turnovers 1.275 → 1.303, fumbles 1.108 → 1.173. No band was edited.
+
+**Disagreements with the signed lines, left as written.**
+
+- **Line C.** Stage 2 was to wait for the Studio panel, then re-lock the four canary literals only, measured on Node 22.23.4. This packet builds the onside half now and does not write the new literals. The values above are the measurement. The tests still hold the #257 literals, which is why the gate is red there.
+- **Line B2** also names blocked punts (42 / 8,587, with safeties). Not built.
+- **Line B3** as first signed said one coin. The 2026-11-19 entry replaces that with the table. This build uses the table.
+- **Spot.** §4 gives the restraining line and says a kicking-club recovery is dead there. It gives no distribution past the 45, so there is no spread. Rule 6 lets the receiving club advance a recovery. The signed line is no return, and §5.14 has no onside return-yard row, so the receiving club does not advance. `own_kickoff_recovery_td` is 0.
+- **Safety kicks.** §5.14's kickoff denominator includes free kicks after a safety. This engine does not kick those.
+- **Surprise, opening, second half.** Signed out. The opening kick and the second-half kick are stubs and never reach `kickoff()`. Measured onsides outside Q4: 0.
+- **Recovery denominator.** The signed row is 14/154. The republished 2021 file is 14/153, and §5.14 says that row was not recomputed. The coin is 14/154.
+- **Display.** `formatPlay` still reads the row as a kickoff return. `playArt` treats every kickoff row's offense as the receiving club, so a recovery draws on the wrong side of the field. Both files are outside this packet's cluster.
+- **Where the coin runs.** The table is regular season. `kickoff()` is one function, so a fourth-quarter kickoff in the playoffs uses the same cells. The `advance()` path does not play preseason weeks.
+- **Not sourced, so not built.** Illegal touching before the 10 yards (five yards, or the ball at the spot). An onside into the end zone (touchback at the 25). The 2025 penalty for a kick that goes untouched past the setup zone. The 2026 article text, which §4 marks unread.
+
+Ran: `tsc --noEmit` pass. `kickingEvents`, `coverageTackle`, and `playByPlay` pass. The five-season count above. `gate:serial` before and after, as in the table.
+
+## 2026-11-27 — Onside spot and blocked-punt scoring cited (§4)
+
+Reference only. `docs/nfl-reference.md` §4 gains the two rows kicking-game Stage 2 was blocked on (`docs/decisions-kicking-game-2026-11-19.md`, lines B2, B3, and B4). One is the onside spot and the legal recovery: the kick at the 35, the receiving line 10 yards in advance, and the 2024+ declared setup, with the 2025 rulebook's articles and the 2026 change table kept apart. The other is the blocked punt: a team punt, not charged to the punter, recovery behind and beyond the line of scrimmage, and when that play is a safety. The Guide for Statisticians states no yardage for a blocked punt, and the 2026 page that was read is a change table rather than the article text. Both gaps are marked in the rows. No code, test, `scripts/` file, `baselines.json` row, or canary moved. Nothing is locked. Stage 2 is now unblocked on these citations.
+
+Ran: nothing. The rows quote the rulebooks and the statisticians' guide.
+
+## 2026-11-27 — Blocked extra points use the attempt rate
+
+Approved by Matt, 2026-11-27, as an exception to the calibration freeze. Production QA after #259 read about 1.4 blocked kicks (field goals and extra points) per team per season through Week 10. §5.14's volume is (78 + 31) / 128 team-seasons = **0.852**. `docs/baselines.json` did not move. No re-lock. No merge.
+
+**Cause.** Blocks were already carved out of misses, on `kickEventRng`, and the two kicks did not share one constant. A missed field goal is blocked at 78/639. A missed extra point was blocked at 31/247. Those shares are almost the same (0.122 and 0.126). Each equals its traced blocked-per-attempt rate only at the league's own miss rate.
+
+Field goals miss at about the league rate, so 78/639 already reproduces 78/4264 = 0.0183. Five regular seasons (seeds 1, 11, 42, 99, 12345) blocked 104 of 5,475 field goals (**0.0190**). That coin was left alone.
+
+Extra points do not. Those seasons made 5,577 of 6,077 (**91.8%**). The league made 4,607 of 4,854 (**94.9%**), which is a miss rate of 247/4854 = 5.09%. A flat 31/247 of a miss pool almost twice that size blocked 79 of 6,077 attempts (**0.0130**), against 31/4854 = **0.0064**. That excess is the whole gap. Combined, the five seasons blocked 183 kicks, **1.14** per team. Seeds 11 and 42 read 1.34 and 1.31, which is the "about 1.4" sample. Applying 0.12 to every attempt would have been several blocks a team; that is not what the code did.
+
+**What changed.** A missed extra point is blocked with probability `(31 / 4854) / missProb`, on the same `kickEventRng` draw as before. No draw when the row is zero, and no draw on a make. At the league's miss rate the coin is still 31/247. A make is never relabeled, so FG% and PAT% stay put. Field goals and punt fair catches are unchanged.
+
+**Disagreement with the signed Stage 1 line.** The 2026-11-19 entry and decision B1 say the extra-point label is a flat 31/247 of kicks that were not made. That is §5.14's blocked/not-made cell, and it is the wrong volume once this engine misses more extra points than the league. The cell QA is grading is blocked/attempts, 31/4854. Both cells are already in §5.14. The reference was not edited.
+
+**Measured** here, Node 22.23.4, five regular seasons, same seeds:
+
+| | before | after | §5.14 |
+|---|---:|---:|---:|
+| FG blocked / attempt | 0.0190 | 0.0190 | 0.0183 |
+| PAT blocked / attempt | 0.0130 | 0.0067 | 0.0064 |
+| blocks per team-season | 1.14 | 0.91 | 0.85 |
+| FG% | 86.0 | 86.0 | |
+| PAT% | 91.8 | 91.8 | |
+
+Week 10 on the same seeds, annualized to 17 games: **1.13** before (0.63 per team through the ten weeks; seed 42 alone was 1.52) and **0.91** after (0.51 observed). A 2,000-game calibrate loop: PAT blocked/attempt 0.0095 → **0.0065**, FG% 85.13 and PAT% 91.10 both times. The 300-game loop's PAT block count (20 → 16 on 1,481 attempts) is a small sample; the attempt rate expects about 9.
+
+**Canaries.** Unmoved: `trimIdentity` **1412** cuts, rng **3165849988**; `userOffers` tag **4171186477**, FA **108340363**. Nothing draws on the parent. A block that no longer happens also skips its `pick` on `kickEventRng`, so a later fair-catch label in that same game can move. Scores and makes do not.
+
+Not run: the Studio panel. No baseline edit is asked for.
+
+## 2026-11-19 — Onside attempt rate traced (§5.14)
+
+Signed by Matt, 2026-11-19, and merged as #259 on his "merge it and mark it signed, use the table". Reference only. Matt asked for it ("do 1 then 2", item 2). `docs/nfl-reference.md` §5.14 gains "Onside attempt rate by situation": onside kicks over kickoffs by a trailing club in the fourth quarter, by clock and deficit, 2021–23. This is the row signed line B3 of `docs/decisions-kicking-game-2026-11-19.md` was waiting for. No code, test, `scripts/` file, `baselines.json` row or canary moved. Nothing is locked or gated.
+
+- Down 1–16 in the last 5:00: **113 / 202 = 0.559**. Last 3:00: **94 / 118 = 0.797**. Last 2:00: **79 / 85 = 0.929**.
+- **The rate is not one number.** Down one score a club kicks deep until about 3:00 (1 of 58 between 5:00 and 3:01) and onside under 2:00 (58 of 60). Down two scores it kicks onside from 5:00 in (46 of 58). A single coin over the last 5:00, which is what B3 recommended, would have the wrong shape. **Decided by Matt, 2026-11-19 ("use the table"): Stage 2 rolls the onside attempt at the clock-by-deficit rates in that table.** This replaces the single coin in signed line B3. It is a traced table, not a fitted threshold.
+- **Finding, not tuned.** A trailing club down 1–16 kicked off in the last 5:00 0.124 times a team-game in the league. The engine measured 0.090 on 2026-11-11. With traced rates the sim will produce fewer onside kicks than the league's 0.077 a team-game.
+- **The source files changed.** nflverse republished all four play-by-play files; bytes and SHA-256 differ from §5.13. The new files give 153 onside kicks in 2021–23 where §5.14 has 154 (one fewer in 2021), and 2,777 / 2,698 kickoffs in 2021 / 2022 where it has 2,779 / 2,703. Recoveries are unchanged. The older §5.14 rows were not recomputed. New hashes are in the block.
+
+Still missing for Stage 2: the rulebook citation for the onside spot and for how a blocked punt is scored. Not attempted here.
+
+Ran: nothing in the repo. The trace is a one-off pandas script over the four files.
+
+## 2026-11-19 — Blocks on the season stats page
+
+Signed by Matt, 2026-11-19, and merged as #259 on his "merge it and mark it signed, use the table". Display only. Matt asked for it ("do 1 then 2", item 1: finish the Stage 1 loose ends). `app/stats/page.tsx` gains a Blk column on the Defense tab, sortable like the others. Both pages read `blk ?? 0`, so a line built before the field existed shows 0. Nothing in `lib/core`, `scripts/` or `baselines.json` moved.
+
+Ran: `tsc --noEmit` pass; `next build` pass; the browser suite (`scripts/e2e.mjs`) **E2E PASSED**. Looked at in a browser on a fresh franchise: the Defense tab shows the Blk column with counts after ten weeks (one linebacker at 2), and the game box's Player stats view shows the Blk header. No box with a block in it turned up in the 13 user games opened, so a non-zero Blk cell on the game box was not seen.
+
+## 2026-11-19 — Kicking-game Stage 1: blocked kicks and fair catches, as labels
+
+Signed by Matt, 2026-11-19, and merged as #258 on his "merge it and mark it signed". Matt signed lines A–C of `docs/decisions-kicking-game-2026-11-19.md` and asked for the build ("sign all six and build stage 1"). `docs/baselines.json` did not move. No canary moved. No dial, no band, no panel.
+
+**What it does.** Three labels on plays the engine already rolls, at the §5.14 counts:
+
+| label | carved from | rate |
+|---|---|---|
+| blocked field goal | a field goal that was not made | 78 / 639 |
+| blocked extra point | an extra point that was not made | 31 / 247 |
+| punt fair catch | a punt that was not returned and not a touchback | 2,352 / 4,255 |
+
+The make chance, the miss spot, the punt spot and possession are untouched. A blocked kick credits one `blk` to a DT, EDGE or LB starter on the depth chart who has taken a snap that game. He already has a box row, so no row is added. A fair catch credits nothing.
+
+**Stream.** `kickEventRng`, keyed (seed, game id) with its own salt. No draw on the parent, the tackle-credit stream or the coverage stream.
+
+**Files.** `lib/core/sim/game.ts` (`KICK_EVENT`, `kickEventRate`, the three label sites, `creditBlock`), `lib/core/types.ts` (`blk`; `"blocked"` and `"fair_catch"` results), `lib/core/season/stats.ts` (`blk` in `STAT_KEYS`), `lib/core/callSheet.ts` (`onKickBlock`, a read-only observer), `lib/view/playByPlay.ts` (three strings), `app/game/[id]/page.tsx` (a Blk column on the defence table). New test `lib/core/sim/kickingEvents.test.ts`, registered in `package.json` and in `scripts/gate.ts` FAST and FULL as `kickevents`.
+
+**Parity, measured.** 300 calibrate-style games, seed 12345, `Rng(999)`, before and after on the same tree:
+
+| | before | after |
+|---|---:|---:|
+| parent rng state | 3913391126 | 3913391126 |
+| hash of scores, box rows (less `blk`), plays (labels folded back) | 6348687e1a60fa47 | 6348687e1a60fa47 |
+| box rows | 22,167 | 22,167 |
+| FG not made | 168 miss | 148 miss + **20** blocked |
+| XP not made | 138 miss | 120 miss + **18** blocked |
+| punts unreturned | 680 | 298 + **382** fair catch |
+| `blk` credits | 0 | 38 |
+
+Shares in that sample: FG 20 / 168 = 0.119 (traced 0.122), XP 18 / 138 = 0.130 (0.125), fair catch 382 / 680 = 0.562 (0.553). The proposal's old literal (3282470162) predates #257 and was not used.
+
+**Canaries.** Unmoved, as the design requires: `trimIdentity` 1412 cuts, rng 3165849988; `userOffers` passes on its locked literals.
+
+**Not built** (signed out or Stage 2): blocked punts, onside kicks, kickoff fair catches, block returns, a defensive two-point return, a fair-catch count, an attribute tilt. `blk` was on the game box only; the season stats page got it the same day (entry above).
+
+Ran: `tsc --noEmit` pass; `kickingEvents`, `coverageTackle`, `targetShare`, `playByPlay`, `trimIdentity` and `userOffers` tests pass. Fast gate (`gate:serial`, this box, Node 22.23.5): **GATE PASS**, **71** metrics within baseline, exit **0**. Not run: `gate:full`, the Studio panel, the browser suite.
+
+## 2026-11-19 — Kicking-game decisions written up
+
+Signed by Matt, 2026-11-19: all six lines ("sign all six and build stage 1"). Docs only. Matt asked for it ("write up the kicking-game decisions"). New file: `docs/decisions-kicking-game-2026-11-19.md`. No code, test, `scripts/` file, `baselines.json` row, reference row or canary moved.
+
+It is the short form of `docs/proposal-kicking-game-events-2026-11-11.md`, read against §5.14 and `main` at `937db70`. The six lines:
+
+- **A. Era.** 2021–22 for kickoffs, the 2021–23 row for onside (14 / 154). No kickoff fair catch.
+- **B1. Stage 1.** Labels only: blocked FG (78 / 639 of non-made), blocked XP (31 / 247), punt fair catch (2,352 / 4,255 of unreturned), a `blk` stat. No canary moves. Can be built before the Studio panel.
+- **B2. Stage 2 scope.** Blocked punts (42 / 8,587; 3 safeties) and onside kicks. No block-return touchdown (0 of 78 and 0 of 42 traced), no defensive two-point return, no user prompt, no attribute tilt.
+- **B3. Onside attempt.** Not buildable yet: §5.14 has attempts (0.077 a team-game) but no rate over qualifying kickoffs. Trace that row and roll a coin; do not fit a clock threshold.
+- **B4. Blocked punt.** Counts as a punt, not as a turnover. Rule geometry and the punter's yards still need a rulebook citation in §4.
+- **C. Re-lock.** Freeze exception for the four canary literals only, after the owed Studio panel, measured on Node 22.23.4.
+
+Stale in the old proposal: its parity literal and its four canary values predate #257.
+
+Ran: nothing. No code changed.
+
+## 2026-11-19 — Special-teams tackles
+
+Signed by Matt, 2026-11-19, and merged as #257 on his "merge it and mark it signed". Matt asked for the build ("do the special-teams tackles next"). Proposal: `docs/proposal-special-teams-tackles-2026-11-11.md`. The rates are §5.14 of `nfl-reference.md`, traced 2026-11-13. `docs/baselines.json` did not move. No dial, no band, no panel. Four canary literals were re-measured and written into their tests; the signature covers that re-lock. Still owed: a Studio panel (`tails`, `drift`, `careers`) and a check of the four literals on the pinned Node 22.23.4.
+
+A live kickoff or punt return that does not score now credits one tackle to a coverage man on the kicking club, at the traced own-tackle rate: kickoff **2,740 / 3,585**, punt **2,935 / 3,656** (`COVERAGE_TACKLE_CREDIT` in `sim/game.ts`). A touchback, a fair catch, a downed punt and a return touchdown credit nobody.
+
+The proposal's eight decisions, as built. Matt did not rule on them one by one; he signed the build as a whole.
+
+1. **Trace.** Done before this build (§5.14).
+2. **Field.** `tackles`. §5.14 shows the weekly 712.3 includes kick and punt tackles, so the wider sim number is the right comparison.
+3. **Pool.** The depth-chart slots past the starters at LB, S and CB (LB3–4, S3, CB4), weight `max(1, tkl − 34)`. The whole LB, S and CB units only when no backup is dressed. Not traced; a design choice.
+4. **No hit.** A coverage tackle adds no injury exposure.
+5. **Staging.** Landed with the traced rows, not as zero-row plumbing.
+6. **Re-lock.** Measured on this build, Node v22.23.5 (the pin is 22.23.4): `userOffers` seed 42 tag **3242373722 → 4171186477**, FA **691387436 → 108340363**; `trimIdentity` seed 42 opening 2030 **1443 → 1412** cuts, rng **1785272726 → 3165849988**. Signed 2026-11-19 as measured. Not yet re-measured on the pinned Node.
+7. **Return volume.** The 0.62 touchback and 0.55 punt-return shares are unchanged.
+8. **Stream.** A separate per-game coverage stream, not `tackleCreditRng`. The proposal's diff shared the scrimmage stream, which would have re-rolled every later scrimmage credit in the game. With its own stream the scrimmage coins land where they did. The parent stream still moves, through `gameTackles` and the season prior in `tackleDrawWeight`.
+
+One regular season, 272 games, the same build with the rows at zero against the rows filled:
+
+| seed | team tackles, rows zero (min–max) | rows filled (min–max) | leader | max game |
+|---|---|---|---|---|
+| 1 | 658.0 (614–786) | 700.0 (618–795) | 122 → 107 | 14 → 15 |
+| 2 | 653.1 (593–712) | 696.6 (630–753) | 104 → 104 | 14 → 14 |
+| 3 | 656.5 (576–731) | 700.5 (589–754) | 118 → 120 | 15 → 13 |
+| 4 | 655.7 (591–722) | 699.3 (641–763) | 116 → 114 | 18 → 17 |
+| 5 | 657.8 (605–732) | 701.3 (638–766) | 115 → 116 | 15 → 19 |
+
+Mean **656.2 → 699.5**, +43.3 a club-season against the traced 44.6. The real total is 712.3. The gap that is left is not tuned: the return volume the credit multiplies is the engine's own untraced 0.62 and 0.55. Seed 2's parent rng did not move in the regular season; the other four did, so their leader and max-game columns are a different league, not coverage credit on the leader. Every leader is inside the signed 92–128.
+
+`SimOpts` gains `onCoverageTackle`, a read-only observer the tests use to count coverage credits apart from scrimmage credits. It draws nothing and writes nothing.
+
+Tests. New `lib/core/sim/coverageTackle.test.ts`, registered in `package.json` and in `scripts/gate.ts` FAST and FULL (the #47 convention): the §5.14 counts; a return touchdown credits nobody; zero rows credit nobody; credits never exceed the live returns a club covered; 482 credits on 609 returns (0.791) over 96 games, all 482 to depth-chart backups (LB 249, S 121, CB 112); in the 95 of 96 games whose snaps are unchanged, team tackles equal scrimmage credits plus coverage credits; a linebacker makes coverage stops in the third slot and none in the first. `targetShare.test.ts` asserted that a defence's tackles never exceed the offence's live stops. That guard now subtracts coverage credits through the observer; the claim about scrimmage credits is unchanged.
+
+Ran: `tsc --noEmit` pass; `coverageTackle`, `tackleShare`, `targetShare`, `playByPlay`, `trimIdentity` and `userOffers` tests pass. Fast gate (`gate:serial`, this box, Node 22.23.5): **GATE PASS**, **71** metrics within baseline, exit **0**. `tails.ts 16` (16 seasons, one seed): 15+ tackle games **4** of 4,352 team-games against the real **3** of 1,087 (p = 0.148, ok); 20+ tackle games **0**; 150+ and 180+ tackle seasons **0**; best game **15** tackles (real 19), best season **133** (real 128); `unmatchedTackleCategories` **0**; `milestonesOff` **9** (cap 16). Not run: `gate:full`, the Studio panel, the browser suite.
+
+## 2026-11-19 — Return yards on the play-by-play row
+
+Signed by Matt, 2026-11-19, and merged as #256 on his "merge it and mark it signed". Matt asked for it ("do the return-yards display"). This is the `returnYards` field that Packet B left out on 2026-11-13 because the distances behind it were wrong. #254 fixed them. Nothing in `scripts/` or `baselines.json` moved. No dial, no re-lock, no panel.
+
+- `PlayEvent` gains optional `returnYards`, set on the same int/fumble row that carries `returnerId`. It is the number the scoring line already prints.
+- `formatPlay` prints "Brady pass intercepted — Smith returns it 40 yd for a TD". A box saved before the field existed has no `returnYards` and keeps the old text, "… returns it for a TD".
+
+No draw moves. 300 games, seed 12345, `Rng(999)`: rng **2955187877** and every summed stat are identical to the #254 tree. Save cost is one short number on each defensive-TD row of a persisted snap log.
+
+`playByPlay.test.ts` asserts the row's `returnYards` equals the yards on the scoring line for every defensive TD in its 120-game sample, and both display strings. Ran on Node v22.23.5 (the pin is 22.23.4): `tsc --noEmit` pass, `playByPlay.test.ts` pass, `liveGame.test.ts` pass, `next build` pass, `node scripts/e2e.mjs` passed. The gate, the full `npm test` and `e2e-interact.mjs` were not run on this change.
+
+`ROADMAP.md` was brought up to 2026-11-19 in the same change: the `93cfb23` panel and its signatures, the canaries as #248 left them, and the two rows waiting on a re-lock.
+
+## 2026-11-18 — Return yards on fumble returns and pick-sixes
+
+Signed by Matt, 2026-11-19. **#254 is merged**: squash `731c2c1` on main, on Matt's "merge it" (2026-11-18). Matt asked for the fix ("fix the return yards on fumble returns and pick-sixes"). The two defects are the ones reported in `docs/proposal-phase1-play-leftovers-2026-11-11.md` (Packet B review caveat). Nothing in `scripts/` or `baselines.json` moved. No dial, no re-lock, no panel.
+
+- **Fumble return.** `defensiveTd` was handed `100 - spot`. `spot` is offence-relative, so the defence is `spot` yards from the end zone. A fumble at the offence's 9 printed a 91-yard return. It now prints 9.
+- **Pick-six.** The drawn return went into `intYds`, and `defensiveTd` then added `max(return, 20)` to the same line again. Neither figure looked at the field. The return is now `max(drawn return, line of scrimmage)`: the catch is at the line, or deeper when the drawn return is longer. It is booked once, in `defensiveTd`. The floor of 20 is gone. An interception that is not returned for a score is unchanged, as is the catch-point pick.
+
+No draw was added, removed or reordered. 300 games, seed 12345, `Rng(999)`, before and after: rng **2955187877** on both, the same 454 interceptions, the same summed tackles, yards and defensive TDs. Only `intYds` moves, **6225 → 6831**. On that loop the 37 pick-sixes average **21.8 → 51.5** yards and the 28 fumble-return TDs **47.4 → 52.6**. Neither average is a calibrated number: no return-distance block is in `nfl-reference.md`, and the engine models no depth of throw. `intYds` and the `scoringPlays` description are read only by the box score, the stats page and the record text.
+
+`playByPlay.test.ts` now asserts, on its 120-game sample, that a fumble return is within three yards of the snap's offence-relative line, that a pick-six is at least the line of scrimmage, and that a pick-six books its yards once.
+
+Ran on Node v22.23.5 (the pin is 22.23.4; this box does not have it): `tsc --noEmit` pass, `playByPlay.test.ts` pass, `verify.ts 2` 246/246, `determinism.ts 1` deterministic with 0 banned API uses, `liveGame.test.ts` and `userOffers.test.ts` pass, trim identity **1443** cuts / rng **1785272726** unchanged. `node scripts/e2e.mjs` passed on the tree before the change. The full `npm test` was not finished here: it hit the cloud session's background limit before this change, with no failure printed. `returnYards` is still not a `PlayEvent` field. The numbers behind it are now right, so that is a display decision.
+
+## 2026-11-17 — Matt signed the 93cfb23 panel
+
+Signed by Matt, 2026-11-17, 9:09 AM EST. Nothing in `scripts/` or `baselines.json` moved. No re-lock. The values below are accepted. They are not new locks. A re-lock still needs Matt's sign-off on the numbers the next Studio panel reads. The write-up is `docs/panel-93cfb23-investigation.md`.
+
+**#248 is merged.** Squash `f39d9c0` on main: spend to the floor by replacing active players only. The six bad sweep leagues on the `93cfb23` panel were that bug. Fingerprints held at the merge: trim **1443** / **1785272726**, userOffers tag **3242373722**, free agency **691387436**.
+
+**Accepted as noise. No retune.**
+
+- Seed 3 home win **50.985%** (floor 51.439). #250 starting deals and the trade-acceleration price together.
+- Seed 1 coherence **82.86%** (floor 85). The same pair. The earlier signature on 82.07 still stands.
+- Seed 1 `EDGE.prs` points **27.0 → 27.5**, wrong sign. #235 field-goal range. Seeds 2–5 have the right sign.
+
+**Accepted for now. Re-lock from the next Studio panel, and that re-lock is not signed yet.**
+
+- `careers.path2BurnInTop10PrPct` **19/114** (16.67), cap 16.
+- `staff.leagueOvrDelta` **1.36**, cap 1.2. Seeds 1.50 / 1.42 / 1.10 / 1.00 / 1.80.
+
+Node `v22.23.4`.
+
+## 2026-11-17 — Panel 93cfb23: one real roster bug, five signatures
+
+The investigation, written before the signature above. Six sweep leagues, one bug: `spendToFloor` was replacing practice-squad bodies. Denver, 2028 preseason, Julian Lewis, OT, practice squad, cut for Preston Yeager, OT. #248 cleared all six on this VM. The other rows are the noise and the two "accepted for now" readings in the entry above. Do not tune them.
+
+## 2026-11-16 — Spend to the floor replaces active players only, remeasured after main 93cfb23
+
+Unsigned. Do not merge. Nothing in `scripts/` or `baselines.json` moved, and no fingerprint was re-locked.
+
+`claude/spend-to-floor-active-only` was merged with main `93cfb23` (the Node 22.23.4 pin and the cap commits through #252). The merge was clean. `spendToFloor` still chooses the man it replaces from the active roster only. Main's cap-cut order and the half-carryover / 8% bank are unchanged.
+
+Node `v22.23.4` on this VM.
+
+- `npx tsc --noEmit` — pass.
+- `npm test` — exit 0. 352 `ok` lines.
+- `npx tsx scripts/verify.ts 5` (seed 20260727) — 552/552, `verify.failures` 0.
+- `npx tsx scripts/determinism.ts 2` — pass, `determinism.failures` 0.
+
+**Fingerprints held.** Same locks as this main:
+
+- `userOffers` tag **3242373722**, free agency **691387436**.
+- `trimIdentity` **1443** cuts, rng **1785272726**.
+
+**Roster.** The ceiling is 53 except in camp (`offseason-draft` and `offseason-final`), where it is 90. Active count is `rosterCount`.
+
+Seed 20260727, the 2033 preseason where Baltimore had 69 on main `61b3a70`: Baltimore 53, and every club 53. From the 2026 open through that 2033 open, the most men on any active roster while the ceiling was 53 was 53 each year. Camp peaked at 87 in 2026 and 90 after that. No sample crossed the ceiling for its phase.
+
+Seeds 42, 7, and 1, thirty season-loops each (2026 through the 2056 preseason), the same advance path as `verify.ts`. The repo has no script that walks those three seeds for thirty seasons; `sweep.ts` is a different seed list and two seasons. On all three, the most men while the ceiling was 53 was 53 in every season. Camp peaked at 86 or 87 in 2026 and at 90 after that. No ceiling break.
+
+No disagreement with the filter. The gate was not re-run on this head.
+
+## 2026-11-15 — Panel note brought up to main `5b922ec`
+
+**Docs only.** Matt signed (a), (b), and (c) on 2026-11-15, 4:29 PM EST, recorded below. This draft is not a merge. No code, test, `scripts/`, `baselines.json`, re-lock, or dial. The calibration freeze stands. Full note: `docs/panel-a453c24-investigation.md`, the section "Status on main `5b922ec`".
+
+The `a453c24` findings stay in that note. Against current main:
+
+- `trimIdentity` on `5b922ec` locks **1443** cuts, rng **1785272726**. That is the 13th re-lock since the #218 hoist (1506 / 2450416366). The Studio has read this test once, at `a453c24`, and got 1564 against the then-lock 1587. The current literal has not been read on the Studio, and neither has any of the 12 re-locks after #222.
+- This VM is Linux x64, Node 22.23.4 (V8 12.4.254.21-node.57, ICU 78.3). `npx tsc --noEmit` exited 0. `npm test` exited 0. The trim line was `ok    trim identity — seed 42 opens 2030, 1443 cuts, rng 1785272726`. A read-only trace of the same walk printed `cuts 1443` and `rng=1785272726`, and the id list equalled `CUTS`.
+- The same test file on Node 24.22.1 (V8 13.6.233.17-node.58, ICU 78.3), same machine and same commit, exited 1: `cut count 1423` against 1443. The same trace script printed `cuts 1423` and `rng=3000811523`. The two traces matched through the 2026 draft step and differed on the next line, with the parent rng still equal. `Math.pow` over 200,000 inputs hashes differently on the two Nodes (`d029b384abaa89d69799538968ba17a5` on 22.23.4, `444c7b55d5286c8b394fa0f71da211b8` on 24.22.1). `exp`, `log`, `cos`, `sqrt`, and `localeCompare` matched. When this entry was written the repo had no `.nvmrc`, no `.node-version`, and no `engines` field. The re-lock commits do not name a Node version. The runs in the panel note that name a version name 22.23.4.
+- #235 (`8ac573b`) is on main. `coverAfterCarryover` still restructures before `rewriteToMinimum`. The ten-season run with no bargain, and Baltimore opening 2033 with 69 active, is the `61b3a70` reading below. It was not re-run at `5b922ec`. `spendToFloor` still picks from every body on the club, practice squad included. The fix is draft #248. It is not merged.
+- Three read-only Studio checks are in the note, for a detached worktree of `origin/main`. They do not run the gate and they do not write a tracked file or `baselines.json`. Matt is running them (2026-11-15). The results are not in this note.
+
+**Signed by Matt, 2026-11-15, 4:29 PM EST.**
+
+- **(a) Accepted.** Seed-1 coherence 82.07 at `a453c24` (119 of 145) is noise. No change. Not re-measured on `5b922ec`.
+- **(b) The $0.9M bargain class is treated as fixed by #235**, pending the next Studio panel. The evidence remains the one `61b3a70` ten-season run. This does not sign #248, and it does not say the ten-season book was re-read at `5b922ec`.
+- **(c) Pin Node 22.23.4.** `v2/.nvmrc` containing `22.23.4`, and `v2/package.json` `"engines": { "node": "22.23.4" }`. Not in this draft. [#252](https://github.com/mearls0501/gridiron-gm/pull/252) applies those two files. No re-lock.
+- **(d)** Matt is running the three read-only Studio checks. Results come later.
+
+## 2026-11-14 — Carryover: CPU clubs budget against half of it; the bank ceiling is 8%
+
+Asked for by Matt, 2026-11-14 ("investigate why clubs enter the new year over the cap", "merge the carryover fix once it passes", "do A at 8%", "ship the 8% ceiling"). Nothing in `scripts/` or `baselines.json` moved.
+
+**Why clubs opened a league year over the cap.** Carryover is a one-year credit. At the roll, last year's is replaced by what the club left unused. Every CPU club was logged before and after every roll: the carryover swap is the whole change in room at that moment. A club carrying $60.7M that left $10.3M unused lost $50.4M of room overnight and went from $10M under to $40M over. 5 of 124 club-rolls on seed 20260727 and 8 of 124 on seed 42.
+
+`spendBudget` (`frontOffice.ts`) counted the whole carry. It now counts `CARRYOVER_SPEND_SHARE` 0.5 of it, so the room a club leaves replaces the credit it spent. Roster upgrades and extensions at the end of the offseason spend from room directly and are not under this budget.
+
+**The ceiling.** `CAP_CARRYOVER_MAX_SHARE` (`select.ts`) is 0.08, was 0.20 and marked pending sign-off. CPU clubs spend about 92% of the cap each year and held the rest: the average carry was $57M a club by the fourth season, at the old ceiling. It applies to the user's club too.
+
+Measured on this VM, CPU clubs, four seasons:
+
+| | seed 20260727 | seed 42 |
+| :--- | ---: | ---: |
+| clubs over the cap at a roll, half budget | 5 → 4 | 8 → 2 |
+| size of those holes, half budget | $70M → $53M | $116M → $6M |
+| bonus accelerated by cap releases, half budget | $81M → $63M | $117M → $54M |
+| average carry by season, 20% ceiling | $20M, $34M, $47M, $57M | $21M, $32M, $43M, $58M |
+| average carry by season, 8% ceiling | $16M, $21M, $23M, $26M | $15M, $20M, $21M, $24M |
+| clubs over the cap at a roll, + 8% ceiling | 4 → 1 | 2 → 3 |
+| all dead money, both | $606M → $641M | $659M → $563M |
+
+The ceiling stops the stockpile. The cap still binds almost nobody. League payroll settles near 88-89% of the cap by the fourth season: a new deal is signed at market, and a year later it sits about 10% under, because the cap and the market grow 6% a year and a deal's hit grows less, and because the men still on old deals are the ones who got better. Rostered players priced at the current market come to 100-104% of the cap.
+
+Tried for that and not built: raising `targetSpend` to 0.90-0.99 (payroll did not move); base steps of 6% a year inside a deal (payroll did not move). A premium on CPU bids scaled to unused room raised payroll about three points a season and put back some cap releases. Not built; Matt's call is open.
+
+`capMechanics` cases 4, 8 and 13 assert the new rules.
+
+**Re-lock:** `trimIdentity` **1443** cuts, rng **1785272726**. `userOffers` did not move.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — pass.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline.
+
+## 2026-11-14 — Retirements, starting deals and trades leave less dead money
+
+Asked for by Matt, 2026-11-14 ("do both, merge each once it passes", "fix the starting contract lengths too", "fix the dead money from trades next"). Nothing in `scripts/` or `baselines.json` moved.
+
+**Retirements.** About 60 men a season retired under contract with bonus left, most aged 28-33 and rated 65-74. A rostered 30-year-old rated 68 went about 9% of the time. `retirementChance` (`offseason/progression.ts`, now exported) is scaled by `BONUS_OWED_RETIRE_SCALE` 0.25 while a rostered man has bonus proration left. Unsigned men, and men whose bonus is charged out, are unchanged.
+
+**Starting deals.** `makeRosterForTeam` staggered every deal the same way whatever the age, so a man of thirty could open with four or five years left where a signing at that age gets two. He now opens with at most two left, and thirty-three with one. Length and money are unchanged; he is further in.
+
+**Trades.** `playerTradeValue` already charged the seller for the bonus a trade pulls forward, at the contract-surplus rate. `ACCEL_PRICE` is 680 points per share of the cap, was 340, clamped at 140.
+
+Measured on this VM, CPU clubs, four seasons, each step on top of the last:
+
+| | seed 20260727 | seed 42 |
+| :--- | ---: | ---: |
+| retirement dead money, retirement fix | $422M → $107M | $350M → $89M |
+| all dead money, retirement fix | $1,071M → $759M | $930M → $917M |
+| all dead money, + starting deals | $759M → $727M | $917M → $705M |
+| trade dead money, + trade price | $320M → $230M | $379M → $242M |
+| players traded, + trade price | 313 → 267 | 365 → 295 |
+| all dead money, + trade price | $727M → $606M | $705M → $659M |
+
+Not measured: total retirements, career lengths.
+
+`divisionRank` hard-coded seed 42 for a first season where point differential misplaces a club. That season no longer has one. It now takes the first of six seeds that does; the assertions are unchanged.
+
+New cases in `retirementDead`, `deadIfCut` and `tradeReview`.
+
+**Re-lock:** `trimIdentity` **1532** cuts, rng **1008900677**. `userOffers` tag **3242373722**, free agency **691387436**.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — 74 pass on the first run; `divisionRank` failed, was fixed as above, and passes.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline, on the second run. The first ran the old `divisionRank` and failed on it alone.
+
+## 2026-11-14 — A waiver claim accelerates no bonus; late-round slot bonuses at real size
+
+Asked for by Matt, 2026-11-14 ("fix the dead money from waiver claim cuts next", "fix the dead money from draft picks next"). Nothing in `scripts/` or `baselines.json` moved.
+
+**Claims.** `worseSurplus` (`waivers.ts`) compared the incoming man with the club's worst at his position and released that man, bonus or not. About 250 of 2,100 claim cuts over four seasons pulled a bonus forward. The released man must now have no bonus proration left. The club looks to the next-worst, or passes. He can still go at the cutdown.
+
+**Slot bonuses.** Every drafted deal paid about 14% as signing bonus: $450K in round seven, where the real slot is near $100K. `LATE_ROUND_BONUS_SHARE` (`generate.ts`): round five 8%, six 5%, seven 2.5%, which rounds to $250K, $150K, $100K. Rounds one to four are unchanged. `signingBonusFor` and `makeContract` take the round; `rookieContract` passes it. This replaces "the seventh-round slot bonus stays". Matt's go-ahead, 2026-11-14: "merge the rookie bonus fix too once it passes".
+
+A rookie's base does not go under the minimum, so the smaller bonus is not made up in base. A round-seven first-year hit is $820K, was $907.5K.
+
+Measured on this VM, CPU clubs, four seasons, each fix on its own over the entry below:
+
+| | seed 20260727 | seed 42 |
+| :--- | ---: | ---: |
+| bonus accelerated by claim cuts | $119M → $0 | $106M → $0 |
+| waiver claims | 2,221 → 1,791 | 2,036 → 1,774 |
+| bonus accelerated by cutting round 5-7 picks | $89M → $29M | $92M → $33M |
+| bonus accelerated by all CPU cuts, both fixes | $432M → $279M | $410M → $252M |
+
+Tried on the same traces and not built, because two seeds could not tell them from noise: a club not releasing a veteran it paid that year; passing over a costly release in season; not drafting or signing into a room already full of bonus deals; shorter terms for men under 72.
+
+`waivers` has a new case that fails on the old behaviour. `deadIfCut` asserts the slot by round and the new round-seven hit, dead money and saving.
+
+**Re-lock:** `trimIdentity` **1400** cuts, rng **571563341**. `userOffers` tag **1614125276**, free agency **3117494098**.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — pass.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline.
+
+## 2026-11-14 — A cap release takes the deals with no dead money first
+
+Asked for by Matt, 2026-11-14 ("fix the dead money from cap-casualty cuts next", then "fix the roster churn at the bottom next"). Nothing in `scripts/` or `baselines.json` moved.
+
+A CPU club over the cap ranked releases by saving per rating point. A paid starter with a live bonus came out ahead of minimum deals that would have closed the hole. One trace released a 92 quarterback for $15M of room.
+
+- `capCutTier` (`offseason/contracts.ts`): 0 leaves no dead money, 1 saves more than it leaves, 2 the rest. `enforceCap` and `coverCpuCapInSeason` sort by tier, then by the old ratio.
+- `enforceCap`, club at 53 or under: an active release is priced net of `LEAGUE_MINIMUM`, the deal that refills the spot. Without this the tier order swapped one minimum deal for another and cuts rose 12-19%. If nobody clears room net of the refill, the old gross order runs so the club still reaches a legal book.
+
+Measured on this VM, CPU clubs, four seasons, cap releases only:
+
+| seed | bonus accelerated | releases of men 75+ | all CPU cuts |
+| :--- | ---: | ---: | ---: |
+| 20260727 | $187M → $98M | 23 → 18 | 7,042 → 6,868 |
+| 42 | $161M → $53M | 17 → 8 | 6,504 → 6,503 |
+
+Tried and withdrawn: stopping camp fill at the cap (`bestAffordable` floors its budget above the minimum, so a club is signed to 90 over the cap). Clubs then entered the new league year $20-45M over and the acceleration came back ($151M and $181M). The camp overfill is still there.
+
+`rosterStatus`: the camp quarterback check calls `fillRoster`, not `reconcileRoster`. The cap release in camp now takes minimum deals first, quarterbacks among them. The assertion is unchanged. `deadIfCut` has two new cases; both fail on the old order.
+
+**Re-lock:** `trimIdentity` **1584** cuts, rng **93739137**. `userOffers` tag **284096648**, free agency **395911736**.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — pass.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline.
+
+## 2026-11-14 — Main `61b3a70` on the VM: bargains gone, one roster at 69
+
+**UNSIGNED.** Docs only, read-only replays on a Linux x64 VM. Matt asked for both runs. Detail and the reference trace: the addendum and Appendix C of `docs/panel-a453c24-investigation.md`.
+
+- `trimIdentity` passes on the VM at 1530 / 3780634271. That was the lock at `61b3a70`. It is not the lock now; see the 2026-11-15 entry. Every re-lock since #222 was measured on a VM. The Studio had read the test once, at `a453c24` (1564 against 1587), and had not read any later literal. The 2026-11-12 entry's first disagreement still stands.
+- `verify.ts 10`, seed 20260727: **1062/1063**. No minimum-rewrite bargain in ten seasons, against four failed checks at `b5c2a21`. #235's restructure-first cover holds on this machine.
+- **New.** Baltimore, CPU, opens 2033 with **69** active. After the roll, `spendLegalCpuBackToFloor` calls `spendToFloor`, which picks its worst-at-position from every body on the club, practice squad included, cuts him, and signs an active replacement. Sixteen swaps, 53 + 16. Nothing trims after it. Proposed, not built: have `spendToFloor` replace active players only. It may move the seed-42 fingerprints.
+
+## 2026-11-14 — Retirement accelerates the remaining bonus, not the guaranteed base
+
+Asked for by Matt, 2026-11-14 ("do A, charge the bonus only"). Nothing in `scripts/` or `baselines.json` moved.
+
+`chargeRetirementAcceleration` (`offseason/progression.ts`) charged `deadMoney`: the unamortized bonus plus every remaining guaranteed base year. A man who retires is not paid his salary, so the guaranteed base was dead money for nothing. It now charges `remainingBonusProration` only.
+
+Traced before the change, all clubs, four seasons:
+
+| seed | retirements with dead money | charged | bonus share (what is charged now) | guaranteed base (no longer charged) |
+| :--- | ---: | ---: | ---: | ---: |
+| 20260727 | 246 | $892M | $451M | $441M |
+| 42 | 238 | $1,034M | $475M | $559M |
+
+The "now" column is the bonus share of the old trace, not a re-run. The freed room changes later signings, so the live total will differ.
+
+`retirementDead` cases 1, 4 and 6 assert bonus-only.
+
+Not changed: who retires. Men with guaranteed years left still retire.
+
+**Re-lock:** `trimIdentity` **1530** cuts, rng **3780634271**. `userOffers` free agency rng **20755560**; the tag lock did not move.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — pass.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline.
+
+## 2026-11-14 — A franchise tender carries no signing bonus
+
+Asked for by Matt, 2026-11-14 ("fix the tag accounting and leave the rest alone"). Nothing in `scripts/` or `baselines.json` moved.
+
+`applyFranchiseTag` built the tender with `makeContract`, which split about a quarter of it into a signing bonus. A bonus stays with the club that paid it when the man is traded (`moveAsset`). So a tag-and-trade left $8–9M of dead money on the tagging club and moved him to the other club at base only. Two cases across seeds 20260727 and 42 over four seasons, about $17M.
+
+The tender is now one year of base salary: `baseSalary: [apy]`, `signingBonus: 0`, `bonusProrationYears: 0`. The hit, the guarantee and the tag price are unchanged. `franchiseTag` case 1 asserts it.
+
+CPU trade behaviour is otherwise as it was. The trace is in the entry below.
+
+**Re-lock:** `trimIdentity` **1555** cuts, rng **3609848918**. `userOffers` did not move.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — pass.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline.
+
+## 2026-11-14 — A CPU club does not pay a veteran in full to leave
+
+Asked for by Matt, 2026-11-14 ("fix the dead money from veteran cuts next"). Nothing in `scripts/` or `baselines.json` moved.
+
+Every CPU cut was traced over four seasons on seeds 20260727 and 42. Veteran-cut dead money is mostly quarterbacks. A club with its room full still bid on any free agent over the posture's star bar, signed him with a bonus and a guaranteed year, then waived him at the `QB_53_MAX` cutdown or swapped him out on a waiver claim. Those cuts owed more than the cap hit they removed.
+
+- `interest` (`offseason/freeAgency.ts`): with the position at its target, the club bids only on a man whose believed overall beats its last starter there (`lastStarterOvr`). The star bar still applies first.
+- `cutFreesNothing` (`offseason/contracts.ts`, exported): dead money is positive and at least his hit.
+- `firstAffordable` takes the first man whose cut frees room, then the first affordable, then the first. That covers `worstSurplus`, `cutWorstActiveAt` and `cutWorstActiveQuarterback`.
+- `worseSurplus` (waiver claim) and `upgradeRoster` do not release a man whose cut frees no room. Both are optional moves.
+
+Measured on this VM, CPU clubs, four seasons, deals above twice the minimum:
+
+| seed | cuts that free no room | bonus + guarantee exposed | bonus accelerated | of which QB |
+| :--- | ---: | ---: | ---: | ---: |
+| 20260727 | 16 → 1 | $410M → $264M | $286M → $264M | $153M → $109M |
+| 42 | 20 → 2 | $467M → $263M | $290M → $259M | $162M → $107M |
+
+Not changed: `enforceCap` releasing an expensive man to get under the cap (about $120M of bonus per four seasons). Those cuts save room.
+
+`deadIfCut` gains a block on `cutFreesNothing`. **Re-lock:** `trimIdentity` **1545** cuts, rng **2793437930**. `userOffers` did not move (tag 2748412837, FA 2612039437).
+
+Also traced, not changed: CPU trades put $337M / $405M on sellers over the same four seasons, about half of it bonus pulled forward from later years. `checkTrade` already counts it and `playerTradeValue` already prices it (2026-11-13). Matt chose to leave trade behaviour alone and fix only the franchise-tag bonus, which is the next entry up when it lands.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — pass.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline.
+
+## 2026-11-14 — The signing bonus comes in between one and two league minimums
+
+Asked for by Matt, 2026-11-13 ("fix the dead money from cuts just above the minimum"). Nothing in `scripts/` or `baselines.json` moved.
+
+After the last entry a deal one dollar over `LEAGUE_MINIMUM` jumped straight to the 12% bonus floor. `signingBonusFor` now scales the bonus by `clamp((apy - LEAGUE_MINIMUM) / LEAGUE_MINIMUM, 0, 1)`: nothing at the minimum, the full bonus from twice the minimum up. A drafted rookie skips the ramp and keeps his slot bonus (`deadIfCut`, signed 2026-11-11). `deadIfCut` gains a block pinning the ramp.
+
+Measured on this VM before the legality fix below, CPU clubs, four seasons:
+
+| seed | undrafted cuts on deals ≤ 2x minimum | drafted cuts ≤ 2x minimum | all bonus-carrying cuts |
+| :--- | ---: | ---: | ---: |
+| 20260727 | $108M → $34M | $150M → $132M | $497M → $460M |
+| 42 | $106M → $36M | $151M → $148M | $617M → $595M |
+
+The undrafted slice was the smaller one. What is left is drafted late-round rookies (the pinned ~$450K slot bonus) and veteran cuts. Retirement acceleration is still about half of CPU dead money and is a signed rule.
+
+**A real bug surfaced on the new results.** `generateUserOffers` checked `checkTrade` on its fallback pass (`placeInquiries`) but not on the ordinary shop pass. Seed 42: PHX, $6.48M of room, called for a guard with a $7.52M base; Accept would have refused it. The shop loop now runs `checkTrade` before and after the reshape, as the fallback does. Legal offers are built exactly as before.
+
+**Re-locks:** `userOffers` tag **2748412837**, FA **2612039437**. `trimIdentity` **1601** cuts, rng **3915903688**.
+
+Validation on this VM:
+
+- `npx tsc --noEmit` — pass.
+- All 75 files in the `npm test` chain — pass.
+- `npm run gate` (fast tier) — **GATE PASS**, 71 metrics within baseline.
+
 ## 2026-11-13 — A league-minimum deal carries no signing bonus
 
 Asked for by Matt, 2026-11-13 ("fix the dead money from roster cuts next"). Nothing in `scripts/` moved. **One `baselines.json` row re-locked, signed by Matt the same day: `statcheck.leadRushYds` target 1726.8 → 1533.3, tol 400 unchanged. Read the last section.**
@@ -89,6 +763,24 @@ Matt asked for this on 2026-11-13 ("do the phase 1 leftovers next"). The recomme
 - **C + D1.** `lib/view/playArt.ts` and `components/PlayArt.tsx` draw a field strip from the event: line of scrimmage, line to gain, end spot, and a glyph. No formation. It shows in the `/play` Last snap cards and on a clicked `/game/[id]` play-by-play row. Before the first snap, `/play` shows the opening kickoff with its kicker. The engine still opens on a touchback (D2 deferred).
 - **E3 (P5).** `dropCpuPlays` at the top of `simulateWeek` and `simulatePlayoffRound`. The week engine attaches the engine's `plays` to CPU boxes. A CPU box keeps its snap log while its week is the latest played. `simulateGame` still does not persist CPU logs. `scripts/e2e-desks.mjs` `checkPhase1BoxScores` now accepts a latest-week CPU log and fails a kept earlier-week one (the signed `scripts/` edit). The save cost was estimated at about +0.40 MB mid-season and about +0.03 MB at recap; not re-measured on `drift`.
 - Tests: `liveGame.test.ts` (stale key, legacy save, seal view), `playByPlay.test.ts` (P2 order, kicker, golden lines, P5 window, codec), and new `lib/view/playArt.test.ts`, registered in `package.json` and as `playart` in both gate tiers.
+
+## 2026-11-12 — Panel `a453c24`: GATE FAIL 4, read-only findings
+
+**UNSIGNED.** Docs only. No code, test, `scripts/`, `baselines.json`, re-lock, or dial. Full note: `docs/panel-a453c24-investigation.md`. The Studio log was not in the workspace; replays are from a Linux x64 VM.
+
+Studio `gate:full:serial`, 5 seeds, main `a453c24` (#222). Passed: `leadTackles` 111.2, `fgPct` 83.77, `staff.problems` 0, `milestonesOff` 10.0, `p0Failures` 0, drift, determinism, and the seed-42 `userOffers` pair. Failed: `trimidentity`, `verify` (exit and `verify.failures` 4), and `coherence` (seed 1).
+
+**Disagreements with signed packets.**
+
+1. **The signed `trimIdentity` re-locks are one machine's numbers.** 1587 / 19218870 (#222) is exactly what `a453c24` produces on a Linux x64 VM, and the lock head `0200ceb` has the same tree as `a453c24`. The Studio reads 1564 from that same code. It is not the camp nudge (1653 with it on) and not the gate's entry point. #229's 1600 / 2524091302 was measured the same way and will fail on the Studio for the same reason. I do not agree that either literal is a lock on the game. Each is a lock on the game as one kind of machine plays it after the first offseason.
+2. **"This VM has diverged from the Studio" is a determinism gap, not a VM quirk.** Three earlier panel notes recorded the same same-commit split on `verify` seed `20260727` and moved on. Year 0 agrees across the machines: `userOffers` held, and coherence on the VM reproduces the Studio's seed-1 82.07 and panel mean 88.12 at `a453c24`, and all five of its `ddc62bd` readings at `b5c2a21`. Something after the first free agency does not. `determinism` cannot see it because it compares a machine with itself. The cause is not found. The note has two probes for the Studio that would name the first step that differs; they need Matt's yes.
+3. **Sanchez was not one miss.** The accepted Sanchez line is the first of four failed bargain checks (five players) in the ten-season `verify` at `b5c2a21` on the VM, all post-carryover minimum rewrites. The five-season run stops before the other three. The Studio's four at `a453c24` (Ingersoll II, Moore II, Rodriguez, Grimaldi) are the same check with the same $0.9M hit. #222 changed the names, not the mechanism; the class is #214's. Whether accepting Sanchez accepted the class is Matt's call.
+
+**Coherence seed 1, 82.07.** Reproduced: 119 of 145. Same seed before #222: 89.61. Four seeds are inside and the mean rose from 87.65 to 88.12. The 26 unexplained games are the volume-without-a-talent-label shape of the seed-2 note. Recommend the same acceptance. Third panel running with one seed under 85, a different seed each time.
+
+**VM only.** The ten-season `verify` at `a453c24` on the VM also fails "healthy starters play a full season" once (2032, 55 of 442, 12.4% against 12%). It is not on the Studio summary. Not chased.
+
+**Not done.** An arm64 Node under emulation was refused by the session's permission check. No other Node major was tried. No Studio job was started. A Node 24.22.1 reading of the later lock is in the 2026-11-15 entry.
 
 ## 2026-11-12 — Tag-window residuals: void bonus and the Tag button
 

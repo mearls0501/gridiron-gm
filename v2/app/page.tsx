@@ -1,69 +1,61 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { shouldDismissSimMenu } from "@/lib/view/simMenu";
-import { PHASE_LABEL } from "@/components/Shell";
+import { claimableWaivers } from "@/lib/view/waiverDesk";
+import { offseasonPhaseCopy } from "@/lib/view/phaseCopy";
+import { phaseHeading } from "@/lib/view/leagueYear";
 import {
   Button, Card, Cell, Empty, OvrBadge, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark, cx, NewsText } from "@/components/ui";
 import {
-  capHit, computeRecords, formatMoney, irCount, recordString, rosterIssues, teamCap,
+  capHit,
+  computeRecords,
+  irCount,
+  recordString,
+  rosterIssues,
 } from "@/lib/core/select";
+import { formatMoney, fmtSigned } from "@/lib/view/format";
 import { userNextGame, isOnBye, injuredPlayers, weekGames } from "@/lib/core/season/engine";
-import { roundLabel } from "@/lib/core/season/playoffs";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { PhaseAction } from "@/components/PhaseAction";
+import { postseasonCardMode } from "@/lib/view/phaseAction";
+import { firstHubSteps, showStartHere, type GuideStepId } from "@/lib/view/firstHub";
+import { GUIDE_EVENT, markGuideStep, readGuideSeen } from "@/lib/view/guideProgress";
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
-  applyFifthYearOption, applyFranchiseTag, applyTagExtension, clubFranchiseTaggedPlayer,
+  applyFifthYearOption, clubFranchiseTaggedPlayer,
   declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary,
-  franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS, reconcileRoster,
-  skipTagExtension, submitOfficeOffer, tagExtensionPlayers, tagExtensionTerms,
+  franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
+  skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
-import { Rng } from "@/lib/core/rng";
 import { incomingOffersOnTheTable } from "@/lib/core/trades";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
-import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, TRADE_DEADLINE_WEEK, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
+import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
+import { RosterRepairButton } from "@/components/RosterRepairButton";
+import { DecisionInbox } from "@/components/DecisionInbox";
+import { BetaBanner } from "@/components/BetaBanner";
+import { buildActionItems } from "@/lib/core/season/briefing";
+import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { presentSeasonReview } from "@/lib/view/seasonReview";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "@/lib/view/rosterCap";
-import { autoFixComplianceToast, hubAdvanceBlock } from "@/lib/view/seasonStartGate";
+import { rookieBillSigningWarning } from "@/lib/view/rookieBill";
+import { seasonReviewFiringWarning } from "@/lib/view/jobSecurity";
 import { PRESEASON_PLAN_LABEL, preseasonView } from "@/lib/view/preseasonView";
 import { setUserPreseasonPlan } from "@/lib/core/preseason";
 import { PreseasonPlan } from "@/lib/core/types";
+import { divisionName } from "@/lib/core/names";
 import { hubResignWalkWarning, resignPot, resignStepRows, screenCap } from "@/lib/view/resignStep";
 import { coachingCarouselMoves, splitCoachingCarousel } from "@/lib/view/coachingCarousel";
 import { teamLeaders } from "@/lib/view/teamLeaders";
 import { presentedOvr } from "@/lib/core/ratings";
 import { presentNewsText } from "@/lib/view/draftYear";
+import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
-import { staffChairFlags } from "@/lib/core/coaches";
-
-/** Live label while Hub simTo yields between weeks. */
-function hubSimLabel(state: GameState): string {
-  if (state.phase === "regular") return `Simming… Week ${state.week}`;
-  if (state.phase === "playoffs") {
-    const round = state.playoffs?.round;
-    return round ? `Simming… ${roundLabel(round)}` : "Simming… Playoffs";
-  }
-  const phase = PHASE_LABEL[state.phase];
-  return phase ? `Simming… ${phase}` : "Simming…";
-}
-
-/** One row in the Sim dropdown. */
-function SimOption({ label, hint, onClick }: { label: string; hint: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={onClick}
-      className="w-full text-left px-3 py-2.5 hover:bg-[var(--color-surface-2)] focus-visible:bg-[var(--color-surface-2)] transition-colors cursor-pointer"
-    >
-      <span className="block text-xs font-medium">{label}</span>
-      <span className="block text-xs text-[var(--color-muted)] mt-0.5">{hint}</span>
-    </button>
-  );
-}
+import { Term } from "@/components/Term";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * The hub.
@@ -74,65 +66,22 @@ function SimOption({ label, hint, onClick }: { label: string; hint: string; onCl
  */
 export default function Hub() {
   const state = useGame((s) => s.state);
-  const advance = useGame((s) => s.advance);
   const apply = useGame((s) => s.apply);
-  const simTo = useGame((s) => s.simTo);
-  const busy = useGame((s) => s.busy);
   const simming = useGame((s) => s.simming);
   const simLabel = useGame((s) => s.simLabel);
-  const [confirming, setConfirming] = useState(false);
-  const [simMenu, setSimMenu] = useState(false);
   const [carouselAll, setCarouselAll] = useState(false);
   const [resignOvrDesc, setResignOvrDesc] = useState(true);
-  const simMenuRef = useRef<HTMLDivElement>(null);
-
+  const [startHidden, setStartHidden] = useState(false);
+  const [guideSeen, setGuideSeen] = useState<Set<GuideStepId>>(() => new Set());
+  const saveId = state?.id;
   useEffect(() => {
-    if (!simMenu) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const insideControl = !!(
-        simMenuRef.current &&
-        e.target instanceof Node &&
-        simMenuRef.current.contains(e.target)
-      );
-      if (shouldDismissSimMenu({ type: e.type, insideControl })) setSimMenu(false);
-    };
-    const items = () =>
-      [...(simMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (shouldDismissSimMenu({ type: e.type, key: e.key, insideControl: true })) {
-        setSimMenu(false);
-        // Hand focus back to the button that opened the menu.
-        simMenuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-        return;
-      }
-      const list = items();
-      if (list.length === 0) return;
-      const at = list.indexOf(document.activeElement as HTMLButtonElement);
-      let to = -1;
-      if (e.key === "ArrowDown") to = at < 0 ? 0 : (at + 1) % list.length;
-      else if (e.key === "ArrowUp") to = at < 0 ? list.length - 1 : (at - 1 + list.length) % list.length;
-      else if (e.key === "Home") to = 0;
-      else if (e.key === "End") to = list.length - 1;
-      else if (e.key === "Tab") { setSimMenu(false); return; }
-      if (to >= 0) {
-        e.preventDefault();
-        list[to].focus();
-      }
-    };
-    // Opening from the keyboard lands on the first destination.
-    if (simMenuRef.current?.contains(document.activeElement)) items()[0]?.focus();
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [simMenu]);
-
-  const runSim = (target: Parameters<typeof simTo>[0]) => {
-    setSimMenu(false);
-    void simTo(target);
-  };
+    if (!saveId) return;
+    try { setStartHidden(window.localStorage.getItem(`gg-start-here-hidden:${saveId}`) === "1"); } catch { /* storage blocked */ }
+    const sync = () => setGuideSeen(readGuideSeen(saveId));
+    sync();
+    window.addEventListener(GUIDE_EVENT, sync);
+    return () => window.removeEventListener(GUIDE_EVENT, sync);
+  }, [saveId]);
 
   const derived = useMemo(() => {
     if (!state) return null;
@@ -145,7 +94,6 @@ export default function Hub() {
     const injured = injuredPlayers(state, team.id);
     const onIr = irCount(state, team.id);
     const issues = rosterIssues(state, team.id);
-    const chairFlags = staffChairFlags(team);
     const clip = rosterCapView(state, team.id);
     const div = divisionStandings(state, team.division);
     const divRankLabel = seasonHasResults(state)
@@ -156,17 +104,18 @@ export default function Hub() {
     );
     const topPerformers = teamLeaders(state, team.id);
     const lastResults = weekGames(state, Math.max(1, state.week - 1)).filter((g) => g.played);
-    return { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, div, divRankLabel, roster, topPerformers, lastResults };
+    return { team, rec, cap, next, bye, injured, onIr, issues, clip, div, divRankLabel, roster, topPerformers, lastResults };
   }, [state]);
 
   if (!state || !derived) return null;
-  const { team, rec, cap, next, bye, injured, onIr, issues, chairFlags, clip, divRankLabel, roster, topPerformers } = derived;
+  const { team, rec, cap, next, bye, injured, onIr, issues, clip, divRankLabel, roster, topPerformers } = derived;
   const cal = calendarView(state);
   const offers = incomingOffersOnTheTable(state);
   const filmNews = focusFilmLines(state);
 
   const isOffseason = state.phase.startsWith("offseason");
   const step = OFFSEASON_STEPS[state.phase];
+  const phaseCopy = step ? offseasonPhaseCopy(state, step.description) : null;
   const isRecap = state.phase === "offseason-recap";
   const recap = isRecap || state.phase.startsWith("offseason")
     ? presentSeasonReview(state)
@@ -174,27 +123,19 @@ export default function Hub() {
   const userSeasonGames = recap?.userGames ?? [];
 
   const camp = preseasonView(state);
-  const primaryLabel = (() => {
-    if (state.phase === "preseason") return "Start the Season";
-    if (state.phase === "offseason-final" && camp?.nextWeek) return `Play Preseason Week ${camp.nextWeek}`;
-    if (state.phase === "regular") return bye ? `Advance Week ${state.week} (Bye)` : `Play Week ${state.week}`;
-    if (state.phase === "playoffs") {
-      return state.playoffs?.complete ? "Continue to the Offseason" : `Sim ${state.playoffs?.round ?? ""} Round`;
-    }
-    return step?.action ?? "Continue";
-  })();
-
-  const advanceBlock = hubAdvanceBlock(state.phase, issues);
-  const canAdvance = advanceBlock === null;
   const resignWalk = hubResignWalkWarning(state);
-
-  const doAdvance = () => {
-    setConfirming(false);
-    advance();
+  const firing = seasonReviewFiringWarning(state);
+  const postseasonMode = postseasonCardMode(state.phase);
+  const startSteps = firstHubSteps(state, guideSeen);
+  const startDone = startSteps?.filter((s) => s.done).length ?? 0;
+  const hideStart = () => {
+    setStartHidden(true);
+    try { window.localStorage.setItem(`gg-start-here-hidden:${state.id}`, "1"); } catch { /* storage blocked: hide for this visit */ }
   };
 
   return (
     <div className="space-y-4">
+      <BetaBanner />
       {/* ---- Action bar ---------------------------------------------------- */}
       <Card padded={false} className="overflow-visible">
         <div className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -205,75 +146,18 @@ export default function Hub() {
                 {team.city} {team.name}
               </h1>
               <p className="text-xs text-[var(--color-muted)] tnum">
-                {state.season} {PHASE_LABEL[state.phase]}
+                {phaseHeading(state.season, state.phase)}
                 {state.phase === "regular" && ` · Week ${state.week} of ${REGULAR_SEASON_WEEKS}`}
                 {" · "}
-                {recordString(rec)} · {divRankLabel ?? team.division}
+                {recordString(rec)} · {divRankLabel ?? divisionName(team.division)}
                 {" · "}
                 {cal.label} · {cal.visitsRemaining}/{PRIVATE_VISIT_CAP} visits
               </p>
             </div>
           </div>
 
-          <div className="sm:ml-auto flex items-center gap-2">
-            {!canAdvance && advanceBlock && (
-              <span className="text-xs text-[var(--color-warn)] max-w-[260px]">
-                {advanceBlock}
-              </span>
-            )}
-            {confirming ? (
-              <>
-                <Button variant="primary" size="lg" onClick={doAdvance}>Confirm</Button>
-                <Button variant="ghost" size="lg" onClick={() => setConfirming(false)}>Cancel</Button>
-              </>
-            ) : (
-              <>
-                {(state.phase === "regular" || state.phase === "playoffs") && (
-                  <div className="relative" ref={simMenuRef}>
-                    <Button
-                      size="lg"
-                      disabled={busy || simming}
-                      ariaHaspopup="menu"
-                      ariaExpanded={simMenu}
-                      onClick={() => setSimMenu(!simMenu)}
-                    >
-                      {simming ? hubSimLabel(state) : "Sim ▾"}
-                    </Button>
-                    {simMenu && (
-                      <div role="menu" aria-label="Sim ahead" className="absolute right-0 top-full mt-1 z-30 w-60 bg-[var(--color-surface-3)] border border-[var(--color-line)] rounded-lg shadow-xl overflow-hidden">
-                        {state.phase === "regular" && state.week < TRADE_DEADLINE_WEEK && (
-                          <SimOption
-                            label={`To the Trade Deadline (Wk ${TRADE_DEADLINE_WEEK})`}
-                            hint="Stops while you can still make moves"
-                            onClick={() => runSim("deadline")}
-                          />
-                        )}
-                        {state.phase === "regular" && (
-                          <SimOption
-                            label="To End of Regular Season"
-                            hint="Lands on the seeded playoff field"
-                            onClick={() => runSim("seasonEnd")}
-                          />
-                        )}
-                        <SimOption
-                          label="Through the Playoffs"
-                          hint="Crowns a champion, stops at the offseason"
-                          onClick={() => runSim("champion")}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-                <Button
-                  variant="primary"
-                  size="lg"
-                  disabled={busy || simming || !canAdvance}
-                  onClick={() => (isOffseason || state.phase === "preseason" ? setConfirming(true) : doAdvance())}
-                >
-                  {simming ? (simLabel ?? hubSimLabel(state)) : primaryLabel}
-                </Button>
-              </>
-            )}
+          <div className="sm:ml-auto">
+            <PhaseAction state={state} />
           </div>
         </div>
 
@@ -282,22 +166,22 @@ export default function Hub() {
             <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">
               <div className="text-xs font-medium">{simming && simLabel ? simLabel : step.title}</div>
               <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                {hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? step.description}
+                {hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? phaseCopy!.description}
               </div>
               {resignWalk && (
                 <div className="text-xs text-[var(--color-warn)] mt-1">
                   {resignWalk}
                 </div>
               )}
+              {firing && (
+                <div className="text-xs text-[var(--color-bad)] mt-1" role="status" data-firing-warning>
+                  {firing}
+                </div>
+              )}
               <div className="flex gap-2 mt-2">
-                {state.phase === "offseason-tag" && (
-                  <span className="text-xs text-[var(--color-muted)]">
-                    Tag one name below, or Continue to let the window close.
-                  </span>
-                )}
-                {state.phase === "offseason-final" && (
-                  <span className="text-xs text-[var(--color-muted)]">
-                    Fifth-year option and tagged-player extension are on the desk below, or Continue.
+                {phaseCopy?.hint && (
+                  <span className="text-xs text-[var(--color-muted)]" data-phase-hint>
+                    {phaseCopy.hint}
                   </span>
                 )}
                 {state.phase === "offseason-fa" && (
@@ -315,6 +199,60 @@ export default function Hub() {
         )}
       </Card>
 
+      {startSteps && showStartHere(state, startSteps, startHidden) && (
+        <Card
+          title="Start here"
+          subtitle={
+            startDone === startSteps.length
+              ? "All done. Hide this whenever you like."
+              : `First season · ${startDone} of ${startSteps.length} done`
+          }
+          actions={
+            <Button size="sm" variant="ghost" onClick={hideStart}>Hide</Button>
+          }
+          padded={false}
+        >
+          <ol className="divide-y divide-[var(--color-line-soft)]" data-start-here>
+            {startSteps.map((step) => (
+              <li key={step.id} data-guide-step={step.id} data-done={step.done || undefined}>
+                <Link
+                  href={step.href}
+                  onClick={() => { if (step.id === "inbox") markGuideStep(state.id, "inbox"); }}
+                  className="flex items-start gap-3 px-4 py-2.5 hover:bg-[var(--color-surface-2)] transition-colors"
+                >
+                  <span
+                    className={cx(
+                      "mt-0.5 w-4 h-4 shrink-0 rounded-full border text-[10px] leading-none flex items-center justify-center",
+                      step.done
+                        ? "bg-[var(--color-good)] border-[var(--color-good)] text-[#06101f]"
+                        : "border-[var(--color-line)]"
+                    )}
+                    aria-hidden
+                  >
+                    {step.done ? "✓" : ""}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cx("block text-sm font-medium", step.done && "text-[var(--color-muted)]")}>
+                      {step.label}
+                      <span className="sr-only">{step.done ? " (done)" : " (not done yet)"}</span>
+                    </span>
+                    <span className="block text-xs text-[var(--color-muted)]">{step.detail}</span>
+                  </span>
+                  <span className="text-xs text-[var(--color-faint)] shrink-0" aria-hidden>→</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+          <p className="px-4 py-2.5 text-xs text-[var(--color-muted)] border-t border-[var(--color-line-soft)]">
+            Skip any of it; nothing here blocks play. Stuck on a word? Tap any <span className="underline decoration-dotted underline-offset-2">dotted word</span> for a short definition, or open the{" "}
+            <Link href="/glossary" className="text-link">Glossary</Link>.
+          </p>
+        </Card>
+      )}
+
+      {/* The phase action leads; the playoff result follows it (one line at Season Review, gone after). */}
+      {postseasonMode !== "none" && <PostseasonStatus state={state} compact={postseasonMode === "compact"} />}
+
       {camp && (camp.weeksLeft > 0 || camp.results.length > 0) && (
         <Card
           title="Preseason"
@@ -328,10 +266,10 @@ export default function Hub() {
             {camp.weeksLeft > 0 && (
               <div className="flex flex-wrap gap-2" role="group" aria-label="Starters' playing time">
                 {(Object.keys(PRESEASON_PLAN_LABEL) as PreseasonPlan[]).map((plan) => (
-                  <Button
+                  <Button writes
                     key={plan}
                     size="sm"
-                    variant={camp.userPlan === plan ? "primary" : "default"}
+                    pressed={camp.userPlan === plan}
                     onClick={() => apply((s) => { setUserPreseasonPlan(s, plan); return PRESEASON_PLAN_LABEL[plan]; })}
                   >
                     {PRESEASON_PLAN_LABEL[plan]}
@@ -389,7 +327,7 @@ export default function Hub() {
                     No head-coach moves this offseason.
                   </p>
                 ) : (
-                  <div className="max-h-[320px] overflow-y-auto">
+                  <div className="max-h-[320px] overflow-y-auto" tabIndex={0}>
                     <Table head={["Club", "Move", "Chair", "Coach"]}>
                       {rows.map((m, i) => (
                         <Row key={`${m.action}-${m.role}-${m.club}-${m.coach}-${i}`}>
@@ -424,7 +362,7 @@ export default function Hub() {
           .sort((a, b) => presentedOvr(b.pos, b.ovr) - presentedOvr(a.pos, a.ovr) || a.id - b.id);
         return (
           <Card
-            title="Franchise Tag"
+            title={<Term k="franchiseTag">Franchise Tag</Term>}
             subtitle="One exclusive tag this year. Tagged player stays on a 1-year tender and is not in that FA wave."
           >
             {taggedPlayer ? (
@@ -439,31 +377,26 @@ export default function Hub() {
                 Nobody on this club is entering free agency. Continue to open the market.
               </p>
             ) : (
-              <Table head={["Player", "Pos", "Age", "Tender", ""]}>
+              <Table head={["Player", "Pos", "Age", "Tender", ""]} cols={["key", "key", "sm", "key", "key"]} sticky="last">
                 {names.map((p) => {
                   const tender = franchiseTagSalary(state, p);
+                  // The tender is his coming-year charge, on the tag-window meter.
+                  const rookieWarning = rookieBillSigningWarning(state, cap.space, cap.space - tender);
                   return (
                     <Row key={p.id}>
                       <Cell align="left"><PlayerLink p={p} /></Cell>
                       <Cell><PosBadge pos={p.pos} /></Cell>
                       <Cell>{p.age}</Cell>
-                      <Cell>{formatMoney(tender)}</Cell>
                       <Cell>
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            apply((s) => {
-                              const rng = new Rng(s.rngState);
-                              const r = applyFranchiseTag(s, s.userTeamId, p.id, rng, "comingYear");
-                              s.rngState = rng.state;
-                              return r.ok
-                                ? `${p.firstName} ${p.lastName} is franchise-tagged`
-                                : r.reason;
-                            })
-                          }
-                        >
-                          Tag
-                        </Button>
+                        {formatMoney(tender)}
+                        {rookieWarning && (
+                          <div className="text-[11px] text-[var(--color-warn)] whitespace-normal max-w-[220px] ml-auto" data-rookie-bill-warning>
+                            {rookieWarning}
+                          </div>
+                        )}
+                      </Cell>
+                      <Cell>
+                        <ContractProposalButton kind="tag" playerId={p.id} label="Tag" />
                       </Cell>
                     </Row>
                   );
@@ -477,8 +410,9 @@ export default function Hub() {
       {state.phase === "offseason-tag" && (() => {
         const rows = resignStepRows(state, team.id);
         return (
+          <div id="resign" className="scroll-mt-4 min-w-0">
           <Card
-            title="Re-sign"
+            title={<Term k="reSign">Re-sign</Term>}
             subtitle="Every expiring player. Offer or Meet asking before Continue, or he walks."
           >
             {rows.length === 0 ? (
@@ -502,7 +436,7 @@ export default function Hub() {
                 "POT",
                 "Asking",
                 "",
-              ]}>
+              ]} cols={["key", "sm", "sm", "key", "sm", "key", "key"]} sticky="last">
                 {rows.slice().sort((a, b) => {
                   const av = presentedOvr(a.player.pos, a.player.ovr);
                   const bv = presentedOvr(b.player.pos, b.player.ovr);
@@ -522,34 +456,28 @@ export default function Hub() {
                       <Cell>{formatMoney(row.asking)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
-                            size="sm"
+                          <ContractProposalButton
+                            kind="offer"
+                            playerId={p.id}
+                            label="Offer"
                             disabled={!row.offerable}
                             title={
                               terms
-                                ? `Club offer ${terms.years}yr / ${formatMoney(terms.apy)} per year. Meet asking pays ${formatMoney(row.asking)}.`
+                                ? `Club offer ${terms.years}yr / ${formatMoney(terms.apy)} per year. Meet asking pays ${formatMoney(Math.max(row.asking, terms.apy))}.`
                                 : "A tagged tender is extended on the July 15 desk in camp."
                             }
-                            onClick={() =>
-                              apply((s) => submitOfficeOffer(s, s.userTeamId, p.id, false).message)
-                            }
-                          >
-                            Offer
-                          </Button>
-                          <Button
-                            size="sm"
+                          />
+                          <ContractProposalButton
+                            kind="meet-asking"
+                            playerId={p.id}
+                            label="Meet asking"
                             disabled={!row.offerable}
                             title={
-                              row.offerable
-                                ? `Meet the ${formatMoney(row.asking)} ask`
+                              terms
+                                ? `Meet the ${formatMoney(Math.max(row.asking, terms.apy))} ask`
                                 : "A tagged tender is extended on the Hub."
                             }
-                            onClick={() =>
-                              apply((s) => submitOfficeOffer(s, s.userTeamId, p.id, true).message)
-                            }
-                          >
-                            Meet asking
-                          </Button>
+                          />
                         </div>
                       </Cell>
                     </Row>
@@ -558,6 +486,7 @@ export default function Hub() {
               </Table>
             )}
           </Card>
+          </div>
         );
       })()}
 
@@ -570,7 +499,7 @@ export default function Hub() {
         );
         return (
           <Card
-            title="Tag Extension"
+            title={<Term k="tagExtension">Tag Extension</Term>}
             subtitle="July 15 window. Convert the 1-year tender to a multi-year deal, or Skip and he plays the tag year."
           >
             {extended.length > 0 && (
@@ -586,7 +515,7 @@ export default function Hub() {
                   : "Nobody on this club is on a franchise tag. Continue to camp/cutdown."}
               </p>
             ) : (
-              <Table head={["Player", "Pos", "Age", "Deal", ""]}>
+              <Table head={["Player", "Pos", "Age", "Deal", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">
                 {tagged.map((p) => {
                   const terms = tagExtensionTerms(state, team.id, p);
                   return (
@@ -597,22 +526,8 @@ export default function Hub() {
                       <Cell>{terms.years}yr / {formatMoney(terms.apy)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              apply((s) => {
-                                const rng = new Rng(s.rngState);
-                                const r = applyTagExtension(s, s.userTeamId, p.id, rng);
-                                s.rngState = rng.state;
-                                return r.ok
-                                  ? `${p.firstName} ${p.lastName} extended — ${terms.years}yr`
-                                  : r.reason;
-                              })
-                            }
-                          >
-                            Extend
-                          </Button>
-                          <Button
+                          <ContractProposalButton kind="tag-extension" playerId={p.id} label="Extend" />
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() =>
@@ -646,7 +561,7 @@ export default function Hub() {
         );
         return (
           <Card
-            title="Fifth-Year Option"
+            title={<Term k="fifthYearOption">Fifth-Year Option</Term>}
             subtitle="First-rounders entering year 4 of the rookie deal. Pick up a guaranteed 5th year, or Decline and he hits FA after year 4."
           >
             {picked.length > 0 && (
@@ -663,7 +578,7 @@ export default function Hub() {
                   : "No first-rounder is eligible for a fifth-year option. Continue to camp/cutdown."}
               </p>
             ) : (
-              <Table head={["Player", "Pos", "Age", "Tender", ""]}>
+              <Table head={["Player", "Pos", "Age", "Tender", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">
                 {names.map((p) => {
                   const tender = fifthYearOptionSalary(state, p);
                   return (
@@ -674,7 +589,7 @@ export default function Hub() {
                       <Cell>{formatMoney(tender)}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button
+                          <Button writes
                             size="sm"
                             onClick={() =>
                               apply((s) => {
@@ -687,7 +602,7 @@ export default function Hub() {
                           >
                             Pick up
                           </Button>
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() =>
@@ -712,70 +627,32 @@ export default function Hub() {
         );
       })()}
 
-      {/* ---- Alerts -------------------------------------------------------- */}
-      {(issues.length > 0 || chairFlags.length > 0) && (
-        <Card
-          title="Needs attention"
-          actions={
-            issues.length > 0 ? (
-              <Button
-                size="sm"
-                onClick={() =>
-                  apply((s) => {
-                    const rng = new Rng(s.rngState);
-                    reconcileRoster(s, s.userTeamId, rng);
-                    s.rngState = rng.state;
-                    return autoFixComplianceToast(teamCap(s, s.userTeamId).space);
-                  })
-                }
-                title={
-                  clip.camp
-                    ? `Signs camp bodies whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
-                    : "Signs until you are at 53, after holding back this draft and the camp roster. It does not cut you under the cap."
-                }
-              >
-                Auto-fix
-              </Button>
-            ) : undefined
-          }
-        >
-          <div className="space-y-2">
-            {issues.map((i, n) => (
-              <div key={n} className="flex items-start gap-2.5 text-sm">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--color-warn)] shrink-0" />
-                <div>
-                  <div>{i.message}</div>
-                  <div className="text-xs text-[var(--color-muted)]">
-                    {i.detail}
-                  </div>
-                </div>
-                <Link href={i.kind === "overCap" ? "/finances" : "/roster"} className="ml-auto shrink-0">
-                  <Button size="sm" variant="ghost">Fix</Button>
-                </Link>
-              </div>
-            ))}
-            {chairFlags.map((f) => (
-              <div key={f.role} className="flex items-start gap-2.5 text-sm">
-                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--color-warn)] shrink-0" />
-                <div>
-                  <div>{f.message}</div>
-                  <div className="text-xs text-[var(--color-muted)]">
-                    {f.detail}
-                  </div>
-                </div>
-                <Link href={f.href} className="ml-auto shrink-0">
-                  <Button size="sm" variant="ghost">{f.role === "hc" ? "Hire" : "Staff"}</Button>
-                </Link>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+      {/* ---- Decision inbox: the same list This Week shows ----------------- */}
+      <div id="inbox" className="scroll-mt-20">
+      <DecisionInbox
+        items={buildActionItems(state).action}
+        state={state}
+        subtitle="Roster, staff, contract and gameday decisions — urgent first."
+        actions={
+          issues.length > 0 ? (
+            <RosterRepairButton
+              mode="fix"
+              label="Auto-fix"
+              title={
+                clip.camp
+                  ? `Review camp signings whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
+                  : "Review signings up to 53, after holding back this draft and the camp roster. It does not cut you under the cap."
+              }
+            />
+          ) : undefined
+        }
+      />
+      </div>
 
-      {(state.waivers?.length ?? 0) > 0 && (
+      {claimableWaivers(state) > 0 && (
         <Card
           title="Waivers"
-          subtitle={`${state.waivers!.length} player${state.waivers!.length === 1 ? "" : "s"} on the wire`}
+          subtitle={`${claimableWaivers(state)} player${claimableWaivers(state) === 1 ? "" : "s"} you can claim on the wire`}
           actions={
             <Link href="/roster">
               <Button size="sm">Claim players</Button>
@@ -840,7 +717,7 @@ export default function Hub() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={cap.dead > 0 ? `${formatMoney(cap.dead)} dead` : "no dead money"}
-          tone={cap.space < 0 ? "bad" : undefined}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat
           label="Roster"
@@ -850,8 +727,8 @@ export default function Hub() {
         />
         <Stat
           label="Point Diff"
-          value={`${rec.pf - rec.pa > 0 ? "+" : ""}${rec.pf - rec.pa}`}
-          tone={rec.pf - rec.pa >= 0 ? "good" : "bad"}
+          value={fmtSigned(rec.pf - rec.pa)}
+          tone={rec.pf - rec.pa > 0 ? "success" : rec.pf - rec.pa < 0 ? "danger" : "neutral"}
         />
       </div>
 
@@ -900,7 +777,7 @@ export default function Hub() {
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     {(state.phase === "regular" || state.phase === "playoffs") && (
                       <Link href="/play">
-                        <Button size="sm" variant="primary">Play the Game</Button>
+                        <Button size="sm">Play the Game</Button>
                       </Link>
                     )}
                     <Link href="/depth-chart">
@@ -920,7 +797,7 @@ export default function Hub() {
               </div>
             </div>
           ) : userSeasonGames.length > 0 ? (
-            <Table head={["Wk", "Opp", ""]}>
+            <Table head={["Wk", "Opp", "Result"]}>
               {userSeasonGames.slice(-8).map((r) => {
                 const opp = state.teams[r.opponentId];
                 return (
@@ -960,7 +837,7 @@ export default function Hub() {
         </Card>
 
         {/* ---- Division ----------------------------------------------------- */}
-        <Card title={team.division} className="lg:col-span-1" padded={false}>
+        <Card title={divisionName(team.division)} className="lg:col-span-1" padded={false}>
           <Table head={["Team", "W", "L", "PCT"]}>
             {derived.div.map((r) => {
               const t = state.teams[r.teamId];
@@ -1036,7 +913,7 @@ export default function Hub() {
           {state.log.length === 0 ? (
             <Empty title="Nothing has happened yet" />
           ) : (
-            <div className="max-h-[320px] overflow-y-auto divide-y divide-[var(--color-line-soft)]">
+            <div className="max-h-[320px] overflow-y-auto divide-y divide-[var(--color-line-soft)]" tabIndex={0}>
               {state.log.slice(-40).reverse().map((e, i) => (
                 <div key={i} className="px-4 py-2 flex items-start gap-2.5">
                   <span
@@ -1049,7 +926,7 @@ export default function Hub() {
                       : "bg-[var(--color-faint)]"
                     )}
                   />
-                  <span className="text-xs leading-relaxed min-w-0"><NewsText text={presentNewsText(e.text)} /></span>
+                  <span className="text-xs leading-relaxed min-w-0"><NewsText text={presentNewsText(presentNewsRatings(state, e.text))} /></span>
                 </div>
               ))}
             </div>

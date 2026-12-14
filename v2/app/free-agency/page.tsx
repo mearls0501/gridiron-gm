@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { Rng } from "@/lib/core/rng";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
-import { askingPrice, deskSuggestedYears, signPlayer } from "@/lib/core/offseason/contracts";
+import { askingPrice, deskSuggestedYears } from "@/lib/core/offseason/contracts";
 import { userVeteranView, visibleOvr } from "@/lib/core/scouting";
 import {
-  FA_ROUNDS, faPool, faPoolFor, liveBids, placeUserBid, userBids, withdrawUserBid,
+  FA_ROUNDS, faPool, faPoolFor, liveBids, userBids, withdrawUserBid,
 } from "@/lib/core/offseason/freeAgency";
 import { openFaBidding, runFaWave } from "@/lib/core/offseason";
-import { formatMoney, rosterCount, teamCap } from "@/lib/core/select";
+import { rosterCount, teamCap } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { FaBid, POSITIONS, Player, Position, ROSTER_LIMIT } from "@/lib/core/types";
 import {
   Button,
@@ -27,6 +27,17 @@ import {
   Table,
   Tabs,
 } from "@/components/ui";
+import { ContractFinancials } from "@/components/ContractFinancials";
+import { Term } from "@/components/Term";
+import { bidGuaranteed, pendingMessage, planFreeAgentOffer, type FreeAgentPlan } from "@/lib/view/contractProposal";
+import { adoptPlannedState } from "@/lib/view/rosterRepair";
+import { bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
+import type { LostBid } from "@/lib/core/offseason/freeAgency";
+import { capSpaceTone, rosterRoomTone } from "@/lib/view/tone";
+import {
+  duplicateNameIds, nameDisambiguator, namesakeNote, overbidWarning, rosterAfterOffer, rosterFillWarning,
+} from "@/lib/view/bidCheck";
+import { ReviewIdentity } from "@/components/ReviewIdentity";
 
 /**
  * The free agent market.
@@ -65,6 +76,8 @@ interface WaveSigning {
   team: string;
   years: number;
   apy: number;
+  /** Lost bids only: why he chose the other club (`lostBidReason`). */
+  why?: string;
 }
 
 export default function FreeAgencyPage() {
@@ -72,12 +85,22 @@ export default function FreeAgencyPage() {
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
   const setToast = useGame((s) => s.setToast);
+  const busy = useGame((s) => s.busy || s.simming);
 
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("ovr");
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [offer, setOffer] = useState<Offer | null>(null);
+  const [review, setReview] = useState<
+    { plan: FreeAgentPlan; rev: number; playerId: number; name: string; years: number; apy: number } | null
+  >(null);
+  const reviewDialog = useRef<HTMLDialogElement>(null);
+  /** The explicit yes a far-above-asking offer needs (`overbidWarning`). */
+  const [overbidOk, setOverbidOk] = useState(false);
+  useEffect(() => {
+    if (review && !reviewDialog.current?.open) reviewDialog.current?.showModal();
+  }, [review]);
   const [lastWave, setLastWave] = useState<
     { round: number; signings: WaveSigning[]; won: WaveSigning[]; lost: WaveSigning[] } | null
   >(null);
@@ -145,6 +168,18 @@ export default function FreeAgencyPage() {
     .slice()
     .sort((a, b) => b.apy - a.apy || a.playerId - b.playerId)
     .slice(0, 16);
+  // Namesakes: about one player in five shares a full name (playtest 3, M3).
+  const poolDupes = duplicateNameIds(pool);
+  const boardDupes = duplicateNameIds(bidBoard.map((b) => playerById.get(b.playerId)).filter((p): p is Player => !!p));
+  const myDupes = duplicateNameIds(myBids.map((b) => playerById.get(b.playerId)).filter((p): p is Player => !!p));
+  const reviewPlayer = review ? playerById.get(review.playerId) ?? null : null;
+  const reviewOverbid = review?.plan.ok && reviewPlayer
+    ? overbidWarning(state, reviewPlayer, review.years, review.apy)
+    : null;
+  const reviewNamesake = reviewPlayer && reviewPlayer.teamId === null ? namesakeNote(state, reviewPlayer, pool) : null;
+  const reviewRosterFill = review?.plan.ok && !review.plan.rookieWarning
+    ? rosterFillWarning(state, rosterAfterOffer(state, review.playerId, review.plan.bidding), review.plan.roomAfter)
+    : null;
 
   /** Prefill the editor from this desk's read of the free agent. */
   function startOffer(p: Player, asking: number) {
@@ -156,8 +191,12 @@ export default function FreeAgencyPage() {
     });
   }
 
+  /**
+   * Review before a bid or signing. The real writer runs on a copy; the
+   * dialog shows that result and Confirm adopts it.
+   */
   function submitOffer(p: Player) {
-    if (!offer) return;
+    if (!offer || !state) return;
     const years = Math.round(Number(offer.years));
     const apyM = Number(offer.apyM);
     if (!Number.isFinite(years) || years < 1 || years > 6) {
@@ -169,26 +208,30 @@ export default function FreeAgencyPage() {
       return;
     }
     const apy = Math.round(apyM * 1_000_000);
-    const name = playerName(p);
-    let ok = false;
+    setOverbidOk(false);
+    setReview({ plan: planFreeAgentOffer(state, p.id, years, apy), rev, playerId: p.id, name: playerName(p), years, apy });
+  }
+
+  function closeReview() {
+    reviewDialog.current?.close();
+    setReview(null);
+    setOverbidOk(false);
+  }
+
+  function confirmReview() {
+    const planned = review;
+    if (!planned) return;
+    if (reviewOverbid && !overbidOk) return;
+    closeReview();
+    let adopted = false;
     apply((s) => {
-      // While the market is open an offer is a BID, not a signing. Rival clubs
-      // get to answer it when the wave resolves. Outside the market — a midseason
-      // street free agent, say — it is still an immediate signing.
-      if (s.fa && !s.fa.complete && s.phase === "offseason-fa") {
-        const res = placeUserBid(s, p.id, years, apy);
-        ok = res.ok;
-        if (!res.ok) return res.reason ?? "That bid was rejected.";
-        return `Bid submitted for ${name} — ${years}yr at ${formatMoney(apy)}. Advance the market to see if it holds.`;
-      }
-      const rng = new Rng(s.rngState);
-      const res = signPlayer(s, p.id, s.userTeamId, years, apy, rng);
-      s.rngState = rng.state;
-      ok = res.ok;
-      if (!res.ok) return res.reason ?? "That offer was turned down.";
-      return `Signed ${name} — ${years} year${years === 1 ? "" : "s"} at ${formatMoney(apy)} per year`;
+      if (useGame.getState().rev !== planned.rev) return "The franchise changed. Review the offer again.";
+      if (!planned.plan.ok || !planned.plan.state) return planned.plan.message;
+      adoptPlannedState(s, planned.plan.state);
+      adopted = true;
+      return planned.plan.message;
     });
-    if (ok) setOffer(null);
+    if (adopted) setOffer(null);
   }
 
   function cancelBid(playerId: number, name: string) {
@@ -216,7 +259,10 @@ export default function FreeAgencyPage() {
       });
       captured = outcome.signings.map(toRow);
       won = outcome.won.map(toRow);
-      lost = outcome.lost.map(toRow);
+      lost = outcome.lost.map((sg: LostBid, i) => ({
+        ...toRow(sg, i),
+        why: lostBidReason(sg, s.teams[sg.teamId].abbr),
+      }));
 
       // The headline is whatever happened to the user's own bids. Losing a
       // player you bid on is the thing worth telling him about; the rest of the
@@ -224,10 +270,10 @@ export default function FreeAgencyPage() {
       if (lost.length > 0) {
         const first = lost[0];
         const terms = `${first.years}yr / ${formatMoney(first.apy)}`;
-        const line = `${first.name} signed with ${first.team} — ${terms}`;
+        const line = `${first.name} ${first.why} — ${terms}`;
         return lost.length === 1
           ? line
-          : `You were outbid on ${lost.length} players — ${line}`;
+          : `You lost ${lost.length} bids — ${line}`;
       }
       if (won.length > 0) {
         return won.length === 1
@@ -249,7 +295,7 @@ export default function FreeAgencyPage() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={`of ${formatMoney(cap.cap)}`}
-          tone={cap.space < 0 ? "bad" : "good"}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat
           label="Roster"
@@ -261,7 +307,7 @@ export default function FreeAgencyPage() {
                 ? "Full — release someone to sign"
                 : `Room for ${ROSTER_LIMIT - count} more`
           }
-          tone={count >= ROSTER_LIMIT ? "warn" : "good"}
+          tone={rosterRoomTone(count, ROSTER_LIMIT)}
         />
         <Stat
           label="Free Agents"
@@ -270,7 +316,7 @@ export default function FreeAgencyPage() {
         />
         {faPhase && (
           <Stat
-            label="Market Wave"
+            label={<Term k="freeAgency">Market Wave</Term>}
             value={marketDone ? `${marketMax} / ${marketMax}` : `${Math.min(marketRound, marketMax)} / ${marketMax}`}
             sub={
               marketDone
@@ -309,7 +355,7 @@ export default function FreeAgencyPage() {
           subtitle="Rival clubs answer these when you advance the market. Nothing is signed until then."
           padded={false}
         >
-          <Table head={["Player", "Pos", "OVR", "Years", "Per Year", "Guarantee", ""]}>
+          <Table head={["Player", "Pos", "OVR", "Years", "Per Year", "Guarantee", ""]} cols={["key", "sm", "key", "sm", "key", "sm", "key"]} sticky="last">
             {myBids.map((b) => {
               const p = playerById.get(b.playerId);
               if (!p) return null;
@@ -317,6 +363,7 @@ export default function FreeAgencyPage() {
                 <Row key={b.playerId}>
                   <Cell align="left" className="font-medium">
                     <PlayerLink p={p} />
+                    {myDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
@@ -326,9 +373,9 @@ export default function FreeAgencyPage() {
                   </Cell>
                   <Cell>{b.years}</Cell>
                   <Cell>{formatMoney(b.apy)}</Cell>
-                  <Cell>{formatMoney(b.signingBonus)}</Cell>
+                  <Cell>{formatMoney(bidGuaranteed(b, state.season))}</Cell>
                   <Cell align="right">
-                    <Button size="sm" onClick={() => cancelBid(b.playerId, playerName(p))}>
+                    <Button writes size="sm" onClick={() => cancelBid(b.playerId, playerName(p))}>
                       Withdraw
                     </Button>
                   </Cell>
@@ -345,7 +392,7 @@ export default function FreeAgencyPage() {
           subtitle={`${cpuBids.length} outstanding — bid now to contest a player before the wave lands`}
           padded={false}
         >
-          <Table head={["Player", "Pos", "OVR", "Club", "Years", "Per Year"]}>
+          <Table head={["Player", "Pos", "OVR", "Club", "Years", "Per Year"]} cols={["key", "sm", "key", "key", "sm", "key"]}>
             {bidBoard.map((b) => {
               const p = playerById.get(b.playerId);
               if (!p) return null;
@@ -353,6 +400,7 @@ export default function FreeAgencyPage() {
                 <Row key={`${b.teamId}-${b.playerId}`}>
                   <Cell align="left" className="font-medium">
                     <PlayerLink p={p} />
+                    {boardDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
@@ -396,11 +444,11 @@ export default function FreeAgencyPage() {
 
       {lastWave && lastWave.lost.length > 0 && (
         <Card
-          title="You were outbid"
-          subtitle="These players chose somewhere else. Money is not the only thing they weigh."
+          title="Bids you lost"
+          subtitle="Each player took the offer he valued most: money against his asking price, how much is up front, and the club's last-season record."
           padded={false}
         >
-          <Table head={["Player", "Pos", "OVR", "Signed with", "Years", "Per Year"]}>
+          <Table head={["Player", "Pos", "OVR", "Signed with", "Years", "Per Year", "Why"]}>
             {lastWave.lost.map((sg) => (
               <Row key={`lost-${sg.key}`}>
                 <Cell align="left" className="font-medium">{sg.name}</Cell>
@@ -413,6 +461,7 @@ export default function FreeAgencyPage() {
                 <Cell className="font-medium">{sg.team}</Cell>
                 <Cell>{sg.years}</Cell>
                 <Cell>{formatMoney(sg.apy)}</Cell>
+                <Cell align="left" className="text-xs text-[var(--color-muted)] whitespace-normal min-w-[220px]">{sg.why}</Cell>
               </Row>
             ))}
           </Table>
@@ -462,7 +511,7 @@ export default function FreeAgencyPage() {
         subtitle={`${rows.length} of ${pool.length} available${offer ? " · finish or cancel your offer to sign someone else" : ""}`}
         actions={
           faPhase ? (
-            <Button
+            <Button writes
               size="sm"
               variant="primary"
               onClick={advanceMarket}
@@ -492,7 +541,7 @@ export default function FreeAgencyPage() {
           />
           {faPhase && (
             <span className="text-xs text-[var(--color-faint)]">
-              Leading bid — rivals may counter when you bid.
+              Leading offer — the bid he would take now: money, how much is up front, and the club&apos;s record. Rivals may still counter.
             </span>
           )}
           {(query || pos !== "ALL" || sortKey !== "ovr") && (
@@ -531,12 +580,12 @@ export default function FreeAgencyPage() {
             }
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", "Asking", <span key="bid" title="Rivals may counter when you bid.">Leading bid</span>, "Sug. Yrs", ""]}>
+          <Table head={["Player", "Pos", "Age", "OVR", <Term key="ask" k="askingPrice">Asking</Term>, <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "key", "sm", "key"]} sticky="last">
             {visible.map((p) => {
               const asking = askingPrice(state, p);
-              const bid = cpuBids
-                .filter((b) => b.playerId === p.id)
-                .sort((a, b) => b.apy - a.apy || a.teamId - b.teamId)[0];
+              const lead = cpuBids.some((b) => b.playerId === p.id) || myBids.some((b) => b.playerId === p.id)
+                ? leadingOfferCell(state, p.id)
+                : null;
               const mine = myBids.find((b) => b.playerId === p.id);
               const editing = offer?.playerId === p.id;
               const total = editing
@@ -546,6 +595,7 @@ export default function FreeAgencyPage() {
                 <Row key={p.id} highlight={editing}>
                   <Cell align="left">
                     <PlayerLink p={p} className="font-medium" />
+                    {poolDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
@@ -557,15 +607,15 @@ export default function FreeAgencyPage() {
                   <Cell className={cx(asking > cap.space && "text-[var(--color-bad)]")}>
                     {formatMoney(asking)}
                   </Cell>
-                  <Cell className={bid ? "text-[var(--color-accent)]" : "text-[var(--color-faint)]"}>
-                    {bid
-                      ? `${state.teams[bid.teamId]?.abbr ?? "CPU"} ${formatMoney(bid.apy)}`
-                      : "—"}
+                  <Cell
+                    className={lead ? (lead.mine ? "text-[var(--color-good)]" : "text-[var(--color-info)]") : "text-[var(--color-faint)]"}
+                  >
+                    {lead ? <span title={lead.title}>{lead.text}</span> : "—"}
                   </Cell>
                   <Cell className="text-[var(--color-muted)]">{deskSuggestedYears(state, p)}</Cell>
                   <Cell>
                     {editing ? (
-                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                      <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap max-sm:w-56">
                         <label className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
                           Yrs
                         </label>
@@ -594,7 +644,7 @@ export default function FreeAgencyPage() {
                         <span className="text-xs text-[var(--color-muted)] tnum">
                           {Number.isFinite(total) && total > 0 ? formatMoney(total) : "—"} total
                         </span>
-                        <Button size="sm" variant="primary" onClick={() => submitOffer(p)}>
+                        <Button writes size="sm" onClick={() => submitOffer(p)}>
                           Offer
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setOffer(null)}>
@@ -602,7 +652,7 @@ export default function FreeAgencyPage() {
                         </Button>
                       </div>
                     ) : (
-                      <Button size="sm" onClick={() => startOffer(p, asking)}>
+                      <Button writes size="sm" onClick={() => startOffer(p, asking)}>
                         {faPhase && !marketDone ? (mine ? "Revise" : "Bid") : "Sign"}
                       </Button>
                     )}
@@ -641,6 +691,109 @@ export default function FreeAgencyPage() {
           <Pill>Regular market</Pill>
         )}
       </p>
+      {review && (
+        <dialog
+          ref={reviewDialog}
+          onCancel={() => setReview(null)}
+          aria-labelledby="fa-review-title"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h overflow-y-auto space-y-4 text-left whitespace-normal"
+        >
+          <h2 id="fa-review-title" className="font-semibold">
+            Review {review.plan.bidding ? "bid" : "signing"} · {review.name}
+          </h2>
+          {reviewPlayer && (
+            <ReviewIdentity
+              state={state}
+              player={reviewPlayer}
+              extra={`asking ${formatMoney(askingPrice(state, reviewPlayer))}/yr`}
+            />
+          )}
+          {reviewNamesake && (
+            <p role="note" className="text-sm text-[var(--color-warning)]" data-namesake-note>{reviewNamesake}</p>
+          )}
+          {reviewOverbid && (
+            <div
+              role="alert"
+              data-overbid-warning
+              className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-bg)] p-3 space-y-2"
+            >
+              <p className="text-sm font-semibold text-[var(--color-warning)]">
+                Far above his asking price
+              </p>
+              <p className="text-sm text-[var(--color-text)]">{reviewOverbid.message}</p>
+              <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={overbidOk}
+                  onChange={(e) => setOverbidOk(e.target.checked)}
+                />
+                <span className="tnum">{reviewOverbid.confirmLabel}</span>
+              </label>
+            </div>
+          )}
+          <p className="text-sm text-[var(--color-muted)]">
+            {review.plan.bidding
+              ? "A bid is not a signed contract. Rival clubs can answer it when the market advances; the deal below is what you sign if it holds."
+              : "This signs him as soon as you confirm."}
+          </p>
+          {review.plan.ok ? (
+            <>
+              <p className="text-sm">{pendingMessage(review.plan.message)}</p>
+              {review.plan.bidding && (
+                <p className="text-sm text-[var(--color-muted)]" data-fa-pull-note>
+                  {bidPullNote(state, review.playerId, review.years, review.apy)}
+                </p>
+              )}
+              {review.plan.bidding && review.plan.reserved > 0 && (
+                <p className="text-sm">Your other outstanding bids hold {formatMoney(review.plan.reserved)} of room.</p>
+              )}
+              <ContractFinancials
+                state={state}
+                before={null}
+                after={review.plan.contract}
+                roomBefore={review.plan.roomBefore}
+                roomAfter={review.plan.roomAfter}
+                roomLabel={review.plan.bidding ? "Cap room if every bid holds" : "Cap room"}
+              />
+              {review.plan.rookieWarning && (
+                <p role="status" className="text-sm text-[var(--color-warn)]" data-rookie-bill-warning>
+                  {review.plan.rookieWarning}
+                </p>
+              )}
+              {reviewRosterFill && (
+                <p role="status" className="text-sm text-[var(--color-warning)]" data-roster-fill-warning>
+                  {reviewRosterFill}
+                </p>
+              )}
+            </>
+          ) : (
+            <p role="status" className="text-sm text-[var(--color-bad)]">{review.plan.message}</p>
+          )}
+          {review.rev !== rev && (
+            <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
+          )}
+          <div className="dialog-footer flex justify-end gap-2">
+            <Button onClick={closeReview}>Cancel</Button>
+            <Button writes
+              variant="primary"
+              disabled={review.rev !== rev || busy || !review.plan.ok || (!!reviewOverbid && !overbidOk)}
+              title={reviewOverbid && !overbidOk ? "Tick the box above to confirm this amount" : undefined}
+              onClick={confirmReview}
+            >
+              {review.plan.bidding ? "Confirm bid" : "Confirm signing"}
+            </Button>
+          </div>
+        </dialog>
+      )}
     </div>
+  );
+}
+
+/** Disambiguator under a name another row in the same table shares. */
+function NameTag({ text }: { text: string }) {
+  return (
+    <span data-name-disambiguator className="block text-[11px] font-normal text-[var(--color-faint)] tnum whitespace-nowrap">
+      {text}
+    </span>
   );
 }

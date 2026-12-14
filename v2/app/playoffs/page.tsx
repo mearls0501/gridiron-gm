@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
+import { PostseasonStatus } from "@/components/PostseasonStatus";
+import { CONFERENCES, conferenceName } from "@/lib/core/names";
 import { Conference, Game, PlayoffRound } from "@/lib/core/types";
 import {
   bracketRounds, roundLabel, seedsFor, survivors,
@@ -63,7 +65,7 @@ export default function PlayoffsPage() {
   const seedByTeam = new Map<number, number>();
   for (const s of ps.seeds) seedByTeam.set(s.teamId, s.seed);
 
-  const alive = new Set<number>([...survivors(state, "AFC"), ...survivors(state, "NFC")]);
+  const alive = new Set<number>(CONFERENCES.flatMap((c) => survivors(state, c)));
   const rounds = bracketRounds(state);
   const champion = ps.complete && ps.championId !== null ? state.teams[ps.championId] : null;
   const userTeam = state.teams[userTeamId];
@@ -92,7 +94,7 @@ export default function PlayoffsPage() {
               "truncate text-sm",
               won && "font-semibold",
               !g.played && "text-[var(--color-muted)]",
-              mine && "text-[var(--color-accent)]"
+              mine && "text-[var(--color-info)]"
             )}
           >
             {t.city} {t.name}
@@ -122,7 +124,7 @@ export default function PlayoffsPage() {
               ? "Neutral site"
               : `${state!.teams[g.homeId].abbr} hosts`}
           </span>
-          <span className="text-[11px] text-[var(--color-accent)]">
+          <span className="text-[11px] text-[var(--color-info)]">
             {g.played ? "Box score →" : isUser ? "Call plays →" : "Not played"}
           </span>
         </div>
@@ -149,10 +151,10 @@ export default function PlayoffsPage() {
   function SeedTable({ conf }: { conf: Conference }) {
     const seeds = seedsFor(state!, conf);
     if (seeds.length === 0) {
-      return <Empty title={`No ${conf} seeds recorded.`} />;
+      return <Empty title={`No ${conferenceName(conf)} seeds recorded.`} />;
     }
     return (
-      <Table head={["Seed", L("Team"), "Record", "PF", "PA", "Status"]}>
+      <Table head={["Seed", L("Team"), "Record", "PF", "PA", "Status"]} cols={["key", "key", "key", "sm", "sm", "key"]}>
         {seeds.map((s) => {
           const t = state!.teams[s.teamId];
           const r = records.get(s.teamId);
@@ -164,7 +166,7 @@ export default function PlayoffsPage() {
                 <span className="flex items-center gap-2 min-w-0">
                   <TeamMark team={t} size={20} />
                   <span className={cx("truncate", s.teamId === userTeamId && "font-semibold")}>
-                    {t.city} {t.name}
+                    <span className="max-sm:hidden">{t.city} </span>{t.name}
                   </span>
                   {s.seed === 1 && <Pill tone="accent">Bye</Pill>}
                 </span>
@@ -201,17 +203,19 @@ export default function PlayoffsPage() {
             {ps.complete ? "Complete" : `${roundLabel(ps.round)} up next`}
           </p>
         </div>
-        <Link href="/schedule" className="text-xs text-[var(--color-accent)] hover:underline">
+        <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
           Full schedule
         </Link>
       </div>
+
+      <PostseasonStatus state={state} />
 
       {champion && (
         <Card>
           <div className="flex flex-wrap items-center gap-4">
             <TeamMark team={champion} size={56} />
             <div className="min-w-0">
-              <div className="text-[11px] uppercase tracking-wider text-[var(--color-accent)]">
+              <div className="text-[11px] uppercase tracking-wider text-[var(--color-info)]">
                 {state.season} Champions
               </div>
               <div className="text-xl font-semibold truncate">
@@ -257,12 +261,11 @@ export default function PlayoffsPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="AFC Seeds" subtitle="Seeded when the regular season closed" padded={false}>
-          <SeedTable conf="AFC" />
-        </Card>
-        <Card title="NFC Seeds" subtitle="Seeded when the regular season closed" padded={false}>
-          <SeedTable conf="NFC" />
-        </Card>
+        {CONFERENCES.map((conf) => (
+          <Card key={conf} title={`${conferenceName(conf)} Seeds`} subtitle="Seeded when the regular season closed" padded={false}>
+            <SeedTable conf={conf} />
+          </Card>
+        ))}
       </div>
 
       <div className="space-y-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { teamOutlook } from "@/lib/core/frontOffice";
 import { playerName } from "@/lib/core/ratings";
@@ -15,23 +15,28 @@ import {
   rejectOffer,
   tradeWindowOpen,
 } from "@/lib/core/trades";
-import { capHit, formatMoney, teamRoster } from "@/lib/core/select";
+import { capHit, teamRoster } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import {
   PickOwnership,
   Player,
+  POSITIONS,
   TRADE_DEADLINE_WEEK,
   TradeAsset,
   TradeOffer,
 } from "@/lib/core/types";
 import { rosterCapView } from "@/lib/view/rosterCap";
 import { draftYearLabel } from "@/lib/view/draftYear";
+import { tradeOfferWhen } from "@/lib/view/leagueYear";
 import {
   pickSlotFromLabel,
   tradeBoardAssetLabel,
   tradeBoardOvr,
   tradeBoardOvrSort,
 } from "@/lib/view/tradeBoard";
-import { OVERPAYING_LINE, readOfMargin } from "@/lib/view/tradeRead";
+import { overpayingLine, readOfMargin } from "@/lib/view/tradeRead";
+import { offerReason } from "@/lib/view/offerReason";
+import { Term } from "@/components/Term";
 import { buildOfferReview, OfferReview, ReviewLine } from "@/lib/view/tradeReview";
 import {
   CLOSED_WINDOW_ACTIONS,
@@ -51,6 +56,7 @@ import {
   Row,
   Stat,
   Table,
+  Tabs,
   TeamMark,
 } from "@/components/ui";
 
@@ -93,6 +99,19 @@ export default function TradesPage() {
   const [reviewId, setReviewId] = useState<number | null>(null);
   /** The proposal under review; any edit to the deal makes it stale and closes the panel. */
   const [proposalReviewKey, setProposalReviewKey] = useState<string | null>(null);
+
+  // `?player=` (Explore trade on the hub): start a deal with that player on
+  // your side and bring the builder into view.
+  const [deepLinked, setDeepLinked] = useState(false);
+  useEffect(() => {
+    if (deepLinked || !state) return;
+    setDeepLinked(true);
+    const id = Number(new URLSearchParams(window.location.search).get("player"));
+    const p = id ? state.players.find((x) => x.id === id) : undefined;
+    if (!p || p.teamId !== state.userTeamId) return;
+    setGive([{ kind: "player", playerId: p.id }]);
+    requestAnimationFrame(() => document.getElementById("propose-trade")?.scrollIntoView({ block: "start" }));
+  }, [state, deepLinked]);
 
   const partnerId = useMemo(() => {
     if (!state) return null;
@@ -300,12 +319,11 @@ export default function TradesPage() {
                         {from.city} {from.name}
                       </div>
                       <div className="text-xs text-[var(--color-muted)] tnum">
-                        {offer.season}
-                        {offer.week > 0 ? ` · Week ${offer.week}` : ""}
+                        {tradeOfferWhen(offer.season, offer.week)}
                       </div>
                     </div>
                     <div className="ml-auto flex items-center gap-2 shrink-0">
-                      <Button
+                      <Button writes
                         size="sm"
                         variant={acceptBtn.variant}
                         onClick={() => openReview(offer)}
@@ -319,7 +337,7 @@ export default function TradesPage() {
                       >
                         Accept
                       </Button>
-                      <Button
+                      <Button writes
                         size="sm"
                         variant={rejectBtn.variant}
                         onClick={() => reject(offer)}
@@ -343,9 +361,9 @@ export default function TradesPage() {
                     />
                   </div>
 
-                  {offer.rationale && (
+                  {offerReason(state, offer) && (
                     <p className="text-xs text-[var(--color-muted)] mt-3 italic">
-                      &ldquo;{offer.rationale}&rdquo; — {from.abbr} front office
+                      &ldquo;{offerReason(state, offer)}&rdquo; — {from.abbr} front office
                     </p>
                   )}
 
@@ -372,6 +390,7 @@ export default function TradesPage() {
       </Card>
 
       {/* ---- Propose --------------------------------------------------------- */}
+      <div id="propose-trade" className="scroll-mt-4 min-w-0">
       <Card
         title="Propose a trade"
         subtitle={other ? `Talking to ${other.city} ${other.name}` : undefined}
@@ -443,7 +462,7 @@ export default function TradesPage() {
                     </span>
                   )}
                   {read?.overpaying && (
-                    <span className="text-[var(--color-warn)]">{OVERPAYING_LINE}</span>
+                    <span className="text-[var(--color-warn)]">{overpayingLine(give.length)}</span>
                   )}
                 </span>
               )}
@@ -461,7 +480,7 @@ export default function TradesPage() {
                   Clear
                 </Button>
               )}
-              <Button
+              <Button writes
                 size="sm"
                 variant={proposeBtn.variant}
                 onClick={() => setProposalReviewKey(proposalKey)}
@@ -497,6 +516,7 @@ export default function TradesPage() {
           )}
         </div>
       </Card>
+      </div>
 
       {/* ---- The two sides --------------------------------------------------- */}
       <div className="grid lg:grid-cols-2 gap-4">
@@ -617,7 +637,7 @@ function ReviewPanel({
           </span>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">Dead money</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]"><Term k="deadMoney">Dead money</Term></div>
           {formatMoney(cap.deadAdded)}
         </div>
         <div>
@@ -645,7 +665,7 @@ function ReviewPanel({
         <Button size="sm" variant="ghost" onClick={onBack}>
           Back
         </Button>
-        <Button
+        <Button writes
           size="sm"
           variant={canConfirm ? "primary" : "default"}
           onClick={onConfirm}
@@ -723,10 +743,19 @@ function SidePanel({
     [state, rev, teamId]
   );
 
+  const [view, setView] = useState<"players" | "picks">("players");
+  const [pos, setPos] = useState<string>("ALL");
+  const [query, setQuery] = useState("");
+
   if (!state) return null;
   const team = state.teams[teamId];
   const keys = new Set(selected.map(assetKey));
   const chosen = selected.length;
+  const positions = POSITIONS.filter((x) => roster.some((p) => p.pos === x));
+  const q = query.trim().toLowerCase();
+  const shown = roster.filter(
+    (p) => (pos === "ALL" || p.pos === pos) && (!q || playerName(p).toLowerCase().includes(q))
+  );
 
   return (
     <Card
@@ -739,9 +768,48 @@ function SidePanel({
       subtitle={`${roster.length} players · ${picks.length} picks${chosen > 0 ? ` · ${chosen} selected` : ""}`}
       padded={false}
     >
-      <div className="max-h-[420px] overflow-y-auto">
-        <Table head={["Player", "Pos", "Age", teamId === state.userTeamId ? "OVR" : "Scouted", "Cap Hit"]}>
-          {roster.map((p) => {
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-[var(--color-line-soft)]">
+        <Tabs
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "players", label: `Players · ${roster.length}` },
+            { value: "picks", label: `Picks · ${picks.length}` },
+          ]}
+        />
+        {view === "players" && (
+          <>
+            <select
+              aria-label={`${team.abbr} position`}
+              value={pos}
+              onChange={(e) => setPos(e.target.value)}
+              className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1.5 text-sm outline-none focus:border-[var(--color-accent)] cursor-pointer"
+            >
+              <option value="ALL">All positions</option>
+              {positions.map((x) => (
+                <option key={x} value={x}>{x}</option>
+              ))}
+            </select>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search players…"
+              aria-label={`Search ${team.abbr} players`}
+              className="flex-1 min-w-[8rem] bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)]"
+            />
+          </>
+        )}
+      </div>
+      {/* Phone: the page scrolls, not a box inside it. Wider screens get a tall box. */}
+      <div className="sm:max-h-[min(70vh,720px)] sm:overflow-y-auto" tabIndex={0}>
+        {view === "players" && (shown.length === 0 ? (
+          <Empty title="No players match" hint="Try another position or clear the search." />
+        ) : (
+        <Table
+          head={["Player", "Pos", "Age", teamId === state.userTeamId ? "OVR" : "Scouted", "Cap Hit"]}
+          cols={["key", "key", "sm", "key", "key"]}
+        >
+          {shown.map((p) => {
             const a: TradeAsset = { kind: "player", playerId: p.id };
             const on = keys.has(assetKey(a));
             return (
@@ -773,12 +841,9 @@ function SidePanel({
             );
           })}
         </Table>
+        ))}
 
-        <div className="px-4 py-2 border-y border-[var(--color-line-soft)] text-[11px] uppercase tracking-wider text-[var(--color-faint)] bg-[var(--color-surface-2)]">
-          Draft picks
-        </div>
-
-        {picks.length === 0 ? (
+        {view === "picks" && (picks.length === 0 ? (
           <Empty title="No picks owned" hint="Every selection has been traded away." />
         ) : (
           <Table head={["Pick", "Round", "Slot from"]}>
@@ -823,7 +888,7 @@ function SidePanel({
               );
             })}
           </Table>
-        )}
+        ))}
       </div>
     </Card>
   );

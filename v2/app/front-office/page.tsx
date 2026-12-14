@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useGame } from "@/lib/store/game";
+import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
 import { teamRoster } from "@/lib/core/select";
 import {
@@ -23,6 +23,7 @@ import {
 import { PRIVATE_VISIT_CAP } from "@/lib/core/scouting";
 import { Player, StaffBudget } from "@/lib/core/types";
 import { UNCOMMITTED_BUDGET_WARNING } from "@/lib/view/budgetLeave";
+import { Term } from "@/components/Term";
 import {
   Button, Card, Cell, cx, Empty, OvrBadge, Pill, PosBadge, Row, Stat, Table,
 } from "@/components/ui";
@@ -107,8 +108,10 @@ function fitWord(fit: number): { label: string; tone: "good" | "bad" | "warn" | 
 }
 
 export default function FrontOfficePage() {
+  const canWrite = useCanWrite();
   const state = useGame((s) => s.state);
   const apply = useGame((s) => s.apply);
+  const busy = useGame((s) => s.busy || s.simming);
   const [draft, setDraft] = useState<StaffBudget | null>(null);
 
   const team = state ? state.teams[state.userTeamId] : null;
@@ -191,11 +194,11 @@ export default function FrontOfficePage() {
 
   const commit = () => {
     const final = normaliseBudget(budget);
-    apply((s) => {
+    const accepted = apply((s) => {
       s.teams[s.userTeamId].staff = final;
       return "Staff budget set";
     });
-    setDraft(null);
+    if (accepted) setDraft(null);
   };
 
   const toggleFocus = (p: Player) => {
@@ -244,19 +247,20 @@ export default function FrontOfficePage() {
     <div className="space-y-4">
       <h1 className="sr-only">Front Office</h1>
       <Card
-        title="Staff Budget"
+        title={<Term k="staffBudget">Staff Budget</Term>}
         subtitle={`${STAFF_POINTS} points a season. Every club gets the same hundred — what separates you from them is where they go.`}
         actions={
           dirty ? (
             <>
               <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>Discard</Button>
-              <Button size="sm" onClick={commit}>Commit budget</Button>
+              <Button writes size="sm" disabled={busy} onClick={commit}>Commit budget</Button>
             </>
           ) : (
             <Pill>Committed</Pill>
           )
         }
       >
+        {busy && <p role="status" className="mb-3 text-xs text-[var(--color-muted)]">Simulation in progress. Budget edits stay on this page; commit them when it finishes.</p>}
         <div className="space-y-5">
           {STAFF_BUCKETS.map((bucket) => {
             const points = budget[bucket];
@@ -300,7 +304,7 @@ export default function FrontOfficePage() {
           <Stat
             label="Private visits"
             value={PRIVATE_VISIT_CAP}
-            sub="NFL cap each season"
+            sub="League limit each season"
           />
           <Stat
             label="Injury risk"
@@ -333,14 +337,15 @@ export default function FrontOfficePage() {
               the part of that his career was on track to never reach — and it is the part your coaches can buy
               back. Nothing can take a player past his potential.
             </p>
-            <Table head={["", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}>
+            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}>
               {projects.slice(0, 18).map(({ p, room, locked }) => {
                 const on = focus.includes(p.id);
                 return (
                   <Row key={p.id} highlight={on}>
                     <Cell align="left">
-                      <Button
+                      <Button writes
                         size="sm"
+                        disabled={busy}
                         variant={on ? "default" : "ghost"}
                         onClick={() => toggleFocus(p)}
                         title={on ? "Stop building around him" : "Build around him"}
@@ -383,6 +388,8 @@ export default function FrontOfficePage() {
                   return (
                     <button
                       key={s.id}
+                      disabled={busy || !canWrite}
+                      title={canWrite ? undefined : READ_ONLY_HINT}
                       onClick={() => pickScheme(s)}
                       className={cx(
                         "w-full text-left px-3 py-2.5 rounded-lg border transition-colors",

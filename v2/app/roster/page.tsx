@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
+import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { preseasonFor } from "@/lib/core/preseason";
 import { campLineText } from "@/lib/view/preseasonView";
 import { useGame } from "@/lib/store/game";
@@ -8,35 +10,33 @@ import {
   capHit,
   capSavingsFromCut,
   deadMoney,
-  formatMoney,
-  rosterCount,
   rosterIssues,
   teamRoster,
 } from "@/lib/core/select";
-import { cutPlayer, cutRefusal, fillUserMinimum } from "@/lib/core/offseason/contracts";
+import { formatMoney } from "@/lib/view/format";
+import { cutPlayer, cutRefusal } from "@/lib/core/offseason/contracts";
 import {
-  submitWaiverClaim, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
+  resolvePreseasonClaims, submitWaiverClaim, userHasClaim, waiveToPracticeSquad, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
 } from "@/lib/core/waivers";
 import {
   visibleWaiverRows, waiverDesk, waiverDeskHiddenCopy,
 } from "@/lib/view/waiverDesk";
-import { refreshTeamDepthChart } from "@/lib/core/generate";
-import { Rng } from "@/lib/core/rng";
+import { refreshUserDepthChart } from "@/lib/core/generate";
 import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
 import {
   GameState,
   POSITION_GROUP,
   POSITIONS,
   Player,
-  rosterLimit,
 } from "@/lib/core/types";
 import { isActiveRoster } from "@/lib/core/select";
 import {
-  activateFromIr, canActivateFromIr, canDesignateIr, canElevateFromPs, canPlaceOnPs,
+  activateFromIr, canDesignateIr, irActivationBlock, canElevateFromPs, canPlaceOnPs, practiceSquadEligible,
   designateIr, elevateFromPs,
 } from "@/lib/core/rosterStatus";
 import { rosterCapView } from "@/lib/view/rosterCap";
 import { screenCap, screenCapHit } from "@/lib/view/resignStep";
+import { Term } from "@/components/Term";
 import {
   Bar,
   Button,
@@ -53,6 +53,8 @@ import {
   Table,
   Tabs,
 } from "@/components/ui";
+import { ROSTER_LIMIT } from "@/lib/core/types";
+import { capSpaceTone } from "@/lib/view/tone";
 
 /**
  * The user's 53-man roster.
@@ -102,6 +104,7 @@ export default function RosterPage() {
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [wireQuery, setWireQuery] = useState("");
   const [showEntireWire, setShowEntireWire] = useState(false);
+  const [claimOutcomes, setClaimOutcomes] = useState<string[]>([]);
 
   const roster = useMemo<Player[]>(
     () => (state ? teamRoster(state, state.userTeamId) : []),
@@ -111,6 +114,10 @@ export default function RosterPage() {
   const active = useMemo(() => roster.filter(isActiveRoster), [roster]);
   const irList = useMemo(() => roster.filter((p) => p.status === "ir"), [roster]);
   const psList = useMemo(() => roster.filter((p) => p.status === "ps"), [roster]);
+  const healedIr = irList.filter((p) => p.injuryWeeks === 0).length;
+  const spareSpecialists = (["K", "P"] as const)
+    .map((pos) => ({ pos, n: active.filter((p) => p.pos === pos).length }))
+    .filter(({ n }) => n > 1);
   const wire = useMemo(() => (state ? waiverWire(state) : []), [state, rev]);
   const desk = useMemo(() => (state ? waiverDesk(state) : null), [state, rev]);
   const wireRows = useMemo(
@@ -158,8 +165,8 @@ export default function RosterPage() {
       const res = cutPlayer(s, p.id);
       if (!res.ok) return res.reason ?? "That player could not be released.";
       const t = s.teams[s.userTeamId];
-      refreshTeamDepthChart(s, t);
-      return `Waived ${name} — other clubs may claim him before this club can stash him`;
+      refreshUserDepthChart(s, t);
+      return `Waived ${name} — if no club claims him he becomes a free agent`;
     });
     setConfirmId(null);
   }
@@ -169,31 +176,9 @@ export default function RosterPage() {
       const res = fn(s);
       if (!res.ok) return res.reason ?? "That move could not be completed.";
       const t = s.teams[s.userTeamId];
-      refreshTeamDepthChart(s, t);
+      refreshUserDepthChart(s, t);
       return ok;
     });
-  }
-
-  function autoFill() {
-    apply((s) => {
-      const before = rosterCount(s, s.userTeamId);
-      const rng = new Rng(s.rngState);
-      const filled = fillUserMinimum(s, s.userTeamId, rng);
-      s.rngState = rng.state;
-      const t = s.teams[s.userTeamId];
-      refreshTeamDepthChart(s, t);
-      const after = rosterCount(s, s.userTeamId);
-      const limit = rosterLimit(s.phase);
-      if (filled.signed === 0) {
-        return after >= limit
-          ? `Roster already at ${after}/${limit}`
-          : `No minimum deal fits. Roster stays ${after}/${limit}`;
-      }
-      const money = (filled.spent / 1e6).toFixed(1);
-      const deals = filled.signed === 1 ? "deal" : "deals";
-      return `Signed ${filled.signed} minimum ${deals} ($${money}M). Roster ${before} → ${after}/${limit}`;
-    });
-    setConfirmId(null);
   }
 
   // Camp's preseason lines, shown beside the cut controls (information only).
@@ -227,7 +212,7 @@ export default function RosterPage() {
           label="Cap Space"
           value={formatMoney(cap.space)}
           sub={`of ${formatMoney(cap.cap)}`}
-          tone={cap.space < 0 ? "bad" : "good"}
+          tone={capSpaceTone(cap.space)}
         />
         <Stat label="Committed" value={formatMoney(cap.committed)} sub={`${cap.players} under contract`} />
         <Stat
@@ -238,9 +223,41 @@ export default function RosterPage() {
         />
       </div>
 
+      {claimOutcomes.length > 0 && (
+        <Card
+          title="Waiver claim results"
+          actions={<Button size="sm" variant="ghost" onClick={() => setClaimOutcomes([])}>Dismiss</Button>}
+        >
+          <ul className="text-sm space-y-1.5">
+            {claimOutcomes.map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
+          <p className="text-xs text-[var(--color-muted)] mt-2">
+            Open slots can be filled from free agency or Auto-fill. New arrivals join the bottom of the depth chart.
+          </p>
+        </Card>
+      )}
+
+      {(healedIr > 0 || spareSpecialists.length > 0) && (
+        <Card title="Roster decisions">
+          <ul className="text-sm space-y-1.5">
+            {healedIr > 0 && (
+              <li>
+                {healedIr} healthy player{healedIr === 1 ? "" : "s"} on IR. Check each return below before you fill open slots.
+              </li>
+            )}
+            {spareSpecialists.map(({ pos, n }) => (
+              <li key={pos}>{n} active {pos}s. Decide whether the extra one is worth a roster spot.</li>
+            ))}
+            <li>
+              <Link href="/depth-chart" className="underline">Review the depth chart</Link> and promote new arrivals.
+            </li>
+          </ul>
+        </Card>
+      )}
+
       {wire.length > 0 && desk && (
         <Card
-          title="Waivers"
+          title={<Term k="waivers">Waivers</Term>}
           subtitle={
             desk.rosterFull
               ? `${wire.length} on the wire · ${desk.toClaim} fits`
@@ -249,6 +266,21 @@ export default function RosterPage() {
           padded={false}
         >
           <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
+            {state.phase === "preseason" && wire.some(({ entry }) => userHasClaim(entry, state.userTeamId)) && (
+              <Button writes
+                size="sm"
+                title="Settle the waiver window now. The calendar does not move and nothing else is signed."
+                onClick={() => apply((s) => {
+                  const result = resolvePreseasonClaims(s);
+                  setClaimOutcomes(result.outcomes);
+                  if (!result.ok) return result.reason;
+                  refreshUserDepthChart(s, s.teams[s.userTeamId]);
+                  return "Preseason claims resolved. Review your roster before you start the season.";
+                })}
+              >
+                Resolve preseason claims
+              </Button>
+            )}
             <input
               value={wireQuery}
               onChange={(e) => setWireQuery(e.target.value)}
@@ -260,14 +292,14 @@ export default function RosterPage() {
               <>
                 <Button
                   size="sm"
-                  variant={showEntireWire ? "ghost" : "primary"}
+                  variant="ghost" pressed={!showEntireWire}
                   onClick={() => setShowEntireWire(false)}
                 >
                   Fits ({desk.featured.length})
                 </Button>
                 <Button
                   size="sm"
-                  variant={showEntireWire ? "primary" : "ghost"}
+                  variant="ghost" pressed={showEntireWire}
                   onClick={() => setShowEntireWire(true)}
                 >
                   Entire wire ({wire.length})
@@ -290,7 +322,7 @@ export default function RosterPage() {
               hint={wireQuery.trim() ? "Try a name or a position." : waiverDeskHiddenCopy(desk) ?? undefined}
             />
           ) : (
-            <Table head={["Player", "Pos", "OVR", "Cap Hit", "From", ""]}>
+            <Table head={["Player", "Pos", "OVR", "Cap Hit", "From", ""]} cols={["key", "sm", "key", "key", "sm", "key"]} sticky="last">
               {wireRows.map((row) => {
                 const p = row.player;
                 const from = state.teams[row.entry.originalTeamId];
@@ -311,10 +343,10 @@ export default function RosterPage() {
                     <Cell>
                       {row.own ? (
                         <span className="text-xs text-[var(--color-muted)]">
-                          Your waive — if unclaimed, this club may stash him on the PS
+                          {row.entry.stash ? "Your waive — if unclaimed, he joins your PS" : "Your waive — if unclaimed, he becomes a free agent"}
                         </span>
                       ) : row.submitted ? (
-                        <Button
+                        <Button writes
                           size="sm"
                           variant="ghost"
                           onClick={() => move((s) => withdrawWaiverClaim(s, p.id), `Withdrew claim on ${playerName(p)}`)}
@@ -326,9 +358,8 @@ export default function RosterPage() {
                           Release someone to claim
                         </span>
                       ) : (
-                        <Button
+                        <Button writes
                           size="sm"
-                          variant="primary"
                           onClick={() => move((s) => submitWaiverClaim(s, p.id), `Claim submitted on ${playerName(p)}`)}
                         >
                           Claim
@@ -345,13 +376,16 @@ export default function RosterPage() {
 
       {clip.cutdown && (
         <Card
-          title="Cutdown"
+          title={<Term k="cutdown">Cutdown</Term>}
           subtitle={`${clip.label} camp roster — cut ${clip.overSeason} to reach the 53-man season roster`}
         >
           <p className="text-sm text-[var(--color-muted)]">
             Training camp may hold up to {clip.cap}. Release or Place on PS below — both
-            go to waivers first. If nobody claims him, this club may stash him on its
-            16-man practice squad. Start the Season still locks the active 53.
+            go to waivers first. If nobody claims him, Place on PS keeps him on your
+            16-man practice squad on a practice-squad deal ($225K a season; any guarantee
+            left on his old contract is dead money). Place on PS is offered for players
+            with 2 or fewer accrued seasons, plus up to 6 veterans ($302K). A released player becomes
+            a free agent. Start the Season still locks the active 53.
             Hub Auto-fix is not required.
           </p>
         </Card>
@@ -381,9 +415,12 @@ export default function RosterPage() {
         title={`${team.city} ${team.name} Active Roster`}
         subtitle={`${rows.length} of ${active.length} active shown · ${clip.label}`}
         actions={
-          <Button variant="primary" size="sm" onClick={autoFill} title="Sign 1-year league-minimum deals at positions you're short, up to the roster limit. Does not cut anyone.">
-            Auto-fill roster
-          </Button>
+          <RosterRepairButton
+            mode="fill"
+            label="Auto-fill roster"
+            variant={active.length < ROSTER_LIMIT ? "primary" : "default"}
+            title="Review 1-year league-minimum deals at positions you're short, up to the roster limit. Does not cut anyone."
+          />
         }
         padded={false}
       >
@@ -418,7 +455,7 @@ export default function RosterPage() {
           <Empty
             title="No players on the roster"
             hint={`Every player has been released or the franchise has not been stocked yet. Auto-fill signs 1-year minimum deals at positions you're short, up to the ${clip.cap}-man limit.`}
-            action={<Button variant="primary" onClick={autoFill}>Auto-fill roster</Button>}
+            action={<RosterRepairButton mode="fill" label="Auto-fill roster" variant="primary" size="md" />}
           />
         ) : rows.length === 0 ? (
           <Empty
@@ -436,7 +473,12 @@ export default function RosterPage() {
             }
           />
         ) : (
-          <Table head={head} pack>
+          <Table
+            head={head}
+            pack
+            sticky="last"
+            cols={["key", "sm", "sm", "sm", "key", "lg", "key", "lg", ...(showCamp ? ["lg" as const] : []), "sm", "key"]}
+          >
             {rows.map((p) => {
               const dead = deadMoney(p.contract);
               const savings = capSavingsFromCut(p.contract);
@@ -499,7 +541,7 @@ export default function RosterPage() {
                             {cutRefusal(state, p)}
                           </span>
                         ) : (
-                          <Button size="sm" variant="danger" onClick={() => release(p)}>
+                          <Button writes size="sm" variant="danger" onClick={() => release(p)}>
                             Confirm
                           </Button>
                         )}
@@ -508,9 +550,9 @@ export default function RosterPage() {
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1 whitespace-nowrap max-sm:flex-col max-sm:items-end max-sm:gap-0.5">
                         {canDesignateIr(p) && (
-                          <Button
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() => move((s) => designateIr(s, p.id), `Designated ${playerName(p)} to IR`)}
@@ -518,22 +560,22 @@ export default function RosterPage() {
                             Designate IR
                           </Button>
                         )}
-                        {canPlaceOnPs(state, p) && (
-                          <Button
+                        {canPlaceOnPs(state, p) && practiceSquadEligible(state, p, p.teamId!) && (
+                          <Button writes
                             size="sm"
                             variant="ghost"
                             onClick={() => move((s) => {
                               const live = s.players.find((x) => x.id === p.id);
                               const refused = live ? cutRefusal(s, live) : null;
                               if (refused) return { ok: false, reason: refused };
-                              const res = cutPlayer(s, p.id);
+                              const res = waiveToPracticeSquad(s, p.id);
                               return res.ok ? { ok: true } : { ok: false, reason: res.reason };
-                            }, `Waived ${playerName(p)} — if unclaimed he can land on this club's practice squad`)}
+                            }, `Waived ${playerName(p)} — if unclaimed he joins your practice squad`)}
                           >
                             Place on PS
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>
+                        <Button writes size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>
                           Release
                         </Button>
                       </div>
@@ -547,14 +589,14 @@ export default function RosterPage() {
       </Card>
 
       <Card
-        title="Injured Reserve"
+        title={<Term k="injuredReserve">Injured Reserve</Term>}
         subtitle={`${irList.length} on IR · does not count against ${clip.cap}`}
         padded={false}
       >
         {irList.length === 0 ? (
           <Empty title="No one on injured reserve" hint="Designate a player out at least 4 games to free a 53-man slot." />
         ) : (
-          <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games", ""]}>
+          <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games", ""]} cols={["key", "key", "sm", "key", "sm", "sm", "key"]} sticky="last">
             {irList.map((p) => (
               <Row key={p.id}>
                 <Cell align="left"><PlayerLink p={p} className="font-medium" /></Cell>
@@ -572,15 +614,23 @@ export default function RosterPage() {
                 </Cell>
                 <Cell>{p.irGames ?? 0}</Cell>
                 <Cell>
-                  {canActivateFromIr(state, p) && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => move((s) => activateFromIr(s, p.id), `Activated ${playerName(p)} from IR`)}
-                    >
-                      Activate from IR
-                    </Button>
-                  )}
+                  {(() => {
+                    const block = irActivationBlock(state, p);
+                    return (
+                      <div className="flex flex-col items-end gap-1">
+                        <Button writes
+                          size="sm"
+                          variant="ghost"
+                          disabled={block !== null}
+                          title={block ?? "Return to the active roster"}
+                          onClick={() => move((s) => activateFromIr(s, p.id), `Activated ${playerName(p)} from IR`)}
+                        >
+                          Activate from IR
+                        </Button>
+                        {block && <span className="text-xs text-[var(--color-muted)]">{block}</span>}
+                      </div>
+                    );
+                  })()}
                 </Cell>
               </Row>
             ))}
@@ -589,14 +639,14 @@ export default function RosterPage() {
       </Card>
 
       <Card
-        title="Practice Squad"
+        title={<Term k="practiceSquad">Practice Squad</Term>}
         subtitle={`${psList.length} of 16 · does not count against ${clip.cap}`}
         padded={false}
       >
         {psList.length === 0 ? (
           <Empty title="Practice squad is empty" hint="Place extras here after cutdown, or during the season, instead of only releasing them." />
         ) : (
-          <Table head={["Player", "Pos", "#", "OVR", "Elevations", ""]}>
+          <Table head={["Player", "Pos", "#", "OVR", <Term key="elev" k="elevation">Elevations</Term>, ""]} cols={["key", "key", "sm", "key", "sm", "key"]} sticky="last">
             {psList.map((p) => (
               <Row key={p.id}>
                 <Cell align="left"><PlayerLink p={p} className="font-medium" /></Cell>
@@ -608,7 +658,7 @@ export default function RosterPage() {
                 <Cell>{p.psElevations ?? 0} / 3</Cell>
                 <Cell>
                   {canElevateFromPs(state, p) && (
-                    <Button
+                    <Button writes
                       size="sm"
                       variant="ghost"
                       onClick={() => move((s) => elevateFromPs(s, p.id), `Elevated ${playerName(p)} from the practice squad`)}

@@ -16,7 +16,7 @@
  *
  *   node scripts/e2e.mjs [baseUrl]
  */
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import {
   checkDraftBoard,
   checkFinancesDesk,
@@ -29,14 +29,23 @@ import {
   checkSeasonReviewOnce,
   checkStaffDesk,
   checkUnsignedFaNumber,
+  clearCapBlock,
   tryFaOutbidToast,
   hubPhase,
+  keepJobAtSeasonReview,
   noteTagResignStep,
+  PLAYOFF_ADVANCE_RE,
   pressFaRosterAutoFix,
+  saveClock,
   waitForHubPhaseChange,
+  waitForSaveClockChange,
+  waitForSaveSettled,
 } from "./e2e-desks.mjs";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
+// PW_BROWSER=webkit|firefox runs the same suite in Safari's or Firefox's engine.
+const browserType = { chromium, firefox, webkit }[process.env.PW_BROWSER || "chromium"];
+if (!browserType) throw new Error(`PW_BROWSER must be chromium, firefox or webkit (got ${process.env.PW_BROWSER})`);
 
 const ROUTES = [
   "/", "/roster", "/week", "/depth-chart", "/schedule", "/standings", "/stats",
@@ -53,9 +62,84 @@ function fail(msg) {
   console.log(`  FAIL  ${msg}`);
 }
 
+/**
+ * Playtest 3 m7: a second tab on the same franchise is read-only (#305's
+ * tab lock). Its phase action is the take-over prompt, not a live Play
+ * Week, and every action the read-only guard would refuse is disabled on
+ * the pages that carry them. Take over flips the roles both ways.
+ */
+const READ_ONLY_ROUTES = ["/", "/roster", "/week", "/depth-chart", "/free-agency", "/front-office", "/settings", "/draft", "/trades", "/staff"];
+const WRITE_NAMES = /^(Play Week|Start the Season|Sim ▾|Auto-fix|Auto-fill|Release|Rename|Confirm|Apply)/i;
+
+async function checkReadOnlySecondTab(ctx, first, base, fail) {
+  const second = await ctx.newPage();
+  const errors = [];
+  second.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await second.goto(base + "/", { waitUntil: "networkidle" });
+    await second.waitForSelector("[data-read-only]", { timeout: 8000 }).catch(() => null);
+    const hub = await second.evaluate(() => ({
+      banner: document.querySelector("[data-read-only]")?.textContent ?? "",
+      prompt: !!document.querySelector("[data-read-only-action]"),
+      livePrimary: [...document.querySelectorAll("[data-phase-action] button")]
+        .filter((b) => !b.disabled && !/Take over here/i.test(b.textContent || "")).map((b) => b.textContent.trim()),
+    }));
+    if (!/open in another tab\. Take over here\?/i.test(hub.banner)) fail(`second tab: no take-over banner (${hub.banner.slice(0, 80)})`);
+    else if (!hub.prompt) fail("second tab: the phase action is not the take-over prompt");
+    else if (hub.livePrimary.length) fail(`second tab: live phase action ${hub.livePrimary.join(", ")}`);
+    else console.log("  ok    second tab: read-only banner and take-over prompt instead of the phase action");
+
+    let locked = 0;
+    for (const r of READ_ONLY_ROUTES) {
+      await second.goto(base + r, { waitUntil: "networkidle" });
+      await second.waitForTimeout(250);
+      const read = await second.evaluate((src) => {
+        const names = new RegExp(src, "i");
+        const main = document.querySelector("main");
+        const all = [...(main?.querySelectorAll("button") ?? [])];
+        return {
+          locked: all.filter((b) => b.hasAttribute("data-read-only-locked")).length,
+          liveLocked: all.filter((b) => b.hasAttribute("data-read-only-locked") && !b.disabled).length,
+          liveWrites: all.filter((b) => !b.disabled && names.test((b.textContent || "").trim())).map((b) => b.textContent.trim()),
+          // The store's refusal toast: a write ran in this tab and was turned away.
+          error: /Use “Take over here” to play in this tab/.test(document.body.innerText) ? "refusal toast shown" : "",
+        };
+      }, WRITE_NAMES.source);
+      locked += read.locked;
+      if (read.liveLocked) fail(`second tab ${r}: ${read.liveLocked} action button(s) still enabled`);
+      if (read.liveWrites.length) fail(`second tab ${r}: enabled write button(s) ${read.liveWrites.join(", ")}`);
+      if (read.error) fail(`second tab ${r}: refused a write on its own (${read.error.slice(0, 80)})`);
+    }
+    if (locked === 0) fail("second tab: no action button was marked read-only");
+    else console.log(`  ok    second tab: ${locked} action buttons disabled across ${READ_ONLY_ROUTES.length} pages`);
+
+    // Take over here: the second tab plays, the first goes read-only.
+    await second.goto(base + "/", { waitUntil: "networkidle" });
+    await second.locator("[data-read-only] button").click();
+    await second.waitForSelector("[data-read-only]", { state: "detached", timeout: 8000 }).catch(() => null);
+    await first.waitForSelector("[data-read-only]", { timeout: 8000 }).catch(() => null);
+    const swapped = {
+      secondFree: !(await second.locator("[data-read-only]").count()) && !(await second.locator("[data-read-only-action]").count()),
+      firstLocked: !!(await first.locator("[data-read-only-action]").count()),
+    };
+    if (!swapped.secondFree) fail("second tab: still read-only after Take over here");
+    else if (!swapped.firstLocked) fail("first tab: phase action still live after the second tab took over");
+    else console.log("  ok    Take over here moves the franchise; the old tab shows the prompt");
+
+    // Hand it back so the run continues in the first tab.
+    await second.close();
+    await first.locator("[data-read-only] button").click();
+    await first.waitForSelector("[data-read-only]", { state: "detached", timeout: 8000 }).catch(() => null);
+    if (await first.locator("[data-read-only]").count()) fail("first tab: could not take the franchise back");
+    if (errors.length) fail(`second tab: page error ${errors[0].slice(0, 120)}`);
+  } finally {
+    if (!second.isClosed()) await second.close();
+  }
+}
+
 async function main() {
-  const browser = await chromium.launch({
-    executablePath: process.env.PW_CHROMIUM || undefined,
+  const browser = await browserType.launch({
+    executablePath: browserType === chromium ? process.env.PW_CHROMIUM || undefined : undefined,
   });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
@@ -110,6 +194,10 @@ async function main() {
   const hasHub = await page.getByRole("button", { name: /Start the Season/i }).count();
   if (!hasHub) fail("hub did not appear after creating a franchise");
   else console.log("  ok    franchise created, hub rendered");
+
+  await checkReadOnlySecondTab(ctx, page, BASE, fail);
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
 
   // Sit leftover: /saves New Franchise looked wired (router.push("/new")) but
   // Shell kept the loaded-franchise chrome, so the picker sat below the fold.
@@ -190,13 +278,18 @@ async function main() {
       recordOneLine: !!record && record.getClientRects().length === 1,
       recordNowrap: !!record && getComputedStyle(record).whiteSpace === "nowrap",
       scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
     };
   });
   if (!phone.menuVisible) fail("phone nav @390: Menu button is not visible");
   else if (!phone.barHidden) fail("phone nav @390: the desktop bar is still showing");
   else if (!phone.recordOneLine || !phone.recordNowrap || !phone.recordText) {
     fail(`phone nav @390: record is not one line (${phone.recordText})`);
-  } else if (phone.scrollWidth !== 390) fail(`hub @390 scrollWidth ${phone.scrollWidth}`);
+  } else if (phone.scrollWidth > phone.clientWidth) {
+    // Desktop WebKit keeps 10px for a scrollbar, so the page can be narrower
+    // than 390. What matters is that it does not scroll sideways.
+    fail(`hub @390 scrolls horizontally (scrollWidth ${phone.scrollWidth} > clientWidth ${phone.clientWidth})`);
+  }
   else console.log(`  ok    phone nav collapsed at 390px, record "${phone.recordText}" on one line`);
   await page.getByRole("button", { name: /^Menu$/ }).click();
   await page.waitForTimeout(150);
@@ -205,16 +298,21 @@ async function main() {
     if (!menu || getComputedStyle(menu).display === "none") return ["menu did not open"];
     const found = [...menu.querySelectorAll("a")].map((a) => a.textContent.trim());
     const missing = labels.filter((l) => !found.includes(l)).map((l) => `missing ${l}`);
-    const wide = document.documentElement.scrollWidth !== 390 ? [`scrollWidth ${document.documentElement.scrollWidth}`] : [];
+    const { scrollWidth, clientWidth } = document.documentElement;
+    const wide = scrollWidth > clientWidth ? [`scrolls horizontally (scrollWidth ${scrollWidth} > clientWidth ${clientWidth})`] : [];
     return [...missing, ...wide];
   }, NAV_LABELS);
   if (opened.length) fail(`phone menu @390: ${opened.join(", ")}`);
   else console.log("  ok    phone menu lists every nav label at 390px");
   await page.goto(BASE + "/stats", { waitUntil: "networkidle" });
   await page.waitForTimeout(300);
-  const statsWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-  if (statsWidth !== 390) fail(`/stats @390 scrollWidth ${statsWidth}`);
-  else console.log("  ok    /stats scrollWidth is 390 at 390px");
+  const statsWidth = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  if (statsWidth.scroll > statsWidth.client) {
+    fail(`/stats @390 scrolls horizontally (scrollWidth ${statsWidth.scroll} > clientWidth ${statsWidth.client})`);
+  } else console.log("  ok    /stats does not scroll horizontally at 390px");
   await page.setViewportSize({ width: 1440, height: 900 });
 
   const report = {
@@ -325,10 +423,11 @@ async function main() {
     // only exists on the hub.
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(300);
-    const btn = page.getByRole("button", { name: /Sim .* Round/i });
+    const btn = page.getByRole("button", { name: PLAYOFF_ADVANCE_RE });
     if (!(await btn.count())) break;
+    const clockBefore = await saveClock(page);
     await btn.click();
-    await page.waitForTimeout(1200);
+    await waitForSaveClockChange(page, clockBefore);
     await checkPage(`[playoff round ${i + 1}] /`);
     rounds++;
   }
@@ -367,12 +466,15 @@ async function main() {
   let resignNoted = false;
   let reviewChecked = false;
   let outbidTried = false;
+  // Each advance label once: a repeat means the step was lost on the reload.
+  const advanceLabels = new Set();
   for (let i = 0; i < 15; i++) {
     await page.goto(BASE + "/", { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
     if (!reviewChecked && (await hubPhase(page)) === "Season Review") {
       reviewChecked = true;
       await checkSeasonReviewOnce(page, report);
+      await keepJobAtSeasonReview(page, BASE, report);
     }
     if (!outbidTried && (await hubPhase(page)) === "Free Agency") {
       outbidTried = true;
@@ -380,7 +482,9 @@ async function main() {
       await page.goto(BASE + "/", { waitUntil: "networkidle" });
       await page.waitForTimeout(400);
     }
-    if ((await hubPhase(page)) === "Preseason" && steps > 0) break;
+    // Start the Season is one step: a finished camp lands on Week 1, or on
+    // the Preseason door when something blocks it.
+    if (/^(Preseason|Regular Season)$/.test(await hubPhase(page)) && steps > 0) break;
     if (!draftBoardChecked && await page.getByRole("button", { name: /Finish the Draft/i }).count()) {
       await checkDraftBoard(page, BASE, report);
       draftBoardChecked = true;
@@ -388,6 +492,7 @@ async function main() {
       await page.waitForTimeout(300);
     }
     await pressFaRosterAutoFix(page);
+    await clearCapBlock(page, BASE, report);
     const btn = page
       .getByRole("button", { name: /Continue to|Finish the Draft|Play Preseason Week|Start the Season|Roster Cutdown|Continue$/i })
       .first();
@@ -401,10 +506,48 @@ async function main() {
       resignNoted = true;
       await noteTagResignStep(page, report);
     }
+    if (/Play Preseason Week/i.test(label)) {
+      if (advanceLabels.has(label)) {
+        fail(`"${label}" came back after a reload: the week was not saved`);
+        break;
+      }
+      advanceLabels.add(label);
+    }
     const phaseBefore = await hubPhase(page);
     const yielded = /Finish the Draft|Continue to the Draft/i.test(label);
     await btn.click();
     await page.waitForTimeout(250);
+    // An illegal 53 opens the cutdown plan instead of the confirm (N1).
+    const cutdownApply = page.getByRole("button", { name: /^Apply and start the season$/ });
+    if (await cutdownApply.count()) {
+      const plan = await page.locator("[data-cutdown-review]").innerText();
+      if (!/Nothing below has happened/.test(plan)) fail("cutdown review does not say the moves are pending");
+      else if (!/When the season starts: [-−]?\$[\d.]+[MK]?/.test(plan)) fail("cutdown review does not show the season-start cap room");
+      else report.ok("Start the Season shows the cutdown plan and the season-start room before any move");
+      await cutdownApply.click();
+    } else if (await page.locator("[data-cutdown-blocked]").count()) {
+      // Playtest 3 M1: a plan that cannot start the season says so and
+      // offers to stay in camp. Take that, restructure, and try again.
+      report.ok("Start the Season flags a season-start cap block before Apply");
+      const stay = page.getByRole("button", { name: /^Apply the plan, stay in camp$/ });
+      if (await stay.count()) await stay.click();
+      else await page.locator("[data-cutdown-review]").getByRole("button", { name: /^Cancel$/ }).click();
+      await page.waitForTimeout(400);
+      if (/^(Preseason|Regular Season)$/.test(await hubPhase(page))) fail("a blocked cutdown plan left camp");
+      await page.goto(BASE + "/finances", { waitUntil: "networkidle" });
+      await page.waitForTimeout(400);
+      const rest = page.getByRole("button", { name: /^Restructure$/ });
+      for (let r = 0; r < (await rest.count()); r++) {
+        if (!(await rest.nth(r).isEnabled())) continue;
+        await rest.nth(r).click();
+        const ok = page.getByRole("dialog").getByRole("button", { name: "Confirm restructure", exact: true });
+        await ok.waitFor({ timeout: 5000 });
+        if (await ok.isEnabled()) { await ok.click(); break; }
+        await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+      }
+      await waitForSaveSettled(page);
+      continue;
+    }
     const confirm = page.getByRole("button", { name: /^Confirm$/ });
     if (await confirm.count()) await confirm.click();
     const preseasonWeek = /Play Preseason Week (\d)/i.exec(label)?.[1];
@@ -422,11 +565,17 @@ async function main() {
     } else {
       await page.waitForTimeout(2500);
     }
+    // visitAll() reloads the page: let the step's write commit first.
+    try {
+      await waitForSaveSettled(page);
+    } catch (e) {
+      fail(`offseason step ${i + 1}: ${e.message}`);
+    }
     await checkPage(`[offseason step ${i + 1}] /`);
     steps++;
     await visitAll(`[offseason ${i + 1}]`);
     // The hub's phase label, not page text: camp now shows a Preseason card.
-    if ((await hubPhase(page)) === "Preseason" && i >= 2) break;
+    if (/^(Preseason|Regular Season)$/.test(await hubPhase(page)) && i >= 2) break;
   }
   console.log(`  ok    completed ${steps} offseason steps`);
   if (steps < 4) fail(`only ${steps} offseason steps — expected 4`);
@@ -435,7 +584,7 @@ async function main() {
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const body = await page.evaluate(() => document.body.innerText);
-  if (!/Preseason/i.test(body)) fail("did not roll into the next preseason");
+  if (!/Preseason|Regular Season/i.test(body)) fail("did not roll into the next season");
   else console.log("  ok    rolled into the next season");
   if (!reviewChecked) fail("never landed on Season Review to check awards / champion / waivers");
 

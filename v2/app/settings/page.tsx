@@ -1,13 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useGame } from "@/lib/store/game";
+import { READ_ONLY_HINT, useGame } from "@/lib/store/game";
 import { Button, Card, TeamMark } from "@/components/ui";
-import { PHASE_LABEL } from "@/components/Shell";
-import { exportSave } from "@/lib/store/save";
+import { phaseHeading } from "@/lib/view/leagueYear";
+import { downloadBugReport, exportSave, readBackupSummary, type BackupSummary } from "@/lib/store/save";
+import { persistenceLabel, persistenceState } from "@/lib/store/persist";
+import { describeBackup } from "@/components/backupLabel";
+import { buildLabel } from "@/lib/view/bugReport";
 import { encodeSave } from "@/lib/store/codec";
 import { defaultSettings } from "@/lib/core/types";
+import { BETA_PAGE, BUG_REPORT_URL, PRIVACY_NOTE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
+import { markGuideStep } from "@/lib/view/guideProgress";
 
 /**
  * Franchise settings. Everything here operates on the loaded save — the
@@ -17,10 +23,26 @@ import { defaultSettings } from "@/lib/core/types";
  */
 export default function SettingsPage() {
   const router = useRouter();
-  const { state, apply, remove } = useGame();
+  const { state, apply, remove, persistState, requestPersist, restorePrevious, readOnly } = useGame();
   const [name, setName] = useState(state?.name ?? "");
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [note, setNote] = useState("");
+  const [reporting, setReporting] = useState(false);
+  const [backup, setBackup] = useState<BackupSummary | null | "none" | "loading">(null);
+  const [restoring, setRestoring] = useState(false);
+
+  // Read where storage stands without prompting; asking is the button below.
+  useEffect(() => {
+    if (persistState) return;
+    let dead = false;
+    void persistenceState().then((st) => {
+      if (!dead && !useGame.getState().persistState) useGame.setState({ persistState: st });
+    });
+    return () => {
+      dead = true;
+    };
+  }, [persistState]);
 
   // Measured from the encoded (on-disk) form, which is what IndexedDB stores.
   const sizeMb = useMemo(() => {
@@ -48,7 +70,7 @@ export default function SettingsPage() {
               {team.city} {team.name}
             </div>
             <div className="text-xs text-[var(--color-muted)]">
-              {state.season} {PHASE_LABEL[state.phase]}
+              {phaseHeading(state.season, state.phase)}
             </div>
           </div>
         </div>
@@ -61,7 +83,7 @@ export default function SettingsPage() {
               maxLength={40}
               className="flex-1 bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
             />
-            <Button
+            <Button writes
               variant="primary"
               disabled={!dirty}
               onClick={() =>
@@ -86,10 +108,11 @@ export default function SettingsPage() {
           {(
             [
               ["League seed", String(state.seed)],
-              ["Season", `${state.season} · ${PHASE_LABEL[state.phase]}`],
+              ["Season", phaseHeading(state.season, state.phase, " · ")],
               ["Created", new Date(state.createdAt).toLocaleDateString()],
               ["Last saved", new Date(state.updatedAt).toLocaleString()],
               ["Save size", sizeMb == null ? "—" : `${sizeMb.toFixed(1)} MB on disk`],
+              ["Game version", buildLabel()],
             ] as const
           ).map(([label, value]) => (
             <div key={label} className="flex items-center justify-between px-4 py-2.5">
@@ -109,6 +132,8 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={settings.firingEnabled}
+              disabled={readOnly}
+              title={readOnly ? READ_ONLY_HINT : undefined}
               onChange={(e) => {
                 const on = e.target.checked;
                 apply((s) => {
@@ -124,6 +149,8 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={settings.pauseOnStartingQb !== false}
+              disabled={readOnly}
+              title={readOnly ? READ_ONLY_HINT : undefined}
               onChange={(e) => {
                 const on = e.target.checked;
                 apply((s) => {
@@ -137,6 +164,28 @@ export default function SettingsPage() {
             />
             <span className="text-sm">Stop when your starting quarterback is out 8 or more weeks</span>
           </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.pauseOnStarterHoldout === true}
+              disabled={readOnly}
+              title={readOnly ? READ_ONLY_HINT : undefined}
+              onChange={(e) => {
+                const on = e.target.checked;
+                apply((s) => {
+                  s.settings = { ...(s.settings ?? defaultSettings()), pauseOnStarterHoldout: on };
+                  return on
+                    ? "Sim stops when a starter begins a holdout"
+                    : "Sim runs through new holdouts";
+                });
+              }}
+              className="accent-[var(--color-accent)]"
+            />
+            <span className="text-sm">Stop when one of your starters begins a holdout</span>
+          </label>
+          <p className="text-xs text-[var(--color-muted)]">
+            Off by default. Only a new holdout stops the sim; one already running when you click does not.
+          </p>
           <p className="text-xs text-[var(--color-muted)]">
             Sim on the Hub runs to the stop you pick. A trade call or any other injury does not end it early.
           </p>
@@ -144,16 +193,149 @@ export default function SettingsPage() {
       </Card>
 
       <Card
+        title="Help"
+        subtitle="Plain definitions for the cap, contract, roster and draft terms the game uses."
+      >
+        <Link href="/glossary" className="text-sm text-[var(--color-info)] hover:underline" data-glossary-link>
+          Open the glossary →
+        </Link>
+      </Card>
+
+      <div id="save-data" className="scroll-mt-20">
+      <Card
         title="Save Data"
         subtitle="Saves live in this browser and write automatically after every action. Export a file to keep a backup or move devices."
       >
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => exportSave(state)}>
+          <Button onClick={() => { exportSave(state); markGuideStep(state.id, "backup"); }}>
             Export Save File
           </Button>
           <Button variant="ghost" onClick={() => router.push("/saves")}>
             Manage Saves
           </Button>
+        </div>
+        <div className="mt-4 space-y-1" data-storage-state={persistState ?? "checking"}>
+          <div className="text-xs text-[var(--color-muted)]">Browser storage</div>
+          <div className="text-sm">{persistenceLabel(persistState)}</div>
+          {persistState === "best-effort" && (
+            <div className="pt-1 space-y-1">
+              <Button variant="ghost" onClick={() => void requestPersist()}>
+                Ask the Browser to Keep Saves
+              </Button>
+              <p className="text-xs text-[var(--color-muted)]">
+                Some browsers ask you; others decide on their own (Safari keeps storage for an app added to the home screen).
+                If it says no, keep exporting a save file now and then.
+              </p>
+            </div>
+          )}
+        </div>
+        <div className="mt-4 space-y-2">
+          <div className="text-xs text-[var(--color-muted)]">Previous save</div>
+          <p className="text-xs text-[var(--color-muted)]">
+            Every save keeps the copy it replaced. If something went wrong in your last move, you can go back one save.
+          </p>
+          {backup === null || backup === "loading" ? (
+            <Button
+              variant="ghost"
+              disabled={backup === "loading" || readOnly}
+              onClick={() => {
+                setBackup("loading");
+                readBackupSummary(state.id).then(
+                  (b) => setBackup(b ?? "none"),
+                  () => setBackup("none"),
+                );
+              }}
+            >
+              Restore Previous Save…
+            </Button>
+          ) : backup === "none" ? (
+            <p className="text-sm">There is no earlier save for this franchise yet.</p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm">
+                Go back to the save from {describeBackup(backup)}? The current save becomes the backup, so you can undo this.
+              </p>
+              <div className="flex gap-2">
+                <Button writes
+                  variant="danger"
+                  disabled={restoring}
+                  onClick={() => {
+                    setRestoring(true);
+                    void restorePrevious(state.id)
+                      .then((ok) => {
+                        if (!ok) useGame.getState().setError("There was no previous save to restore.");
+                      })
+                      .finally(() => {
+                        setRestoring(false);
+                        setBackup(null);
+                      });
+                  }}
+                >
+                  {restoring ? "Restoring…" : "Restore It"}
+                </Button>
+                <Button variant="ghost" disabled={restoring} onClick={() => setBackup(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Card>
+      </div>
+
+      <Card
+        title="Report a Problem"
+        subtitle="Downloads one file with this save, the game version, your browser and the last errors the game logged. Nothing is sent anywhere; attach the file to your bug report."
+      >
+        <label className="block">
+          <span className="text-xs text-[var(--color-muted)]">What happened? (optional, goes in the file)</span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            maxLength={4000}
+            className="mt-1 w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+          />
+        </label>
+        <div className="mt-2">
+          <Button
+            disabled={reporting}
+            onClick={() => {
+              setReporting(true);
+              void downloadBugReport(state, note)
+                .catch((e) =>
+                  useGame.getState().setError(e instanceof Error ? e.message : "Could not build the report.")
+                )
+                .finally(() => setReporting(false));
+            }}
+          >
+            {reporting ? "Building…" : "Download Bug Report"}
+          </Button>
+        </div>
+        <p className="mt-3 text-sm">
+          <a
+            href={BUG_REPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-link"
+          >
+            Then open a bug report on GitHub ↗
+          </a>
+        </p>
+        <p className="mt-1 text-xs text-[var(--color-muted)]">
+          Attach the file there. GitHub needs a free account, and reports are public, so leave out anything private.
+        </p>
+      </Card>
+
+      <Card title="Beta">
+        <p className="text-sm">{PRIVACY_NOTE}</p>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <Link href={BETA_PAGE} className="text-link">
+            What&apos;s new and known issues
+          </Link>
+          <Link href={PRIVACY_PAGE} className="text-link">
+            Privacy
+          </Link>
         </div>
       </Card>
 
@@ -163,7 +345,7 @@ export default function SettingsPage() {
       >
         {confirming ? (
           <div className="flex items-center gap-2">
-            <Button
+            <Button writes
               variant="danger"
               disabled={deleting}
               onClick={() => {
@@ -178,7 +360,7 @@ export default function SettingsPage() {
             </Button>
           </div>
         ) : (
-          <Button variant="danger" onClick={() => setConfirming(true)}>
+          <Button writes variant="danger" onClick={() => setConfirming(true)}>
             Delete This Franchise
           </Button>
         )}

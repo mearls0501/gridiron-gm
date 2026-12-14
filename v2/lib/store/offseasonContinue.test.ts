@@ -25,7 +25,7 @@ function clone(s: GameState): GameState {
   return JSON.parse(JSON.stringify(s)) as GameState;
 }
 
-function toFreeAgency(seed: number): GameState {
+function toTagWindow(seed: number): GameState {
   const st = newGame({ seed });
   advance(st);
   let g = 0;
@@ -34,8 +34,7 @@ function toFreeAgency(seed: number): GameState {
   while (st.phase === "playoffs" && g++ < 12) advance(st);
   assert.equal(st.phase, "offseason-recap");
   advanceOffseason(st);
-  advanceOffseason(st);
-  assert.equal(st.phase, "offseason-fa");
+  assert.equal(st.phase, "offseason-tag");
   return st;
 }
 
@@ -54,7 +53,31 @@ async function drain(s: GameState): Promise<{ message: string; steps: number; la
 }
 
 async function main(): Promise<void> {
-  const atFa = toFreeAgency(42);
+  const atTag = toTagWindow(42);
+
+  {
+    // Continue to Free Agency: one stage per paint, same save as one call.
+    const syncTag = clone(atTag);
+    const directTag = clone(atTag);
+    const yieldTag = clone(atTag);
+    const syncMsg = advanceOffseason(syncTag);
+    const directMsg = runOffseasonContinue(directTag);
+    const yielded = await drain(yieldTag);
+
+    assert.equal(syncMsg, "Franchise tag window closed — free agency is open");
+    assert.equal(directMsg, syncMsg);
+    assert.equal(yielded.message, syncMsg);
+    assert.equal(strip(directTag), strip(syncTag));
+    assert.equal(strip(yieldTag), strip(syncTag));
+    assert.equal(yieldTag.phase, "offseason-fa");
+    assert.ok(yielded.steps >= 3, `the tag window should yield between stages, got ${yielded.steps}`);
+    assert.equal(yielded.labels[0], "Simming… Franchise tags");
+    assert.ok(yielded.labels.includes("Simming… Free agency opens"), yielded.labels.join(" | "));
+  }
+
+  const atFa = clone(atTag);
+  advanceOffseason(atFa);
+  assert.equal(atFa.phase, "offseason-fa");
 
   {
     const syncState = clone(atFa);
@@ -102,7 +125,7 @@ async function main(): Promise<void> {
     assert.ok(yieldedDraft.labels.includes("Simming… Camp"));
   }
 
-  console.log("ok    offseasonContinue — yielded steps match advanceOffseason");
+  console.log("ok    offseasonContinue — yielded steps match advanceOffseason (tag, FA, draft)");
 }
 
 main().catch((err) => {

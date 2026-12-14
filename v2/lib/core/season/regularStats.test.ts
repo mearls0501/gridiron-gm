@@ -4,7 +4,7 @@ import { startRegularSeason } from "./engine";
 import { Game, PlayerGameStat } from "../types";
 import {
   applyGameStats, blankPlayerGameStat, blankSeasonLine, blankTeamGameStats,
-  careerTotals, leaders, playedSnaps,
+  careerTotals, clockString, leaders, playedSnaps,
 } from "./stats";
 import { careerRecords, franchiseCareerRecords, seasonRecords, teamSeasonStats } from "./records";
 import { developPlayer, recordSeasonHistory } from "../offseason/progression";
@@ -131,4 +131,11 @@ assert.ok(loaded.players.some((p) => p.id === postseasonOnly.id),
   "a playoff-only player remains available to historical box-score records after retirement");
 assert.equal(leaders(loaded, "passYds", state.season)[0].value, 400,
   "regular-season totals survive save/reload and rollover after boxes are discarded");
+assert.equal(clockString(27 * 60 + 59.5), "28:00", "x:59.5 rolls the minute, never :60");
+assert.equal(clockString(27 * 60 + 59.9), "28:00");
+assert.equal(clockString(27 * 60 + 59.4), "27:59");
+assert.equal(clockString(59.6), "1:00");
+assert.equal(clockString(0), "0:00");
+assert.equal(clockString(-3), "0:00");
+assert.equal(clockString(30 * 60 + 5.2), "30:05");
 console.log("ok    regular stats — playoffs, leaders, awards, records, legacy repair, and rollover");

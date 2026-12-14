@@ -3,6 +3,7 @@ import { canElevateFromPs, elevateFromPs } from "./rosterStatus";
 import { positionCount, rosterCount } from "./select";
 import { GameState, POSITION_ACTIVE_MAX, POSITION_MIN, Position, rosterLimit } from "./types";
 import { Rng } from "./rng";
+import { teamPool } from "./rosterIndex";
 
 /**
  * CPU IR replacement. Lives here so season/engine and playoffs can fill
@@ -16,7 +17,7 @@ function elevateBestPs(state: GameState, teamId: number): boolean {
   const need = (Object.keys(POSITION_MIN) as Position[]).find(
     (pos) => positionCount(state, teamId, pos) < POSITION_MIN[pos]
   );
-  const pool = state.players.filter(
+  const pool = teamPool(state, teamId).filter(
     (p) => canElevateFromPs(state, p) && p.teamId === teamId && positionCount(state, teamId, p.pos) < POSITION_ACTIVE_MAX[p.pos],
   );
   if (pool.length === 0) return false;

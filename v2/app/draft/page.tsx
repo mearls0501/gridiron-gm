@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { Rng } from "@/lib/core/rng";
-import { playerName, POSITION_VALUE } from "@/lib/core/ratings";
+import { playerName } from "@/lib/core/ratings";
 import {
   UDFA_SIGNINGS_MAX,
   acceptClockOffer,
@@ -52,6 +52,7 @@ import {
   boardGrade,
   boardLean,
   consensusGrade,
+  consensusValues,
   gradeContext,
   prospectReports,
   prospectTraits,
@@ -62,11 +63,14 @@ import {
 import { futureClassCounts, futureClassRows, futureSeasons } from "@/lib/core/futureClass";
 import { athleticClass, athleticSheet, boardTesting, ordinal } from "@/lib/view/athleticSheet";
 import { enterDraft } from "@/lib/core/offseason";
-import { capHit, formatMoney, playerMap } from "@/lib/core/select";
+import { capHit, playerMap } from "@/lib/core/select";
+import { formatMoney, fmtSigned } from "@/lib/view/format";
 import { DRAFT_PACE_OPTIONS, tickerPickText, type DraftPace } from "@/lib/view/draftNight";
 import { POSITIONS, Player, Position, ScoutingMethod, TradeOffer } from "@/lib/core/types";
 import { rosterCapView } from "@/lib/view/rosterCap";
+import { draftFinishCap } from "@/lib/view/rookieBill";
 import { liveDraftGradePool, recentPickSlots } from "@/lib/view/scoutFog";
+import { Term } from "@/components/Term";
 import {
   Bar,
   Button,
@@ -121,17 +125,6 @@ const POS_OPTIONS: { value: Position | "ALL"; label: string }[] = [
   ...POSITIONS.map((p) => ({ value: p as Position | "ALL", label: p })),
 ];
 
-/** Midpoint of the scouted band. Never falls back to the true rating. */
-function bandMid(p: Player): number {
-  if (p.scoutedOvrLow == null || p.scoutedOvrHigh == null) return 0;
-  return (p.scoutedOvrLow + p.scoutedOvrHigh) / 2;
-}
-
-function bandWidth(p: Player): number {
-  if (p.scoutedOvrLow == null || p.scoutedOvrHigh == null) return 99;
-  return p.scoutedOvrHigh - p.scoutedOvrLow;
-}
-
 export default function DraftPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
@@ -157,24 +150,23 @@ export default function DraftPage() {
   const [futureOpen, setFutureOpen] = useState(false);
   const [showFutureAll, setShowFutureAll] = useState(false);
   const [pace, setPace] = useState<DraftPace>("fast");
+  const [confirmSimAll, setConfirmSimAll] = useState(false);
 
   // Board source: the live draft pool when a draft exists, otherwise the class
   // that is currently being scouted ahead of the offseason.
   const pool = useMemo<Player[]>(() => {
     if (!state) return [];
     if (state.draft) return draftBoard(state, "board");
-    return state.players
-      .filter(
-        (p) =>
-          p.prospect &&
-          p.draftClassSeason === state.season &&
-          p.teamId === null &&
-          !p.retired
-      )
-      .sort(
-        (a, b) =>
-          bandMid(b) * POSITION_VALUE[b.pos] - bandMid(a) * POSITION_VALUE[a.pos]
-      );
+    const scouting = state.players.filter(
+      (p) =>
+        p.prospect &&
+        p.draftClassSeason === state.season &&
+        p.teamId === null &&
+        !p.retired
+    );
+    // Same public consensus order as draftBoard() — never the legacy band.
+    const value = consensusValues(state, scouting);
+    return scouting.sort((a, b) => value.get(b.id)! - value.get(a.id)! || a.id - b.id);
     // rev changes on every mutation; the state object itself is mutated in place.
   }, [state, rev]);
 
@@ -282,6 +274,8 @@ export default function DraftPage() {
   const rookieCost = nextMine
     ? capHit(rookieContract(state, nextMine.round, new Rng(state.rngState), nextMine.pick))
     : null;
+
+  const finishCap = d && !d.complete ? draftFinishCap(state) : null;
 
   const recent = d
     ? d.picks.filter((p) => p.playerId !== null).slice(-15).reverse()
@@ -425,7 +419,15 @@ export default function DraftPage() {
     void simDraft("until", pace);
   }
 
+  // Sim entire draft signs the user's remaining picks too. With a pick
+  // left, it stops on a confirm showing those rookie deals and the room
+  // they leave (`draftFinishCap`).
   function simAll() {
+    if (state && draftFinishCap(state) && !confirmSimAll) {
+      setConfirmSimAll(true);
+      return;
+    }
+    setConfirmSimAll(false);
     void simDraft("full", pace);
   }
 
@@ -454,6 +456,38 @@ export default function DraftPage() {
     "Scouting",
     "",
   ];
+
+  // While the draft is live the focus list waits below the clock, so the pick comes first.
+  const focusCard = (
+      <Card
+        title={<Term k="focusList">Focus list</Term>}
+        subtitle={`${focusIds(state).length} of ${FOCUS_CAP}. It stays until you take a name off. Taking him off leaves the file.`}
+      >
+        {focusIds(state).length === 0 ? (
+          <p className="text-sm text-[var(--color-muted)]">
+            Pin a name from the war room. During the season the desk puts a few of them on film, and that film counts against the two-study cap.
+          </p>
+        ) : (
+          <ul className="space-y-1.5">
+            {focusIds(state).map((id) => {
+              const p = byId.get(id);
+              if (!p) return null;
+              const scout = coveringScout(state, p);
+              return (
+                <li key={id} className="flex items-center gap-2 text-sm">
+                  <PlayerLink p={p} />
+                  <PosBadge pos={p.pos} />
+                  <span className="text-xs text-[var(--color-faint)] truncate">
+                    {scout.name} · {leanWord(scout.lean)}
+                  </span>
+                  <Button writes size="sm" variant="ghost" onClick={() => pinFocus(p)}>Remove</Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+  );
 
   return (
     <div className="space-y-4">
@@ -488,7 +522,7 @@ export default function DraftPage() {
               sub={`${d.picks.filter((p) => p.playerId !== null).length} of ${d.picks.length} picks made`}
             />
             <Stat
-              label="Scouting window"
+              label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
               sub={`${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left`}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
@@ -504,7 +538,7 @@ export default function DraftPage() {
           <>
             <Stat label="Class Size" value={pool.length} sub={draftYearLabel(state.season)} />
             <Stat
-              label="Scouting window"
+              label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
               sub={`${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left`}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
@@ -529,7 +563,7 @@ export default function DraftPage() {
           subtitle={`Scouting the ${draftYearLabel(state.season)}`}
           actions={
             state.phase === "offseason-draft" ? (
-              <Button variant="primary" size="sm" onClick={openDraftRoom}>
+              <Button writes variant="primary" size="sm" onClick={openDraftRoom}>
                 Open the draft room
               </Button>
             ) : undefined
@@ -553,7 +587,7 @@ export default function DraftPage() {
           </p>
           {canCloseWindow && (
             <div className="mt-3">
-              <Button size="sm" variant="ghost" onClick={closeWindow}>
+              <Button writes size="sm" variant="ghost" onClick={closeWindow}>
                 Close {WINDOW_LABEL[cal.window]}
               </Button>
             </div>
@@ -561,37 +595,11 @@ export default function DraftPage() {
         </Card>
       )}
 
-      <Card
-        title="Focus list"
-        subtitle={`${focusIds(state).length} of ${FOCUS_CAP}. It stays until you take a name off. Taking him off leaves the file.`}
-      >
-        {focusIds(state).length === 0 ? (
-          <p className="text-sm text-[var(--color-muted)]">
-            Pin a name from the war room. During the season the desk puts a few of them on film, and that film counts against the two-study cap.
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {focusIds(state).map((id) => {
-              const p = byId.get(id);
-              if (!p) return null;
-              const scout = coveringScout(state, p);
-              return (
-                <li key={id} className="flex items-center gap-2 text-sm">
-                  <PlayerLink p={p} />
-                  <PosBadge pos={p.pos} />
-                  <span className="text-xs text-[var(--color-faint)] truncate">
-                    {scout.name} · {leanWord(scout.lean)}
-                  </span>
-                  <Button size="sm" variant="ghost" onClick={() => pinFocus(p)}>Remove</Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
+      {!(d && !d.complete) && focusCard}
 
       {d && (
         <Card
+          className={myTurn && !d.complete ? "border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]" : undefined}
           title={
             d.complete
               ? "The draft is over"
@@ -608,7 +616,7 @@ export default function DraftPage() {
           }
           actions={
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button
+              <Button writes
                 size="sm"
                 onClick={simToMe}
                 disabled={d.complete || myTurn || myUpcoming.length === 0 || simming || busy || draftAlert !== null}
@@ -624,9 +632,9 @@ export default function DraftPage() {
               >
                 Sim to my pick
               </Button>
-              <Button
+              <Button writes
                 size="sm"
-                variant="primary"
+                variant={myTurn ? "ghost" : "default"}
                 onClick={simAll}
                 disabled={d.complete || simming || busy || draftAlert !== null}
                 title={
@@ -640,6 +648,47 @@ export default function DraftPage() {
             </div>
           }
         >
+          {!d.complete && myTurn && onClock && (
+            <div
+              className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-dim)]/40 px-3 py-2.5"
+              data-on-the-clock
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold tnum">Pick #{onClock.pick} is yours · Round {onClock.round}</div>
+                <div className="text-xs text-[var(--color-muted)]">
+                  Choose a prospect with Draft on the big board
+                  {(d.clockOffers?.length ?? 0) > 0 ? ", or review a trade-down call below" : ""}.
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                onClick={() => document.getElementById("big-board")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                Make your pick ↓
+              </Button>
+            </div>
+          )}
+          {!d.complete && confirmSimAll && finishCap && (
+            <div
+              role="group"
+              aria-label="Confirm sim entire draft"
+              data-draft-finish-confirm
+              className={`mb-3 rounded-lg border px-3 py-2.5 space-y-2 ${finishCap.over ? "border-[var(--color-bad)]" : "border-[var(--color-line)]"}`}
+            >
+              <p className="text-sm">The sim auto-picks your remaining selections and signs their rookie deals.</p>
+              <p className={`text-sm tnum ${finishCap.over ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}`}>
+                {finishCap.line}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button writes size="sm" variant="primary" onClick={simAll} disabled={simming || busy}>
+                  Confirm sim entire draft
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmSimAll(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
           {!d.complete && (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">Pace</span>
@@ -667,7 +716,7 @@ export default function DraftPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {myUpcoming.map((p) => (
                     <Pill key={p.pick} tone={p.pick === onClock?.pick ? "accent" : "default"}>
-                      R{p.round} · #{p.pick}{p.compensatory ? " Comp" : ""}
+                      R{p.round} · #{p.pick}{p.compensatory ? <> <Term k="compensatoryPick">Comp</Term></> : ""}
                     </Pill>
                   ))}
                 </div>
@@ -706,6 +755,8 @@ export default function DraftPage() {
           </div>
         </Card>
       )}
+
+      {d && !d.complete && focusCard}
 
       {d && (simming || draftTape.length > 0) && (
         <Card
@@ -794,7 +845,7 @@ export default function DraftPage() {
                     <span className="text-[var(--color-muted)]">No deal — you cannot cover their price for this slot.</span>
                   )}
                 </span>
-                <Button size="sm" variant="primary" onClick={() => doMoveUp(price)} disabled={!price}>
+                <Button writes size="sm" onClick={() => doMoveUp(price)} disabled={!price}>
                   Move up to #{onClock?.pick}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={dismissDraftAlert}>
@@ -823,7 +874,7 @@ export default function DraftPage() {
           title="The phones are ringing"
           subtitle="Clubs below you want this pick. Accepting moves you down and hands them the slot."
           actions={
-            <Button size="sm" variant="ghost" onClick={declineOffers}>
+            <Button writes size="sm" variant="ghost" onClick={declineOffers}>
               Decline all
             </Button>
           }
@@ -844,7 +895,7 @@ export default function DraftPage() {
                     <div className="text-[11px] text-[var(--color-faint)] mt-0.5">{o.rationale}</div>
                   </div>
                   {reviewOfferId !== o.id && (
-                    <Button size="sm" variant="primary" onClick={() => setReviewOfferId(o.id)}>
+                    <Button writes size="sm" onClick={() => setReviewOfferId(o.id)}>
                       Review
                     </Button>
                   )}
@@ -868,7 +919,7 @@ export default function DraftPage() {
           subtitle={`${onClockTeam?.abbr ?? ""} are on the clock at #${onClock?.pick ?? ""}. You can call about moving up.`}
         >
           {moveUpQuote === null ? (
-            <Button size="sm" onClick={getMoveUpQuote}>
+            <Button writes size="sm" onClick={getMoveUpQuote}>
               Ask their price
             </Button>
           ) : moveUpQuote === "NO_DEAL" ? (
@@ -885,7 +936,7 @@ export default function DraftPage() {
               <span className="text-sm">
                 They want: <span className="font-medium">{moveUpQuote}</span>
               </span>
-              <Button size="sm" variant="primary" onClick={() => doMoveUp(moveUpQuote)}>
+              <Button writes size="sm" variant="primary" onClick={() => doMoveUp(moveUpQuote)}>
                 Do it — move up to #{onClock?.pick}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setMoveUpQuote(null)}>
@@ -901,7 +952,7 @@ export default function DraftPage() {
           title={`Priority free agency — ${udfaTaken}/${UDFA_SIGNINGS_MAX}`}
           subtitle={`The draft is over. ${remaining} undrafted men are taking calls — sign up to ${UDFA_SIGNINGS_MAX} before the league picks the pool clean.`}
           actions={
-            <Button size="sm" variant="primary" onClick={finishUdfa}>
+            <Button writes size="sm" variant="primary" onClick={finishUdfa}>
               Finish — let the league chase the rest
             </Button>
           }
@@ -988,7 +1039,7 @@ export default function DraftPage() {
                         </span>
                       </div>
                       <div className="flex justify-between gap-3">
-                        <span className="text-[var(--color-faint)]">Consensus</span>
+                        <span className="text-[var(--color-faint)]"><Term k="draftConsensus">Consensus</Term></span>
                         <span className="text-[var(--color-muted)] text-right">{m.label}</span>
                       </div>
                       <div className="flex justify-between gap-3">
@@ -1075,7 +1126,7 @@ export default function DraftPage() {
                     const atCap = methodAtCap(state, focus.id, m);
                     const capReason = atCap ? methodCapReason(m) : null;
                     return (
-                      <Button
+                      <Button writes
                         key={m}
                         size="sm"
                         variant="ghost"
@@ -1108,10 +1159,10 @@ export default function DraftPage() {
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {([1, 2, 3, 4, 5] as const).map((t) => (
-                    <Button
+                    <Button writes
                       key={t}
                       size="sm"
-                      variant={note.tier === t ? "primary" : "ghost"}
+                      variant="ghost" pressed={note.tier === t}
                       onClick={() => setNote(focus, { tier: note.tier === t ? undefined : t })}
                     >
                       T{t}
@@ -1119,23 +1170,23 @@ export default function DraftPage() {
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
-                  <Button
+                  <Button writes
                     size="sm"
-                    variant={note.watch ? "primary" : "ghost"}
+                    variant="ghost" pressed={note.watch}
                     onClick={() => setNote(focus, { watch: !note.watch })}
                   >
                     {note.watch ? "★ Watching" : "☆ Watch"}
                   </Button>
-                  <Button
+                  <Button writes
                     size="sm"
-                    variant={focusIds(state).includes(focus.id) ? "primary" : "ghost"}
+                    variant="ghost" pressed={focusIds(state).includes(focus.id)}
                     onClick={() => pinFocus(focus)}
                   >
                     {focusIds(state).includes(focus.id) ? "On the focus list" : "Add to focus"}
                   </Button>
-                  <Button
+                  <Button writes
                     size="sm"
-                    variant={note.avoid ? "primary" : "ghost"}
+                    variant="ghost" pressed={note.avoid}
                     onClick={() => setNote(focus, { avoid: !note.avoid })}
                   >
                     {note.avoid ? "✕ Do not draft" : "Do not draft"}
@@ -1148,7 +1199,7 @@ export default function DraftPage() {
                     placeholder={note.note ?? "Scout's note…"}
                     className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1 text-xs placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] w-full"
                   />
-                  <Button
+                  <Button writes
                     size="sm"
                     onClick={() => {
                       setNote(focus, { note: noteDraft || undefined });
@@ -1278,6 +1329,7 @@ export default function DraftPage() {
         </Card>
       )}
 
+      <div id="big-board" className="scroll-mt-28 min-w-0">
       <Card
         title={d ? "Big board" : draftYearLabel(state.season)}
         subtitle={`${rows.length} of ${pool.length} prospects · grades are your department's opinion, not the truth`}
@@ -1328,9 +1380,12 @@ export default function DraftPage() {
             }
           />
         ) : (
-          <Table head={boardHead}>
+          <Table
+            head={boardHead}
+            cols={["key", "key", "lg", "lg", "lg", "lg", "lg", "key", "sm", "sm", "lg", "key"]}
+            sticky="last"
+          >
             {visible.map((p) => {
-              const width = bandWidth(p);
               const windowOpen = windowMethods.includes(defaultMethod)
                 && (defaultMethod !== "privateWorkout" || cal.visitsRemaining > 0);
               const atCap = methodAtCap(state, p.id, defaultMethod);
@@ -1420,7 +1475,7 @@ export default function DraftPage() {
                                   : `${-lean} spots lower than consensus`
                               }
                             >
-                              {lean > 0 ? `+${lean}` : lean}
+                              {fmtSigned(lean)}
                             </span>
                           )}
                         </div>
@@ -1462,7 +1517,9 @@ export default function DraftPage() {
                   </Cell>
                   <Cell>
                     <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                      <Button
+                      {/* On a phone during the live draft the row is for picking; Scout and Room wait. */}
+                      <span className={cx("contents", d && !d.complete && "max-sm:hidden")}>
+                      <Button writes
                         size="sm"
                         variant="ghost"
                         onClick={() => scout(p, defaultMethod)}
@@ -1490,10 +1547,10 @@ export default function DraftPage() {
                       >
                         Room
                       </Button>
+                      </span>
                       {d && !d.complete && (
-                        <Button
+                        <Button writes
                           size="sm"
-                          variant="primary"
                           onClick={() => draftProspect(p)}
                           disabled={!myTurn}
                           title={
@@ -1506,9 +1563,8 @@ export default function DraftPage() {
                         </Button>
                       )}
                       {d && d.complete && !d.udfaDone && (
-                        <Button
+                        <Button writes
                           size="sm"
-                          variant="primary"
                           onClick={() => signPriority(p)}
                           disabled={udfaFull}
                           title={
@@ -1543,6 +1599,7 @@ export default function DraftPage() {
           </div>
         )}
       </Card>
+      </div>
 
       {d && (
         <Card
@@ -1608,6 +1665,11 @@ function ClockOfferPanel({
 }) {
   const state = useGame((s) => s.state);
   useGame((s) => s.rev);
+  const panel = useRef<HTMLDivElement>(null);
+  // The review opens inline under its offer; bring it into view, not below the fold.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
   if (!state) return null;
   const view = buildClockOfferReview(state, offer);
   if (!view) return null;
@@ -1616,7 +1678,7 @@ function ClockOfferPanel({
   const label = (l: (typeof review.incoming)[number]) =>
     l.kind === "player" ? `${l.name} (${l.pos})` : l.label;
   return (
-    <div className="mt-2 border border-[var(--color-accent)] rounded-lg p-3 space-y-3 bg-[var(--color-surface-2)]">
+    <div ref={panel} className="mt-2 border border-[var(--color-accent)] rounded-lg p-3 space-y-3 bg-[var(--color-surface-2)] scroll-mt-20">
       <div className="text-sm font-semibold">
         Trade down{givingPick != null ? ` from #${givingPick}` : ""} with {partner?.abbr ?? "?"}
       </div>
@@ -1654,7 +1716,7 @@ function ClockOfferPanel({
         <Button size="sm" variant="ghost" onClick={onBack}>
           Back
         </Button>
-        <Button
+        <Button writes
           size="sm"
           variant={review.check.ok ? "primary" : "default"}
           onClick={onConfirm}

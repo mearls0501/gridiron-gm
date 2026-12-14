@@ -1,3 +1,4 @@
+import { recordLedger } from "./ledger";
 import {
   GAMEDAY_ACTIVE_LIMIT, GAMEDAY_ACTIVE_LIMIT_EIGHT_OL, GAMEDAY_OL_FOR_EXTRA,
   GameState, POSITION_GROUP, Player, ROTATION, Team,
@@ -5,6 +6,7 @@ import {
 import { isHoldoutInactive } from "./psychology";
 import { isActiveRoster, rosterCount } from "./select";
 import { RosterMoveResult } from "./rosterStatus";
+import { playerById, teamPool } from "./rosterIndex";
 
 export function isSat(team: Team, playerId: number): boolean {
   const list = team.inactives;
@@ -17,7 +19,7 @@ export function isGamedayOl(p: Player): boolean {
 
 export function olOnActive53(state: GameState, teamId: number): number {
   let n = 0;
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p) && isGamedayOl(p)) n++;
   }
   return n;
@@ -35,14 +37,14 @@ export function inactiveRequirement(state: GameState, teamId: number): number {
 
 /** Injured-on-53 already miss the game and count toward the sit requirement. */
 export function injuredOnActive53(state: GameState, teamId: number): Player[] {
-  return state.players.filter(
+  return teamPool(state, teamId).filter(
     (p) =>
       p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p) && p.injuryWeeks > 0
   );
 }
 
 export function holdoutsOnActive53(state: GameState, teamId: number): Player[] {
-  return state.players.filter(
+  return teamPool(state, teamId).filter(
     (p) =>
       p.teamId === teamId && !p.retired && !p.prospect && isActiveRoster(p) && isHoldoutInactive(state, p)
   );
@@ -91,7 +93,7 @@ function healthyActiveAtPos(
   state: GameState, teamId: number, pos: Player["pos"], extraSat?: number
 ): Player[] {
   const team = state.teams[teamId];
-  return state.players.filter(
+  return teamPool(state, teamId).filter(
     (p) =>
       p.teamId === teamId &&
       p.pos === pos &&
@@ -112,7 +114,7 @@ export function canSit(state: GameState, p: Player): boolean {
 }
 
 export function sitPlayer(state: GameState, playerId: number): RosterMoveResult {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.teamId === null || p.retired || p.prospect) {
     return { ok: false, reason: "Player is not on a roster." };
@@ -129,7 +131,7 @@ export function sitPlayer(state: GameState, playerId: number): RosterMoveResult 
 }
 
 export function activateFromInactive(state: GameState, playerId: number): RosterMoveResult {
-  const p = state.players.find((x) => x.id === playerId);
+  const p = playerById(state, playerId);
   if (!p || p.teamId === null) return { ok: false, reason: "No such player" };
   const team = state.teams[p.teamId];
   if (!isSat(team, p.id)) return { ok: false, reason: "Player is not inactive." };
@@ -153,7 +155,7 @@ export function scratchCandidates(state: GameState, teamId: number): Player[] {
     return i < 0 ? 99 : i;
   };
   const candidates: Player[] = [];
-  for (const p of state.players) {
+  for (const p of teamPool(state, teamId)) {
     if (p.teamId !== teamId || p.retired || p.prospect || !isActiveRoster(p)) continue;
     if (p.injuryWeeks > 0) continue;
     if (isSat(team, p.id)) continue;
@@ -177,12 +179,18 @@ function nextCpuScratch(state: GameState, teamId: number): Player | undefined {
 /** Sit remaining extras so the club is at the 47/48 gameday cap. */
 export function fillGamedayInactives(state: GameState, teamId: number): void {
   if (state.phase !== "regular" && state.phase !== "playoffs") return;
+  const before = teamId === state.userTeamId ? new Set(state.teams[teamId]?.inactives ?? []) : null;
   sitHoldouts(state, teamId);
   while (stillNeedToSit(state, teamId) > 0) {
     const pick = nextCpuScratch(state, teamId);
     if (!pick) break;
     const res = sitPlayer(state, pick.id);
     if (!res.ok) break;
+  }
+  // The user's scratches the game chose: one ledger row per kickoff.
+  if (before) {
+    const sat = (state.teams[teamId].inactives ?? []).filter((id) => !before.has(id));
+    if (sat.length) recordLedger(state, { k: "inactives", a: 1, c: "gameday", p: sat });
   }
 }
 

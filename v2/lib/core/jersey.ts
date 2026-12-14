@@ -158,7 +158,9 @@ export function ensureJerseyNumbers(state: GameState): void {
     const roster = state.players
       .filter((p) => p.teamId === team.id)
       .sort((a, b) => a.id - b.id);
-    const keep = new Set<number>();
+    // number -> the one player who keeps it (lowest id). Everyone else
+    // sharing that number is reassigned below.
+    const keep = new Map<number, number>();
     for (const p of roster) {
       if (
         typeof p.number === "number" &&
@@ -166,13 +168,13 @@ export function ensureJerseyNumbers(state: GameState): void {
         !retired.has(p.number) &&
         !keep.has(p.number)
       ) {
-        keep.add(p.number);
+        keep.set(p.number, p.id);
       }
     }
     const blocked = new Set<number>(retired);
-    for (const n of keep) blocked.add(n);
+    for (const n of keep.keys()) blocked.add(n);
     for (const p of roster) {
-      if (typeof p.number === "number" && keep.has(p.number)) continue;
+      if (typeof p.number === "number" && keep.get(p.number) === p.id) continue;
       p.number = pickAvailable(state.seed, p, blocked);
       blocked.add(p.number);
     }

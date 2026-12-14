@@ -26,6 +26,23 @@
  * (trade cap accounting), 1599887382 / 2847491416 (end-of-half kick),
  * 823515333 / 1063212815 before that. Offer logic is unchanged.
  * Re-locked 2026-11-13, Matt, for the minimum deal with no signing bonus: tag 4252696365, FA 2405063246.
+ * Re-locked 2026-11-14, Matt, for the bonus ramp between one and two
+ * minimums and the legality check on the shop pass: tag 2748412837, FA 2612039437.
+ * 2026-11-14 re-lock (no cut that frees no room; no free agent signed to sit): tag 2748412837, FA 2612039437.
+ * 2026-11-14 re-lock (a franchise tender carries no signing bonus): tag 2748412837, FA 2612039437.
+ * 2026-11-14 re-lock (retirement charges the bonus only): tag 2748412837, FA 20755560.
+ * 2026-11-14 cap releases take no-dead-money deals first, net of the refill at 53: tag 284096648, FA 395911736.
+ * 2026-11-14 a claim releases a man with no bonus left; late-round slot bonuses at real size: tag 1614125276, FA 3117494098.
+ * 2026-11-14 bonus-owed men retire less; older starting deals near their end; trade acceleration at twice the price: tag 3242373722, FA 691387436.
+ * 2026-11-14 CPU budgets half its carryover; the bank ceiling is 8%: tag 3242373722, FA 691387436.
+ * 2026-11-19 coverage tackles on live kick and punt returns (§5.14): tag 4171186477, FA 108340363.
+ * 2026-11-27 re-lock, Matt ("do it", 10:10 PM ET), onside kicks: tag 1753242794, FA 281680557.
+ * 2026-12-03 re-lock, Matt (approved "1-5"), demand roles read from the reconciled depth order: tag 1328969994, FA 1561091176.
+ * 2026-12-03 re-lock, Matt (approved "1-5"), no byes in Weeks 1 and 18: tag 4250866953, FA 3347199189.
+ * 2026-12-07 re-lock, Matt ("approved", 2026-12-07), injury demotions are not role losses; requests show their open reason: tag 282595263, FA 3106000322.
+ * 2026-12-10 re-lock, Matt ("all 3 are approved", 2026-12-10), sim realism batch: top-51 offseason cap, CPU rookie reserve and 92% bid floor, coaching chairs and terms, contract APY, retirement dead money: tag 3255110231, FA 3487231413.
+ * 2026-12-11 re-lock, Matt ("sign off and merge", 2026-12-11), CPU clubs price a quarterback by the job he would have (backup pay cap, move on from a paid incumbent): tag 3741166789, FA 1445945291.
+ * 2026-12-13 re-lock, Matt ("sign off and merge", 2026-12-13), sim calibration batch 2: APY as signed, retirement dead money, sit-out retirement, practice-squad deals, QB draft succession: tag 2765981528, FA 1166536897.
  *
  * Run: npx tsx lib/core/userOffers.test.ts
  */
@@ -131,11 +148,11 @@ console.log("ok    userOffers — successful inquiries add no parent RNG draws (
     }
   }
   assert.equal(st.phase, "offseason-tag");
-  assert.equal(st.rngState, 4252696365);
+  assert.equal(st.rngState, 2765981528);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 2405063246, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 1166536897, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);
