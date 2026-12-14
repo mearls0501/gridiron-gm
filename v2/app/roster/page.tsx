@@ -1,6 +1,6 @@
 "use client";
 
-import { PlayerPortrait } from "@/components/ClubArt";
+import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -48,7 +48,6 @@ import {
   Empty,
   OvrBadge,
   Pill,
-  PlayerLink,
   PosBadge,
   Row,
   Stat,
@@ -201,9 +200,16 @@ export default function RosterPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <h1 className="sr-only">Roster</h1>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <TeamScreen team={team} title="Roster" links={
+      <>
+        <a href="#active">Active · {active.length}</a>
+        <a href="#reserve">IR · {irList.length}</a>
+        <a href="#practice">Practice squad · {psList.length}</a>
+        {wire.length > 0 && desk && <a href="#waivers">Waivers · {wire.length}</a>}
+        <Link href="/depth-chart">Depth chart →</Link>
+      </>
+    }>
+      <div className="team-numbers">
         <Stat
           label="Roster"
           value={clip.label}
@@ -240,7 +246,7 @@ export default function RosterPage() {
       )}
 
       {(healedIr > 0 || spareSpecialists.length > 0) && (
-        <Card title="Roster decisions">
+        <Card title="Roster decisions" className="roster-notice">
           <ul className="text-sm space-y-1.5">
             {healedIr > 0 && (
               <li>
@@ -250,129 +256,7 @@ export default function RosterPage() {
             {spareSpecialists.map(({ pos, n }) => (
               <li key={pos}>{n} active {pos}s. Decide whether the extra one is worth a roster spot.</li>
             ))}
-            <li>
-              <Link href="/depth-chart" className="underline">Review the depth chart</Link> and promote new arrivals.
-            </li>
           </ul>
-        </Card>
-      )}
-
-      {wire.length > 0 && desk && (
-        <Card
-          title={<Term k="waivers">Waivers</Term>}
-          subtitle={
-            desk.rosterFull
-              ? `${wire.length} on the wire · ${desk.toClaim} fits`
-              : `${wire.length} on the wire · ${desk.toClaim} to claim`
-          }
-          padded={false}
-        >
-          <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
-            {state.phase === "preseason" && wire.some(({ entry }) => userHasClaim(entry, state.userTeamId)) && (
-              <Button writes
-                size="sm"
-                title="Settle the waiver window now. The calendar does not move and nothing else is signed."
-                onClick={() => apply((s) => {
-                  const result = resolvePreseasonClaims(s);
-                  setClaimOutcomes(result.outcomes);
-                  if (!result.ok) return result.reason;
-                  refreshUserDepthChart(s, s.teams[s.userTeamId]);
-                  return "Preseason claims resolved. Review your roster before you start the season.";
-                })}
-              >
-                Resolve preseason claims
-              </Button>
-            )}
-            <input
-              value={wireQuery}
-              onChange={(e) => setWireQuery(e.target.value)}
-              placeholder="Search the wire…"
-              aria-label="Search the waiver wire"
-              className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[200px]"
-            />
-            {desk.hidden.length > 0 && (
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost" pressed={!showEntireWire}
-                  onClick={() => setShowEntireWire(false)}
-                >
-                  Fits ({desk.featured.length})
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost" pressed={showEntireWire}
-                  onClick={() => setShowEntireWire(true)}
-                >
-                  Entire wire ({wire.length})
-                </Button>
-              </>
-            )}
-          </div>
-          <p className="px-4 py-2 text-xs text-[var(--color-muted)]">
-            {waiverWindowLabel(state)} Inverse standings — worse record claims first. No cash bid.
-            {desk.rosterFull ? " Roster is full — release someone before a claim can land." : ""}
-            {wireQuery.trim()
-              ? ` ${wireRows.length} match${wireRows.length === 1 ? "" : "es"} on the full wire.`
-              : !showEntireWire && waiverDeskHiddenCopy(desk)
-                ? ` ${waiverDeskHiddenCopy(desk)}`
-                : ""}
-          </p>
-          {wireRows.length === 0 ? (
-            <Empty
-              title={wireQuery.trim() ? "No one on the wire matches" : "Nothing to claim from this scan"}
-              hint={wireQuery.trim() ? "Try a name or a position." : waiverDeskHiddenCopy(desk) ?? undefined}
-            />
-          ) : (
-            <Table head={["Player", "Pos", "OVR", "Cap Hit", "From", ""]} cols={["key", "sm", "key", "key", "sm", "key"]} sticky="last">
-              {wireRows.map((row) => {
-                const p = row.player;
-                const from = state.teams[row.entry.originalTeamId];
-                return (
-                  <Row key={p.id}>
-                    <Cell align="left">
-                      <span className="inline-flex items-center gap-2">
-                        <PlayerLink p={p} className="font-medium" />
-                        {row.need && <Pill tone="accent">Need</Pill>}
-                        {row.submitted && <Pill tone="good">Claimed</Pill>}
-                        {!row.own && !row.affordable && <Pill tone="warn">Over cap</Pill>}
-                      </span>
-                    </Cell>
-                    <Cell><PosBadge pos={p.pos} /></Cell>
-                    <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
-                    <Cell>{p.contract ? formatMoney(row.hit) : "—"}</Cell>
-                    <Cell>{from?.abbr ?? "—"}</Cell>
-                    <Cell>
-                      {row.own ? (
-                        <span className="text-xs text-[var(--color-muted)]">
-                          {row.entry.stash ? "Your waive — if unclaimed, he joins your PS" : "Your waive — if unclaimed, he becomes a free agent"}
-                        </span>
-                      ) : row.submitted ? (
-                        <Button writes
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => move((s) => withdrawWaiverClaim(s, p.id), `Withdrew claim on ${playerName(p)}`)}
-                        >
-                          Withdraw
-                        </Button>
-                      ) : desk.rosterFull ? (
-                        <span className="text-xs text-[var(--color-muted)]">
-                          Release someone to claim
-                        </span>
-                      ) : (
-                        <Button writes
-                          size="sm"
-                          onClick={() => move((s) => submitWaiverClaim(s, p.id), `Claim submitted on ${playerName(p)}`)}
-                        >
-                          Claim
-                        </Button>
-                      )}
-                    </Cell>
-                  </Row>
-                );
-              })}
-            </Table>
-          )}
         </Card>
       )}
 
@@ -413,271 +297,401 @@ export default function RosterPage() {
         </Card>
       )}
 
-      <Card
-        title={`${team.city} ${team.name} Active Roster`}
-        subtitle={`${rows.length} of ${active.length} active shown · ${clip.label}`}
-        actions={
-          <RosterRepairButton
-            mode="fill"
-            label="Auto-fill roster"
-            variant={active.length < ROSTER_LIMIT ? "primary" : "default"}
-            title="Review 1-year league-minimum deals at positions you're short, up to the roster limit. Does not cut anyone."
-          />
-        }
-        padded={false}
-      >
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
-          <Tabs
-            value={group}
-            onChange={setGroup}
-            options={GROUPS.map((g) => ({ value: g, label: g }))}
-          />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name or position…"
-            aria-label="Search roster by name or position"
-            className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[200px]"
-          />
-          {(query || group !== "All") && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setQuery("");
-                setGroup("All");
-              }}
-            >
-              Clear
-            </Button>
-          )}
-        </div>
-
-        {active.length === 0 ? (
-          <Empty
-            title="No players on the roster"
-            hint={`Every player has been released or the franchise has not been stocked yet. Auto-fill signs 1-year minimum deals at positions you're short, up to the ${clip.cap}-man limit.`}
-            action={<RosterRepairButton mode="fill" label="Auto-fill roster" variant="primary" size="md" />}
-          />
-        ) : rows.length === 0 ? (
-          <Empty
-            title="No players match those filters"
-            hint="Try a different position group or clear the search."
-            action={
+      <div id="active" className="team-anchor">
+        <Card
+          title="Active Roster"
+          subtitle={`${rows.length} of ${active.length} active players`}
+          actions={
+            <RosterRepairButton
+              mode="fill"
+              label="Auto-fill roster"
+              variant={active.length < ROSTER_LIMIT ? "primary" : "default"}
+              title="Review 1-year league-minimum deals at positions you're short, up to the roster limit. Does not cut anyone."
+            />
+          }
+          padded={false}
+        >
+          <div className="roster-tools">
+            <Tabs
+              value={group}
+              onChange={setGroup}
+              options={GROUPS.map((g) => ({ value: g, label: g }))}
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name or position…"
+              aria-label="Search roster by name or position"
+              className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[200px]"
+            />
+            {(query || group !== "All") && (
               <Button
+                size="sm"
+                variant="ghost"
                 onClick={() => {
                   setQuery("");
                   setGroup("All");
                 }}
               >
-                Clear filters
+                Clear
               </Button>
-            }
-          />
-        ) : (
-          <Table
-            head={head}
-            pack
-            sticky="last"
-            cols={["key", "sm", "sm", "sm", "key", "lg", "key", "lg", ...(showCamp ? ["lg" as const] : []), "sm", "key"]}
-          >
-            {rows.map((p) => {
-              const dead = deadMoney(p.contract);
-              const savings = capSavingsFromCut(p.contract);
-              const confirming = confirmId === p.id;
-              return (
-                <Row key={p.id} highlight={confirming}>
-                  <Cell align="left">
-                    <span className="flex items-center gap-2">
-                      <PlayerPortrait player={p} size={32} />
-                      <PlayerLink p={p} className="font-medium" />
-                    </span>
-                  </Cell>
-                  <Cell>
-                    <PosBadge pos={p.pos} />
-                  </Cell>
+            )}
+          </div>
+
+          {active.length === 0 ? (
+            <Empty
+              title="No players on the roster"
+              hint={`Every player has been released or the franchise has not been stocked yet. Auto-fill signs 1-year minimum deals at positions you're short, up to the ${clip.cap}-man limit.`}
+              action={<RosterRepairButton mode="fill" label="Auto-fill roster" variant="primary" size="md" />}
+            />
+          ) : rows.length === 0 ? (
+            <Empty
+              title="No players match those filters"
+              hint="Try a different position group or clear the search."
+              action={
+                <Button
+                  onClick={() => {
+                    setQuery("");
+                    setGroup("All");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <Table
+              head={head}
+              className="active-table"
+              pack
+              sticky="last"
+              cols={["key", "sm", "sm", "sm", "key", "lg", "key", "lg", ...(showCamp ? ["lg" as const] : []), "sm", "key"]}
+            >
+              {rows.map((p) => {
+                const dead = deadMoney(p.contract);
+                const savings = capSavingsFromCut(p.contract);
+                const confirming = confirmId === p.id;
+                return (
+                  <Row key={p.id} highlight={confirming}>
+                    <Cell align="left">
+                      <PlayerIdentity player={p}>
+                        <small className="sm:hidden">
+                          {p.pos}{typeof p.number === "number" ? ` · #${p.number}` : ""}
+                          {p.injuryWeeks > 0 && <b className="block text-[var(--color-warning)]">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</b>}
+                        </small>
+                      </PlayerIdentity>
+                    </Cell>
+                    <Cell>
+                      <PosBadge pos={p.pos} />
+                    </Cell>
+                    <Cell className="tnum text-[var(--color-muted)]">
+                      {typeof p.number === "number" ? `#${p.number}` : "—"}
+                    </Cell>
+                    <Cell>{p.age}</Cell>
+                    <Cell>
+                      <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
+                    </Cell>
+                    <Cell>
+                      <div className="flex items-center justify-end gap-2">
+                        <span className="text-[var(--color-muted)]">{presentedPot(p.pos, p.ovr, p.pot)}</span>
+                        <span className="w-12 shrink-0">
+                          <Bar
+                            value={presentedPot(p.pos, p.ovr, p.pot)}
+                            tone={presentedPot(p.pos, p.ovr, p.pot) > presentedOvr(p.pos, p.ovr) + 6 ? "good" : "accent"}
+                          />
+                        </span>
+                      </div>
+                    </Cell>
+                    <Cell>{p.contract ? formatMoney(screenCapHit(state, p)) : "—"}</Cell>
+                    <Cell>{p.contract ? yearsLeft(p) : "—"}</Cell>
+                    {showCamp && (
+                      <Cell className="text-xs text-[var(--color-muted)] max-w-[16rem] truncate">
+                        {camp?.[p.id]?.snaps ? `${camp[p.id].snaps} snaps · ${campLineText(camp[p.id])}` : "Did not play"}
+                      </Cell>
+                    )}
+                    <Cell>
+                      {p.injuryWeeks > 0 ? (
+                        <Pill tone="bad">
+                          {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
+                        </Pill>
+                      ) : (
+                        <span className="roster-healthy">Healthy</span>
+                      )}
+                    </Cell>
+                    <Cell>
+                      {confirming ? (
+                        <div className="release-review flex items-center justify-end gap-2 whitespace-nowrap">
+                          <span className="text-xs text-[var(--color-muted)]">
+                            Dead <span className="text-[var(--color-bad)]">{formatMoney(dead)}</span>
+                            {" · "}
+                            Save{" "}
+                            <span className={cx(savings >= 0 ? "text-[var(--color-good)]" : "text-[var(--color-bad)]")}>
+                              {formatMoney(savings)}
+                            </span>
+                          </span>
+                          {cutRefusal(state, p) ? (
+                            <span className="text-xs text-[var(--color-bad)] whitespace-normal max-w-[16rem]">
+                              {cutRefusal(state, p)}
+                            </span>
+                          ) : (
+                            <Button writes size="sm" variant="danger" onClick={() => release(p)}>
+                              Confirm
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" onClick={() => setConfirmId(null)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="roster-actions flex items-center justify-end gap-1 whitespace-nowrap max-lg:flex-col max-lg:items-end max-lg:gap-0.5">
+                          {canDesignateIr(p) && (
+                            <Button writes
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => move((s) => designateIr(s, p.id), `Designated ${playerName(p)} to IR`)}
+                            >
+                              Designate IR
+                            </Button>
+                          )}
+                          {canPlaceOnPs(state, p) && practiceSquadEligible(state, p, p.teamId!) && (
+                            <Button writes
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => move((s) => {
+                                const live = s.players.find((x) => x.id === p.id);
+                                const refused = live ? cutRefusal(s, live) : null;
+                                if (refused) return { ok: false, reason: refused };
+                                const res = waiveToPracticeSquad(s, p.id);
+                                return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+                              }, `Waived ${playerName(p)} — if unclaimed he joins your practice squad`)}
+                            >
+                              Place on PS
+                            </Button>
+                          )}
+                          <Button writes size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>
+                            Release
+                          </Button>
+                        </div>
+                      )}
+                    </Cell>
+                  </Row>
+                );
+              })}
+            </Table>
+          )}
+        </Card>
+      </div>
+
+      <div id="reserve" className="team-anchor">
+        <Card
+          title={<Term k="injuredReserve">Injured Reserve</Term>}
+          subtitle={`${irList.length} on IR · does not count against ${clip.cap}`}
+          padded={false}
+        >
+          {irList.length === 0 ? (
+            <Empty title="No one on injured reserve" hint="Designate a player out at least 4 games to free a 53-man slot." />
+          ) : (
+            <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games", ""]} cols={["key", "key", "sm", "key", "sm", "sm", "key"]} sticky="last">
+              {irList.map((p) => (
+                <Row key={p.id}>
+                  <Cell align="left"><PlayerIdentity player={p} /></Cell>
+                  <Cell><PosBadge pos={p.pos} /></Cell>
                   <Cell className="tnum text-[var(--color-muted)]">
                     {typeof p.number === "number" ? `#${p.number}` : "—"}
                   </Cell>
-                  <Cell>{p.age}</Cell>
-                  <Cell>
-                    <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
-                  </Cell>
-                  <Cell>
-                    <div className="flex items-center justify-end gap-2">
-                      <span className="text-[var(--color-muted)]">{presentedPot(p.pos, p.ovr, p.pot)}</span>
-                      <span className="w-12 shrink-0">
-                        <Bar
-                          value={presentedPot(p.pos, p.ovr, p.pot)}
-                          tone={presentedPot(p.pos, p.ovr, p.pot) > presentedOvr(p.pos, p.ovr) + 6 ? "good" : "accent"}
-                        />
-                      </span>
-                    </div>
-                  </Cell>
-                  <Cell>{p.contract ? formatMoney(screenCapHit(state, p)) : "—"}</Cell>
-                  <Cell>{p.contract ? yearsLeft(p) : "—"}</Cell>
-                  {showCamp && (
-                    <Cell className="text-xs text-[var(--color-muted)] max-w-[16rem] truncate">
-                      {camp?.[p.id]?.snaps ? `${camp[p.id].snaps} snaps · ${campLineText(camp[p.id])}` : "Did not play"}
-                    </Cell>
-                  )}
+                  <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
                   <Cell>
                     {p.injuryWeeks > 0 ? (
-                      <Pill tone="bad">
-                        {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
-                      </Pill>
+                      <Pill tone="bad">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</Pill>
                     ) : (
-                      <span className="text-[var(--color-faint)]">Healthy</span>
+                      <span className="roster-healthy">Healthy</span>
                     )}
                   </Cell>
+                  <Cell>{p.irGames ?? 0}</Cell>
                   <Cell>
-                    {confirming ? (
-                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                        <span className="text-xs text-[var(--color-muted)]">
-                          Dead <span className="text-[var(--color-bad)]">{formatMoney(dead)}</span>
-                          {" · "}
-                          Save{" "}
-                          <span className={cx(savings >= 0 ? "text-[var(--color-good)]" : "text-[var(--color-bad)]")}>
-                            {formatMoney(savings)}
-                          </span>
-                        </span>
-                        {cutRefusal(state, p) ? (
-                          <span className="text-xs text-[var(--color-bad)] whitespace-normal max-w-[16rem]">
-                            {cutRefusal(state, p)}
-                          </span>
-                        ) : (
-                          <Button writes size="sm" variant="danger" onClick={() => release(p)}>
-                            Confirm
-                          </Button>
-                        )}
-                        <Button size="sm" variant="ghost" onClick={() => setConfirmId(null)}>
-                          Cancel
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-end gap-1 whitespace-nowrap max-sm:flex-col max-sm:items-end max-sm:gap-0.5">
-                        {canDesignateIr(p) && (
+                    {(() => {
+                      const block = irActivationBlock(state, p);
+                      return (
+                        <div className="flex flex-col items-end gap-1">
                           <Button writes
                             size="sm"
                             variant="ghost"
-                            onClick={() => move((s) => designateIr(s, p.id), `Designated ${playerName(p)} to IR`)}
+                            disabled={block !== null}
+                            title={block ?? "Return to the active roster"}
+                            onClick={() => move((s) => activateFromIr(s, p.id), `Activated ${playerName(p)} from IR`)}
                           >
-                            Designate IR
+                            Activate from IR
                           </Button>
-                        )}
-                        {canPlaceOnPs(state, p) && practiceSquadEligible(state, p, p.teamId!) && (
-                          <Button writes
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => move((s) => {
-                              const live = s.players.find((x) => x.id === p.id);
-                              const refused = live ? cutRefusal(s, live) : null;
-                              if (refused) return { ok: false, reason: refused };
-                              const res = waiveToPracticeSquad(s, p.id);
-                              return res.ok ? { ok: true } : { ok: false, reason: res.reason };
-                            }, `Waived ${playerName(p)} — if unclaimed he joins your practice squad`)}
-                          >
-                            Place on PS
-                          </Button>
-                        )}
-                        <Button writes size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>
-                          Release
-                        </Button>
-                      </div>
+                          {block && <span className="text-xs text-[var(--color-muted)]">{block}</span>}
+                        </div>
+                      );
+                    })()}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          )}
+        </Card>
+      </div>
+
+      <div id="practice" className="team-anchor">
+        <Card
+          title={<Term k="practiceSquad">Practice Squad</Term>}
+          subtitle={`${psList.length} of 16 · does not count against ${clip.cap}`}
+          padded={false}
+        >
+          {psList.length === 0 ? (
+            <Empty title="Practice squad is empty" hint="Place extras here after cutdown, or during the season, instead of only releasing them." />
+          ) : (
+            <Table head={["Player", "Pos", "#", "OVR", <Term key="elev" k="elevation">Elevations</Term>, ""]} cols={["key", "key", "sm", "key", "sm", "key"]} sticky="last">
+              {psList.map((p) => (
+                <Row key={p.id}>
+                  <Cell align="left"><PlayerIdentity player={p} /></Cell>
+                  <Cell><PosBadge pos={p.pos} /></Cell>
+                  <Cell className="tnum text-[var(--color-muted)]">
+                    {typeof p.number === "number" ? `#${p.number}` : "—"}
+                  </Cell>
+                  <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
+                  <Cell>{p.psElevations ?? 0} / 3</Cell>
+                  <Cell>
+                    {canElevateFromPs(state, p) && (
+                      <Button writes
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => move((s) => elevateFromPs(s, p.id), `Elevated ${playerName(p)} from the practice squad`)}
+                      >
+                        Elevate from PS
+                      </Button>
                     )}
                   </Cell>
                 </Row>
-              );
-            })}
-          </Table>
-        )}
-      </Card>
+              ))}
+            </Table>
+          )}
+        </Card>
+      </div>
 
-      <Card
-        title={<Term k="injuredReserve">Injured Reserve</Term>}
-        subtitle={`${irList.length} on IR · does not count against ${clip.cap}`}
-        padded={false}
-      >
-        {irList.length === 0 ? (
-          <Empty title="No one on injured reserve" hint="Designate a player out at least 4 games to free a 53-man slot." />
-        ) : (
-          <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games", ""]} cols={["key", "key", "sm", "key", "sm", "sm", "key"]} sticky="last">
-            {irList.map((p) => (
-              <Row key={p.id}>
-                <Cell align="left"><PlayerLink p={p} className="font-medium" /></Cell>
-                <Cell><PosBadge pos={p.pos} /></Cell>
-                <Cell className="tnum text-[var(--color-muted)]">
-                  {typeof p.number === "number" ? `#${p.number}` : "—"}
-                </Cell>
-                <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
-                <Cell>
-                  {p.injuryWeeks > 0 ? (
-                    <Pill tone="bad">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</Pill>
-                  ) : (
-                    <span className="text-[var(--color-faint)]">Healthy</span>
-                  )}
-                </Cell>
-                <Cell>{p.irGames ?? 0}</Cell>
-                <Cell>
-                  {(() => {
-                    const block = irActivationBlock(state, p);
-                    return (
-                      <div className="flex flex-col items-end gap-1">
-                        <Button writes
-                          size="sm"
-                          variant="ghost"
-                          disabled={block !== null}
-                          title={block ?? "Return to the active roster"}
-                          onClick={() => move((s) => activateFromIr(s, p.id), `Activated ${playerName(p)} from IR`)}
-                        >
-                          Activate from IR
-                        </Button>
-                        {block && <span className="text-xs text-[var(--color-muted)]">{block}</span>}
-                      </div>
-                    );
-                  })()}
-                </Cell>
-              </Row>
-            ))}
-          </Table>
-        )}
-      </Card>
-
-      <Card
-        title={<Term k="practiceSquad">Practice Squad</Term>}
-        subtitle={`${psList.length} of 16 · does not count against ${clip.cap}`}
-        padded={false}
-      >
-        {psList.length === 0 ? (
-          <Empty title="Practice squad is empty" hint="Place extras here after cutdown, or during the season, instead of only releasing them." />
-        ) : (
-          <Table head={["Player", "Pos", "#", "OVR", <Term key="elev" k="elevation">Elevations</Term>, ""]} cols={["key", "key", "sm", "key", "sm", "key"]} sticky="last">
-            {psList.map((p) => (
-              <Row key={p.id}>
-                <Cell align="left"><PlayerLink p={p} className="font-medium" /></Cell>
-                <Cell><PosBadge pos={p.pos} /></Cell>
-                <Cell className="tnum text-[var(--color-muted)]">
-                  {typeof p.number === "number" ? `#${p.number}` : "—"}
-                </Cell>
-                <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
-                <Cell>{p.psElevations ?? 0} / 3</Cell>
-                <Cell>
-                  {canElevateFromPs(state, p) && (
-                    <Button writes
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => move((s) => elevateFromPs(s, p.id), `Elevated ${playerName(p)} from the practice squad`)}
-                    >
-                      Elevate from PS
-                    </Button>
-                  )}
-                </Cell>
-              </Row>
-            ))}
-          </Table>
-        )}
-      </Card>
-    </div>
+      {wire.length > 0 && desk && (
+        <div className="team-anchor" id="waivers">
+          <Card
+            title={<Term k="waivers">Waivers</Term>}
+            subtitle={
+              desk.rosterFull
+                ? `${wire.length} on the wire · ${desk.toClaim} fits`
+                : `${wire.length} on the wire · ${desk.toClaim} to claim`
+            }
+            padded={false}
+          >
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
+              {state.phase === "preseason" && wire.some(({ entry }) => userHasClaim(entry, state.userTeamId)) && (
+                <Button writes
+                  size="sm"
+                  title="Settle the waiver window now. The calendar does not move and nothing else is signed."
+                  onClick={() => apply((s) => {
+                    const result = resolvePreseasonClaims(s);
+                    setClaimOutcomes(result.outcomes);
+                    if (!result.ok) return result.reason;
+                    refreshUserDepthChart(s, s.teams[s.userTeamId]);
+                    return "Preseason claims resolved. Review your roster before you start the season.";
+                  })}
+                >
+                  Resolve preseason claims
+                </Button>
+              )}
+              <input
+                value={wireQuery}
+                onChange={(e) => setWireQuery(e.target.value)}
+                placeholder="Search the wire…"
+                aria-label="Search the waiver wire"
+                className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[200px]"
+              />
+              {desk.hidden.length > 0 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost" pressed={!showEntireWire}
+                    onClick={() => setShowEntireWire(false)}
+                  >
+                    Fits ({desk.featured.length})
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost" pressed={showEntireWire}
+                    onClick={() => setShowEntireWire(true)}
+                  >
+                    Entire wire ({wire.length})
+                  </Button>
+                </>
+              )}
+            </div>
+            <p className="px-4 py-2 text-xs text-[var(--color-muted)]">
+              {waiverWindowLabel(state)} Inverse standings — worse record claims first. No cash bid.
+              {desk.rosterFull ? " Roster is full — release someone before a claim can land." : ""}
+              {wireQuery.trim()
+                ? ` ${wireRows.length} match${wireRows.length === 1 ? "" : "es"} on the full wire.`
+                : !showEntireWire && waiverDeskHiddenCopy(desk)
+                  ? ` ${waiverDeskHiddenCopy(desk)}`
+                  : ""}
+            </p>
+            {wireRows.length === 0 ? (
+              <Empty
+                title={wireQuery.trim() ? "No one on the wire matches" : "Nothing to claim from this scan"}
+                hint={wireQuery.trim() ? "Try a name or a position." : waiverDeskHiddenCopy(desk) ?? undefined}
+              />
+            ) : (
+              <Table head={["Player", "Pos", "OVR", "Cap Hit", "From", ""]} cols={["key", "sm", "key", "key", "sm", "key"]} sticky="last">
+                {wireRows.map((row) => {
+                  const p = row.player;
+                  const from = state.teams[row.entry.originalTeamId];
+                  return (
+                    <Row key={p.id}>
+                      <Cell align="left">
+                        <span className="wire-name flex flex-wrap items-center gap-2">
+                          <PlayerIdentity player={p} />
+                          {row.need && <Pill tone="accent">Need</Pill>}
+                          {row.submitted && <Pill tone="good">Claimed</Pill>}
+                          {!row.own && !row.affordable && <Pill tone="warn">Over cap</Pill>}
+                        </span>
+                      </Cell>
+                      <Cell><PosBadge pos={p.pos} /></Cell>
+                      <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
+                      <Cell>{p.contract ? formatMoney(row.hit) : "—"}</Cell>
+                      <Cell>{from?.abbr ?? "—"}</Cell>
+                      <Cell>
+                        {row.own ? (
+                          <span className="text-xs text-[var(--color-muted)]">
+                            {row.entry.stash ? "Your waive — if unclaimed, he joins your PS" : "Your waive — if unclaimed, he becomes a free agent"}
+                          </span>
+                        ) : row.submitted ? (
+                          <Button writes
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => move((s) => withdrawWaiverClaim(s, p.id), `Withdrew claim on ${playerName(p)}`)}
+                          >
+                            Withdraw
+                          </Button>
+                        ) : desk.rosterFull ? (
+                          <span className="text-xs text-[var(--color-muted)]">
+                            Release someone to claim
+                          </span>
+                        ) : (
+                          <Button writes
+                            size="sm"
+                            onClick={() => move((s) => submitWaiverClaim(s, p.id), `Claim submitted on ${playerName(p)}`)}
+                          >
+                            Claim
+                          </Button>
+                        )}
+                      </Cell>
+                    </Row>
+                  );
+                })}
+              </Table>
+            )}
+          </Card>
+        </div>
+      )}
+    </TeamScreen>
   );
 }
 
