@@ -19,7 +19,7 @@ import { Button } from "./ui";
 
 const EXPLAIN: Record<ContractProposalKind, string> = {
   offer: "Sends the club's number. The new deal replaces the current one as soon as you confirm.",
-  "meet-asking": "Pays his asking price (never under the club's number). The new deal replaces the current one as soon as you confirm.",
+  "meet-asking": "Pays at least the club offer for the same term. The player will also accept the club offer if it fits under the cap.",
   restructure: "Turns this year's base salary into signing bonus. Room now comes from charges moved into later years.",
   void: "Adds accounting-only years so the leftover bonus spreads further. No extra playing seasons; the remainder lands as dead cap when the real term ends.",
   tag: "Uses this year's one exclusive franchise tag. He will play next season on a 1-year tender instead of entering free agency.",

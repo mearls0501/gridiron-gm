@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
@@ -30,7 +32,6 @@ import {
   cx,
   Empty,
   OvrBadge,
-  PlayerLink,
   PosBadge,
   Row,
   Stat,
@@ -63,6 +64,7 @@ export default function FinancesPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
 
+  const [expiringOnly, setExpiringOnly] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   const contracts = useMemo<Player[]>(() => {
@@ -94,15 +96,23 @@ export default function FinancesPage() {
   const team = state.teams[teamId];
   const cap = screenCap(state, teamId);
   const maxGroup = byGroup.reduce((m, g) => Math.max(m, g.total), 0);
-  const rows = showAll ? contracts : contracts.slice(0, 25);
+  const expiring = contracts.filter((p) => p.contract?.yearsRemaining === 1);
+  const rows = expiringOnly ? expiring : showAll ? contracts : contracts.slice(0, 25);
   const top5 = contracts.slice(0, 5).reduce((sum, p) => sum + capHit(p.contract), 0);
   const restructureTargets = contracts.filter((p) => restructurePreview(state, teamId, p).ok);
   const voidTargets = contracts.filter((p) => addVoidYearsPreview(state, teamId, p).ok);
 
   return (
-    <div className="space-y-4">
-      <h1 className="sr-only">Finances</h1>
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+    <TeamScreen
+      team={team}
+      title="Contracts"
+      links={<>
+        <a href="#contracts">Contracts</a>
+        <a href="#allocation">Cap allocation</a>
+        <Link href="/free-agency">Free agency</Link>
+      </>}
+    >
+      <div className="team-numbers five-stats">
         <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${leagueYear(state)} league year`} />
         <Stat
           label={<Term k="carryover">Carryover</Term>}
@@ -167,6 +177,7 @@ export default function FinancesPage() {
       )}
 
       <Card
+        id="allocation"
         title="Cap allocation by position group"
         subtitle={
           contracts.length > 0
@@ -222,18 +233,26 @@ export default function FinancesPage() {
       </Card>
 
       <Card
+        id="contracts"
         title={`${team.city} ${team.name} contracts`}
         subtitle={`${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit`}
         actions={
-          contracts.length > 25 ? (
-            <Button size="sm" onClick={() => setShowAll((v) => !v)}>
-              {showAll ? "Show top 25" : `Show all ${contracts.length}`}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" pressed={expiringOnly} onClick={() => setExpiringOnly((v) => !v)}>
+              Final year ({expiring.length})
             </Button>
-          ) : undefined
+            {!expiringOnly && contracts.length > 25 && (
+              <Button size="sm" onClick={() => setShowAll((v) => !v)}>
+                {showAll ? "Show top 25" : `Show all ${contracts.length}`}
+              </Button>
+            )}
+          </div>
         }
         padded={false}
       >
-        {contracts.length === 0 ? (
+        {expiringOnly && !rows.length ? (
+          <Empty title="No final-year contracts" hint="Turn off Final year to see all deals." />
+        ) : contracts.length === 0 ? (
           <Empty
             title="No players under contract"
             hint="Every cap figure on this page is zero until the roster has signed players."
@@ -256,7 +275,9 @@ export default function FinancesPage() {
               return (
                 <Row key={p.id}>
                   <Cell align="left">
-                    <PlayerLink p={p} className="font-medium" />
+                    <PlayerIdentity player={p}>
+                      <small className="sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR · {p.contract?.yearsRemaining} yr</small>
+                    </PlayerIdentity>
                     {holding && (
                       <div className="text-[11px] uppercase tracking-wider text-[var(--color-bad)]">Holding out · inactive</div>
                     )}
@@ -322,7 +343,7 @@ export default function FinancesPage() {
         )}
       </Card>
 
-      {contracts.length > 0 && !showAll && contracts.length > rows.length && (
+      {contracts.length > 0 && !expiringOnly && !showAll && contracts.length > rows.length && (
         <p className="text-xs text-[var(--color-faint)] text-center">
           Showing the {rows.length} largest cap hits of {contracts.length}.{" "}
           <button className="underline cursor-pointer hover:text-[var(--color-text)]" onClick={() => setShowAll(true)}>
@@ -330,6 +351,6 @@ export default function FinancesPage() {
           </button>
         </p>
       )}
-    </div>
+    </TeamScreen>
   );
 }

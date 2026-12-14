@@ -173,3 +173,42 @@
   .active-table .player-identity strong { font-size:12px; }
   .team-links a { padding-inline:7px; }
 }
+
+/* Personnel desks */
+.team-screen section[id] { scroll-margin-top:132px; }
+.desk-title { display:flex; align-items:center; gap:12px; }
+.trade-name { font-weight:600; white-space:normal; line-height:1.25; overflow-wrap:anywhere; }
+@media(min-width:851px) {
+  .five-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}
+@media(max-width:850px) {
+  .five-stats > div:last-child { grid-column:1/-1; border:0; padding-inline:4%; }
+}
+@media(max-width:639px) {
+  .team-screen :is(#contracts,#market,#big-board,#propose-trade) :is(td,th) { padding-inline:5px; font-size:12px; }
+  .team-screen :is(#contracts,#market,#big-board) .player-identity { gap:6px; }
+  .team-screen :is(#contracts,#market,#big-board) strong { font-size:12px; }
+  .team-screen :is(#contracts,#market,#big-board,#propose-trade) td .bos-portrait { width:28px!important; height:28px!important; }
+  #propose-trade select { max-width:100%; }
+}
+@media(max-width:639px) {
+  #big-board .board-grade { flex-direction:column; gap:2px; }
+  #big-board .board-grade span { white-space:normal; }
+  #big-board td:last-child button { padding-inline:6px; }
+  #big-board td:first-child { min-width:115px; }
+  #market td:first-child { min-width:108px; }
+  #market td:nth-child(5) { max-width:85px; }
+  #market td:last-child button { padding-inline:6px; }
+  #propose-trade td:first-child { min-width:112px; }
+}
+@media(max-width:370px) {
+  #big-board .player-identity, #market .player-identity { flex-direction:column; align-items:start; }
+  #big-board td:first-child, #market td:first-child { min-width:78px; }
+  #propose-trade td .bos-portrait { display:none; }
+}
+@media(min-width:851px) {
+  .three-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:850px) {
+  .three-stats > div:last-child { grid-column:1/-1; padding-inline:4%; }
+}

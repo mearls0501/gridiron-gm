@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { TeamScreen } from "@/components/TeamScreen";
+import { PlayerPortrait } from "@/components/ClubArt";
 import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { teamOutlook } from "@/lib/core/frontOffice";
@@ -239,11 +242,18 @@ export default function TradesPage() {
   );
 
   return (
-    <div className="space-y-4">
-      <h1 className="sr-only">Trades</h1>
+    <TeamScreen
+      team={userTeam}
+      title="Trades"
+      links={<>
+        <a href="#propose-trade">Build a trade</a>
+        <a href="#offers">Offers ({offers.length})</a>
+        <Link href="/finances">Contracts</Link>
+      </>}
+    >
       {/* ---- Window ---------------------------------------------------------- */}
       {open ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="team-numbers">
           <Stat
             label="Trade Window"
             value="Open"
@@ -286,6 +296,7 @@ export default function TradesPage() {
 
       {/* ---- Offers on the table --------------------------------------------- */}
       <Card
+        id="offers"
         title="Offers on the table"
         subtitle={
           !open
@@ -390,9 +401,9 @@ export default function TradesPage() {
       </Card>
 
       {/* ---- Propose --------------------------------------------------------- */}
-      <div id="propose-trade" className="scroll-mt-4 min-w-0">
+      <div id="propose-trade" className="team-anchor min-w-0">
       <Card
-        title="Propose a trade"
+        title={<span className="desk-title">{other && <TeamMark team={other} size={34} />}Propose a trade</span>}
         subtitle={other ? `Talking to ${other.city} ${other.name}` : undefined}
         actions={
           <select
@@ -543,7 +554,7 @@ export default function TradesPage() {
         front offices disagree about what something is worth. Whoever sends a contract eats
         what is left of the signing bonus.
       </p>
-    </div>
+    </TeamScreen>
   );
 }
 
@@ -825,7 +836,8 @@ function SidePanel({
                       onClick={(e) => e.stopPropagation()}
                       className="shrink-0"
                     />
-                    <span className="truncate font-medium">{playerName(p)}</span>
+                    <PlayerPortrait player={p} size={32} />
+                    <span className="trade-name">{playerName(p)}</span>
                     {p.injuryWeeks > 0 && <Pill tone="bad">{p.injuryWeeks}w</Pill>}
                   </span>
                 </Cell>

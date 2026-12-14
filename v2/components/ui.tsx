@@ -17,13 +17,14 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 // ---------------------------------------------------------------------------
 
 export function Card({
-  title, subtitle, actions, children, className, padded = true,
+  id, title, subtitle, actions, children, className, padded = true,
 }: {
-  title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode;
+  id?: string; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode;
   children: ReactNode; className?: string; padded?: boolean;
 }) {
   return (
     <section
+      id={id}
       className={cx(
         "bg-[var(--color-surface)] border border-[var(--color-line)] rounded-xl overflow-hidden",
         className
