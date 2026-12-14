@@ -35,6 +35,7 @@ import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, isHarsh, weatherLabel, type GameSta
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { DecisionInbox } from "@/components/DecisionInbox";
+import { BostonLineup, BostonMatchup, BostonPortrait } from "@/components/Boston";
 import { BetaBanner } from "@/components/BetaBanner";
 import { buildActionItems } from "@/lib/core/season/briefing";
 import { ContractProposalButton } from "@/components/ContractProposalButton";
@@ -111,6 +112,7 @@ export default function Hub() {
 
   if (!state || !derived) return null;
   const { team, rec, cap, next, bye, injured, onIr, issues, clip, divRankLabel, roster, topPerformers } = derived;
+  const boston = team.abbr === "BOS";
   const cal = calendarView(state);
   const offers = incomingOffersOnTheTable(state);
   const filmNews = focusFilmLines(state);
@@ -136,10 +138,10 @@ export default function Hub() {
   };
 
   return (
-    <div className="club-hub space-y-4">
+    <div className={cx("club-hub space-y-4", boston && "bos-hub")}>
       <div className="club-hero" style={{ "--club": team.primary, "--trim": team.secondary } as CSSProperties}>
         <div className="club-art" aria-hidden>
-          {team.abbr === "BOS"
+          {boston
             ? <img src="/teams/bos.webp" width="1024" height="872" fetchPriority="high" alt="" />
             : <span>{team.abbr}</span>}
         </div>
@@ -153,6 +155,11 @@ export default function Hub() {
             <b>{recordString(rec)}</b> · {divRankLabel ?? divisionName(team.division)}
           </p>
           <PhaseAction state={state} />
+          {boston && next && (
+            <a className="bos-inbox-link" href="#inbox" onClick={() => markGuideStep(state.id, "inbox")}>
+              Jump to decisions ↓
+            </a>
+          )}
         </div>
       </div>
       <div className="club-stats">
@@ -219,121 +226,127 @@ export default function Hub() {
       {/* ---- Weekly desk ---- */}
       <div className="club-desk">
         {/* ---- Decision inbox: the same list This Week shows ----------------- */}
-        <div id="inbox" className="scroll-mt-20">
-          <DecisionInbox
-            items={buildActionItems(state).action}
-            state={state}
-            subtitle="Roster, staff, contract and gameday decisions — urgent first."
-            actions={
-              issues.length > 0 ? (
-                <RosterRepairButton
-                  mode="fix"
-                  label="Auto-fix"
-                  title={
-                    clip.camp
-                      ? `Review camp signings whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
-                      : "Review signings up to 53, after holding back this draft and the camp roster. It does not cut you under the cap."
-                  }
-                />
-              ) : undefined
-            }
-          />
+        <div className="club-decisions">
+          {boston && !isOffseason && <BostonLineup state={state} roster={roster} />}
+          <div id="inbox" className="scroll-mt-28">
+            <DecisionInbox
+              items={buildActionItems(state).action}
+              state={state}
+              subtitle="Roster, staff, contract and gameday decisions — urgent first."
+              actions={
+                issues.length > 0 ? (
+                  <RosterRepairButton
+                    mode="fix"
+                    label="Auto-fix"
+                    title={
+                      clip.camp
+                        ? `Review camp signings whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
+                        : "Review signings up to 53, after holding back this draft and the camp roster. It does not cut you under the cap."
+                    }
+                  />
+                ) : undefined
+              }
+            />
+          </div>
         </div>
 
         {/* ---- Next game / last results ----------------------------------- */}
-        <Card
-          title={bye ? "Bye week" : next ? "Next Game" : userSeasonGames.length > 0 ? "Season Recap" : state.phase === "preseason" ? "Season preparation" : "Season"}
-          className="lg:col-span-1"
-          padded={!( !next && userSeasonGames.length > 0 )}
-          actions={
-            !next && userSeasonGames.length > 0 ? (
-              <Link href="/recap">
-                <Button size="sm" variant="ghost">Full recap</Button>
-              </Link>
-            ) : undefined
-          }
-        >
-          {next ? (
-            (() => {
-              const home = next.homeId === team.id;
-              const opp = state.teams[home ? next.awayId : next.homeId];
-              const oppRec = derived.recs.get(opp.id)!;
-              const forecast = next.conditions?.weather;
-              return (
-                <div className="text-center py-2">
-                  <div className="text-xs text-[var(--color-muted)]">
-                    {bye && "Up next · "}{next.playoffRound ? next.playoffRound : `Week ${next.week}`} · {home ? "Home" : "Away"}
-                  </div>
-                  <div className="club-match">
-                    {(home ? [opp, team] : [team, opp]).map((club) => (
-                      <div key={club.id}>
-                        <TeamMark team={club} size={38} />
-                        <div>{club.city} {club.name}</div>
-                        <b>{recordString(club.id === team.id ? rec : oppRec)}</b>
-                      </div>
-                    ))}
-                  </div>
-                  {forecast && (
-                    <p className={cx("text-xs mb-3", isHarsh(forecast) ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]")}>
-                      {weatherLabel(forecast)}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    {!bye && (state.phase === "regular" || state.phase === "playoffs") && (
-                      <Button href="/play" size="sm">Play the Game</Button>
-                    )}
-                    <Button href="/depth-chart" size="sm" variant="ghost">Check the depth chart</Button>
-                  </div>
-                </div>
-              );
-            })()
-          ) : bye && state.phase === "regular" ? (
-            <div className="space-y-3">
-              <Empty title="Bye week" hint="No game this week. Advance to move on." />
-            </div>
-          ) : userSeasonGames.length > 0 ? (
-            <Table head={["Wk", "Opp", "Result"]}>
-              {userSeasonGames.slice(-8).map((r) => {
-                const opp = state.teams[r.opponentId];
+        {boston && next ? (
+          <BostonMatchup state={state} game={next} records={derived.recs} bye={bye} />
+        ) : (
+          <Card
+            title={bye ? "Bye week" : next ? "Next Game" : userSeasonGames.length > 0 ? "Season Recap" : state.phase === "preseason" ? "Season preparation" : "Season"}
+            className="lg:col-span-1"
+            padded={!( !next && userSeasonGames.length > 0 )}
+            actions={
+              !next && userSeasonGames.length > 0 ? (
+                <Link href="/recap">
+                  <Button size="sm" variant="ghost">Full recap</Button>
+                </Link>
+              ) : undefined
+            }
+          >
+            {next ? (
+              (() => {
+                const home = next.homeId === team.id;
+                const opp = state.teams[home ? next.awayId : next.homeId];
+                const oppRec = derived.recs.get(opp.id)!;
+                const forecast = next.conditions?.weather;
                 return (
-                  <Row key={r.game.id} highlight={r.won}>
-                    <Cell align="left">
-                      <span className="text-xs text-[var(--color-muted)]">
-                        {r.game.playoffRound ?? r.game.week}
-                      </span>
-                    </Cell>
-                    <Cell align="left">
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        {opp && <TeamMark team={opp} size={16} />}
-                        <span className="truncate text-xs">
-                          {r.home ? "vs" : "@"} {opp?.abbr ?? "—"}
-                        </span>
-                      </span>
-                    </Cell>
-                    <Cell>
-                      <span className={cx(
-                        "tnum text-xs",
-                        r.won && "text-[var(--color-good)]",
-                        !r.won && !r.tied && "text-[var(--color-bad)]"
-                      )}>
-                        {r.won ? "W" : r.tied ? "T" : "L"} {r.us}–{r.them}
-                      </span>
-                    </Cell>
-                  </Row>
+                  <div className="text-center py-2">
+                    <div className="text-xs text-[var(--color-muted)]">
+                      {bye && "Up next · "}{next.playoffRound ? next.playoffRound : `Week ${next.week}`} · {home ? "Home" : "Away"}
+                    </div>
+                    <div className="club-match">
+                      {(home ? [opp, team] : [team, opp]).map((club) => (
+                        <div key={club.id}>
+                          <TeamMark team={club} size={38} />
+                          <div>{club.city} {club.name}</div>
+                          <b>{recordString(club.id === team.id ? rec : oppRec)}</b>
+                        </div>
+                      ))}
+                    </div>
+                    {forecast && (
+                      <p className={cx("text-xs mb-3", isHarsh(forecast) ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]")}>
+                        {weatherLabel(forecast)}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {!bye && (state.phase === "regular" || state.phase === "playoffs") && (
+                        <Button href="/play" size="sm">Play the Game</Button>
+                      )}
+                      <Button href="/depth-chart" size="sm" variant="ghost">Check the depth chart</Button>
+                    </div>
+                  </div>
                 );
-              })}
-            </Table>
-          ) : state.phase === "preseason" ? (
-            <div className="club-prep">
-              <Link href="/depth-chart">Set your starters <span>Depth chart →</span></Link>
-              <Link href="/finances">Review contracts <span>Finances →</span></Link>
-              <Link href="/front-office">Set your priorities <span>Front office →</span></Link>
-            </div>
-          ) : (
-            <Empty title="No games scheduled" />
-          )}
-        </Card>
-
+              })()
+            ) : bye && state.phase === "regular" ? (
+              <div className="space-y-3">
+                <Empty title="Bye week" hint="No game this week. Advance to move on." />
+              </div>
+            ) : userSeasonGames.length > 0 ? (
+              <Table head={["Wk", "Opp", "Result"]}>
+                {userSeasonGames.slice(-8).map((r) => {
+                  const opp = state.teams[r.opponentId];
+                  return (
+                    <Row key={r.game.id} highlight={r.won}>
+                      <Cell align="left">
+                        <span className="text-xs text-[var(--color-muted)]">
+                          {r.game.playoffRound ?? r.game.week}
+                        </span>
+                      </Cell>
+                      <Cell align="left">
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          {opp && <TeamMark team={opp} size={16} />}
+                          <span className="truncate text-xs">
+                            {r.home ? "vs" : "@"} {opp?.abbr ?? "—"}
+                          </span>
+                        </span>
+                      </Cell>
+                      <Cell>
+                        <span className={cx(
+                          "tnum text-xs",
+                          r.won && "text-[var(--color-good)]",
+                          !r.won && !r.tied && "text-[var(--color-bad)]"
+                        )}>
+                          {r.won ? "W" : r.tied ? "T" : "L"} {r.us}–{r.them}
+                        </span>
+                      </Cell>
+                    </Row>
+                  );
+                })}
+              </Table>
+            ) : state.phase === "preseason" ? (
+              <div className="club-prep">
+                <Link href="/depth-chart">Set your starters <span>Depth chart →</span></Link>
+                <Link href="/finances">Review contracts <span>Finances →</span></Link>
+                <Link href="/front-office">Set your priorities <span>Front office →</span></Link>
+              </div>
+            ) : (
+              <Empty title="No games scheduled" />
+            )}
+          </Card>
+        )}
       </div>
 
       {startSteps && showStartHere(state, startSteps, startHidden) && (
@@ -881,6 +894,7 @@ export default function Hub() {
                   </Cell>
                   <Cell align="left">
                     <span className="flex items-center gap-2 min-w-0">
+                      {boston && <BostonPortrait player={row.player} size={32} />}
                       <PosBadge pos={row.player.pos} />
                       <PlayerLink p={row.player} className="truncate" />
                     </span>

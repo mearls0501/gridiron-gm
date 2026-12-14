@@ -1,7 +1,8 @@
 """Run from v2 with blender -b -t 6 -P art/boston.py -- /tmp/boston
-Then cwebp -q 92 /tmp/boston.png -o public/teams/bos.webp
+This builds the base model and reference render. The shipped bos.webp adds
+a photographic finish with image generation and is a separate asset.
 """
-import bpy as b, math, sys, os
+import bpy as b, math, sys
 from math import sin, cos, pi, sqrt
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
@@ -18,7 +19,7 @@ def paint(name, rgb, metallic=0, rough=.32, coat=0):
     p.inputs['Coat Weight'].default_value=coat
     m.diffuse_color=(*rgb,1)
     return m
-blue=paint('Harbor navy',(.009,.034,.126),.42,.27,.48)
+blue=paint('Harbor navy',(.008,.025,.092),.55,.285,.4)
 red=paint('Signal red',(.72,.016,.038),.26,.25,.34)
 white=paint('Pearl',(.88,.93,1),.18,.26)
 metal=paint('Titanium',(.49,.56,.68),.82,.23)
@@ -61,9 +62,14 @@ def grid(name,f,n,k,m):
         [(a,a+k+1,a+k+2,a+1) for i in range(n) for j in range(k) for a in [i*(k+1)+j]],m)
 def edge(a):
     t=abs((a+pi)%(2*pi)-pi)
-    return 1.32+1.05/(1+math.exp(-38*(t-1.01)))-.36/(1+math.exp(-10*(t-1.93)))
+    return 1.29+1.21/(1+math.exp(-42*(t-1.02)))-.40/(1+math.exp(-10*(t-1.90)))
 def shell(a,p):
-    return (1.22*cos(a)*sin(p),sin(a)*sin(p),1.24*cos(p))
+    # A deep, nearly vertical skirt below the temples. The jaw flares
+    # forward and the shell wraps down to the base of the skull.
+    z=1.24*cos(p)
+    drop=max(0,-z)
+    r=sin(min(p,pi/2))*(1-.09*drop**2)
+    return (1.22*cos(a)*r+.17*drop**2,r*sin(a),z)
 h=grid('Composite shell',lambda u,v:shell(2*pi*u,edge(2*pi*u)*v),320,80,blue)
 h.data.flip_normals()
 h.data.materials.append(black)
@@ -73,10 +79,11 @@ s.material_offset=1
 pipe('Gasket',[shell(a,edge(a)) for a in [i*pi/150 for i in range(300)]],.024,black,True)
 for y,w,m in [(0,.085,red),(-.115,.014,white),(.115,.014,white)]:
     def stripe(u,v):
-        a=-2.012+3.336*u
+        a=-2.10+3.39*u
         j=y+(2*v-1)*w
         r=sqrt(1.005-j*j)
-        return 1.22*r*sin(a),j,1.24*r*cos(a)
+        x,_,z=shell(pi,-a) if a < -pi/2 else (1.22*r*sin(a),j,1.24*r*cos(a))
+        return (x*r if a < -pi/2 else x),j,z
     grid('Crown stripe',stripe,120,10,m)
 # One set of vector outlines for both the app crest and curved helmet decals.
 mark=[('red',[(0,18),(49,18),(44,27),(11,27)]),
@@ -95,8 +102,8 @@ with open('public/teams/bos.svg','w') as file:
 for side in [-1,1]:
     for c,pts in mark:
         def decal(u,v):
-            x=(u-54)*.012-.10
-            z=(47-v)*.011+.40+x*.12
+            x=(u-54)*.012-.16
+            z=(47-v)*.011+.34+x*.08
             return x,side*(sqrt(1-(x/1.22)**2-(z/1.24)**2)+(.009 if c=='blue' else .004)),z
         vs=[];fs=[]
         for tri in tessellate_polygon([[Vector((x,y,0)) for x,y in pts]]):
@@ -112,27 +119,54 @@ for side in [-1,1]:
         mesh('Winged B',vs,fs,{'white':white,'blue':blue,'red':red}[c])
     def tube(pts,r,m,name='Guard'):
         pipe(name,[(x,y*side,z) for x,y,z in pts],r,m)
-    for x,z,r in [(.06,-.26,.103),(.39,-.14,.046),(-.43,-.30,.036),(.25,-.61,.036)]:
-        y=sqrt(1-(x/1.22)**2-(z/1.24)**2)
-        oval('Ring',(x,side*y,z),(r,.034,r),metal)
-        oval('Inset',(x,side*(y+.027),z),(r*.73,.024,r*.73),black)
-    tube([(.98,.37,.32),(1.03,.39,.24),(1.15,.48,.21),(1.22,.48,.20)],.052,white,'Clip')
-    tube([(.57,.84,.24),(.51,.90,.13),(.44,.955,-.28),(.54,.91,-.41),(.79,.87,-.46),(1.33,.63,-.67),(1.52,.38,-.84)],.033,red)
-    tube([(.48,.945,-.28),(.68,.94,-.245),(1.05,.84,-.22),(1.52,.55,-.22)],.032,red)
-    tube([(1.10,.64,.21),(1.23,.73,-.04),(1.39,.68,-.22),(1.46,.58,-.52),(1.46,.47,-.81)],.032,red)
-    tube([(.23,.81,-.72),(.54,.86,-.58),(.89,.79,-.69),(1.42,.39,-.99)],.032,red)
-    tube([(.88,.81,-.69),(.89,.84,-.5),(.91,.89,-.235)],.028,red)
-    tube([(1.70,.18,-.22),(1.72,.18,-.49),(1.60,.18,-.92),(1.48,.18,-1.04)],.027,red)
-    tube([(.35,.96,-.30),(.47,.98,-.31),(.56,.94,-.31)],.055,white,'Mount')
-    oval('Bolt',(.39,side*1.02,-.30),(.04,.022,.04),metal)
-    tube([(-.84,.53,.58),(-.69,.55,.72),(-.44,.51,.958)],.024,black,'Vent')
-    tube([(.50,.50,.94),(.67,.47,.837),(.81,.42,.75)],.021,black,'Vent')
-for pts in [[(.56,.85,.24),(1.12,.61,.21),(1.37,.32,.2),(1.42,0,.2)],
-            [(1.49,.57,-.22),(1.68,.29,-.22),(1.73,0,-.22)],
-            [(1.45,.59,-.52),(1.66,.28,-.53),(1.72,0,-.53)],
-            [(1.44,.46,-.80),(1.58,.22,-.9),(1.62,0,-.91)],
-            [(1.41,.40,-.99),(1.48,.18,-1.04),(1.49,0,-1.05)]]:
-    pipe('Crossbar',pts+[(x,-y,z) for x,y,z in pts[-2::-1]],.032,red)
+    # Recessed ear surround, shell clips, jaw pads and a four-point chin strap.
+    oval('Ear bezel',(-.045,side*1.001,-.33),(.153,.038,.153),blue)
+    oval('Ear port',(-.045,side*1.032,-.33),(.112,.019,.112),black)
+    oval('Cheek bolster',(.48,side*.67,-.62),(.25,.158,.36),black)
+    oval('Interior pad',(.03,side*.63,.30),(.59,.145,.415),black)
+    def strap(pts,width):
+        def strip(u,v):
+            t=u*(len(pts)-1)
+            i=min(int(t),len(pts)-2)
+            x,y,z=Vector(pts[i]).lerp(Vector(pts[i+1]),t-i)
+            return x,y*side,z+width*(v-.5)
+        ribbon=grid('Woven strap',strip,len(pts)-1,2,white)
+        ribbon.modifiers.new('Webbing','SOLIDIFY').thickness=.02
+    strap([(-.56,.90,-.54),(-.26,1.01,-.64),(.08,1.04,-.73),(.45,.98,-.82),(.77,.85,-.96),(1.09,.42,-1.09)],.105)
+    strap([(.24,.995,.01),(.48,.965,-.39),(.69,.83,-.69),(1.04,.48,-.99)],.122)
+    for x,y,z in [(-.55,.91,-.54),(.24,1.005,.008),(.36,.99,-.36),(-.48,.936,-.22)]:
+        oval('Stud',(x,side*y,z),(.055,.033,.055),metal)
+        oval('Stud cap',(x,side*(y+.028),z),(.027,.012,.027),black)
+    tube([(.47,.88,.30),(.50,.94,.08),(.47,.99,-.36),(.53,.98,-.48),(1.08,.83,-.62),(1.45,.60,-.79),(1.61,.31,-.93)],.045,red)
+    tube([(.46,1.01,-.32),(.82,.964,-.30),(1.24,.81,-.305),(1.59,.57,-.33)],.046,red)
+    tube([(1.23,.62,.28),(1.36,.72,.02),(1.45,.697,-.32),(1.51,.59,-.62),(1.50,.51,-.83)],.041,red)
+    tube([(.47,.97,-.48),(.58,.945,-.69),(1.02,.775,-.845),(1.46,.40,-1.105)],.043,red)
+    tube([(.96,.90,-.30),(.97,.873,-.59),(1.02,.775,-.845)],.038,red)
+    tube([(1.84,.215,-.35),(1.82,.215,-.66),(1.65,.215,-.96),(1.56,.215,-1.14)],.04,red)
+    tube([(.33,1.02,-.36),(.45,1.04,-.36),(.55,1.00,-.36)],.072,white,'Mount')
+    oval('Bolt',(.36,side*1.085,-.36),(.046,.024,.046),metal)
+    tube([(.98,.57,.41),(1.08,.59,.31),(1.21,.61,.27),(1.27,.60,.30)],.067,white,'Brow clip')
+    oval('Ear pad',(.52,side*.73,-.26),(.13,.08,.29),black)
+for pts in [[(.47,.88,.30),(.96,.795,.28),(1.275,.60,.27),(1.40,.32,.27),(1.44,0,.27)],
+            [(1.55,.61,-.33),(1.81,.29,-.35),(1.89,0,-.35)],
+            [(1.49,.63,-.62),(1.78,.28,-.66),(1.85,0,-.66)],
+            [(1.48,.56,-.81),(1.64,.24,-.96),(1.68,0,-.985)],
+            [(1.43,.435,-1.095),(1.56,.215,-1.14),(1.59,0,-1.15)]]:
+    pipe('Crossbar',pts+[(x,-y,z) for x,y,z in pts[-2::-1]],.043,red)
+oval('Chin foam',(1.025,0,-.93),(.25,.53,.21),black)
+oval('Chin cup',(1.08,0,-.995),(.264,.53,.205),white)
+oval('Brow bumper',(1.17,0,.405),(.078,.397,.102),white)
+oval('Crown liner',(.24,0,.56),(.59,.60,.31),black)
+for y in [-.23,.23]:
+    pipe('Mount',[(1.16,y,.41),(1.27,y,.31),(1.417,y,.27),(1.415,y,.21)],.054,white)
+b.ops.object.text_add(location=(1.251,0,.405),rotation=(pi/2,0,pi/2))
+label=b.context.object
+label.data.body="BOSTON"
+label.data.align_x="CENTER"
+label.data.align_y="CENTER"
+label.data.size=.103
+label.data.extrude=.003
+label.data.materials.append(blue)
 def aim(o,target=(0,0,0)):
     o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
 for loc,power,size,width,color in [((2,-4,5),450,4,.7,(1,1,1)),((-3,2,3),850,3,2,(.5,.72,1)),((4,2,1),450,3,1,(1,.8,.7)),((-3,-4,.3),180,3,.5,(.5,.7,1)),((0,-1,-4),80,3,2,(.6,.7,1))]:
@@ -144,11 +178,11 @@ for loc,power,size,width,color in [((2,-4,5),450,4,.7,(1,1,1)),((-3,2,3),850,3,2
     l.data.size_y=width
     l.data.color=color
     aim(l)
-b.ops.object.camera_add(location=(4.1,-10,2.35))
+b.ops.object.camera_add(location=(7.7,-10,1.87))
 scene.camera=cam=b.context.object
 cam.data.type='ORTHO'
-cam.data.ortho_scale=3.22
-aim(cam,(.25,0,.02))
+cam.data.ortho_scale=3.36
+aim(cam,(.31,0,-.05))
 scene.render.engine='CYCLES'
 scene.cycles.samples=18
 scene.cycles.use_denoising=True

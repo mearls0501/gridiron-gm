@@ -1,5 +1,7 @@
 "use client";
 
+import { BostonPortrait } from "@/components/Boston";
+
 import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -299,7 +301,9 @@ export default function PlayerPage() {
 
       <Card>
         <div className="flex flex-wrap items-center gap-4">
-          {team ? (
+          {team?.abbr === "BOS" && !retired && !p.prospect ? (
+            <BostonPortrait player={p} size={108} />
+          ) : team ? (
             <TeamMark team={team} size={48} />
           ) : (
             <span className="inline-flex items-center justify-center w-12 h-12 rounded bg-[var(--color-surface-3)] text-[11px] font-semibold text-[var(--color-muted)]">

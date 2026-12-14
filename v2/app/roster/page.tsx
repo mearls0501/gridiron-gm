@@ -1,5 +1,7 @@
 "use client";
 
+import { BostonPortrait } from "@/components/Boston";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
@@ -486,7 +488,12 @@ export default function RosterPage() {
               return (
                 <Row key={p.id} highlight={confirming}>
                   <Cell align="left">
-                    <PlayerLink p={p} className="font-medium" />
+                    {team.abbr === "BOS" ? (
+                      <span className="flex items-center gap-2">
+                        <BostonPortrait player={p} size={32} />
+                        <PlayerLink p={p} className="font-medium" />
+                      </span>
+                    ) : <PlayerLink p={p} className="font-medium" />}
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
