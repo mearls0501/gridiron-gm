@@ -12,6 +12,7 @@ import {
   RiskGrade,
 } from "./types";
 import { rosterMoved } from "./rosterIndex";
+import { pushLog } from "./news";
 
 /**
  * Future draft classes.
@@ -105,7 +106,7 @@ function worsen(grade: RiskGrade): RiskGrade {
 }
 
 function logLine(state: GameState, week: number, p: Player, kind: "injury" | "system", text: string): void {
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week,
     kind,

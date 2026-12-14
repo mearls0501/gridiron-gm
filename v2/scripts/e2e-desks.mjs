@@ -857,7 +857,7 @@ export async function checkPhase1BoxScores(page, base, { fail, ok }, onPage) {
 
   await page.goto(base + "/schedule", { waitUntil: "networkidle" });
   await page.waitForTimeout(300);
-  const league = page.getByRole("button", { name: /^League$/ });
+  const league = page.locator("main").getByRole("button", { name: /^League$/ });
   if (!(await league.count())) {
     fail("/game CPU: schedule has no League tab");
     return;

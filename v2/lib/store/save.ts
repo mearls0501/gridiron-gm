@@ -1,3 +1,4 @@
+import { normalizeDifficulty } from "../core/difficulty";
 import { ensureCoaches } from "../core/coaches";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
 import { ensureOwners } from "../core/owner";
@@ -690,6 +691,7 @@ export function migrate(state: GameState): GameState {
     if (typeof settings.pauseOnStartingQb !== "boolean") settings.pauseOnStartingQb = true;
     // The starter-holdout stop is opt-in. A save without it reads off.
     if (typeof settings.pauseOnStarterHoldout !== "boolean") settings.pauseOnStarterHoldout = false;
+    if (settings.difficulty) settings.difficulty = normalizeDifficulty(settings.difficulty);
     delete settings.pauseOn;
   }
   // `ceiling` arrived with the development failure model. An older save has

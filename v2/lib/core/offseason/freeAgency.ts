@@ -1,3 +1,4 @@
+import { factor } from "../difficulty";
 import { kUsd, recordLedger } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, signingBonusFor } from "../generate";
@@ -6,9 +7,9 @@ import { POSITION_VALUE } from "../ratings";
 import {
   FaBid, FaState, GameState, LEAGUE_MINIMUM, Player, POSITION_TARGET, Position, ROSTER_LIMIT, STARTERS,
 } from "../types";
-import { capHit, formatMoney, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
+import { capHit, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
 import {
-  FA_ASKING_FLOOR, askingPrice, cutPlayer, minimumAcceptableApy, negotiatedApy, rookieBillsByTeam, suggestedYears,
+  FA_ASKING_FLOOR, askingPrice, cutPlayer, formatFloor, minimumAcceptableApy, negotiatedApy, rookieBillsByTeam, suggestedYears,
 } from "./contracts";
 import {
   FrontOffice, Posture, SPEND_FLOOR, evaluate, frontOffice, spendBudget, teamOutlook,
@@ -16,6 +17,7 @@ import {
 import { cpuVeteranView, userVeteranView } from "../scouting";
 import { playerById, rosterMoved, teamPool } from "../rosterIndex";
 import { cpuQbPlan } from "../qbPlan";
+import { pushLog } from "../news";
 
 /**
  * Free agency.
@@ -234,7 +236,7 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       // checks below then read the raised number.
       const plan = cpuQbPlan(state, teamId, player, cpuVeteranView(state, teamId, player).ovr);
       const apy = atLeastAskingFloor(
-        state, player, Math.min(negotiatedApy(state, teamId, player, priceMult * eagerness), plan.ceiling),
+        state, player, Math.min(negotiatedApy(state, teamId, player, priceMult * eagerness * factor(state, "market")), plan.ceiling),
       );
       if (apy > plan.ceiling) continue;
       const years = contractYears(player, fo, posture);
@@ -322,7 +324,7 @@ function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
     assignJerseyOnJoin(state, player);
     signings.push({ player, teamId: bid.teamId, years: bid.years, apy: bid.apy });
     if (moveOn) cutPlayer(state, moveOn.id);
-    state.log.push({
+    pushLog(state, {
       season: state.season, week: state.week, kind: "transaction",
       text: `${state.teams[bid.teamId].abbr} signed ${player.firstName} ${player.lastName} (${player.pos}) — ${bid.years}yr / $${(bid.apy / 1e6).toFixed(1)}M per year`,
     });
@@ -441,7 +443,7 @@ export function previewUserBid(state: GameState, p: Player, years: number, apy: 
 }
 
 /** Cap hit of a bid. Seed is constant because `makeContract` does not consume RNG. */
-function bidCapHit(state: GameState, bid: FaBid): number {
+export function bidCapHit(state: GameState, bid: FaBid): number {
   return capHit(makeContract(
     new Rng(1), bid.apy, bid.years, state.season,
     defaultGuaranteedYears(bid.apy, bid.years)
@@ -494,9 +496,12 @@ export function placeUserBid(
   if (p.teamId !== null) return { ok: false, reason: "Player is already under contract" };
 
   const bid = bidFor(state.userTeamId, p, years, apy);
-  const asking = askingPrice(state, p);
-  if (!meetsAskingFloor(state, p, bid.apy)) {
-    return { ok: false, reason: `${p.lastName} will not listen below ${formatMoney(asking)} per year.` };
+  // The reply quotes the floor the check uses, rounded up (`formatFloor`),
+  // not his asking price: offering the quoted figure is always heard. Bids are
+  // whole dollars, so this is `meetsAskingFloor`.
+  const floor = askingFloor(state, p);
+  if (bid.apy < floor) {
+    return { ok: false, reason: `${p.lastName} will not listen below ${formatFloor(floor)} per year.` };
   }
 
   // Cap is checked against every bid the user already has outstanding, not just
@@ -669,7 +674,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       // rival's number, but only within the ceiling `negotiatedApy` enforces.
       const eagerness = 1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.08 : -0.03);
       const plan = cpuQbPlan(state, id, p, cpuVeteranView(state, id, p).ovr);
-      const apy = Math.min(negotiatedApy(state, id, p, eagerness * 1.05), plan.ceiling);
+      const apy = Math.min(negotiatedApy(state, id, p, eagerness * 1.05 * factor(state, "market")), plan.ceiling);
       const years = contractYears(p, fo, posture);
       const rival = bidFor(id, p, years, apy);
       if (bidCapHit(state, rival) > teamCap(state, id).space - rookies(id)) continue;
@@ -703,7 +708,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       ? { k: "bidWon", a: 1, c: "fa", p: [p.id], n: [winner.years, kUsd(winner.apy)] }
       : { k: "bidLost", a: 1, c: "fa", p: [p.id], t: winner.teamId, n: [winner.years, kUsd(winner.apy)] });
 
-    state.log.push({
+    pushLog(state, {
       season: state.season, week: state.week, kind: "transaction",
       text: `${state.teams[winner.teamId].abbr} signed ${p.firstName} ${p.lastName} (${p.pos}) — ${winner.years}yr / $${(winner.apy / 1e6).toFixed(1)}M per year${field.length > 1 ? ` (${field.length} clubs bid)` : ""}`,
     });

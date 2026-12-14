@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import Link from "next/link";
 import { useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -237,10 +239,14 @@ export default function RecordsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={state.teams[state.userTeamId]} title="Record Book"
+      links={<>
+        <DeskLink href="/stats">Stats</DeskLink>
+        <DeskLink href="/history">History</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Record Book</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {subtitleFor[tab]} · through {state.season}
             {" · "}
@@ -312,6 +318,6 @@ export default function RecordsPage() {
           <TeamCard title="Biggest margin" subtitle="Single game" rows={book.team.biggestMargin} />
         </div>
       )}
-    </div>
+    </TeamScreen>
   );
 }

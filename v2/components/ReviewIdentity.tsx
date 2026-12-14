@@ -1,5 +1,6 @@
 import type { GameState, Player } from "@/lib/core/types";
 import { playerIdentity } from "@/lib/view/bidCheck";
+import { PlayerPortrait } from "./ClubArt";
 import { OvrBadge, PosBadge } from "./ui";
 
 /**
@@ -15,6 +16,7 @@ export function ReviewIdentity({ state, player, extra }: { state: GameState; pla
       aria-label={`${id.pos}, age ${id.age}, OVR ${id.ovr}, ${id.club === "FA" ? "free agent" : id.club}`}
       className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--color-muted)] -mt-2"
     >
+      <PlayerPortrait player={player} size={38} />
       <PosBadge pos={id.pos} />
       <span className="inline-flex items-center gap-1">
         <span className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">OVR</span>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { toastDismissApplies } from "@/lib/store/simToast";
 import { forcedMoveKeepsRoute, isStandaloneRoute, showNewGameScreen } from "@/lib/view/newGameRoute";
@@ -37,36 +37,29 @@ installErrorCapture();
 type NavLink = { href: string; label: string };
 type NavGroup = { title: string; links: NavLink[] };
 
-/**
- * Every screen stays one click away, but the bar is five clusters rather than
- * seventeen equal words: what you do this week, your club, the league, the
- * three markets, and the building.
- */
 const NAV_GROUPS: NavGroup[] = [
-  { title: "Now", links: [
-    { href: "/", label: "Hub" },
-    { href: "/week", label: "This Week" },
-  ] },
   { title: "Team", links: [
+    { href: "/week", label: "This Week" },
     { href: "/roster", label: "Roster" },
     { href: "/depth-chart", label: "Depth Chart" },
-    { href: "/finances", label: "Finances" },
     { href: "/staff", label: "Staff" },
-    { href: "/front-office", label: "Front Office" },
+    { href: "/schedule", label: "Schedule" },
   ] },
-  { title: "Players", links: [
+  { title: "Front Office", links: [
+    { href: "/front-office", label: "Front Office" },
+    { href: "/finances", label: "Finances" },
     { href: "/free-agency", label: "Free Agency" },
     { href: "/trades", label: "Trades" },
-    { href: "/draft", label: "Draft" },
   ] },
-  { title: "Season", links: [
-    { href: "/schedule", label: "Schedule" },
-    { href: "/standings", label: "Standings" },
-    { href: "/playoffs", label: "Playoffs" },
-    { href: "/stats", label: "Stats" },
+  { title: "Scouting", links: [
+    { href: "/draft", label: "Draft" },
+    { href: "/glossary", label: "Glossary" },
   ] },
   { title: "League", links: [
     { href: "/league", label: "League" },
+    { href: "/standings", label: "Standings" },
+    { href: "/playoffs", label: "Playoffs" },
+    { href: "/stats", label: "Stats" },
     { href: "/records", label: "Records" },
     { href: "/history", label: "History" },
   ] },
@@ -75,17 +68,17 @@ const NAV_GROUPS: NavGroup[] = [
 /** Phase names; the year comes from `phaseHeading` (lib/view/leagueYear.ts). */
 export { PHASE_LABEL };
 
-/** Play the Game exists only while there is a game to play; it joins "Now". */
+/** Play the Game exists only while there is a game to play; it joins "Team". */
 function navGroups(phase: string): NavGroup[] {
   if (phase === "regular") {
     return NAV_GROUPS.map((g) =>
-      g.title === "Now" ? { ...g, links: [...g.links, { href: "/play", label: "Play the Game" }] } : g
+      g.title === "Team" ? { ...g, links: [...g.links, { href: "/play", label: "Play the Game" }] } : g
     );
   }
-  // Season Review is the live phase: it joins "Now" so it is never only one hub link away.
+  // Season Review is the live phase: it joins "Team" so it is never only one hub link away.
   if (seasonReviewInNav(phase as GameState["phase"])) {
     return NAV_GROUPS.map((g) =>
-      g.title === "Now" ? { ...g, links: [...g.links, { href: "/recap", label: "Season Review" }] } : g
+      g.title === "Team" ? { ...g, links: [...g.links, { href: "/recap", label: "Season Review" }] } : g
     );
   }
   return NAV_GROUPS;
@@ -95,7 +88,28 @@ export function Shell({ children }: { children: ReactNode }) {
   const { state, hydrated, bootstrap, toast, error, setToast, setError } = useGame();
   const pathname = usePathname();
   const router = useRouter();
-  const [navOpen, setNavOpen] = useState(false);
+  const [group, setGroup] = useState<string | null>(null);
+  const header = useRef<HTMLElement>(null);
+  const navOpen = group === "phone";
+  useEffect(() => {
+    if (!group) return;
+    function dismiss(e: Event) {
+      if (!header.current?.contains(e.target as Node)) setGroup(null);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      header.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+      setGroup(null);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [group]);
   useSaveGuard();
 
   useEffect(() => {
@@ -103,7 +117,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [bootstrap]);
 
   useEffect(() => {
-    setNavOpen(false);
+    setGroup(null);
   }, [pathname]);
 
   // First-season guide: opening the depth chart or finances ticks its step.
@@ -160,43 +174,58 @@ export function Shell({ children }: { children: ReactNode }) {
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : href === "/play" ? pathname === "/play" : pathname.startsWith(href);
 
-  const linkClass = (href: string) =>
-    cx(
-      "px-2.5 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors",
-      isActive(href)
-        ? "border-[var(--color-accent)] text-[var(--color-text)]"
-        : "border-transparent text-[var(--color-muted)] hover:text-[var(--color-text)]"
-    );
+  const navLink = (n: NavLink) => (
+    <Link key={n.href} href={n.href} aria-current={isActive(n.href) ? "page" : undefined}
+      onClick={() => setGroup(null)} className="club-link">{n.label}</Link>
+  );
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 bg-[var(--color-bg)]/95 backdrop-blur border-b border-[var(--color-line)]">
+      <header ref={header} className="sticky top-0 z-40 bg-[var(--color-bg)]/95 backdrop-blur border-b border-[var(--color-line)]">
         <div className="max-w-[1400px] mx-auto px-4">
-          <div className="flex items-center gap-3 h-14">
-            <TeamMark team={team} size={30} />
-            <div className="min-w-0 flex-1">
+          <div className="club-bar">
+            <Link href="/" aria-label="Franchise hub" onClick={() => setGroup(null)}><TeamMark team={team} size={40} /></Link>
+            <div className="club-title min-w-0">
               <div className="text-sm font-semibold leading-tight truncate">
                 {team.city} {team.name}
               </div>
               <div className="flex items-baseline gap-2 min-w-0 text-xs text-[var(--color-muted)] leading-tight tnum">
                 <span className="truncate">
-                  {phaseHeading(state.season, state.phase, " · ")}
-                  {state.phase === "regular" && ` · Week ${state.week}`}
+                  {state.phase === "regular"
+                    ? <>{state.season} · <span className="hidden md:inline">Regular Season · </span>Week {state.week}</>
+                    : phaseHeading(state.season, state.phase, " · ")}
                 </span>
                 <span data-record className="shrink-0 whitespace-nowrap">{recordString(rec)}</span>
               </div>
             </div>
+            <nav className="hidden sm:flex club-nav" data-nav="bar" aria-label="Main"
+              onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setGroup(null); }}>
+              {navLink({ href: "/", label: "Hub" })}
+              {groups.map((g) => (
+                <div key={g.title} className="relative">
+                  <button type="button" aria-label={`${g.title} menu`} aria-expanded={group === g.title}
+                    aria-controls={group === g.title ? "club-links" : undefined}
+                    className={cx("club-trigger", g.links.some(n => isActive(n.href)) && "selected")}
+                    onClick={() => setGroup(group === g.title ? null : g.title)}>
+                    {g.title}<span aria-hidden />
+                  </button>
+                  {group === g.title && (
+                    <div id="club-links" className="club-dropdown">{g.links.map(navLink)}</div>
+                  )}
+                </div>
+              ))}
+            </nav>
             <div className="ml-auto flex items-center gap-3 shrink-0">
               <button
                 type="button"
                 className="sm:hidden text-xs font-medium px-2.5 py-1.5 rounded-md border border-[var(--color-line)] text-[var(--color-text)] cursor-pointer"
                 aria-expanded={navOpen}
                 aria-controls="phone-nav"
-                onClick={() => setNavOpen((v) => !v)}
+                onClick={() => setGroup(navOpen ? null : "phone")}
               >
                 {navOpen ? "Close" : "Menu"}
               </button>
-              <div className="hidden sm:block text-right">
+              <div className="hidden xl:block text-right">
                 <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">Cap Space</div>
                 <div
                   className={cx(
@@ -222,52 +251,17 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          <nav className="hidden sm:flex flex-wrap items-center -mb-px" data-nav="bar" aria-label="Main">
-            {groups.map((g, gi) => (
-              <div key={g.title} role="group" aria-label={g.title} className="flex items-center">
-                {gi > 0 && <span aria-hidden className="mx-1.5 h-4 w-px bg-[var(--color-line)]" />}
-                {g.links.map((n) => (
-                  <Link
-                    key={n.href}
-                    href={n.href}
-                    aria-current={isActive(n.href) ? "page" : undefined}
-                    className={linkClass(n.href)}
-                  >
-                    {n.label}
-                  </Link>
+          {navOpen && (
+            <nav id="phone-nav" className="sm:hidden club-mobile" data-nav="menu" aria-label="Main">
+              {navLink({ href: "/", label: "Hub" })}
+              <div className="grid grid-cols-2 gap-3">
+                {groups.map((g) => (
+                  <div key={g.title}>
+                    <div className="club-category">{g.title}</div>
+                    {g.links.map(navLink)}
+                  </div>
                 ))}
               </div>
-            ))}
-          </nav>
-          {navOpen && (
-            <nav
-              id="phone-nav"
-              className="sm:hidden grid grid-cols-2 gap-x-4 gap-y-3 pt-1 pb-4"
-              data-nav="menu"
-              aria-label="Main"
-            >
-              {groups.map((g) => (
-                <div key={g.title} className={g.links.length > 4 ? "row-span-2" : undefined}>
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] px-2 mb-0.5">
-                    {g.title}
-                  </div>
-                  {g.links.map((n) => (
-                    <Link
-                      key={n.href}
-                      href={n.href}
-                      aria-current={isActive(n.href) ? "page" : undefined}
-                      className={cx(
-                        "tap flex items-center px-2 py-2.5 rounded-md text-sm font-medium",
-                        isActive(n.href)
-                          ? "bg-[var(--color-accent-dim)] text-[var(--color-text)]"
-                          : "text-[var(--color-muted)] hover:text-[var(--color-text)]"
-                      )}
-                    >
-                      {n.label}
-                    </Link>
-                  ))}
-                </div>
-              ))}
             </nav>
           )}
         </div>

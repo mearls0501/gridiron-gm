@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -64,10 +66,14 @@ export default function HistoryPage() {
       : "no seasons archived";
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={state.teams[state.userTeamId]} title="Franchise History"
+      links={<>
+        <DeskLink href="/standings">Standings</DeskLink>
+        <DeskLink href="/recap">Recap</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Franchise History</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {view.city} {view.name} · {span}
           </p>
@@ -427,6 +433,6 @@ export default function HistoryPage() {
           </Button>
         </div>
       </Card>
-    </div>
+    </TeamScreen>
   );
 }

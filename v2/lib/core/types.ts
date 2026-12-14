@@ -227,7 +227,7 @@ export interface SeasonStatLine {
   // Defense
   tackles: number; tfl: number; sacks: number; ints: number; intYds: number;
   passDef: number; ff: number; fr: number; defTd: number; safeties: number;
-  /** Blocked field goals and extra points. */
+  /** Blocked field goals, extra points, and punts. */
   blk: number;
 
   // Kicking
@@ -248,6 +248,8 @@ export interface SeasonStatLine {
 
 export interface Player {
   id: number;
+  /** Presentation only. Assigned on publish and retained across roster moves. */
+  portrait?: number;
   firstName: string;
   lastName: string;
   pos: Position;
@@ -861,6 +863,7 @@ export type Phase =
  * whether they happen.
  */
 export interface GameSettings {
+  difficulty?: import("./difficulty").Difficulty;
   /** The owner can fire you. Heat is always computed; this flag is the bite. */
   firingEnabled: boolean;
   /**
@@ -1262,7 +1265,20 @@ export interface LogEntry {
   /** True when this row is a cut/waiver. Missing = not a cut. */
   cut?: boolean;
   playerId?: number;
+  /**
+   * The offseason step it was written in, as an index into `LEDGER_PHASES`
+   * (3 Season Review through 7 Roster Cutdown), so its date follows
+   * `leagueYear`: the tag window through cutdown belong to season + 1.
+   * `LOG_PHASE_OFFSEASON_BUILD` (8) marks a row from a save before the field
+   * that was written somewhere from the tag window to cutdown, step unknown
+   * (migration 5 to 6). Missing = written in season (preseason, regular season
+   * or playoffs), or a row that migration could not place.
+   */
+  ph?: number;
 }
+
+/** `LogEntry.ph` for an older save's row from the tag window through cutdown. */
+export const LOG_PHASE_OFFSEASON_BUILD = 8;
 
 /** One player whose injury fields changed during a finished /play game. */
 export interface SealedLiveInjury {
@@ -1573,6 +1589,8 @@ export interface LedgerEntry {
 }
 
 export interface GameState {
+  /** Imported Boston pilot saves only. Consumed on first portrait assignment. */
+  bostonPortraits?: [number, number][];
   version: number;
   id: string;
   name: string;

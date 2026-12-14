@@ -1,0 +1,50 @@
+import Link from "next/link";
+import type { GameState } from "@/lib/core/types";
+import { offseasonPlan } from "@/lib/view/clubPlan";
+import { formatMoney } from "@/lib/view/format";
+import { ContractProposalButton } from "./ContractProposalButton";
+import { PlayerIdentity } from "./TeamScreen";
+
+export function OffseasonPlan({ state, compact = false }: { state: GameState; compact?: boolean }) {
+  const tag = state.phase === "offseason-tag";
+  const market = state.phase === "offseason-fa";
+  const draft = state.phase === "offseason-draft";
+  if (!tag && !market && !draft && state.phase !== "offseason-final") return null;
+  const { atRisk, recommendations, budget, walk, gaps, rookie, room, bids, bidCost } = offseasonPlan(state);
+  const needs = gaps.map(g => g.pos + " × " + g.need).join(" · ");
+  const destination = tag ? "/#retain" : market ? "/free-agency#market" : draft ? "/draft" : "/roster";
+  const copy = tag ? `${walk.length} unsigned players will enter free agency, including ${atRisk.length} listed starters.`
+    : market ? `${bids.length} open bids. Continuing settles the market. Your staff will make no new bids for you.`
+    : draft ? `Your staff will make your ${rookie.picks} remaining picks. You give up the chance to pick or trade down yourself.`
+    : "Review your depth and any fifth-year options or tag extensions before starting the season.";
+  if (compact) return <div className="advance-risk" role="status">
+    {copy} {atRisk.length > 0 && atRisk.slice(0,3).map(r => r.player.lastName).join(", ") + (atRisk.length > 3 ? " and others." : ".")}
+    {gaps.length > 0 && <div>Short of opening-day minimums · {needs}</div>}
+    <Link href={destination}>Review before advancing →</Link>
+  </div>;
+  return <section className="season-plan" id="retain">
+    <div className="plan-head"><div><h2>{tag ? "Keep your starters" : market ? "Build the roster" : draft ? "Draft priorities" : "Camp decisions"}</h2>
+      <p>{copy}</p></div><Link href={tag ? "#re-sign" : destination}>{tag ? "All expiring deals" : market ? "Find free agents" : draft ? "Open draft room" : "Review roster"} →</Link></div>
+    <div className="plan-metrics">
+      <div><small>Cap room</small><b>{formatMoney(rookie.room)}</b></div>
+      <div><small>Rookie estimate · {rookie.picks} picks</small><b>{formatMoney(rookie.bill)}</b></div>
+      <div><small>If all bids win</small><b>{formatMoney(bidCost)}</b></div>
+      <div><small>Projected room</small><b className={room < 0 ? "text-[var(--color-bad)]" : ""}>{formatMoney(room)}</b></div>
+    </div>
+    <p><strong>{tag ? "After unsigned players leave" : "Opening-day depth"}</strong> · {needs || "All position minimums covered"}{gaps.length > 0 && " needed before pending additions"}</p>
+    {room < 0 && <Link href="/finances#contracts">Review contracts to clear {formatMoney(-room)} →</Link>}
+    {tag && atRisk.length > 0 && <details>
+      <summary>Review {atRisk.length} departing starters individually</summary>
+      <p>Suggested offers cover position shortages in rating order. If you accept all {recommendations.filter(r => r.recommend).length} suggested club offers, you’ll have about {formatMoney(budget)} after rookies, before filling other vacancies.</p>
+      {recommendations.map(({player:p,offerable,hit,recommend}) => <div key={p.id} className="retain-row">
+        <PlayerIdentity player={p}><small>{p.pos} · Age {p.age}</small></PlayerIdentity>
+        <span>{recommend ? "Suggested" : "Optional"} · {formatMoney(hit)} year one</span>
+        <ContractProposalButton kind="offer" playerId={p.id} label="Review offer" disabled={!offerable}/>
+      </div>)}
+    </details>}
+    {market && bids.length > 0 && <details><summary>Review outstanding bids</summary>
+      {bids.map(b => { const p = state.players.find(p => p.id === b.playerId); return p && <div className="retain-row" key={p.id}>
+        <PlayerIdentity player={p}/><span>{b.years} yr · {formatMoney(b.apy)} / yr</span></div>; })}
+    </details>}
+  </section>;
+}

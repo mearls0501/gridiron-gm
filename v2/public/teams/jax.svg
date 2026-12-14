@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
+  <title>Jacksonville Tides</title>
+  <path d="M4 72Q23 67 30 36Q42 7 72 17Q95 22 94 49Q78 32 66 47Q54 63 92 67Q59 91 4 72Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
+  <path d="M18 69Q36 62 42 39Q51 20 73 27Q52 28 49 49Q48 67 74 70Q48 77 18 69Z" fill="#d7a22a" stroke="#081322" stroke-width="3" paint-order="stroke" />
+  <path d="M69 12L75 2L80 16ZM84 18L99 12L92 25Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+</svg>

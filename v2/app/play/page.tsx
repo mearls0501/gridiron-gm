@@ -1,5 +1,8 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
+import { GameRead } from "@/components/GameRead";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
@@ -85,27 +88,27 @@ export default function PlayPage() {
 
   if (onBye && !keepResult) {
     return (
-      <div className="space-y-4 max-w-3xl">
+      <TeamScreen team={state.teams[state.userTeamId]} title="Game Day" links={<DeskLink href="/schedule">Schedule</DeskLink>}>
         <Card title="Play the Game">
           <Empty title="Bye week" hint="No call sheet and no snaps. The rest of the league plays on." />
           <div className="pt-3">
             <Link href="/week"><Button size="sm">Back to This Week</Button></Link>
           </div>
         </Card>
-      </div>
+      </TeamScreen>
     );
   }
 
   if (!canPlay && !view?.done) {
     return (
-      <div className="space-y-4 max-w-3xl">
+      <TeamScreen team={state.teams[state.userTeamId]} title="Game Day" links={<DeskLink href="/schedule">Schedule</DeskLink>}>
         <Card title="Play the Game">
           <Empty title="No game to call" hint="Play-the-Game is the user club's game only, before Play Week." />
           <div className="pt-3">
             <Link href="/week"><Button size="sm">Back to This Week</Button></Link>
           </div>
         </Card>
-      </div>
+      </TeamScreen>
     );
   }
 
@@ -193,9 +196,13 @@ export default function PlayPage() {
   const hasLog = !!view && (view.drives.length > 0 || shownPlays.length > 0);
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={us} title="Play the Game" opponent={opp} venue={userIsHome ? us : opp} compact
+      links={<>
+        <DeskLink href="/week">Week</DeskLink>
+        <DeskLink href="/depth-chart">Depth Chart</DeskLink>
+      </>}>
       <div>
-        <h1 className="text-lg font-semibold">Play the Game</h1>
+
         <p className="text-xs text-[var(--color-muted)]">
           {us.city} {us.name} vs {opp.city} {opp.name} · your snaps only
         </p>
@@ -239,13 +246,16 @@ export default function PlayPage() {
                   </div>
                   <TeamMark team={opp} size={36} />
                 </div>
+                <div className="snap-trend">
+                  {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
+                </div>
                 {/* Field: our goal line on the left, theirs on the right. */}
                 <div
                   className="mt-3"
                   role="img"
                   aria-label={`Ball on the ${spotLabel(view.info.yardLine)}, ${view.info.toGo} to go`}
                 >
-                  <div className="relative h-7 rounded-md overflow-hidden border border-[var(--color-line)] bg-[#12261b]">
+                  <div className="live-turf relative h-7 rounded-md overflow-hidden border border-[var(--color-line)] bg-[#12261b]">
                     <div className="absolute inset-y-0 left-0 w-[4%]" style={{ background: us.primary, opacity: 0.9 }} />
                     <div className="absolute inset-y-0 right-0 w-[4%]" style={{ background: opp.primary, opacity: 0.9 }} />
                     {[10, 20, 30, 40, 50, 60, 70, 80, 90].map((m) => (
@@ -385,6 +395,7 @@ export default function PlayPage() {
               </p>
             );
           })()}
+          <GameRead box={view.result.box} home={userIsHome ? us : opp} away={userIsHome ? opp : us} focus={us.id} />
           {!committed ? (
             <div className="flex flex-wrap gap-2">
               <Button writes variant="primary" onClick={playWeek}>Play Week with these calls</Button>
@@ -471,7 +482,7 @@ export default function PlayPage() {
       </div>
       )}
       </div>
-    </div>
+    </TeamScreen>
   );
 }
 

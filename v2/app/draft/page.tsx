@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
+import { PlayerPortrait } from "@/components/ClubArt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { Rng } from "@/lib/core/rng";
@@ -143,6 +146,10 @@ export default function DraftPage() {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [focusId, setFocusId] = useState<number | null>(null);
+  const roomTrigger = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (focusId !== null) document.getElementById("war-room")?.scrollIntoView({ block: "start" });
+  }, [focusId]);
   const [noteDraft, setNoteDraft] = useState("");
   const [moveUpQuote, setMoveUpQuote] = useState<string | null>(null);
   const [reviewOfferId, setReviewOfferId] = useState<number | null>(null);
@@ -450,7 +457,7 @@ export default function DraftPage() {
     "40",
     "Bench",
     "Vert",
-    "Your Board",
+    <span key="board"><span className="hidden sm:inline">Your </span>Board</span>,
     "Consensus",
     "Fit",
     "Scouting",
@@ -460,6 +467,7 @@ export default function DraftPage() {
   // While the draft is live the focus list waits below the clock, so the pick comes first.
   const focusCard = (
       <Card
+        id="focus-list"
         title={<Term k="focusList">Focus list</Term>}
         subtitle={`${focusIds(state).length} of ${FOCUS_CAP}. It stays until you take a name off. Taking him off leaves the file.`}
       >
@@ -475,7 +483,7 @@ export default function DraftPage() {
               const scout = coveringScout(state, p);
               return (
                 <li key={id} className="flex items-center gap-2 text-sm">
-                  <PlayerLink p={p} />
+                  <PlayerIdentity player={p} />
                   <PosBadge pos={p.pos} />
                   <span className="text-xs text-[var(--color-faint)] truncate">
                     {scout.name} · {leanWord(scout.lean)}
@@ -490,9 +498,16 @@ export default function DraftPage() {
   );
 
   return (
-    <div className="space-y-4">
-      <h1 className="sr-only">Draft</h1>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <TeamScreen
+      team={state.teams[teamId]}
+      title={d ? "Draft Room" : "Scouting"}
+      links={<>
+        <a href="#big-board">Draft board</a>
+        <a href="#focus-list">Focus list</a>
+        <Link href="/roster">Roster</Link>
+      </>}
+    >
+      <div className={cx("team-numbers", d && "five-stats")}>
         {d ? (
           <>
             <Stat
@@ -981,10 +996,14 @@ export default function DraftPage() {
         const methods: ScoutingMethod[] = ["film", "proDay", "privateWorkout", "medical", "interview"];
         return (
           <Card
-            title={`War Room — ${playerName(focus)}`}
+            id="war-room"
+            title={<span className="desk-title"><PlayerPortrait player={focus} size={52} />War Room — {playerName(focus)}</span>}
             subtitle={`${focus.pos} · ${pr.college} · ${pr.classYear.replace("RS_", "RS ")} · age ${focus.age}`}
             actions={
-              <Button size="sm" variant="ghost" onClick={() => setFocusId(null)}>
+              <Button size="sm" variant="ghost" onClick={() => {
+                setFocusId(null);
+                roomTrigger.current?.focus();
+              }}>
                 Close
               </Button>
             }
@@ -1395,7 +1414,7 @@ export default function DraftPage() {
                 <Row key={p.id} highlight={myTurn && needs.includes(p.pos)}>
                   <Cell align="left">
                     <span className="flex items-center gap-1.5 min-w-0">
-                      <PlayerLink p={p} className="font-medium" />
+                      <PlayerIdentity player={p} />
                       {note.tier && <Pill tone="accent">T{note.tier}</Pill>}
                       {note.watch && <span title="Watchlist">★</span>}
                       {note.avoid && (
@@ -1449,7 +1468,7 @@ export default function DraftPage() {
                       const m = consensusGrade(state, p, ctx);
                       const lean = boardLean(g, m);
                       return (
-                        <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <div className="board-grade flex items-center justify-end gap-1.5 whitespace-nowrap">
                           <span
                             className={cx(
                               "w-1.5 h-1.5 rounded-full shrink-0",
@@ -1516,7 +1535,7 @@ export default function DraftPage() {
                     </div>
                   </Cell>
                   <Cell>
-                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                    <div className="flex max-sm:flex-col items-center justify-end gap-2 whitespace-nowrap">
                       {/* On a phone during the live draft the row is for picking; Scout and Room wait. */}
                       <span className={cx("contents", d && !d.complete && "max-sm:hidden")}>
                       <Button writes
@@ -1540,6 +1559,8 @@ export default function DraftPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => {
+                          roomTrigger.current = document.activeElement as HTMLElement;
+                          if (focusId === p.id) document.getElementById("war-room")?.scrollIntoView({ block: "start" });
                           setFocusId(p.id);
                           setNoteDraft("");
                         }}
@@ -1634,7 +1655,7 @@ export default function DraftPage() {
                     </Cell>
                     <Cell>
                       {p ? (
-                        <PlayerLink p={p} className="font-medium" />
+                        <PlayerIdentity player={p} />
                       ) : (
                         <span className="text-[var(--color-faint)]">Pick forfeited</span>
                       )}
@@ -1649,7 +1670,7 @@ export default function DraftPage() {
           )}
         </Card>
       )}
-    </div>
+    </TeamScreen>
   );
 }
 

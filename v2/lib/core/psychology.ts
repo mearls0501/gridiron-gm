@@ -14,6 +14,7 @@ import {
   STARTERS,
   TRADE_DEADLINE_WEEK,
 } from "./types";
+import { pushLog } from "./news";
 
 /**
  * Minimal player psychology: contract-year notes, holdouts, and trade
@@ -301,7 +302,7 @@ function fileDemand(
   if (p.teamId === state.userTeamId) {
     recordLedger(state, { k: kind === "holdout" ? "holdout" : "request", a: 1, c: reason, p: [p.id] });
     const verb = kind === "holdout" ? "Holdout" : "Trade request";
-    state.log.push({
+    pushLog(state, {
       season: state.season,
       week: state.week,
       kind: "transaction",
@@ -474,7 +475,7 @@ export function runPsychology(state: GameState): void {
       recordDemandEnd(state, p, "report");
       clearDemand(p);
       if (p.teamId === state.userTeamId) {
-        state.log.push({
+        pushLog(state, {
           season: state.season,
           week: state.week,
           kind: "transaction",

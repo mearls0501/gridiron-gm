@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
+  <title>Pittsburgh Forge</title>
+  <path d="M5 24H58V15H96L88 36L69 45L58 48L55 61L75 70V81H17V70L35 59L33 49Q13 45 5 24Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
+  <path d="M13 29H76L65 36H25ZM25 73H65L48 65H38Z" fill="#ffb612" stroke="#081322" stroke-width="3" paint-order="stroke" />
+  <path d="M74 4L78 12L90 13L79 19L73 30L71 18L61 12L72 12Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+</svg>

@@ -1,3 +1,4 @@
+import { capCredit, factor } from "../difficulty";
 import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer, marketApy, positionalCeiling } from "../generate";
@@ -21,6 +22,8 @@ import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
 import { rosterMoved } from "../rosterIndex";
+import { assignJerseyOnJoin } from "../jersey";
+import { pushLog } from "../news";
 
 /** Next-season committed + add must stay at or under this share of the cap. */
 const COMMITTED_HEADROOM = 0.90;
@@ -228,7 +231,7 @@ export function applyFranchiseTag(
   state.franchiseTags.push({
     season: state.season, teamId, playerId: p.id, consecutiveTags: consecutive,
   });
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -327,7 +330,7 @@ export function tagWindowCap(state: GameState, teamId: number): CapSummary {
     dead,
     paidOut: 0,
     carryover,
-    space: cap + carryover - charges - dead,
+    space: cap + carryover + capCredit(state, teamId) - charges - dead,
     players,
   };
 }
@@ -500,7 +503,7 @@ export function applyFifthYearOption(
   delete p.contract.apy;
   p.contract.apy = estimateSigningApy(p.contract);
   recordFifthYearOption(state, teamId, p.id, true);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -523,7 +526,7 @@ export function declineFifthYearOption(
     return { ok: false, reason: "Only a first-rounder entering year 4 of his rookie deal has a fifth-year option." };
   }
   recordFifthYearOption(state, teamId, p.id, false);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -588,7 +591,7 @@ export function tagExtensionPlayers(state: GameState, teamId: number): Player[] 
 
 /** Multi-year terms for a tagged-player extension. True-OVR negotiatedApy. */
 export function tagExtensionTerms(state: GameState, teamId: number, p: Player): { years: number; apy: number } {
-  return { years: Math.max(2, suggestedYears(p)), apy: negotiatedApy(state, teamId, p, 1) };
+  return { years: Math.max(2, suggestedYears(p)), apy: negotiatedApy(state, teamId, p, extensionRate(state, teamId)) };
 }
 
 function recordTagExtension(
@@ -642,7 +645,7 @@ export function applyTagExtension(
 
   p.contract = contract;
   recordTagExtension(state, teamId, p.id, true);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -665,7 +668,7 @@ export function skipTagExtension(
     return { ok: false, reason: "Only a tagged player on a 1-year tender can be extended." };
   }
   recordTagExtension(state, teamId, p.id, false);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -836,7 +839,7 @@ export function cutPlayer(state: GameState, playerId: number): CutResult {
     state.waivers.push({ playerId: p.id, originalTeamId: teamId, bookedAtCut: true });
   }
 
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -891,9 +894,10 @@ export function signPlayer(
 
   p.teamId = teamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
   p.contract = contract;
   clearRosterSlot(p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -1067,22 +1071,37 @@ export function isOfficeExtensionEligible(state: GameState, p: Player): boolean 
  */
 export const EXTENSION_ASK_PREMIUM = 1.08;
 
+function extensionRate(state: GameState, teamId: number) {
+  return teamId === state.userTeamId ? factor(state, "contract") : 1;
+}
+
 export function officeExtensionTerms(
   state: GameState, teamId: number, p: Player
 ): { years: number; apy: number } {
   const left = p.contract?.yearsRemaining ?? 1;
   const years = clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
-  return { years, apy: beliefNegotiatedApy(state, teamId, p, 1) };
+  return { years, apy: beliefNegotiatedApy(state, teamId, p, extensionRate(state, teamId)) };
 }
 
 export function extensionAskingApy(state: GameState, teamId: number, p: Player): number {
   const ask = askingPrice(state, p, teamId);
   const ceiling = teamCap(state, teamId).cap * MAX_CONTRACT_SHARE;
-  return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM), Math.round(ceiling)));
+  return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM * extensionRate(state, teamId)), Math.round(ceiling)));
+}
+
+/** Flat pay trades the club discount for an exit after the first season. */
+export function extensionStructure(state: GameState, years: number, apy: number, flexible: boolean): Contract {
+  const deal = makeContract(contractOfficeChildRng(state), apy, years, state.season, defaultGuaranteedYears(apy, years));
+  if (flexible) {
+    deal.signingBonus = 0;
+    deal.baseSalary = Array(years).fill(apy);
+    deal.guaranteedYears = 1;
+  }
+  return deal;
 }
 
 export function applyOfficeExtension(
-  state: GameState, teamId: number, playerId: number, offeredApy?: number
+  state: GameState, teamId: number, playerId: number, offeredApy?: number, flexible = false
 ): SignResult {
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
@@ -1095,6 +1114,9 @@ export function applyOfficeExtension(
   const currentHit = capHit(p.contract);
   const { years: yrs, apy: clubOffer } = officeExtensionTerms(state, teamId, p);
   const apy = offeredApy ?? clubOffer;
+  if (flexible && apy < extensionAskingApy(state, teamId, p)) {
+    return { ok: false, reason: "A flat deal requires the player's asking price." };
+  }
   // The club number is market. Meet asking pays the premium on top.
   // Refusing every market offer made the Offer button a dead click.
   if (apy < clubOffer) {
@@ -1110,9 +1132,7 @@ export function applyOfficeExtension(
   // its rate and the new deal pays the weeks left.
   const tagWindow = state.phase === "offseason-tag";
   const paidOld = tagWindow ? 0 : departingPaidOut(state, p.contract);
-  const contract = startContractNow(state, makeContract(
-    contractOfficeChildRng(state), apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)
-  ));
+  const contract = startContractNow(state, extensionStructure(state, yrs, apy, flexible));
   if (tagWindow) contract.startsNextLeagueYear = true;
   const hit = tagWindow ? annualCapHit(contract) : capHit(contract);
   const available = tagWindow
@@ -1129,7 +1149,7 @@ export function applyOfficeExtension(
   if (!tagWindow) settlePaidWeeks(state, p, teamId);
   p.contract = contract;
   if (p.psychology?.holdout) resolveDemand(state, p.id);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -1151,7 +1171,7 @@ export function submitOfficeOffer(
   const terms = officeExtensionTerms(state, teamId, p);
   const ask = extensionAskingApy(state, teamId, p);
   const apy = meetAsk ? Math.max(ask, terms.apy) : terms.apy;
-  const r = applyOfficeExtension(state, teamId, p.id, apy);
+  const r = applyOfficeExtension(state, teamId, p.id, apy, meetAsk);
   if (!r.ok) return { ok: false, message: r.reason ?? "That extension was turned down." };
   return {
     ok: true,
@@ -1235,7 +1255,7 @@ export function applyRestructure(
   c.signingBonus = Math.round(newBonusPool * newProrationYears / spread);
   c.bonusProrationYears = newProrationYears;
 
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -1300,7 +1320,7 @@ export function applyVoidYears(
   c.bonusProrationYears = newProrationYears;
   c.voidYears = newVoids;
 
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -1418,6 +1438,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
 
     p.teamId = teamId;
     rosterMoved(state);
+    assignJerseyOnJoin(state, p);
     p.contract = probe;
     kept.push(p);
     // Kept as the starter: the paid one he replaces is released, not paid too.
@@ -1804,6 +1825,7 @@ function signAtMarket(state: GameState, teamId: number, p: Player, rng: Rng): bo
   if (ceiling !== null && signingHit(state, contract) > ceiling) return false;
   p.teamId = teamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
   p.contract = contract;
   clearRosterSlot(p);
   return true;
@@ -2151,9 +2173,10 @@ function signMinimum(state: GameState, teamId: number, p: Player, rng: Rng): num
   if (hit > signingRoom(state, teamId)) return 0;
   p.teamId = teamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
   p.contract = contract;
   clearRosterSlot(p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -2432,8 +2455,9 @@ export function spendToFloor(state: GameState, teamId: number, rng: Rng): void {
     const yrs = suggestedYears(best);
     best.teamId = teamId;
     rosterMoved(state);
+    assignJerseyOnJoin(state, best);
     best.contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
-    state.log.push({
+    pushLog(state, {
       season: state.season, week: state.week, kind: "transaction",
       text: `${state.teams[teamId].abbr} signed ${best.firstName} ${best.lastName} (${best.pos}, ${best.ovr} OVR) — ${yrs}yr / $${(apy / 1e6).toFixed(1)}M per year`,
     });
@@ -2591,6 +2615,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
     const yrs = suggestedYears(best);
     best.teamId = teamId;
     rosterMoved(state);
+    assignJerseyOnJoin(state, best);
     best.contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
     swaps++;
   }
@@ -2633,7 +2658,7 @@ function extendOwnPlayer(
   const apy = negotiatedApy(state, teamId, target, overpay);
   const yrs = clamp(suggestedYears(target) + 1, 1, 6);
   target.contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "transaction",
     text: `${state.teams[teamId].abbr} extended ${target.firstName} ${target.lastName} (${target.pos}, ${target.ovr} OVR) — ${yrs}yr / $${(apy / 1e6).toFixed(1)}M per year`,
   });
@@ -2805,7 +2830,7 @@ function rewriteCandidates(state: GameState, teamId: number): Player[] {
 function rewriteToMinimum(state: GameState, teamId: number, target: Player, rng: Rng, afterCarryover: boolean): void {
   const was = capHit(target.contract);
   target.contract = startContractNow(state, makeContract(rng, LEAGUE_MINIMUM, 1, state.season, 0));
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "transaction",
     text: `${state.teams[teamId].abbr} restructured ${target.firstName} ${target.lastName} (${target.pos}) to the league minimum — forced by the cap, was $${(was / 1e6).toFixed(1)}M${afterCarryover ? " after carryover" : ""}`,
   });

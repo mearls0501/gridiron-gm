@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import type { ColumnPriority } from "@/lib/view/tableColumns";
 import { Fragment, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -117,10 +119,15 @@ function StandingsBody() {
   }
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={state.teams[state.userTeamId]} title="Standings"
+      links={<>
+        <DeskLink href="/playoffs">Playoffs</DeskLink>
+        <DeskLink href="/schedule">Schedule</DeskLink>
+        <DeskLink href="/stats">Stats</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Standings</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {archived
               ? `${viewingSeason} season · final`
@@ -266,6 +273,6 @@ function StandingsBody() {
           </Table>
         </Card>
       )}
-    </div>
+    </TeamScreen>
   );
 }

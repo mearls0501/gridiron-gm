@@ -1,5 +1,8 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
+import { SeasonSplit } from "@/components/GameRead";
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
@@ -23,9 +26,13 @@ export default function RecapPage() {
 
   if (!hasSeasonReview(state)) {
     return (
-      <div className="space-y-4">
+      <TeamScreen team={state.teams[state.userTeamId]} title="Season Review"
+        links={<>
+          <DeskLink href="/history">History</DeskLink>
+          <DeskLink href="/stats">Stats</DeskLink>
+        </>}>
         <div>
-          <h1 className="text-lg font-semibold">Season Review</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             Awards, retirements, and year-over-year production.
           </p>
@@ -41,7 +48,7 @@ export default function RecapPage() {
             }
           />
         </Card>
-      </div>
+      </TeamScreen>
     );
   }
 
@@ -49,10 +56,14 @@ export default function RecapPage() {
   const postseasonMode = postseasonCardMode(state.phase);
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={state.teams[state.userTeamId]} title={`${view.season} Season Review`}
+      links={<>
+        <DeskLink href="/history">History</DeskLink>
+        <DeskLink href="/stats">Stats</DeskLink>
+      </>}>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold">{view.season} Season Review</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {view.userRecord}
             {view.userFinish ? ` · ${view.userFinish}` : ""}
@@ -65,7 +76,8 @@ export default function RecapPage() {
         <PhaseAction state={state} />
       </div>
       {postseasonMode !== "none" && <PostseasonStatus state={state} compact={postseasonMode === "compact"} />}
+      <SeasonSplit state={state} season={view.season} />
       <SeasonReviewPanels state={state} view={view} />
-    </div>
+    </TeamScreen>
   );
 }

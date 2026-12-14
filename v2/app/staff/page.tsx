@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
@@ -224,12 +226,16 @@ export default function StaffPage() {
     : "warn" as const;
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={team} title="Staff"
+      links={<>
+        <DeskLink href="/front-office">Staff budget</DeskLink>
+        <DeskLink href="/depth-chart">Depth Chart</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Staff</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
-            Head coach, coordinators, and the owner. An empty coordinator chair costs the club. Budget still lives on Front Office.
+            Owner expectations and coaching appointments. A vacant coordinator role reduces performance on the field.
           </p>
         </div>
         <label className="text-xs text-[var(--color-muted)] flex items-center gap-2">
@@ -445,6 +451,6 @@ export default function StaffPage() {
           </div>
         </dialog>
       )}
-    </div>
+    </TeamScreen>
   );
 }

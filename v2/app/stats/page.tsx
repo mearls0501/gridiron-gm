@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import { ReactNode, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { GameState, Player, SeasonStatLine, Team } from "@/lib/core/types";
@@ -478,10 +480,14 @@ export default function StatsPage() {
     : [];
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={state.teams[state.userTeamId]} title="Statistics"
+      links={<>
+        <DeskLink href="/records">Records</DeskLink>
+        <DeskLink href="/standings">Standings</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Statistics</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {state.season} season{" "}
             {tab === "team"
@@ -667,6 +673,6 @@ export default function StatsPage() {
           </Card>
         </>
       )}
-    </div>
+    </TeamScreen>
   );
 }

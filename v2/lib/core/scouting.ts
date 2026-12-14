@@ -1,3 +1,4 @@
+import { commissioner, factor, veteranError } from "./difficulty";
 import { clamp, Rng } from "./rng";
 import { playerName, presentOvrText, presentPotText, presentedOvr, presentedPot } from "./ratings";
 import { frontOffice } from "./frontOffice";
@@ -17,6 +18,7 @@ import {
   ProspectProfile, RiskGrade, SCOUTING_WINDOWS, ScoutingMethod,
   ScoutingState, ScoutingWindow, UserIntel,
 } from "./types";
+import { pushLog } from "./news";
 
 /**
  * The fog of war over a draft class.
@@ -126,7 +128,7 @@ export function cpuProspectView(
   // ovr/pot are in the key because progression can move a prospect's truth
   // between the class being seeded and the draft. Bounded so a 30-season
   // headless run cannot grow it without limit.
-  const key = `${state.seed}:${season}:${teamId}:${p.id}:${p.ovr}:${p.pot}:${share(state.teams[teamId], "scouting").toFixed(3)}`;
+  const key = `${state.seed}:${season}:${teamId}:${p.id}:${p.ovr}:${p.pot}:${scoutQuality(state, teamId).toFixed(6)}`;
   const hit = viewCache.get(key);
   if (hit) return hit;
   if (viewCache.size > 120_000) viewCache.clear();
@@ -259,9 +261,14 @@ export function cpuSchemeFitBelief(
 }
 
 /** <1 = sees the class better than the league, 1.0 exactly at an even split. */
-export function scoutQuality(state: GameState, teamId: number): number {
+function staffError(state: GameState, teamId: number): number {
   const s = Math.max(0.05, share(state.teams[teamId], "scouting"));
   return clamp(Math.pow(NEUTRAL_SHARE / s, 0.5), 0.7, 1.6);
+}
+
+export function scoutQuality(state: GameState, teamId: number): number {
+  const staff = staffError(state, teamId);
+  return staff * factor(state, teamId === state.userTeamId ? "scouting" : "cpu");
 }
 
 // ---------------------------------------------------------------------------
@@ -296,7 +303,8 @@ const vetCache = new Map<string, { ovr: number; pot: number }>();
 export function cpuVeteranView(
   state: GameState, teamId: number, p: Player
 ): { ovr: number; pot: number } {
-  const q = scoutQuality(state, teamId);
+  const q = staffError(state, teamId) * veteranError(state, teamId);
+  if (!q) return { ovr: p.ovr, pot: p.pot };
   const key = `v:${state.seed}:${state.season}:${teamId}:${p.id}:${p.ovr}:${p.pot}:${q.toFixed(3)}`;
   const hit = vetCache.get(key);
   if (hit) return hit;
@@ -322,7 +330,7 @@ export function userVeteranView(state: GameState, p: Player): { ovr: number; pot
  * estimating.
  */
 export function knowsTrueRatings(state: GameState, p: Player): boolean {
-  return !p.prospect && p.teamId === state.userTeamId;
+  return !p.prospect && (p.teamId === state.userTeamId || !veteranError(state, state.userTeamId));
 }
 
 /** Scouted band around the user's veteran belief. Width grows as `q` grows. */
@@ -330,7 +338,8 @@ export function veteranIntel(state: GameState, p: Player): {
   ovrLow: number; ovrHigh: number; potLow: number; potHigh: number;
 } {
   const view = userVeteranView(state, p);
-  const q = scoutQuality(state, state.userTeamId);
+  const q = staffError(state, state.userTeamId) * veteranError(state, state.userTeamId);
+  if (!q) return { ovrLow: p.ovr, ovrHigh: p.ovr, potLow: p.pot, potHigh: p.pot };
   const ovrW = Math.max(2, Math.round(4 * q));
   const potW = Math.max(3, Math.round(6 * q));
   const ovrLow = clamp(Math.round(view.ovr - ovrW / 2), 30, 99);
@@ -743,8 +752,10 @@ export function ensureScouting(state: GameState): ScoutingState {
  */
 export function getIntel(state: GameState, p: Player): UserIntel {
   const row = state.scouting?.season === state.season ? state.scouting.intel[p.id] : undefined;
-  if (row) return row;
-  return departmentIntel(state, p);
+  const intel = row ?? departmentIntel(state, p);
+  return commissioner(state)
+    ? { ...intel, ovrLow: p.ovr, ovrHigh: p.ovr, potLow: p.pot, potHigh: p.pot }
+    : intel;
 }
 
 /**
@@ -810,11 +821,17 @@ function shiftBand(low: number, high: number, shift: number): { low: number; hig
 /** Public band plus the department's own shallow miss. No stored row. */
 function departmentIntel(state: GameState, p: Player): UserIntel {
   const pub = defaultIntel(state, p);
+  const error = factor(state, "scouting");
   const season = p.draftClassSeason ?? 0;
   const ovrShift = stableNormal(state.seed, season, state.userTeamId + 0xd0a7d, p.id) * DEPT_OVR_SD;
   const potShift = stableNormal(state.seed, season, state.userTeamId + 0xd0a7d, p.id ^ 0x51a7) * DEPT_POT_SD;
   const ovr = shiftBand(pub.ovrLow, pub.ovrHigh, ovrShift);
   const pot = shiftBand(pub.potLow, pub.potHigh, potShift);
+  if (error !== 1) {
+    const bound = (truth: number, value: number) => clamp(Math.round(truth + (value - truth) * error), 30, 99);
+    return { ...pub, ovrLow: bound(p.ovr, ovr.low), ovrHigh: bound(p.ovr, ovr.high),
+      potLow: bound(p.pot, pot.low), potHigh: bound(p.pot, pot.high) };
+  }
   return {
     ...pub,
     ovrLow: ovr.low,
@@ -853,7 +870,7 @@ export function runScoutingMethod(
   const s = ensureScouting(state);
   // Seed from the department prior, not the media band, so the first study
   // moves your grade instead of snapping it back onto consensus.
-  const intel = s.intel[playerId] ?? { ...getIntel(state, p), methods: {} };
+  const intel = s.intel[playerId] ?? { ...departmentIntel(state, p), methods: {} };
   s.intel[playerId] = intel;
   if (method === "privateWorkout") s.visitsRemaining = Math.max(0, s.visitsRemaining - 1);
   intel.methods[method] = (intel.methods[method] ?? 0) + 1;
@@ -964,7 +981,7 @@ export function tickFocusFilm(state: GameState, week = state.week): void {
     const by = scout ? scout.name : "The desk";
     return `${by} watched ${who}`;
   });
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week,
     kind: "system",

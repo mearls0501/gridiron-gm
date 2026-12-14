@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
@@ -11,7 +13,7 @@ import {
 import { openFaBidding, runFaWave } from "@/lib/core/offseason";
 import { rosterCount, teamCap } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
-import { FaBid, POSITIONS, Player, Position, ROSTER_LIMIT } from "@/lib/core/types";
+import { FaBid, POSITIONS, Player, Position, rosterLimit } from "@/lib/core/types";
 import {
   Button,
   Card,
@@ -20,7 +22,6 @@ import {
   Empty,
   OvrBadge,
   Pill,
-  PlayerLink,
   PosBadge,
   Row,
   Stat,
@@ -155,7 +156,8 @@ export default function FreeAgencyPage() {
   const team = state.teams[teamId];
   const cap = teamCap(state, teamId);
   const count = rosterCount(state, teamId);
-  const rosterFull = count >= ROSTER_LIMIT;
+  const limit = rosterLimit(state.phase);
+  const rosterFull = count >= limit;
   const faPhase = state.phase === "offseason-fa";
   const marketRound = state.fa?.round ?? 1;
   const marketMax = state.fa?.maxRounds ?? FA_ROUNDS;
@@ -288,9 +290,16 @@ export default function FreeAgencyPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="sr-only">Free Agency</h1>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <TeamScreen
+      team={team}
+      title="Free Agency"
+      links={<>
+        <a href="#market">Available players</a>
+        <Link href="/finances">Contracts</Link>
+        <Link href="/roster">Roster</Link>
+      </>}
+    >
+      <div className={faPhase ? "team-numbers" : "team-numbers three-stats"}>
         <Stat
           label="Cap Space"
           value={formatMoney(cap.space)}
@@ -299,15 +308,15 @@ export default function FreeAgencyPage() {
         />
         <Stat
           label="Roster"
-          value={`${count}/${ROSTER_LIMIT}`}
+          value={`${count}/${limit}`}
           sub={
-            count > ROSTER_LIMIT
-              ? `${count - ROSTER_LIMIT} over the limit`
-              : count === ROSTER_LIMIT
+            count > limit
+              ? `${count - limit} over the limit`
+              : count === limit
                 ? "Full — release someone to sign"
-                : `Room for ${ROSTER_LIMIT - count} more`
+                : `Room for ${limit - count} more`
           }
-          tone={rosterRoomTone(count, ROSTER_LIMIT)}
+          tone={rosterRoomTone(count, limit)}
         />
         <Stat
           label="Free Agents"
@@ -343,7 +352,7 @@ export default function FreeAgencyPage() {
       {rosterFull && (
         <Card title="Your roster is full">
           <p className="text-sm text-[var(--color-muted)]">
-            You are at the {ROSTER_LIMIT}-man limit. Any offer will be refused until you
+            You are at the {limit}-man limit. Any offer will be refused until you
             release someone from the roster page.
           </p>
         </Card>
@@ -362,7 +371,7 @@ export default function FreeAgencyPage() {
               return (
                 <Row key={b.playerId}>
                   <Cell align="left" className="font-medium">
-                    <PlayerLink p={p} />
+                    <PlayerIdentity player={p} />
                     {myDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
@@ -399,7 +408,7 @@ export default function FreeAgencyPage() {
               return (
                 <Row key={`${b.teamId}-${b.playerId}`}>
                   <Cell align="left" className="font-medium">
-                    <PlayerLink p={p} />
+                    <PlayerIdentity player={p} />
                     {boardDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
@@ -507,6 +516,7 @@ export default function FreeAgencyPage() {
       )}
 
       <Card
+        id="market"
         title={`Free agents — ${team.abbr}`}
         subtitle={`${rows.length} of ${pool.length} available${offer ? " · finish or cancel your offer to sign someone else" : ""}`}
         actions={
@@ -580,7 +590,7 @@ export default function FreeAgencyPage() {
             }
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", <Term key="ask" k="askingPrice">Asking</Term>, <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "key", "sm", "key"]} sticky="last">
+          <Table head={["Player", "Pos", "Age", "OVR", <Term key="ask" k="askingPrice">Asking</Term>, <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "sm", "sm", "key"]} sticky="last">
             {visible.map((p) => {
               const asking = askingPrice(state, p);
               const lead = cpuBids.some((b) => b.playerId === p.id) || myBids.some((b) => b.playerId === p.id)
@@ -594,7 +604,9 @@ export default function FreeAgencyPage() {
               return (
                 <Row key={p.id} highlight={editing}>
                   <Cell align="left">
-                    <PlayerLink p={p} className="font-medium" />
+                    <PlayerIdentity player={p}>
+                      <small className="sm:hidden">{p.pos} · Age {p.age}</small>
+                    </PlayerIdentity>
                     {poolDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
                   </Cell>
                   <Cell>
@@ -606,6 +618,7 @@ export default function FreeAgencyPage() {
                   </Cell>
                   <Cell className={cx(asking > cap.space && "text-[var(--color-bad)]")}>
                     {formatMoney(asking)}
+                    {lead && <div className="sm:hidden text-[var(--color-info)] text-[11px] whitespace-normal">Lead {lead.text}</div>}
                   </Cell>
                   <Cell
                     className={lead ? (lead.mine ? "text-[var(--color-good)]" : "text-[var(--color-info)]") : "text-[var(--color-faint)]"}
@@ -681,7 +694,7 @@ export default function FreeAgencyPage() {
 
       <p className="text-xs text-[var(--color-faint)] text-center">
         Offers below about 92% of a player&apos;s asking price are refused, and no deal can
-        put you over the cap or past {ROSTER_LIMIT} players.{" "}
+        put you over the cap or past {limit} players.{" "}
         {faPhase ? (
           <>
             Place a bid and advance the market — rival clubs answer, and the player
@@ -785,7 +798,7 @@ export default function FreeAgencyPage() {
           </div>
         </dialog>
       )}
-    </div>
+    </TeamScreen>
   );
 }
 

@@ -1,3 +1,4 @@
+import { commissioner, factor } from "./difficulty";
 import { Rng, clamp } from "./rng";
 import { POSITION_VALUE } from "./ratings";
 import {
@@ -12,9 +13,11 @@ import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./
 import { askingPrice } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
 import { playerById, rosterMoved, teamPool } from "./rosterIndex";
+import { assignJerseyOnJoin } from "./jersey";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
 import { contractApy, stampApy } from "./contractApy";
+import { pushLog } from "./news";
 
 /**
  * Trades.
@@ -487,6 +490,7 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
   p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
   p.teamId = toTeamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
 }
 
 /** Re-point every unexercised slot at its current owner after a mid-draft swap. */
@@ -546,7 +550,7 @@ export function executeTrade(state: GameState, offer: TradeOffer): TradeCheck {
 
   const from = state.teams[offer.fromTeamId];
   const to = state.teams[offer.toTeamId];
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     // `state.week` is still sitting on the last playoff week all offseason.
     week: state.phase.startsWith("offseason") ? 0 : state.week,
@@ -614,6 +618,10 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
   const incoming = packageValue(state, offer.toTeamId, offer.give, posture);
   const outgoing = packageValue(state, offer.toTeamId, offer.get, posture);
   const legality = checkTrade(state, offer);
+  const userProposal = offer.fromTeamId === state.userTeamId;
+  if (userProposal && commissioner(state)) {
+    return { accept: legality.ok, margin: incoming - outgoing, incoming, outgoing, legal: legality.ok, illegalReason: legality.reason };
+  }
   if (outgoing <= 0 && incoming <= 0 || takesPaidQbBehindStarter(state, offer.toTeamId, offer.give)) {
     return { accept: false, margin: 0, incoming, outgoing, legal: legality.ok, illegalReason: legality.reason };
   }
@@ -623,7 +631,7 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
   // together already need the two front offices to disagree by a real amount.
   // At 1.08 the window was so narrow that a whole league managed one trade a
   // year.
-  const margin = incoming - outgoing * 1.03;
+  const margin = incoming - outgoing * (userProposal ? factor(state, "trade") : 1.03);
   return {
     accept: margin > 0 && legality.ok,
     margin,

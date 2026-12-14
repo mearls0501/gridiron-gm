@@ -1,3 +1,4 @@
+import { commissioner, factor } from "./difficulty";
 import { fillVacatedCpuChairs } from "./coaches";
 import { teamOutlook, type Posture } from "./frontOffice";
 import { runCpuFranchiseTags } from "./offseason/contracts";
@@ -6,6 +7,7 @@ import { dedupeOwnerAndCoachNames } from "./peopleNames";
 import { Rng, clamp } from "./rng";
 import { ForcedMove, GameState, GAMES_PER_TEAM, Owner } from "./types";
 import { computeRecords, startSeason } from "./select";
+import { pushLog } from "./news";
 
 /**
  * Club owners. Patience is generated once on a child stream keyed
@@ -364,9 +366,11 @@ export function ownerJobView(state: GameState, teamId: number): OwnerJobView | n
   if (!team?.owner) return null;
   const outlook = teamOutlook(state, teamId);
   const rows = viewRows(state, teamId, gmHiredSeasonOf(state, teamId));
-  const firingEnabled = state.settings?.firingEnabled ?? true;
+  const user = teamId === state.userTeamId;
+  const firingEnabled = (state.settings?.firingEnabled ?? true) && !(user && commissioner(state));
+  const patience = Math.max(0, Math.min(1, team.owner.patience + (user ? factor(state, "owner") : 0)));
   const judged = ownerJudgment(
-    team.owner.patience,
+    patience,
     rows.map((r) => r.wins),
     rows.map((r) => r.expectedWins),
     firingEnabled,
@@ -377,7 +381,7 @@ export function ownerJobView(state: GameState, teamId: number): OwnerJobView | n
   const posture = rows.length ? postureOf(expectedWins) : outlook.posture;
   const recentWins = rows.length ? rows[rows.length - 1].wins : null;
 
-  const word = patienceWord(team.owner.patience);
+  const word = patienceWord(patience);
   const counted =
     judged.seasons === 0
       ? "No completed season is being counted yet."
@@ -406,7 +410,7 @@ export function ownerJobView(state: GameState, teamId: number): OwnerJobView | n
   }
 
   return {
-    owner: team.owner,
+    owner: { ...team.owner, patience },
     posture,
     expectedWins,
     recentWins,
@@ -471,7 +475,7 @@ export function applyUserGmFiring(state: GameState): ForcedMove | null {
     season: state.season,
     openChairs,
   };
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "milestone",
@@ -509,7 +513,7 @@ export function acceptGmChair(
   // The club he left is a CPU club now. The recap carousel skipped its open
   // chairs while it was his; fill them now rather than a season from now.
   fillVacatedCpuChairs(state, fromTeamId);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "milestone",
@@ -528,7 +532,7 @@ export function retireFromLeague(state: GameState): { ok: boolean; reason?: stri
     runCpuFranchiseTags(state, new Rng(state.rngState));
   }
   const from = state.teams[state.forcedMove!.fromTeamId];
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "milestone",

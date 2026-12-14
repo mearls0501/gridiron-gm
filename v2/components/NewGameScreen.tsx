@@ -1,5 +1,9 @@
 "use client";
 
+import { newGame } from "@/lib/core/newGame";
+import { DifficultyPanel } from "./DifficultyPanel";
+import { preset } from "@/lib/core/difficulty";
+import { ClubPreview } from "./ClubPreview";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -21,6 +25,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   const [importing, setImporting] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [seedText, setSeedText] = useState("");
+  const [difficulty, setDifficulty] = useState(() => preset(2));
   const [firing, setFiring] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -30,6 +35,21 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
     ? Math.min(Number(seedText.trim()), 2147483646)
     : undefined;
   const seedInvalid = seedText.trim().length > 0 && parsedSeed === undefined;
+
+  // Keep the randomly generated league fixed while browsing teams. Nothing
+  // reaches IndexedDB until Start Franchise uses this same league seed.
+  const [preview, setPreview] = useState<ReturnType<typeof newGame> | null>(null);
+  const randomSeed = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (seedInvalid) return;
+    const timer = window.setTimeout(() => {
+      const league = newGame({ seed: parsedSeed ?? randomSeed.current, userTeamId: teamId });
+      if (parsedSeed === undefined) randomSeed.current = league.seed;
+      setPreview(league);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [parsedSeed, seedInvalid, teamId]);
+  const ready = !seedInvalid && preview && preview.seed === (parsedSeed ?? randomSeed.current) && preview.userTeamId === teamId;
 
   // Summary rows only (see `listSaves`): the picker never decodes a save.
   useEffect(() => {
@@ -103,11 +123,11 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           actions={
             <Button
               variant="primary"
-              disabled={busy || seedInvalid}
+              disabled={busy || !ready}
               onClick={() =>
                 void startNew({
-                  userTeamId: teamId, name, seed: parsedSeed,
-                  settings: { firingEnabled: firing },
+                  userTeamId: teamId, name, seed: preview?.seed,
+                  settings: { firingEnabled: firing, difficulty },
                 }).then(onDone)
               }
             >
@@ -115,6 +135,9 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             </Button>
           }
         >
+          {ready && preview ? <ClubPreview league={{ ...preview, settings: { ...preview.settings!, difficulty } }} id={teamId} /> :
+            <div className="club-preview">{seedInvalid ? "Check the league seed below." : "Evaluating the roster…"}</div>}
+          <div className="mb-4"><DifficultyPanel value={difficulty} onChange={setDifficulty} /></div>
           <label className="block mb-4">
             <span className="text-xs text-[var(--color-muted)]">Franchise name</span>
             <input
@@ -148,6 +171,9 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
                         <span className="min-w-0">
                           <span className="block text-xs text-[var(--color-muted)] truncate">{f.city}</span>
                           <span className="block text-xs font-medium truncate">{f.name}</span>
+                          {ready && preview && <span className="block text-[11px] text-[var(--color-muted)]">
+                            {preview.teams[i].seasonExpectedWins} win target
+                          </span>}
                         </span>
                       </button>
                     ))}
@@ -161,12 +187,13 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={firing}
+                checked={!difficulty.commissioner && firing}
+                disabled={difficulty.commissioner}
                 onChange={(e) => setFiring(e.target.checked)}
                 className="accent-[var(--color-accent)]"
               />
               <span className="text-sm">The owner can fire you</span>
-              <span className="text-xs text-[var(--color-faint)]">— fail for long enough and you're job hunting</span>
+              <span className="text-xs text-[var(--color-faint)]">{difficulty.commissioner ? "Job protected in Commissioner Mode" : "Fail for long enough and you're job hunting"}</span>
             </label>
           </div>
 

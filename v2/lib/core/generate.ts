@@ -1,6 +1,7 @@
 import { SCHEMES, evenBudget } from "./staff";
 import { ensureJerseyNumbers, assignJerseyOnJoin } from "./jersey";
 import { Rng, clamp } from "./rng";
+import { pushLog } from "./news";
 
 /**
  * How much wider a projected ceiling runs than the growth actually paid out.
@@ -711,7 +712,7 @@ export function createNewGame(opts: NewGameOptions = {}): GameState {
   ensureJerseyNumbers(state);
 
   state.rngState = rng.state;
-  state.log.push({
+  pushLog(state, {
     season, week: 0, kind: "system",
     text: `New franchise created. You are the GM of the ${state.teams[state.userTeamId].city} ${state.teams[state.userTeamId].name}.`,
   });

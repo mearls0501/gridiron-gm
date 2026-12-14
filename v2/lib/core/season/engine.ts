@@ -21,6 +21,7 @@ import { runPsychology } from "../psychology";
 import { tickFutureClasses } from "../futureClass";
 import { tickFocusFilm } from "../scouting";
 import { withRosterIndex } from "../rosterIndex";
+import { pushLog } from "../news";
 
 /**
  * Share of in-season trade activity by distance from the deadline, derived
@@ -52,7 +53,7 @@ export function startRegularSeason(state: GameState): void {
   const fillRng = new Rng(rng.int(1, 0x7ffffffe));
   applyCpuIrAndFill(state, fillRng);
   state.rngState = rng.state;
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: 1, kind: "system",
     text: `The ${state.season} season is underway.`,
   });
@@ -117,7 +118,7 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     const them = isHome ? userGame.awayScore : userGame.homeScore;
     const opp = state.teams[isHome ? userGame.awayId : userGame.homeId];
     const verb = us > them ? "beat" : us < them ? "lost to" : "tied";
-    state.log.push({
+    pushLog(state, {
       season: state.season, week: state.week, kind: "result",
       text: `Week ${state.week}: You ${verb} ${opp.city} ${opp.name} ${us}-${them}`,
     });
@@ -165,7 +166,7 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     }
   } else if (state.week > TRADE_DEADLINE_WEEK) {
     if (state.week === TRADE_DEADLINE_WEEK + 1) {
-      state.log.push({
+      pushLog(state, {
         season: state.season, week: state.week, kind: "system",
         text: "The trade deadline has passed.",
       });

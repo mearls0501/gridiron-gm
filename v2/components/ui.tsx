@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Children, Fragment, ReactElement, ReactNode, isValidElement, useEffect, useRef } from "react";
 import { Player, Position, Team } from "@/lib/core/types";
+import { FRANCHISES } from "@/lib/core/names";
 import { ovrTier } from "@/lib/core/ratings";
 import { ColumnPriority, hiddenColumns, scrollEdges } from "@/lib/view/tableColumns";
 import { READ_ONLY_HINT, useGame } from "@/lib/store/game";
@@ -16,13 +17,14 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 // ---------------------------------------------------------------------------
 
 export function Card({
-  title, subtitle, actions, children, className, padded = true,
+  id, title, subtitle, actions, children, className, padded = true,
 }: {
-  title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode;
+  id?: string; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode;
   children: ReactNode; className?: string; padded?: boolean;
 }) {
   return (
     <section
+      id={id}
       className={cx(
         "bg-[var(--color-surface)] border border-[var(--color-line)] rounded-xl overflow-hidden",
         className
@@ -248,7 +250,12 @@ export function teamBadgeColors(primary: string, secondary: string): { bg: strin
   return { bg, ink: white };
 }
 
+const clubMarks = new Set<string>(FRANCHISES.map(f => f.abbr));
+
 export function TeamMark({ team, size = 24 }: { team: Pick<Team, "abbr" | "primary" | "secondary">; size?: number }) {
+  if (clubMarks.has(team.abbr)) {
+    return <img className="shrink-0" src={`/teams/${team.abbr.toLowerCase()}.svg`} width={size} height={size} alt={team.abbr} />;
+  }
   const { bg, ink } = teamBadgeColors(team.primary, team.secondary);
   // A dark primary disappears into the page; give those a lighter edge.
   const edge = luminance(team.primary) < 0.03 ? "#4a5364" : `${team.secondary}55`;

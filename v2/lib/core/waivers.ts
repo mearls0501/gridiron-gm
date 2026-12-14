@@ -1,6 +1,8 @@
+import { capCredit } from "./difficulty";
 import { watchUserClub } from "./ledger";
 import { GameState, Player, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
 import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
+import { assignJerseyOnJoin, hasFreeJersey } from "./jersey";
 import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "./rosterStatus";
 import { compareTeamsCore, leagueStandings } from "./season/standings";
 import { evaluate, teamOutlook, TeamOutlook } from "./frontOffice";
@@ -10,6 +12,7 @@ import { rosterMoved } from "./rosterIndex";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
 import { contractApy } from "./contractApy";
+import { pushLog } from "./news";
 
 const TIME = typeof process !== "undefined" && process.env.WAIVER_TIME === "1";
 let resolvePass = 0;
@@ -74,7 +77,7 @@ export function submitWaiverClaim(state: GameState, playerId: number): { ok: boo
   if (!w.claims) w.claims = [];
   if (!w.claims.includes(state.userTeamId)) w.claims.push(state.userTeamId);
   const p = getPlayer(state, playerId);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -159,7 +162,7 @@ function spaceOf(state: GameState, bag: TeamBag, teamId: number): number {
   let committed = 0;
   for (const p of bag.members) committed += capHit(p.contract);
   const t = state.teams[teamId];
-  return cap - committed - (t?.deadCap ?? 0) - (t?.salaryPaidOut ?? 0);
+  return cap + capCredit(state, teamId) - committed - (t?.deadCap ?? 0) - (t?.salaryPaidOut ?? 0);
 }
 
 function bagOutlook(state: GameState, teamId: number, bag: TeamBag): TeamOutlook {
@@ -216,6 +219,9 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
   const hold = rosterLimit(state.phase);
   const incoming = capHit(p.contract);
   const bag = idx.bags[teamId];
+  // A claim that adds a body needs a number for him; a swap at the ceiling
+  // frees the cut man's number first.
+  if (rosterN(bag) < hold && !hasFreeJersey(state, teamId)) return false;
   if (rosterN(bag) >= hold) {
     if (teamId === state.userTeamId) return false;
     const worse = worseSurplus(state, idx, teamId, p);
@@ -237,8 +243,9 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
   p.teamId = teamId;
   rosterMoved(state);
   clearRosterSlot(p);
+  assignJerseyOnJoin(state, p);
   insertMember(idx, teamId, p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -291,13 +298,17 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
     stashesOwnCut(state, entry) &&
     practiceSquadEligible(state, p, originalTeamId) &&
     psN(bag) < PRACTICE_SQUAD_LIMIT &&
-    space - owed >= psHit
+    space - owed >= psHit &&
+    // A club with every number in use (90 in camp plus a squad and IR) does
+    // not stash him: he would share a number. He clears like anyone else.
+    hasFreeJersey(state, originalTeamId, p)
   ) {
     p.teamId = originalTeamId;
     rosterMoved(state);
     clearRosterSlot(p);
     const parked = placeOnPs(state, p.id);
     if (parked.ok) {
+      assignJerseyOnJoin(state, p);
       // The bonus was booked at the cut; an entry from before that rule
       // clears with no charge, once (as below).
       if (!entry.bookedAtCut && p.contract) {
@@ -319,7 +330,7 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
   p.teamId = null;
   rosterMoved(state);
   clearRosterSlot(p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",

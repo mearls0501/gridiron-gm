@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+
 import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -23,7 +25,7 @@ import { formatMoney, fmtInt } from "@/lib/view/format";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
 import { askingPrice } from "@/lib/core/offseason/contracts";
 import {
-  Bar, Button, Card, Cell, Empty, OvrBadge, Pill, PosBadge, Row, Stat, Table, TeamMark, cx,
+  Bar, Button, Card, Cell, Empty, Pill, Row, Stat, Table, TeamMark, cx,
 } from "@/components/ui";
 
 /**
@@ -175,7 +177,7 @@ function AttrRow({ k, v, band }: { k: AttrKey; v: number; band?: { low: number; 
     );
   }
   return (
-    <div className="space-y-1">
+    <div className="attribute-meter space-y-1">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs text-[var(--color-muted)] truncate">{ATTR_LABEL[k]}</span>
         <span className="text-xs font-semibold tnum">{v}</span>
@@ -263,137 +265,45 @@ export default function PlayerPage() {
   const shownPot = presentedPot(p.pos, p.ovr, p.pot);
   const tier = known ? ovrTier(shownOvr) : null;
 
+  const club = team ?? (retired ? lastClub : null);
+  const affiliation = p.prospect
+    ? draftYearLabel(p.draftClassSeason ?? state.season)
+    : retired ? retiredLine(state, p)
+    : team ? `${team.city} ${team.name}` : "Unsigned free agent";
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">
-            {showNumber ? `#${p.number} ` : ""}
-            {p.firstName} {p.lastName}
-          </h1>
-          <p className="text-xs text-[var(--color-muted)] mt-0.5">
-            {p.prospect
-              ? future
-                ? `${draftYearLabel(p.draftClassSeason ?? state.season)} — not scoutable yet`
-                : draftYearLabel(p.draftClassSeason ?? state.season)
-              : retired
-                ? retiredLine(state, p)
-                : team
-                  ? `${team.city} ${team.name}`
-                  : "Unsigned free agent"}
-          </p>
+    <TeamScreen
+      team={club}
+      player={p}
+      eyebrow={<>{affiliation} · {p.pos}{showNumber && ` · #${p.number}`}</>}
+      title={`${p.firstName} ${p.lastName}`}
+      details={
+        <div className="profile-meta">
+          <span>Age {p.age}</span>
+          {!p.prospect && !retired && <span>{p.yearsPro === 0 ? "Rookie" : `${p.yearsPro} year${p.yearsPro === 1 ? "" : "s"} pro`}</span>}
+          {team && <span>{divisionName(team.division)}</span>}
+          {p.draftedRound !== null && p.draftedPick !== null && <span>Rd {p.draftedRound}, pick {p.draftedPick}</span>}
+          {future && <span>Not scoutable yet</span>}
+          {retired && <Pill tone="bad">Retired</Pill>}
+          {p.status === "ir" && <Pill tone="warn">Injured reserve</Pill>}
+          {p.status === "ps" && <Pill tone="info">Practice squad</Pill>}
+          {injured && !retired && <Pill tone="bad">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</Pill>}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {ledgerRows > 0 && (
-            <Link
-              href={`/history?player=${p.id}#ledger`}
-              className="text-xs text-[var(--color-info)] hover:underline"
-              data-player-ledger-link
-            >
-              Decision ledger ({ledgerRows}) →
-            </Link>
-          )}
-          {isUserPlayer && <Pill tone="accent">Your roster</Pill>}
-        </div>
-      </div>
-
-      <Card>
-        <div className="flex flex-wrap items-center gap-4">
-          {team ? (
-            <TeamMark team={team} size={48} />
-          ) : (
-            <span className="inline-flex items-center justify-center w-12 h-12 rounded bg-[var(--color-surface-3)] text-[11px] font-semibold text-[var(--color-muted)]">
-              {p.prospect ? "DRAFT" : retired ? "RET" : "FA"}
-            </span>
-          )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <PosBadge pos={p.pos} />
-              {showNumber && (
-                <span className="text-lg font-semibold tnum tabular-nums">
-                  #{p.number}
-                </span>
-              )}
-              <span className="text-base font-semibold truncate">
-                {p.firstName} {p.lastName}
-              </span>
-              {p.retired && <Pill tone="bad">Retired</Pill>}
-              {injured && !retired && (
-                <Pill tone="bad">
-                  {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
-                </Pill>
-              )}
-            </div>
-            <div className="text-xs text-[var(--color-muted)] mt-1 tnum">
-              Age {p.age} · {p.yearsPro === 0 ? "Rookie" : `${p.yearsPro} year${p.yearsPro === 1 ? "" : "s"} pro`}
-              {team ? ` · ${divisionName(team.division)}` : ""}
-              {p.draftedRound !== null && p.draftedPick !== null
-                ? ` · Rd ${p.draftedRound}, pick ${p.draftedPick}`
-                : ""}
-            </div>
-          </div>
-          <div className="ml-auto flex items-center gap-3">
-            {p.prospect ? (
-              <>
-                <div className="text-right">
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
-                    {future ? "Consensus" : "Scouted Grade"}
-                  </div>
-                  <div className="text-lg font-semibold">
-                    {future ? futureConsensus(state, p) : prospectGrade(state, p)}
-                  </div>
-                </div>
-                {scheme && (
-                  <div className="text-right">
-                    <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
-                      Scheme fit
-                    </div>
-                    <div className="text-lg font-semibold">
-                      {scheme.verdict}
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : retired && career ? (
-              <>
-                <div className="text-right">
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
-                    Seasons
-                  </div>
-                  <div className="text-lg font-semibold tnum">{career.seasons}</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
-                    Games
-                  </div>
-                  <div className="text-lg font-semibold tnum">{career.games}</div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="text-right">
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
-                    {fog ? "Scouted" : "Overall"}
-                  </div>
-                  <div className="mt-1">
-                    <OvrBadge ovr={fog ? visibleOvr(state, p) : shownOvr} />
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
-                    Potential
-                  </div>
-                  <div className="mt-1">
-                    <OvrBadge ovr={fog ? visiblePot(state, p) : shownPot} />
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </Card>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      }
+      links={
+        <>
+          {isUserPlayer && <Link href="/roster">← Your roster</Link>}
+          {isUserPlayer && !retired && !p.prospect && <Link href={`/depth-chart?player=${p.id}`}>Depth chart →</Link>}
+          {p.prospect && <Link href="/draft">Draft board</Link>}
+          {unsignedFa && <Link href="/free-agency">Free agency</Link>}
+          <a href="#career">Career stats</a>
+          {ledgerRows > 0 && <Link href={`/history?player=${p.id}#ledger`} data-player-ledger-link>
+            Decision ledger ({ledgerRows}) →
+          </Link>}
+        </>
+      }
+    >
+      <div className="team-numbers">
         {future ? (
           <>
             <Stat label="Consensus" value={futureConsensus(state, p)} sub="Public board" />
@@ -420,7 +330,6 @@ export default function PlayerPage() {
               }
             />
             <Stat label="Scouting" value={`${Math.round(p.scouted)}%`} sub="Effort invested" />
-            <Stat label="Age" value={p.age} />
             <Stat
               label="Class"
               value={p.draftClassSeason == null ? "—" : draftYearLabel(p.draftClassSeason)}
@@ -437,7 +346,7 @@ export default function PlayerPage() {
         ) : fog && scouted ? (
           <>
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
-            <Stat label="Potential" value={visiblePot(state, p)} sub="Estimate — not the answer key" />
+            <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
             <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Still rising" : "Past peak"} />
           </>
@@ -466,7 +375,7 @@ export default function PlayerPage() {
         </Card>
       ) : (
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Contract" className="lg:col-span-1">
+        <Card title="Contract" className="profile-contract lg:col-span-1">
           {future ? (
             <div className="space-y-3">
               <p className="text-xs text-[var(--color-muted)]">
@@ -491,10 +400,6 @@ export default function PlayerPage() {
                 Draft prospects sign rookie deals the moment they are picked. Nothing is owed until
                 then.
               </p>
-              <div className="grid grid-cols-2 gap-3">
-                <Stat label="Class" value={p.draftClassSeason == null ? "—" : draftYearLabel(p.draftClassSeason)} />
-                <Stat label="Scouting" value={`${Math.round(p.scouted)}%`} />
-              </div>
               <Link href="/draft" className="text-xs text-[var(--color-info)] hover:underline">
                 Go to the draft board
               </Link>
@@ -583,10 +488,10 @@ export default function PlayerPage() {
             future
               ? "Public sheet only. Traits open the year of the draft."
               : p.prospect || fog
-                ? "Scouted ranges — your department's read, not the truth"
+                ? "Estimated by your scouting department"
                 : "Weighted heaviest for this position"
           }
-          className="lg:col-span-2"
+          className="profile-attributes max-lg:order-first lg:col-span-2"
           actions={
             future ? undefined : (
               <Button size="sm" variant="ghost" onClick={() => setShowAllAttrs(!showAllAttrs)}>
@@ -626,7 +531,7 @@ export default function PlayerPage() {
           ) : key.length === 0 ? (
             <Empty title="No weighted attributes for this position." />
           ) : (
-            <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-x-7 gap-y-3 sm:grid-cols-2">
               {key.map((k) => {
                 const band = p.prospect || fog ? attrBand(state, p, k) : undefined;
                 return (
@@ -672,52 +577,54 @@ export default function PlayerPage() {
       </div>
       )}
 
-      <Card title="Career Statistics" subtitle={`${p.pos} splits`} padded={false}>
-        {seasons.length === 0 ? (
-          <Empty
-            title="No games played yet."
-            hint={
-              p.prospect
-                ? "Prospects have no professional record until they are drafted and play."
-                : "Season lines appear the first time this player takes a snap."
-            }
-          />
-        ) : (
-          <Table head={["Season", L("Team"), "GP", "GS", ...STAT_HEAD[kind]]}>
-            {seasons.map((l) => {
-              const lt = l.teamId !== null ? state.teams[l.teamId] : null;
-              return (
-                <Row key={l.season} highlight={l.season === state.season}>
-                  <Cell align="left">{l.season}</Cell>
-                  <Cell align="left">
-                    {lt ? (
-                      <span className="flex items-center gap-2 min-w-0">
-                        <TeamMark team={lt} size={20} />
-                        <span className="truncate">{lt.abbr}</span>
-                      </span>
-                    ) : (
-                      <span className="text-[var(--color-faint)]">—</span>
-                    )}
-                  </Cell>
-                  <Cell>{l.games}</Cell>
-                  <Cell>{l.gamesStarted}</Cell>
-                  {statCells(kind, l)}
-                </Row>
-              );
-            })}
-            <Row>
-              <Cell align="left" className="font-semibold">Career</Cell>
-              <Cell align="left" className="text-[var(--color-faint)]">
-                {seasons.length} season{seasons.length === 1 ? "" : "s"}
-              </Cell>
-              <Cell className="font-semibold">{totals.games}</Cell>
-              <Cell className="font-semibold">{totals.gamesStarted}</Cell>
-              {statCells(kind, totals)}
-            </Row>
-          </Table>
-        )}
-      </Card>
+      <div className="team-anchor" id="career">
+        <Card title="Career Statistics" subtitle={`${p.pos} splits`} padded={false}>
+          {seasons.length === 0 ? (
+            <Empty
+              title="No games played yet."
+              hint={
+                p.prospect
+                  ? "Prospects have no professional record until they are drafted and play."
+                  : "Season lines appear the first time this player takes a snap."
+              }
+            />
+          ) : (
+            <Table head={["Season", L("Team"), "GP", "GS", ...STAT_HEAD[kind]]}>
+              {seasons.map((l) => {
+                const lt = l.teamId !== null ? state.teams[l.teamId] : null;
+                return (
+                  <Row key={l.season} highlight={l.season === state.season}>
+                    <Cell align="left">{l.season}</Cell>
+                    <Cell align="left">
+                      {lt ? (
+                        <span className="flex items-center gap-2 min-w-0">
+                          <TeamMark team={lt} size={20} />
+                          <span className="truncate">{lt.abbr}</span>
+                        </span>
+                      ) : (
+                        <span className="text-[var(--color-faint)]">—</span>
+                      )}
+                    </Cell>
+                    <Cell>{l.games}</Cell>
+                    <Cell>{l.gamesStarted}</Cell>
+                    {statCells(kind, l)}
+                  </Row>
+                );
+              })}
+              <Row>
+                <Cell align="left" className="font-semibold">Career</Cell>
+                <Cell align="left" className="text-[var(--color-faint)]">
+                  {seasons.length} season{seasons.length === 1 ? "" : "s"}
+                </Cell>
+                <Cell className="font-semibold">{totals.games}</Cell>
+                <Cell className="font-semibold">{totals.gamesStarted}</Cell>
+                {statCells(kind, totals)}
+              </Row>
+            </Table>
+          )}
+        </Card>
 
+      </div>
       <Card title="Awards & Honors" subtitle={`${p.careerAwards.length} recorded`}>
         {p.careerAwards.length === 0 ? (
           <Empty
@@ -737,6 +644,6 @@ export default function PlayerPage() {
           </div>
         )}
       </Card>
-    </div>
+    </TeamScreen>
   );
 }

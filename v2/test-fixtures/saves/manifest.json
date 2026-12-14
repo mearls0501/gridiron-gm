@@ -424,5 +424,14 @@
    "bytes": 6908865,
    "sha256": "5355b8090e3841a76ee044707758703fcdb4813c998a5ff422496ae50ca83c04"
   }
+ ],
+ "playtest-5f2bdc7-2026-12-10-2028.jsonl.br": [
+  {
+   "source": "playtest-5f2bdc7",
+   "pr": "#310",
+   "label": "save-2028-cutdown-tight-cap",
+   "bytes": 9198549,
+   "sha256": "f787bdcfaf8c2f0e888e53c22aaf0b8807e3d037623d39d87ac50bc9de587fc4"
+  }
  ]
 }

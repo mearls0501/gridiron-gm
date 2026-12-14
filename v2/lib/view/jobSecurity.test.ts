@@ -136,7 +136,18 @@ function secondSeason(seed = 501): GameState {
   const items = jobItems(st);
   assert.equal(items.length, 1);
   assert.equal(items[0].urgent, false, "an early sample is a warning, not a verdict");
+  assert.match(items[0].label, /pacing under/);
   ok("0-3: early, non-urgent warning");
+}
+{
+  const st = secondSeason();
+  st.phase = "regular";
+  st.week = 6;
+  plantLive(st, 3, 2);
+  const [item] = jobItems(st);
+  assert.match(item.label, /early season outlook/);
+  assert.match(item.detail, /10.2 wins/);
+  ok("3-2: early verdict does not imply a below-target pace");
 }
 {
   const st = newGame({ seed: 502 });

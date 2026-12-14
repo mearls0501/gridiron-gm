@@ -73,6 +73,7 @@ interface Step {
 const FAST: Step[] = [
   { name: "typecheck",   cmd: "npx", args: ["tsc", "--noEmit"],                    exitGates: true },
   { name: "schedule", cmd: "npx", args: ["tsx", "lib/core/schedule.test.ts"], exitGates: true },
+  { name: "difficulty", cmd: "npx", args: ["tsx", "lib/core/difficulty.test.ts"], exitGates: true },
   { name: "budgetcommit", cmd: "npx", args: ["tsx", "lib/store/budgetCommit.test.ts"], exitGates: true },
   { name: "simtoast",    cmd: "npx", args: ["tsx", "lib/store/simToast.test.ts"],  exitGates: true },
   { name: "simto",       cmd: "npx", args: ["tsx", "lib/store/simTo.test.ts"],     exitGates: true },
@@ -168,6 +169,7 @@ const FAST: Step[] = [
   { name: "jobsecurity", cmd: "npx", args: ["tsx", "lib/view/jobSecurity.test.ts"], exitGates: true },
   { name: "famarket", cmd: "npx", args: ["tsx", "lib/view/faMarket.test.ts"], exitGates: true },
   { name: "bidcheck", cmd: "npx", args: ["tsx", "lib/view/bidCheck.test.ts"], exitGates: true },
+  { name: "portraits", cmd: "npx", args: ["tsx", "lib/view/portraits.test.ts"], exitGates: true },
   { name: "playtest3minor", cmd: "npx", args: ["tsx", "lib/view/playtest3Minor.test.ts"], exitGates: true },
   { name: "thinqb", cmd: "npx", args: ["tsx", "lib/view/thinQb.test.ts"], exitGates: true },
   { name: "fitbelief", cmd: "npx", args: ["tsx", "lib/core/schemeFitBelief.test.ts"], exitGates: true },
@@ -209,6 +211,7 @@ const FAST: Step[] = [
 const FULL: Step[] = [
   { name: "typecheck",   cmd: "npx", args: ["tsc", "--noEmit"],                    exitGates: true },
   { name: "schedule", cmd: "npx", args: ["tsx", "lib/core/schedule.test.ts"], exitGates: true },
+  { name: "difficulty", cmd: "npx", args: ["tsx", "lib/core/difficulty.test.ts"], exitGates: true },
   { name: "budgetcommit", cmd: "npx", args: ["tsx", "lib/store/budgetCommit.test.ts"], exitGates: true },
   { name: "simtoast",    cmd: "npx", args: ["tsx", "lib/store/simToast.test.ts"],  exitGates: true },
   { name: "simto",       cmd: "npx", args: ["tsx", "lib/store/simTo.test.ts"],     exitGates: true },
@@ -304,6 +307,7 @@ const FULL: Step[] = [
   { name: "jobsecurity", cmd: "npx", args: ["tsx", "lib/view/jobSecurity.test.ts"], exitGates: true },
   { name: "famarket", cmd: "npx", args: ["tsx", "lib/view/faMarket.test.ts"], exitGates: true },
   { name: "bidcheck", cmd: "npx", args: ["tsx", "lib/view/bidCheck.test.ts"], exitGates: true },
+  { name: "portraits", cmd: "npx", args: ["tsx", "lib/view/portraits.test.ts"], exitGates: true },
   { name: "playtest3minor", cmd: "npx", args: ["tsx", "lib/view/playtest3Minor.test.ts"], exitGates: true },
   { name: "thinqb", cmd: "npx", args: ["tsx", "lib/view/thinQb.test.ts"], exitGates: true },
   { name: "fitbelief", cmd: "npx", args: ["tsx", "lib/core/schemeFitBelief.test.ts"], exitGates: true },

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
+  <title>Green Bay Lumberjacks</title>
+  <path d="M15 32L29 14L86 77L76 87ZM25 87L14 77L72 13L85 25Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
+  <path d="M8 13Q22 23 39 14L45 26L21 46Q8 36 8 13ZM92 13Q78 23 61 14L55 26L79 46Q92 36 92 13Z" fill="#ffb612" stroke="#081322" stroke-width="3" paint-order="stroke" />
+  <path d="M47 61L51 41L67 62L58 60L71 74H32L42 61L33 65Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+</svg>

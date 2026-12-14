@@ -19,7 +19,8 @@ import { ensurePickInventory } from "./trades";
  * enforcement would be a load-order landmine under the bundler.
  */
 export function newGame(opts: NewGameOptions = {}): GameState {
-  const state = createNewGame(opts);
+  // Generate the identical opening league for a seed across all presets.
+  const state = createNewGame({ ...opts, settings: { ...opts.settings, difficulty: undefined } });
   const rng = new Rng(state.rngState);
 
   // Generated contracts can collectively exceed the cap; balance every team
@@ -47,6 +48,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
   // Preseason, no games yet: outlook is the roster plus a neutral record.
   // Does not draw. Parent rngState is already stored.
   stampSeasonExpectedWins(state);
+  if (opts.settings?.difficulty) state.settings!.difficulty = { ...opts.settings.difficulty };
   return state;
 }
 

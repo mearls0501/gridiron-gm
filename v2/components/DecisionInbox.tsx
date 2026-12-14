@@ -214,7 +214,7 @@ function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDeman
         </p>
       )}
       <div className="flex flex-wrap gap-x-4 gap-y-2 items-center pt-1">
-        {extend && <ContractProposalButton kind="meet-asking" playerId={p.id} label="Review extension" />}
+        {extend && <ContractProposalButton kind="offer" playerId={p.id} label="Review extension" />}
         {pay && (
           <Link href="/finances" className="text-link">
             {holdout ? "Review contract" : "Review pay"} →

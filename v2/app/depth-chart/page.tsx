@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 import { useGame } from "@/lib/store/game";
 import { autoSortDepthChart, depthList, markDepthManual } from "@/lib/core/generate";
 import {
@@ -17,13 +19,9 @@ import {
 import {
   Button,
   Card,
-  Cell,
   Empty,
   OvrBadge,
   Pill,
-  PlayerLink,
-  Row,
-  Table,
   Tabs, Help } from "@/components/ui";
 import { DEPTH_CHART_HELP, starterCountLabel } from "@/lib/view/depthChartCopy";
 import { presentedOvr } from "@/lib/core/ratings";
@@ -36,6 +34,13 @@ import { Term } from "@/components/Term";
  * `team.depthChart[pos]` from the top and takes the first healthy bodies it
  * finds, so whoever sits at the top of each list is who actually plays.
  */
+
+const POSITION_NAMES: Record<Position, string> = {
+  QB: "Quarterbacks", RB: "Running backs", WR: "Wide receivers", TE: "Tight ends",
+  OT: "Offensive tackles", OG: "Offensive guards", C: "Centers", EDGE: "Edge rushers",
+  DT: "Defensive tackles", LB: "Linebackers", CB: "Cornerbacks", S: "Safeties",
+  K: "Kickers", P: "Punters",
+};
 
 type Side = "all" | "off" | "def" | "st";
 
@@ -71,8 +76,11 @@ export default function DepthChartPage() {
   const focusPos = focusId !== null ? state?.players.find((p) => p.id === focusId)?.pos ?? null : null;
   useEffect(() => {
     if (!focusPos) return;
-    requestAnimationFrame(() => document.getElementById(`depth-${focusPos}`)?.scrollIntoView({ block: "start" }));
-  }, [focusPos]);
+    const frame = requestAnimationFrame(() => {
+      document.querySelector(`[data-depth-focus="${focusId}"]`)?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusPos, focusId]);
 
   const chart = useMemo<{ pos: Position; players: Player[] }[]>(() => {
     if (!state) return [];
@@ -116,11 +124,16 @@ export default function DepthChartPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="sr-only">Depth Chart</h1>
+    <TeamScreen team={team} title="Depth Chart" links={
+      <>
+        <Link href="/roster">← Roster</Link>
+        <Link href="/week">Game preparation →</Link>
+      </>
+    }>
       <Card
-        title={<Term k="depthChart">Depth Chart</Term>}
-        subtitle={`${team.city} ${team.name} — ${team.depthChartManual ? "your order at edited positions" : "auto-sorted by rating"}`}
+        className="depth-tools"
+        title={<Term k="depthChart">Lineup order</Term>}
+        subtitle={team.depthChartManual ? "Manual order at edited positions" : "Auto-sorted by rating"}
         actions={
           <Button writes
             size="sm"
@@ -132,18 +145,14 @@ export default function DepthChartPage() {
         }
       >
         <div className="space-y-3">
-          <p className="text-sm text-[var(--color-muted)]">
-            This order is who takes the snap. Injured players are skipped and the next man up plays.
-          </p>
-          <Help label="How the engine reads this chart">
-            <p>{DEPTH_CHART_HELP}</p>
-          </Help>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="max-sm:hidden"><Pill tone="info">Starter</Pill></span>
-            <span className="sm:hidden inline-block w-2 h-2 rounded-full bg-[var(--color-info)]" aria-hidden />
-            <span className="text-xs text-[var(--color-muted)]">
-              Starters: highlighted rows are on the field for a normal snap.
-            </span>
+          <div className="depth-filters">
+            <Tabs value={side} onChange={setSide} options={SIDE_OPTIONS} />
+            <Help label="How the engine reads this chart">
+              <p>{DEPTH_CHART_HELP}</p>
+            </Help>
+          </div>
+          <div className="depth-legend">
+            <span>Highlighted slots are starters. Injured players are skipped. Ratings show overall ability.</span>
             {team.depthChartManual && (
               <>
                 <Pill tone="neutral">Manual</Pill>
@@ -155,7 +164,9 @@ export default function DepthChartPage() {
               </>
             )}
           </div>
-          <Tabs value={side} onChange={setSide} options={SIDE_OPTIONS} />
+          <nav aria-label="Jump to position" className="depth-jump">
+            {sections.map(({ pos }) => <a key={pos} href={`#depth-${pos}`}>{pos}</a>)}
+          </nav>
         </div>
       </Card>
 
@@ -167,89 +178,49 @@ export default function DepthChartPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="depth-grid">
           {sections.map(({ pos, players }) => {
             const starters = STARTERS[pos];
             return (
-              <div key={pos} id={`depth-${pos}`} className="scroll-mt-4 min-w-0">
+              <div key={pos} id={`depth-${pos}`} className="team-anchor min-w-0">
               <Card
-                title={pos}
+                title={<><b>{pos}</b> {POSITION_NAMES[pos]}</>}
                 subtitle={`${players.length} player${players.length === 1 ? "" : "s"} · ${starterCountLabel(starters)}`}
                 padded={false}
               >
                 {players.length === 0 ? (
                   <Empty title={`No ${pos} on the roster`} hint="The simulation will borrow the best available body here." />
                 ) : (
-                  <Table head={["#", "Player", "OVR", <span key="act" className="sr-only">Promote</span>]}>
+                  <ol aria-label={POSITION_NAMES[pos]}>
                     {players.map((p, i) => (
-                      <Row key={p.id} highlight={i < starters}>
-                        {/* Reorder controls lead the row so a phone never clips them. */}
-                        <Cell align="left" className="w-[5.5rem] whitespace-nowrap pr-0!">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[11px] text-[var(--color-faint)] tnum w-4 shrink-0">
-                              {i + 1}
-                            </span>
-                            <Button writes
-                              size="sm"
-                              variant="ghost"
-                              disabled={i === 0}
-                              title="Move up"
-                              className="px-2!"
-                              onClick={() => move(pos, i, -1)}
-                            >
-                              ↑
-                            </Button>
-                            <Button writes
-                              size="sm"
-                              variant="ghost"
-                              disabled={i === players.length - 1}
-                              title="Move down"
-                              className="px-2!"
-                              onClick={() => move(pos, i, 1)}
-                            >
-                              ↓
-                            </Button>
-                          </div>
-                        </Cell>
-                        {/* Takes the slack and truncates, so the row never overflows sideways. */}
-                        <Cell align="left" className="w-full max-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <PlayerLink p={p} className="font-medium min-w-0" />
-                            {i < starters && (
-                              // A phone keeps the name readable: a dot there, the word from sm up.
-                              <span className="shrink-0">
-                                <span className="sm:hidden inline-block w-2 h-2 rounded-full bg-[var(--color-info)]" title="Starter" role="img" aria-label="Starter" />
-                                <span className="max-sm:hidden"><Pill tone="info">Starter</Pill></span>
-                              </span>
-                            )}
-                            {p.id === focusId && <span data-depth-focus={p.id}><Pill tone="neutral">Selected</Pill></span>}
-                          </div>
-                          {/* Injury on its own line: a pill beside the name crushed it to a few letters. */}
-                          {p.injuryWeeks > 0 && (
-                            <div className="text-[11px] text-[var(--color-warning)] mt-0.5 whitespace-normal">
-                              {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
-                            </div>
-                          )}
-                        </Cell>
-                        <Cell>
+                      <li key={p.id} data-starter={i < starters && !p.status || undefined} data-depth-focus={p.id === focusId ? p.id : undefined}>
+                        <span className="depth-rank">{i + 1}</span>
+                        <PlayerIdentity player={p}>
+                          <small>
+                            {typeof p.number === "number" && `#${p.number} · `}
+                            {p.status === "ir" ? "Injured reserve" : p.status === "ps" ? "Practice squad" : i < starters ? "Starter" : "Backup"}
+                            {p.id === focusId && " · Selected"}
+                          </small>
+                          {p.injuryWeeks > 0 && <small className="depth-out">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</small>}
+                        </PlayerIdentity>
+                        <span title="Overall rating">
+                          <span className="sr-only">OVR </span>
                           <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
-                        </Cell>
-                        <Cell className="w-[4.5rem]">
+                        </span>
+                        <div className="depth-moves" role="group" aria-label={`Reorder ${p.firstName} ${p.lastName}`}>
+                          <Button writes size="sm" variant="ghost" disabled={i === 0} title="Move up"
+                            onClick={() => move(pos, i, -1)}>↑</Button>
+                          <Button writes size="sm" variant="ghost" disabled={i === players.length - 1} title="Move down"
+                            onClick={() => move(pos, i, 1)}>↓</Button>
                           {i >= starters && p.injuryWeeks === 0 && !p.status && (
-                            <Button writes
-                              size="sm"
-                              variant="ghost"
+                            <Button writes size="sm" variant="ghost"
                               title="Promote to starter: move to the top of this position. Everyone else keeps their order."
-                              className="whitespace-nowrap"
-                              onClick={() => move(pos, i, -i)}
-                            >
-                              Start
-                            </Button>
+                              onClick={() => move(pos, i, -i)}>Start</Button>
                           )}
-                        </Cell>
-                      </Row>
+                        </div>
+                      </li>
                     ))}
-                  </Table>
+                  </ol>
                 )}
               </Card>
               </div>
@@ -257,6 +228,6 @@ export default function DepthChartPage() {
           })}
         </div>
       )}
-    </div>
+    </TeamScreen>
   );
 }

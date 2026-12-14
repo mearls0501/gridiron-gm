@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
+  <title>New York Sentinels</title>
+  <path d="M9 18L50 6L91 18L82 66L50 91L18 66Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
+  <path d="M19 26L43 20L50 11L57 20L81 26L75 60L50 82L25 60Z" fill="#a71930" stroke="#081322" stroke-width="3" paint-order="stroke" />
+  <path d="M31 55V36H38V26H45L50 13L55 26H62V36H69V55L55 69V44H45V69Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+</svg>

@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import Link from "next/link";
 import { useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -96,10 +98,15 @@ export default function SchedulePage() {
   const slate = weekGames(state, activeWeek);
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={team} title="Schedule"
+      links={<>
+        <DeskLink href="/week">Week</DeskLink>
+        <DeskLink href="/standings">Standings</DeskLink>
+        <DeskLink href="/playoffs">Playoffs</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Schedule</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {state.season} season · {team.city} {team.name}
           </p>
@@ -347,6 +354,6 @@ export default function SchedulePage() {
           )}
         </Card>
       )}
-    </div>
+    </TeamScreen>
   );
 }
