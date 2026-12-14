@@ -1,5 +1,6 @@
 "use client";
 
+import { FoundryTour } from "@/components/FoundryTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -161,6 +162,7 @@ export default function Hub() {
             </a>
           )}
         </div>
+        {team.venue === "foundry" && <FoundryTour />}
       </div>
       <div className="club-stats">
         {derived.owner && !isOffseason ? (

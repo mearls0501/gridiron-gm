@@ -164,3 +164,25 @@
   .bos-broadcast h2, .bos-location { padding:10px 12px; }
   .bos-comparison { padding:2px 14px 8px; }
 }
+
+.foundry-open, .foundry button { font:700 13px/1.3 system-ui,sans-serif; color:#fff; background:#10161ff2; border:1px solid #586272; border-radius:8px; padding:10px 14px; cursor:pointer; }
+.foundry-open span { margin-left:6px; color:#ff9d69; }
+.club-hero > .foundry-open { position:absolute; right:4%; bottom:12px; }
+.club-hub .club-hero:has(.foundry-open) .bos-helmet { height:82%; }
+.foundry { margin:auto; padding:0; border:1px solid #586272; color:white; background:#0e121a; width:min(1100px,96vw); max-height:94dvh; overflow:auto; border-radius:15px; text-shadow:none; }
+.foundry::backdrop { background:#01040bd9; backdrop-filter:blur(6px); }
+.foundry header { display:flex; align-items:center; justify-content:space-between; padding:16px 22px; }
+.foundry h2 { font:italic 900 clamp(24px,4vw,38px)/1.08 "Avenir Next Condensed",Impact,sans-serif; text-transform:uppercase; }
+.foundry small { font-size:11px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; color:#ff9d69; }
+.foundry img { width:100%; height:auto; }
+.foundry footer { padding:16px 22px; }
+.foundry nav { display:flex; gap:7px; flex-wrap:wrap; }
+.foundry p { margin:12px 0 0; font-size:14px; color:#c6cedc; }
+.foundry button[aria-pressed=true] { background:#ff8143; color:#19100d; border-color:#ff8143; }
+.foundry-open:hover, .foundry button:hover { border-color:#ff9762; }
+@media(max-width:620px){
+  .club-hero > .foundry-open { position:relative; margin:0 0 16px 4%; left:0; bottom:auto; }
+  .club-hub .club-hero:has(.foundry-open) .bos-helmet { height:52%; }
+  .foundry header, .foundry footer { padding:12px; }
+  .foundry nav { display:grid; grid-template-columns:1fr 1fr; }
+}

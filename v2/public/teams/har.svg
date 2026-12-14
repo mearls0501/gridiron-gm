@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Hartford Charter Oaks</title>
-  <path d="M8 46Q4 26 24 27Q29 12 40 17Q51 0 65 17Q85 14 83 32Q102 39 88 55L68 60L55 56L59 76L76 87H25L42 76L44 59L23 62L9 56Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M47 75L48 52L23 36L45 43L51 21L55 43L77 32L56 52L54 75Z" fill="#00843d" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Hartford Admirals</title>
+<path d="M43 9H57V32H78V45H57V77Q72 72 77 59L68 60 90 45 94 71 86 65Q77 88 50 96Q23 88 14 65L6 71 10 45 32 60 23 59Q28 72 43 77V45H22V32H43Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M43 9H57V32H78V45H57V77Q72 72 77 59L68 60 90 45 94 71 86 65Q77 88 50 96Q23 88 14 65L6 71 10 45 32 60 23 59Q28 72 43 77V45H22V32H43Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M31 19L50 3 69 19 50 36Z" fill="#ddbf79" stroke="#101722" stroke-width="3"/>
+<path d="M50 12L54 18 62 19 55 23 50 30 46 23 38 19 46 18Z" fill="#101722"/>
 </svg>

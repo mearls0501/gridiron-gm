@@ -52,9 +52,12 @@ export function generateWeather(climate: Climate, week: number, rng: Rng): Weath
 }
 
 export function makeConditions(
-  climate: Climate, week: number, homeRest: number, awayRest: number, rng: Rng
+  climate: Climate, week: number, homeRest: number, awayRest: number, rng: Rng, enclosed = false
 ): GameConditions {
-  return { weather: generateWeather(climate, week, rng), homeRest, awayRest };
+  // Still sample the outdoor forecast so choosing a roof does not reroll
+  // another team's weather or shift the league RNG at kickoff.
+  const forecast = generateWeather(climate, week, rng);
+  return { weather: enclosed ? generateWeather("dome", week, rng) : forecast, homeRest, awayRest };
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Atlanta Peaches</title>
-  <path d="M48 27Q76 12 88 38Q97 67 51 88Q9 74 11 42Q14 19 48 27Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M50 29Q50 4 83 8Q74 28 50 29ZM53 34Q74 57 49 82Q64 52 53 34Z" fill="#ff9457" stroke="#081322" stroke-width="3" paint-order="stroke" />
-  <path d="M22 48Q24 30 42 35L26 53Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Atlanta Firebirds</title>
+<path d="M3 8L47 29 67 19 97 40 67 44 50 91 32 70 45 53 14 42 33 37Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M3 8L47 29 67 19 97 40 67 44 50 91 32 70 45 53 14 42 33 37Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M3 8L54 35 35 36ZM7 45L48 55 36 65ZM16 64L37 73 25 82Z" fill="#ff572b" stroke="#101722" stroke-width="3"/>
+<path d="M52 32L73 30 63 37ZM58 48L78 47 55 61Z" fill="#101722"/>
 </svg>

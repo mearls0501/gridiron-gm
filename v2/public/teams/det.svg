@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Detroit Motors</title>
-  <path d="M3 24H43L49 34H60L66 24H97L86 38H72L65 65L53 82H42L31 65L24 38H13Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M5 44H24L30 55H15ZM95 44H76L70 55H85ZM33 32L48 44L64 32L53 67H43Z" fill="#b0b7bc" stroke="#081322" stroke-width="3" paint-order="stroke" />
-  <path d="M44 51L50 43L56 51L50 61Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Detroit Redlines</title>
+<path d="M19 15H68Q97 15 91 48Q85 85 52 85H5L16 59H35L30 67H50Q67 67 70 48Q73 33 55 33H14Z" fill="#242b36" stroke="#fff" stroke-width="12"/>
+<path d="M19 15H68Q97 15 91 48Q85 85 52 85H5L16 59H35L30 67H50Q67 67 70 48Q73 33 55 33H14Z" fill="#242b36" stroke="#101722" stroke-width="6"/>
+<path d="M3 39H63L57 47 18 48ZM5 51H54L47 57 2 57Z" fill="#ff4147" stroke="#101722" stroke-width="3"/>
+<path d="M32 9H76L61 16H28Z" fill="#101722"/>
 </svg>

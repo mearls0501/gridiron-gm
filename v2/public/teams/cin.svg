@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Cincinnati Riverboats</title>
-  <path d="M6 54H18L21 35H31V14H40L42 35H53L55 14H64L66 35H79L83 54H97L81 73H25ZM29 43V54H71V43Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M11 59H87L76 67H24ZM2 81Q17 70 36 78T71 78L95 75Q79 91 58 87T2 81Z" fill="#101820" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Cincinnati Copperheads</title>
+<path d="M6 28L53 7 94 28 86 54 61 78 43 67 62 57 38 52 16 60Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M6 28L53 7 94 28 86 54 61 78 43 67 62 57 38 52 16 60Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M7 28L49 14 81 23 49 31 27 48ZM29 59L74 61 64 82 54 65 26 78 8 66Z" fill="#e78645" stroke="#101722" stroke-width="3"/>
+<path d="M35 33L71 26 49 42ZM76 38L89 33 78 44ZM38 75L56 83 84 75 58 91Z" fill="#101722"/>
 </svg>

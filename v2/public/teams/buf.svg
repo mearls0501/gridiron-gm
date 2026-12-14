@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Buffalo Blizzard</title>
-  <path d="M44 5H56V21L69 12L73 23L56 35V42L77 33L80 22L91 25L86 41L72 47L91 53L95 67L82 69L78 62L57 55L73 75L60 78L56 72V91H44V72L35 81L25 75L42 55L21 62L16 70L5 66L10 52L29 47L12 41L8 26L20 23L24 33L44 42V35L27 23L31 12L44 21Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M50 25L64 46L50 70L36 46Z" fill="#c60c30" stroke="#081322" stroke-width="3" paint-order="stroke" />
-  <path d="M50 36L55 46L50 56L45 46Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Buffalo Stampede</title>
+<path d="M4 46L12 26 33 13 62 15 79 27 96 20 91 45 97 62 80 77 67 75 59 87 51 63 28 62 14 80 17 57 2 61 17 42Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M4 46L12 26 33 13 62 15 79 27 96 20 91 45 97 62 80 77 67 75 59 87 51 63 28 62 14 80 17 57 2 61 17 42Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M6 40L30 17 61 18 46 27 68 30 36 49 46 36Z" fill="#ee463b" stroke="#101722" stroke-width="3"/>
+<path d="M61 42Q89 44 97 22Q99 54 66 52ZM76 58L88 56 83 62Z" fill="#101722"/>
 </svg>

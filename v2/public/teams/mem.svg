@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Memphis Bluffs</title>
-  <path d="M5 81L15 28L33 14L49 42L68 14L91 24L95 80L70 72L66 49L51 72L35 50L30 76Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M12 72L23 33L31 27L25 68ZM73 29L84 35L87 71L78 66ZM30 87L65 76L83 87Z" fill="#f0c419" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Memphis Hounds</title>
+<path d="M11 20L45 7 70 17 74 34 96 46 87 62 62 64 39 91 13 74 23 53Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M11 20L45 7 70 17 74 34 96 46 87 62 62 64 39 91 13 74 23 53Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M12 23L39 17 45 41 26 76 10 58ZM52 56L87 54 73 67 58 69 41 85Z" fill="#edb83e" stroke="#101722" stroke-width="3"/>
+<path d="M48 28L65 29 60 36ZM80 42L97 45 88 53ZM18 31L30 26 25 59Z" fill="#101722"/>
 </svg>

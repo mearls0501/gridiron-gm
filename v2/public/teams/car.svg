@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Charlotte Crowns</title>
-  <path d="M6 24L32 44L50 9L68 44L94 24L78 72L50 86L22 72Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M20 42L37 54L50 26L63 54L80 42L73 63L50 73L27 63Z" fill="#101820" stroke="#081322" stroke-width="3" paint-order="stroke" />
-  <path d="M50 42L58 57L50 65L42 57Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Carolina Monarchs</title>
+<path d="M5 24L32 45 50 9 68 45 95 24 81 78 50 91 19 78Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M5 24L32 45 50 9 68 45 95 24 81 78 50 91 19 78Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M9 29L35 51 50 16 65 51 91 29 76 66H24Z" fill="#e8c464" stroke="#101722" stroke-width="3"/>
+<path d="M50 39L59 54 50 67 41 54ZM23 71H77L50 82Z" fill="#101722"/>
 </svg>
