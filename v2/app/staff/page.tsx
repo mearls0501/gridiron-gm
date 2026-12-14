@@ -228,14 +228,14 @@ export default function StaffPage() {
   return (
     <TeamScreen team={team} title="Staff"
       links={<>
-        <DeskLink href="/front-office">Front Office</DeskLink>
+        <DeskLink href="/front-office">Staff budget</DeskLink>
         <DeskLink href="/depth-chart">Depth Chart</DeskLink>
       </>}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
 
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
-            Head coach, coordinators, and the owner. An empty coordinator chair costs the club. Budget still lives on Front Office.
+            Owner expectations and coaching appointments. A vacant coordinator role reduces performance on the field.
           </p>
         </div>
         <label className="text-xs text-[var(--color-muted)] flex items-center gap-2">
