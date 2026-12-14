@@ -1,3 +1,4 @@
+import { capCredit, factor } from "../difficulty";
 import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer, marketApy, positionalCeiling } from "../generate";
@@ -327,7 +328,7 @@ export function tagWindowCap(state: GameState, teamId: number): CapSummary {
     dead,
     paidOut: 0,
     carryover,
-    space: cap + carryover - charges - dead,
+    space: cap + carryover + capCredit(state, teamId) - charges - dead,
     players,
   };
 }
@@ -588,7 +589,7 @@ export function tagExtensionPlayers(state: GameState, teamId: number): Player[] 
 
 /** Multi-year terms for a tagged-player extension. True-OVR negotiatedApy. */
 export function tagExtensionTerms(state: GameState, teamId: number, p: Player): { years: number; apy: number } {
-  return { years: Math.max(2, suggestedYears(p)), apy: negotiatedApy(state, teamId, p, 1) };
+  return { years: Math.max(2, suggestedYears(p)), apy: negotiatedApy(state, teamId, p, extensionRate(state, teamId)) };
 }
 
 function recordTagExtension(
@@ -1067,18 +1068,22 @@ export function isOfficeExtensionEligible(state: GameState, p: Player): boolean 
  */
 export const EXTENSION_ASK_PREMIUM = 1.08;
 
+function extensionRate(state: GameState, teamId: number) {
+  return teamId === state.userTeamId ? factor(state, "contract") : 1;
+}
+
 export function officeExtensionTerms(
   state: GameState, teamId: number, p: Player
 ): { years: number; apy: number } {
   const left = p.contract?.yearsRemaining ?? 1;
   const years = clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
-  return { years, apy: beliefNegotiatedApy(state, teamId, p, 1) };
+  return { years, apy: beliefNegotiatedApy(state, teamId, p, extensionRate(state, teamId)) };
 }
 
 export function extensionAskingApy(state: GameState, teamId: number, p: Player): number {
   const ask = askingPrice(state, p, teamId);
   const ceiling = teamCap(state, teamId).cap * MAX_CONTRACT_SHARE;
-  return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM), Math.round(ceiling)));
+  return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM * extensionRate(state, teamId)), Math.round(ceiling)));
 }
 
 /** Flat pay trades the club discount for an exit after the first season. */

@@ -1,3 +1,4 @@
+import { commissioner, factor } from "./difficulty";
 import { fillVacatedCpuChairs } from "./coaches";
 import { teamOutlook, type Posture } from "./frontOffice";
 import { runCpuFranchiseTags } from "./offseason/contracts";
@@ -364,9 +365,11 @@ export function ownerJobView(state: GameState, teamId: number): OwnerJobView | n
   if (!team?.owner) return null;
   const outlook = teamOutlook(state, teamId);
   const rows = viewRows(state, teamId, gmHiredSeasonOf(state, teamId));
-  const firingEnabled = state.settings?.firingEnabled ?? true;
+  const user = teamId === state.userTeamId;
+  const firingEnabled = (state.settings?.firingEnabled ?? true) && !(user && commissioner(state));
+  const patience = Math.max(0, Math.min(1, team.owner.patience + (user ? factor(state, "owner") : 0)));
   const judged = ownerJudgment(
-    team.owner.patience,
+    patience,
     rows.map((r) => r.wins),
     rows.map((r) => r.expectedWins),
     firingEnabled,
@@ -377,7 +380,7 @@ export function ownerJobView(state: GameState, teamId: number): OwnerJobView | n
   const posture = rows.length ? postureOf(expectedWins) : outlook.posture;
   const recentWins = rows.length ? rows[rows.length - 1].wins : null;
 
-  const word = patienceWord(team.owner.patience);
+  const word = patienceWord(patience);
   const counted =
     judged.seasons === 0
       ? "No completed season is being counted yet."
@@ -406,7 +409,7 @@ export function ownerJobView(state: GameState, teamId: number): OwnerJobView | n
   }
 
   return {
-    owner: team.owner,
+    owner: { ...team.owner, patience },
     posture,
     expectedWins,
     recentWins,

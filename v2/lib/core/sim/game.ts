@@ -1,3 +1,4 @@
+import { factor } from "../difficulty";
 import { schemeAttrMultiplier } from "../staff";
 import { Rng, clamp } from "../rng";
 import {
@@ -904,7 +905,7 @@ function* runGameSim(
    * in-game injury per team per game; most of them are a player being shaken
    * up and returning the following week.
    */
-  const INJURY_PER_RISK = 0.00420;
+  const INJURY_PER_RISK = 0.00420 * factor(state, "injuries");
 
   const durabilityMult = (p: Player) => clamp(1 + (70 - p.durability) / 100, 0.5, 1.8);
 

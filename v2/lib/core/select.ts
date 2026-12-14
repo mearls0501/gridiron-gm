@@ -1,3 +1,4 @@
+import { capCredit } from "./difficulty";
 import {
   GameState, Phase, Player, Position, Team, TeamRecord, Contract,
   REGULAR_SEASON_WEEKS, ROSTER_LIMIT, rosterLimit, salaryCap,
@@ -300,7 +301,7 @@ export function teamCap(state: GameState, teamId: number, fullCount = false): Ca
     dead,
     paidOut,
     carryover,
-    space: cap + carryover - committed - dead - paidOut,
+    space: cap + carryover + capCredit(state, teamId) - committed - dead - paidOut,
     players,
   };
 }
@@ -332,7 +333,7 @@ export function capCarryoverBank(unused: number, cap: number): number {
  * meter is still on, and must not bank room the 53 will need.
  */
 export function unusedCapSpace(state: GameState, teamId: number): number {
-  return Math.max(0, Math.round(teamCap(state, teamId, true).space));
+  return Math.max(0, Math.round(teamCap(state, teamId, true).space - capCredit(state, teamId)));
 }
 
 /** Snapshot leftover space per club, banked at the carryover ceiling. */

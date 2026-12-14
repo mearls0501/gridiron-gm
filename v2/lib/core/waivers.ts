@@ -1,3 +1,4 @@
+import { capCredit } from "./difficulty";
 import { watchUserClub } from "./ledger";
 import { GameState, Player, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
 import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
@@ -159,7 +160,7 @@ function spaceOf(state: GameState, bag: TeamBag, teamId: number): number {
   let committed = 0;
   for (const p of bag.members) committed += capHit(p.contract);
   const t = state.teams[teamId];
-  return cap - committed - (t?.deadCap ?? 0) - (t?.salaryPaidOut ?? 0);
+  return cap + capCredit(state, teamId) - committed - (t?.deadCap ?? 0) - (t?.salaryPaidOut ?? 0);
 }
 
 function bagOutlook(state: GameState, teamId: number, bag: TeamBag): TeamOutlook {

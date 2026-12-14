@@ -1,3 +1,4 @@
+import { commissioner, factor } from "./difficulty";
 import { Rng, clamp } from "./rng";
 import { POSITION_VALUE } from "./ratings";
 import {
@@ -614,6 +615,10 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
   const incoming = packageValue(state, offer.toTeamId, offer.give, posture);
   const outgoing = packageValue(state, offer.toTeamId, offer.get, posture);
   const legality = checkTrade(state, offer);
+  const userProposal = offer.fromTeamId === state.userTeamId;
+  if (userProposal && commissioner(state)) {
+    return { accept: legality.ok, margin: incoming - outgoing, incoming, outgoing, legal: legality.ok, illegalReason: legality.reason };
+  }
   if (outgoing <= 0 && incoming <= 0 || takesPaidQbBehindStarter(state, offer.toTeamId, offer.give)) {
     return { accept: false, margin: 0, incoming, outgoing, legal: legality.ok, illegalReason: legality.reason };
   }
@@ -623,7 +628,7 @@ export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict
   // together already need the two front offices to disagree by a real amount.
   // At 1.08 the window was so narrow that a whole league managed one trade a
   // year.
-  const margin = incoming - outgoing * 1.03;
+  const margin = incoming - outgoing * (userProposal ? factor(state, "trade") : 1.03);
   return {
     accept: margin > 0 && legality.ok,
     margin,

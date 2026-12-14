@@ -11,16 +11,12 @@ import { persistenceLabel, persistenceState } from "@/lib/store/persist";
 import { describeBackup } from "@/components/backupLabel";
 import { buildLabel } from "@/lib/view/bugReport";
 import { encodeSave } from "@/lib/store/codec";
+import { CareerDifficulty } from "@/components/DifficultyPanel";
+import { commissioner } from "@/lib/core/difficulty";
 import { defaultSettings } from "@/lib/core/types";
 import { BETA_PAGE, BUG_REPORT_URL, PRIVACY_NOTE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
 import { markGuideStep } from "@/lib/view/guideProgress";
 
-/**
- * Franchise settings. Everything here operates on the loaded save — the
- * franchise name, the save file itself, and the numbers that identify this
- * league (seed, season, size). There are deliberately no gameplay toggles:
- * difficulty in this game is the league itself.
- */
 export default function SettingsPage() {
   const router = useRouter();
   const { state, apply, remove, persistState, requestPersist, restorePrevious, readOnly } = useGame();
@@ -99,6 +95,8 @@ export default function SettingsPage() {
         </label>
       </Card>
 
+      <CareerDifficulty key={state.id} state={state} />
+
       <Card
         title="This League"
         subtitle="Identifying numbers for this save. The seed reproduces the entire league — include it when reporting a bug."
@@ -125,14 +123,14 @@ export default function SettingsPage() {
 
       <Card
         title="Gameplay"
-        subtitle="Settings gate what the game does about events — never whether they happen. The sim is identical either way."
+        subtitle="Choose job security and when to pause a simulation."
       >
         <div className="space-y-3">
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
-              checked={settings.firingEnabled}
-              disabled={readOnly}
+              checked={!commissioner(state) && settings.firingEnabled}
+              disabled={readOnly || commissioner(state)}
               title={readOnly ? READ_ONLY_HINT : undefined}
               onChange={(e) => {
                 const on = e.target.checked;
@@ -143,7 +141,7 @@ export default function SettingsPage() {
               }}
               className="accent-[var(--color-accent)]"
             />
-            <span className="text-sm">The owner can fire you</span>
+            <span className="text-sm">The owner can fire you{commissioner(state) && " (disabled in Commissioner Mode)"}</span>
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input

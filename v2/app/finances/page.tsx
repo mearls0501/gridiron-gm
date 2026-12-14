@@ -1,5 +1,6 @@
 "use client";
 
+import { capCredit } from "@/lib/core/difficulty";
 import Link from "next/link";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useMemo, useState } from "react";
@@ -112,6 +113,9 @@ export default function FinancesPage() {
         <Link href="/free-agency">Free agency</Link>
       </>}
     >
+      {capCredit(state, teamId) > 0 && <p className="text-sm text-[var(--color-info)]">
+        Cap room includes {formatMoney(capCredit(state, teamId))} of assistance this year. Unused assistance expires.
+      </p>}
       <div className="team-numbers five-stats">
         <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${leagueYear(state)} league year`} />
         <Stat

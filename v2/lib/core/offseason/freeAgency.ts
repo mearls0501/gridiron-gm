@@ -1,3 +1,4 @@
+import { factor } from "../difficulty";
 import { kUsd, recordLedger } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, signingBonusFor } from "../generate";
@@ -234,7 +235,7 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       // checks below then read the raised number.
       const plan = cpuQbPlan(state, teamId, player, cpuVeteranView(state, teamId, player).ovr);
       const apy = atLeastAskingFloor(
-        state, player, Math.min(negotiatedApy(state, teamId, player, priceMult * eagerness), plan.ceiling),
+        state, player, Math.min(negotiatedApy(state, teamId, player, priceMult * eagerness * factor(state, "market")), plan.ceiling),
       );
       if (apy > plan.ceiling) continue;
       const years = contractYears(player, fo, posture);
@@ -669,7 +670,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       // rival's number, but only within the ceiling `negotiatedApy` enforces.
       const eagerness = 1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.08 : -0.03);
       const plan = cpuQbPlan(state, id, p, cpuVeteranView(state, id, p).ovr);
-      const apy = Math.min(negotiatedApy(state, id, p, eagerness * 1.05), plan.ceiling);
+      const apy = Math.min(negotiatedApy(state, id, p, eagerness * 1.05 * factor(state, "market")), plan.ceiling);
       const years = contractYears(p, fo, posture);
       const rival = bidFor(id, p, years, apy);
       if (bidCapHit(state, rival) > teamCap(state, id).space - rookies(id)) continue;

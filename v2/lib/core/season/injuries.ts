@@ -1,3 +1,4 @@
+import { factor } from "../difficulty";
 import { injuryRiskMultiplier, recoveryMultiplier } from "../staff";
 import { Rng, clamp } from "../rng";
 import { Game, GameState, Player, Position, RiskGrade } from "../types";
@@ -230,7 +231,7 @@ export function rollWeeklyInjuries(state: GameState, games: Game[]): void {
     // Someone who took no snaps can still pull something in practice, but the
     // exposure is a fraction of a starter's. Even staff budget is exactly 1.0.
     const staff = injuryRiskMultiplier(state.teams[p.teamId]);
-    const chance = weeklyInjuryChance(p, played, staff);
+    const chance = weeklyInjuryChance(p, played, staff) * factor(state, "injuries");
     const draw = medicalChildRng(state.seed, state.season, state.week, p.id);
     if (!draw.chance(chance)) continue;
 

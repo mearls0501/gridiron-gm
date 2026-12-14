@@ -1,5 +1,7 @@
 "use client";
 
+import { commissioner } from "@/lib/core/difficulty";
+
 import Link from "next/link";
 import { TeamScreen } from "@/components/TeamScreen";
 import { PlayerPortrait } from "@/components/ClubArt";
@@ -132,7 +134,7 @@ export default function TradesPage() {
   }, [state, rev, partnerId, give, get]);
 
   const read = useMemo(() => {
-    if (!state || partnerId === null || !proposal || !proposal.check.ok) return null;
+    if (!state || commissioner(state) || partnerId === null || !proposal || !proposal.check.ok) return null;
     const { posture } = teamOutlook(state, partnerId);
     let scale = 0;
     for (const a of [...give, ...get]) scale += assetValue(state, partnerId, a, posture);
@@ -457,7 +459,7 @@ export default function TradesPage() {
               ) : (
                 <span className="flex flex-wrap items-center gap-2 text-sm">
                   <Pill tone={proposal.verdict.accept ? "good" : "warn"}>
-                    {proposal.verdict.accept ? "They accept" : "They decline"}
+                    {commissioner(state) ? "Commissioner override" : proposal.verdict.accept ? "They accept" : "They decline"}
                   </Pill>
                   {read && (
                     <span

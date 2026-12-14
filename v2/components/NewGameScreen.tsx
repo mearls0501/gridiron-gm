@@ -1,6 +1,8 @@
 "use client";
 
 import { newGame } from "@/lib/core/newGame";
+import { DifficultyPanel } from "./DifficultyPanel";
+import { preset } from "@/lib/core/difficulty";
 import { ClubPreview } from "./ClubPreview";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +25,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   const [importing, setImporting] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [seedText, setSeedText] = useState("");
+  const [difficulty, setDifficulty] = useState(() => preset(2));
   const [firing, setFiring] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -124,7 +127,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
               onClick={() =>
                 void startNew({
                   userTeamId: teamId, name, seed: preview?.seed,
-                  settings: { firingEnabled: firing },
+                  settings: { firingEnabled: firing, difficulty },
                 }).then(onDone)
               }
             >
@@ -132,8 +135,9 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             </Button>
           }
         >
-          {ready && preview ? <ClubPreview league={preview} id={teamId} /> :
+          {ready && preview ? <ClubPreview league={{ ...preview, settings: { ...preview.settings!, difficulty } }} id={teamId} /> :
             <div className="club-preview">{seedInvalid ? "Check the league seed below." : "Evaluating the roster…"}</div>}
+          <div className="mb-4"><DifficultyPanel value={difficulty} onChange={setDifficulty} /></div>
           <label className="block mb-4">
             <span className="text-xs text-[var(--color-muted)]">Franchise name</span>
             <input
@@ -183,12 +187,13 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={firing}
+                checked={!difficulty.commissioner && firing}
+                disabled={difficulty.commissioner}
                 onChange={(e) => setFiring(e.target.checked)}
                 className="accent-[var(--color-accent)]"
               />
               <span className="text-sm">The owner can fire you</span>
-              <span className="text-xs text-[var(--color-faint)]">— fail for long enough and you're job hunting</span>
+              <span className="text-xs text-[var(--color-faint)]">{difficulty.commissioner ? "Job protected in Commissioner Mode" : "Fail for long enough and you're job hunting"}</span>
             </label>
           </div>
 
