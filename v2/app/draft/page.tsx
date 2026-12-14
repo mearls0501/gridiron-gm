@@ -502,7 +502,7 @@ export default function DraftPage() {
       team={state.teams[teamId]}
       title={d ? "Draft Room" : "Scouting"}
       links={<>
-        <a href="#big-board">Big board</a>
+        <a href="#big-board">Draft board</a>
         <a href="#focus-list">Focus list</a>
         <Link href="/roster">Roster</Link>
       </>}
