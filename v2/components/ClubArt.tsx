@@ -8,9 +8,10 @@ import { isActiveRoster, recordString } from "@/lib/core/select";
 import { type Game, type GameState, type Player, type Team, type TeamRecord, isHarsh, weatherLabel } from "@/lib/core/types";
 import { Button } from "./ui";
 
+import { homeGround, stadiumImage } from "@/lib/view/stadium";
+
 export function stadium(club: Team) {
-  if (club.venue === "foundry") return "url(/teams/cle-hero.webp)";
-  return `url(/teams/${club.abbr.toLowerCase()}-stadium.webp)`;
+  return `url(${stadiumImage(club, "hero")})`;
 }
 
 export function PlayerPortrait({ player, size }: { player: Player; size: number }) {
@@ -85,7 +86,7 @@ export function ClubMatchup({ state, game, records, bye, children }: {
   const round = game.playoffRound || (division ? "Division matchup" : "Next game");
   return (
     <section className="bos-matchup" aria-label="Next game">
-      <div className="bos-broadcast" style={{ "--venue": home.venue === "foundry" ? "url(/teams/cle-corner.webp)" : stadium(home) } as CSSProperties}>
+      <div className="bos-broadcast" style={{ "--venue": `url(${stadiumImage(home, "corner")})` } as CSSProperties}>
         <h2>{bye ? "After the bye" : round} <span>Week {game.week}</span></h2>
         <div className="bos-sides">
           {[away, home].map(club => (
@@ -99,7 +100,7 @@ export function ClubMatchup({ state, game, records, bye, children }: {
           <i aria-hidden>VS</i>
         </div>
         <div className="bos-location">
-          {home.venue === "foundry" ? "Foundry Field" : home.city} · {home.id === state.userTeamId ? "Home" : "Away"}
+          {homeGround(home)?.name ?? home.city} · {home.id === state.userTeamId ? "Home" : "Away"}
           {forecast && <span className={isHarsh(forecast) ? "text-[var(--color-warn)]" : ""}>{weatherLabel(forecast)}</span>}
         </div>
       </div>

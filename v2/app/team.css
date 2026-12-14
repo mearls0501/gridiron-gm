@@ -12,7 +12,7 @@
   display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:16px 24px;
   padding:22px 25% 22px 32px; border-radius:16px; border:1px solid #3b506b;
   background:linear-gradient(90deg,color-mix(in srgb,var(--club) 26%,#040c19),#061227d9 28%,#05122936 70%,#0611266e),
-    linear-gradient(0deg,#030916bd,transparent 68%),var(--venue) center 55%/cover,#15253c;
+    linear-gradient(0deg,#030916bd,transparent 68%),var(--venue) center 30%/cover,#15253c;
 }
 .team-shell { position:absolute; right:2%; top:3%; height:94%; width:24%; z-index:-1; }
 .team-shell .bos-helmet { width:100%; height:100%; object-fit:contain; margin:0; }
@@ -226,7 +226,7 @@
   background:linear-gradient(110deg,color-mix(in srgb,var(--club,#21416a) 20%,#101e2f),#101927);
   border-radius:13px; scroll-margin-top:110px;
 }
-.club-preview { min-height:200px; padding-right:29%; background-size:cover; background-position:center; margin-bottom:16px; overflow:hidden; }
+.club-preview { min-height:200px; padding-right:29%; background-size:cover; background-position:center 26%; margin-bottom:16px; overflow:hidden; }
 .preview-helmet { position:absolute; width:26%; height:92%; right:2%; top:4%; }
 .preview-helmet .bos-helmet { width:100%; height:100%; object-fit:contain; margin:0; }
 .club-preview h2 { font:italic 900 clamp(26px,4vw,42px)/1.08 "Avenir Next Condensed",Impact,system-ui,sans-serif; text-transform:uppercase; color:#fff; margin:4px 0; }

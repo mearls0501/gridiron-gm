@@ -1,7 +1,8 @@
 """Run from v2: blender -b -t 8 -P art/cleveland.py -- /path/to/output 1920
-Distances in yards. An original closed-roof building with a 34 degree supporters' end.
+Standalone renders use Cleveland. art/render-stadiums.mts supplies each other club.
+All distances are in yards.
 """
-import bpy as b, math, sys, random, re, os
+import bpy as b, json, math, sys, random, re, os
 from math import sin,cos,pi,radians,sqrt,atan2
 from mathutils import Vector
 from pathlib import Path
@@ -9,7 +10,18 @@ b.ops.wm.read_factory_settings(use_empty=True)
 s=b.context.scene
 args=sys.argv[sys.argv.index('--')+1:]
 out=Path(args[0]);out.mkdir(exist_ok=True,parents=True)
-W=int(args[1]);random.seed(216)
+W=int(args[1])
+# The standalone Cleveland command remains available for the original pilot.
+team=json.loads((out/'team.json').read_text()) if len(args)>2 and args[2].isupper() else None
+cle=not team or team['abbr']=='CLE'
+if team:args=args[:2]
+if cle:
+ city='CLEVELAND';nickname='BULLDOGS';seed=216;inside=True
+else:
+ venue=team['venue'];city=team['city'].upper();nickname=team['name'].upper()
+ roof=venue['roof'];feature=venue['feature'];light=venue['light'];seed=int(venue['code'])
+ inside=team['inside'];primary=team['primary'][1:];accent=team['secondary'][1:]
+random.seed(seed)
 s.render.engine='CYCLES';s.cycles.samples=64 if W>=1800 else 16
 s.cycles.use_denoising=True;s.cycles.max_bounces=0;s.cycles.sample_clamp_indirect=.6;s.cycles.use_adaptive_sampling=False
 s.render.resolution_percentage=100;s.render.resolution_x=W;s.render.resolution_y=round(W*.515)
@@ -37,6 +49,8 @@ def mat(h,p=1,grain=0):
 coal=mat('10141d');black=mat('070b10');iron=mat('2a3240');steel=mat('536473');alum=mat('95a5b6')
 orange=mat('ff510a',1.65);fire=mat('ff4b04',3);brick=mat('9b321e');white=mat('fffaf1',2);ivory=mat('eee6cf');amber=mat('ff9c43',4)
 gold=mat('ffcd11',2.1);led=mat('d8edff',34);sky=mat('97bbda',1.85,.041)
+if not cle:
+ brick=mat(primary,1.32);orange=mat(accent,1.65);fire=mat(accent,2.2)
 V=[];F=[];M=[]
 def face(m,*v):
  j=len(V);V.extend(v);F.append(tuple(range(j,j+len(v))));M.append(m)
@@ -60,7 +74,25 @@ def text(txt,loc,width,height,m,rot=(pi/2,0,0)):
  # Local dimensions before rotation
  ob.scale=(width/max(0.1,sum(.28 if t==' ' else .48 if t in 'I1L' else .55 for t in txt)),height/.8,1)
  ob.rotation_euler=rot
+def decal(x,y,z,size,flat,side):
+ # Pack a transparent copy of the same vector mark used on the helmets.
+ if not hasattr(decal,'material'):
+  m=b.data.materials.new('Club insignia');m.use_nodes=True
+  n=m.node_tree.nodes;link=m.node_tree.links.new
+  tex=n.new('ShaderNodeTexImage');tex.image=b.data.images.load(str(out/'logo.png'));tex.image.pack()
+  emit=n.new('ShaderNodeEmission');link(tex.outputs[0],emit.inputs[0]);emit.inputs[1].default_value=1.42
+  mix=n.new('ShaderNodeMixShader');link(tex.outputs[1],mix.inputs[0]);link(n.new('ShaderNodeBsdfTransparent').outputs[0],mix.inputs[1]);link(emit.outputs[0],mix.inputs[2])
+  link(mix.outputs[0],n.get('Material Output').inputs[0]);m.cycles.emission_sampling='NONE'
+  decal.material=m
+ uv=[(0,0),(1,0),(1,1),(0,1)]
+ vs=[(x+(u-.5)*size*side,y+(v-.5)*size*side,z) if flat else (x+(u-.5)*size*side,y,z+(v-.5)*size) for u,v in uv]
+ me=b.data.meshes.new('Insignia');me.from_pydata(vs,[],[(0,1,2,3)]);me.update()
+ layer=me.uv_layers.new()
+ for j,p in enumerate(uv):layer.data[j].uv=p
+ ob=b.data.objects.new('Insignia',me);s.collection.objects.link(ob);me.materials.append(decal.material);ob.visible_shadow=False
+
 def mark(x,y,z,sz,flat=False,side=1):
+ if not cle:return decal(x,y,z,sz,flat,side)
  # Stack the three filled polygons of the Cleveland helmet decal.
  data=Path('public/teams/cle.svg').read_text()
  for k,(path,m) in enumerate(zip(re.findall(' d="([^"]+)"',data)[1:],[ivory,orange,coal])):
@@ -85,8 +117,13 @@ def sunlight(name,origin,energy,color,angle):
  light=b.data.lights.new(name,'SUN');light.energy=energy;light.angle=radians(angle)
  light.color=color;obj=b.data.objects.new(name,light);s.collection.objects.link(obj)
  obj.location=origin;obj.rotation_euler=(-Vector(origin)).to_track_quat('-Z','Y').to_euler()
-sunlight('Afternoon through ETFE',(-53,-29,100),3.85,(1,.91,.77),1.65)
-sunlight('Cool floodlight spill',(42,12,65),1.36,(.67,.81,1),19)
+if cle:
+ sunlight('Afternoon through ETFE',(-53,-29,100),3.85,(1,.91,.77),1.65)
+ sunlight('Cool floodlight spill',(42,12,65),1.36,(.67,.81,1),19)
+else:
+ key,tint,angle={'day':(4.25,(1,.92,.8),1.8),'dusk':(3.55,(1,.64,.4),3),'cloud':(2.55,(.8,.88,1),17),'night':(2.85,(.8,.9,1),7)}[light]
+ sunlight('Key',((-1 if seed%2 else 1)*(25+seed%45),-35,100 if light!='dusk' else 68),key,tint,angle)
+ sunlight('Floodlight fill',(38,-14,72),2.48 if light in ('cloud','night') else 1.51,(.73,.87,1),16)
 def turf(h):
  idx=mat(h,1.03,54);m=mats[idx];m.name='Cut pile • '+h
  n=m.node_tree.nodes;link=m.node_tree.links.new
@@ -117,9 +154,9 @@ plane(0,0,-.09,104,154,mat('232e34',1,3));plane(0,0,-.04,65,130,turf('24442f'))
 plane(0,0,-.02,56,122,paint)
 for i in range(20):plane(0,-47.5+i*5,0,160/3,5,turf(['365f3c','407046'][i%2]))
 for sign in [-1,1]:
- plane(0,55*sign,0,160/3,10,turf('be400f'));plane(0,59.1*sign,.01,53.33,.27,coal)
+ plane(0,55*sign,0,160/3,10,turf('be400f' if cle else primary));plane(0,59.1*sign,.01,53.33,.27,coal)
  plane(0,50.9*sign,.01,53.33,.27,coal)
- text('B U L L D O G S' if sign==1 else 'C L E V E L A N D',(0,55*sign,.004),52,7.1,paint,(0,0,0 if sign==1 else pi))
+ text(' '.join(nickname if sign==1 else city),(0,55*sign,.004),52,7.1,paint if cle or team['abbr']!='NO' else coal,(0,0,0 if sign==1 else pi))
  for x in [-26.67,26.67]:
   for y in [50,60]:tube((x,sign*y,0),(x,sign*y,.67),.084,fire)
  for x in [-3.0833,3.0833]:tube((x,sign*60,3.333),(x,sign*60,15),.086,gold,10)
@@ -167,6 +204,10 @@ def band(i,d,z,h,m):strip(i,d,z,d,z+h,m)
 import numpy as np
 from collections import defaultdict
 kits=['ff550c','ef4609','de3e0b','f7802e','f05009','b83212','392322','121725','532e21','fff8ea','794532','393942','211b21','88939b','f0dfc7','291813']
+if not cle:
+ def bright(h):
+  return ''.join('%02x'%min(255,round(int(h[i:i+2],16)*1.48+13)) for i in (0,2,4))
+ kits=[primary,accent,bright(primary),bright(accent),primary,accent,primary,'172132',bright(primary),'fff8ea',accent,'393942','211b21','88939b','f0dfdb',primary]
 skin=['e5a475','9e5938','f3c4a1','753e29','cd8459','593124']
 hair=['322421','221e1d','604034','c89860','888077']
 step=mat('737985',.66,5);aisle=mat('b5b6ad',.78,2);glass=mat('537182',.6,1)
@@ -278,10 +319,30 @@ def supporters():
   col.data.foreach_set('color',np.repeat(rgba.reshape(-1,4),4,axis=0).ravel())
   me.materials.append(m)
   obj=b.data.objects.new(me.name,me);s.collection.objects.link(obj)
+def terraces(i):
+ north=i in (0,1,7)
+ rows=venue['rows'] if north else (82+seed%10)
+ pitch=math.tan(radians(venue['rake'] if north else 32))
+ form=venue['end'] if north else ('twin' if roof in ['open','harbor','dome','shed'] else 'tiers')
+ if form in ('wall','split'):return [(0,2.55,rows,.89,pitch)]
+ levels=[41,rows-41] if form=='twin' else [34,17,rows-51]
+ result=[];start=0;z=2.55
+ for j,count in enumerate(levels):
+  slope=pitch*(.83 if j==0 else 1.11)
+  result.append((start,z,count,.9,slope))
+  start+=count*.9-5;z+=count*.9*slope+4.5
+ return result
+def rim(i):
+ d,z,rows,run,slope=terraces(i)[-1]
+ return d+rows*run,z+rows*run*slope
+
 fans=0
 for i in range(8):
  wallend=i in (0,1,7)
  blocks=[(0,2.55,93,.89,math.tan(radians(34)))] if wallend else [(0,2.55,36,.92,.515),(27,24,17,.91,.66),(37,39.7,36,.88,.735)]
+ if not cle:
+  blocks=terraces(i)
+  wallend=len(blocks)==1
  band(i,0,-.1,2.7,coal);band(i,-.03,2.13,.16,orange);band(i,0,0,.16,steel)
  for deck,(start,z0,rows,run,slope) in enumerate(blocks):
   if deck:
@@ -330,8 +391,8 @@ for i in range(8):
      face(m,sector(i,t-1.63/L,d,z+dh),sector(i,t+1.63/L,d,z+dh),sector(i,t+1.63/L,d,z+dh+H),sector(i,t-1.63/L,d,z+dh+H))
   d=start+rows*run;z=z0+rows*run*slope
   band(i,d,z,1.8,coal);band(i,d-.02,z+.3,.28,fire)
-  if deck==len(blocks)-1:
-   band(i,d+.1,z+1.8,25,iron)
+  if deck==len(blocks)-1 and inside:
+   band(i,d+.1,z+1.8,25 if cle else 56,iron)
    for j in range(19):
     t=j/18
     tube(sector(i,t,d,z),sector(i,t,d,80),.48,coal)
@@ -340,88 +401,334 @@ for i in range(8):
  flush('Stands • '+str(i))
 print('Occupied places',fans,flush=True)
 supporters()
-# North LED crown above the fan wall. Scaled for a field-level sight line.
-for sign in [1,-1]:
- Y=sign*(143 if sign==1 else 128)
- def board(z,w,h,m,p=0):wall(0,Y-sign*p,z,w,h,m)
- board(57,106,20,black);board(57.3,105,19.4,steel,.04);board(57.6,104.5,18.8,coal,.08)
- board(58.4,102,17,mat('321716',1,1.2),.14)
- board(58.5,102,1,fire,.2);board(74.7,102,.5,orange,.2)
+def outdoor_sky():
+ # Gradient in sky direction with a broken cloud layer.
+ world=s.world;world.use_nodes=True
+ n=world.node_tree.nodes;link=world.node_tree.links.new
+ bg=n.get('Background');bg.inputs[1].default_value=1.52
+ direction=n.new('ShaderNodeTexCoord').outputs['Normal']
+ split=n.new('ShaderNodeSeparateXYZ');link(direction,split.inputs[0])
+ alt=n.new('ShaderNodeMath');alt.operation='ABSOLUTE';link(split.outputs[2],alt.inputs[0])
+ ramp=n.new('ShaderNodeValToRGB');link(alt.outputs[0],ramp.inputs[0])
+ colors={'day':['fff0c3','98cafa','216bb3'],'dusk':['ff894c','c76869','323666'],'night':['52394d','1d264b','060a21'],'cloud':['dae0e3','a5b2c2','586a80']}[light]
+ ramp.color_ramp.elements.new(.32)
+ for el,p,c in zip(ramp.color_ramp.elements,[.09,.32,.71],colors):
+  el.position=p;el.color=(*rgb(c),1)
+ noise=n.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value=6;noise.inputs['Detail'].default_value=6
+ vec=n.new('ShaderNodeVectorMath');vec.operation='MULTIPLY';vec.inputs[1].default_value=(1,1,4)
+ link(direction,vec.inputs[0]);link(vec.outputs[0],noise.inputs[0])
+ mask=n.new('ShaderNodeMapRange');link(noise.outputs[0],mask.inputs[0]);mask.inputs[1].default_value=.43 if light=='cloud' else .54
+ mask.inputs[2].default_value=.68;mask.inputs[4].default_value=.58
+ blend=n.new('ShaderNodeMixRGB');link(mask.outputs[0],blend.inputs[0]);link(ramp.outputs[0],blend.inputs[1])
+ blend.inputs[2].default_value=(*rgb({'day':'fffdfa','dusk':'ffb374','night':'343655','cloud':'f3f2eb'}[light]),1)
+ link(blend.outputs[0],bg.inputs[0])
+
+def light_bank(x,y,z,width):
+ for dx in (-.39,.39):
+  tube((x+width*dx,y+.3,z-1),(x+width*dx,y+.3,z+1),.25,steel)
+ wall(x,y,z-1,width+1,4,coal)
+ for j in range(9):
+  for h in range(3):
+   u=x+width*(j/9-.5)
+   tube((u,y-.28,z+h*.93),(u+width*.095,y-.28,z+h*.93),.32,led)
+
+def north_board():
+ d,z=rim(0);y=(61 if inside else 65)+d;z+=2
+ w={'wall':81,'tiers':64,'twin':72,'split':53}[venue['end']]
+ if feature in ('peaks','palms','pines'):w=43
+ h=min(16,w*.235)
  for a in (-1,1):
-  wall(a*41,Y-sign*.24,59.5,20,15.1,orange)
-  mark(a*41,Y-sign*.32,67,15.4,False,sign)
-  for j in range(4):
-   x=a*(52+j*3)
-   face(fire,(x,Y,59),(x+1.4*a,Y,59),(x+6*a,Y,74),(x+4.6*a,Y,74))
- text('CLEVELAND' if sign==1 else 'BULLDOGS',(0,Y-sign*.4,67.7),73,12.9,white,(pi/2,0,0 if sign==1 else pi))
- for j in range(-8,9):
-  tube((j*6,Y,76),(j*6,Y,85),.28,coal)
-# Curved, diffuse ETFE roof panels with linked lenticular trusses.
-def arch(x,y):return 91-20*(x/125)**2-4*(y/171)**2
-flush('Video boards')
-for i in range(-20,20):
- for j in range(-19,19):
-  x=i*6.3;y=j*9
-  face(sky if abs(i)<13 else mat('29384c',.97,1),*[(a,c,arch(a,c)) for a,c in [(x,y),(x+6.3,y),(x+6.3,y+9),(x,y+9)]])
-flush('Daylight membrane')
-b.data.objects['Daylight membrane'].visible_shadow=False
-for i in range(-20,20):
- for j in range(-19,19):
-  x=i*6.3;y=j*9
-  tube((x,y,arch(x,y)-.16),(x,y+9,arch(x,y+9)-.16),.18,iron)
-  tube((x,y,arch(x,y)-.16),(x+6.3,y,arch(x+6.3,y)-.16),.18,steel)
-for j in range(-18,19,2):
- y=j*9
+  for x in [.27,.37]:
+   tube((a*x*w,y+1,z-3),(a*x*w,y+1,z+h),.61,iron)
+ wall(0,y,z,w+2,h+2,black);wall(0,y-.14,z+.6,w+.8,h+.8,orange)
+ wall(0,y-.27,z+1,w,h,brick)
+ for a in (-1,1):mark(a*(w-h)*.5,y-.4,z+1+h*.5,h*.9)
+ text(city,(0,y-.5,z+1+h*.54),min(w-h*2,len(city)*h*.48),h*.69,coal if team['abbr']=='NO' else white)
+ if feature=='truss':
+  for x in (-54,-32,32,54):
+   tube((x,y+1,z-8),(x,y+1,z+h+8),.6,steel)
+   tube((x,y+1,z+h-5),(x+6,y+1,z+h+3),.36,steel)
+  for k in range(24):
+   x=-60+k*5
+   tube((x,y+1,z+h+3),(x+5,y+1,z+h+3),.38,steel)
+   tube((x,y+1,z+h+3),(x+2.5,y+1,z+h+8),.28,alum)
+   tube((x+2.5,y+1,z+h+8),(x+5,y+1,z+h+3),.28,alum)
+   tube((x,y+1,z+h+8),(x+5,y+1,z+h+8),.35,steel)
+ return y,z,h
+
+def landmark(y,z,h):
+ rng=random.Random(seed)
+ if feature in ('arches','lantern'):
+  masonry=mat('b85736' if team['abbr'] in ('CMB','BOS','MEM','NSH') else 'cfc5aa',.92,2)
+  for a in (-1,1):
+   if feature=='lantern':
+    x=a*42
+    wall(x,y,z-7,10,34,masonry);wall(x,y-.2,z+24,12,2,ivory)
+    for level in (2,9,16):
+     wall(x,y-.1,z+level,10,.7,ivory)
+     for dx in (-2.4,0,2.4):
+      wall(x+dx,y-.22,z+level+1.4,1.4,3.7,coal)
+      wall(x+dx,y-.28,z+level+1.7,.75,3,amber)
+    wall(x,y-.3,z+26,8,7,amber)
+    face(iron,(x-7,y,z+33),(x+7,y,z+33),(x,y,z+41))
+    for dx in [-4,-2,0,2,4]:tube((x+dx,y-.5,z+26),(x+dx,y-.5,z+33),.21,coal)
+   else:
+    for j in range(7):
+     x=a*(30+j*9);base=z-5
+     wall(x,y,base,2,14,masonry)
+     for k in range(12):
+      def edge(l,r):return (x+a*(4.5+r*cos(l*pi/12)),y,base+10+r*sin(l*pi/12))
+      face(masonry,edge(k,3.6),edge(k,5),edge(k+1,5),edge(k+1,3.6))
+     wall(x+a*4.5,y,base+14,9,1.5,masonry)
+ if feature in ('bridge','masts'):
+  for a in (-1,1):
+   x=a*(54 if feature=='bridge' else 42)
+   tube((x,y,z-12),(x,y,z+41),1.32,orange)
+   for j in range(1,9):
+    tube((x,y,z+40),(x+a*j*6,y,z),.16,ivory)
+    if feature=='masts':
+     face(orange if j%2 else ivory,(x,y,z+39-j*3),(x,y,z+37-j*3),(x-a*6,y,z+37-j*3))
+   if feature=='bridge':
+    for j in range(18):
+     def cable(k):return (a*k*3,y,z+h+4+(37-h)*(k/18)**2)
+     tube(cable(j),cable(j+1),.47,orange)
+     tube(cable(j),(a*j*3,y,z+1),.115,orange)
+ if feature in ('peaks','pines','palms'):
+  if team['abbr']=='SF':
+   # A low ridge and a distant red cantilever crossing over the bay.
+   red=mat('b74932',1.26);haze=mat('88a5b0',1.27,.008)
+   for k in range(-70,70):
+    def coast(j):return (6*j,278,99+9*sin(j*.13)+7*cos(j*.19)+2*sin(j*.57))
+    face(haze,coast(k),coast(k+1),(6*k+6,278,0),(6*k,278,0))
+   for a in (-1,1):
+    x=a*96
+    for post in (-4,4):tube((x+post,205,0),(x+post,205,112),1.6,red)
+    for up in range(53,111,12):wall(x,205,up,8,2.4,red)
+    for k in range(40):
+     def wire(j):return (a*j*4,205,67+42*((j if j<24 else 48-j)/24)**2)
+     tube(wire(k),wire(k+1),.57,red);tube(wire(k),(a*k*4,205,58),.17,red)
+   wall(0,205,54,360,4.3,red)
+   return
+  if feature=='peaks':
+   for layer in range(3):
+    points=[];base=195+layer*36
+    for k in range(101):
+     x=(k-50)*6
+     height=base*(.28+layer*.11+.067*cos(k*.31)+.04*cos(k*.73)+rng.uniform(-.025,.025))
+     points.append((x,base,height))
+    for j,(l,r) in enumerate(zip(points,points[1:])):
+     face(mat(['435968','687689','95a5b6'][layer],1.3,.12),l,r,(r[0],base,0),(l[0],base,0))
+     if team['abbr']=='DEN' and layer==2 and l[2]>base*.52:
+      face(ivory,(l[0],base-.2,l[2]),(r[0],base-.2,r[2]),(l[0]+3,base-.2,l[2]-rng.uniform(2,12)))
+  for a in (-1,1):
+   for j in range(16 if feature=='pines' else 6):
+    x=a*(27+j*(4 if feature=='pines' else 10));bark=mat('604931')
+    top=z+rng.uniform(6,17)
+    palm=feature=='palms'
+    tube((x,y+2,z-9),(x,y+2,top if palm else top-6),.38,bark)
+    leaves=[mat(c,.93,1.5) for c in ('184331','305e39','0d342a','41683a')]
+    if palm:
+     for k in range(15):
+      angle=k*2*pi/15
+      height=rng.uniform(2,5);reach=rng.uniform(4.4,8);bend=rng.uniform(1,6)
+      def frond(t,u):
+       return (x+reach*t*cos(angle)+u*sin(angle),y+2+reach*t*sin(angle)-u*cos(angle),top+height*t*3*(1-t)-bend*t*t+.8*t-abs(u)*.53)
+      for q in range(15):
+       t=q/15
+       tube(frond(t,0),frond(t+.07,0),.08,leaves[0])
+       for side in (-1,1):
+        width=side*(.12+sin(pi*t)*.86)
+        face(rng.choice(leaves),frond(t,0),frond(t+.06,0),frond(t+.17,width),frond(t+.12,width))
+    else:
+     for k in range(13):
+      radius=4.6-k*.32
+      for branch in range(14):
+       theta=branch*pi/7+k
+       def needle(phi,scale):
+        return (x+cos(phi)*radius*scale,y+2+sin(phi)*radius*scale,top+k-10.4-scale*rng.uniform(1.8,3.6))
+       face(rng.choice(leaves),needle(theta,1),needle(theta+.51,1),(x,y+2,top+k-9))
+ if feature=='flags':
+  for j in range(-8,9):
+   x=j*10
+   if roof=='rim' and abs(x)<45:continue
+   tube((x,y,z),(x,y,z+h+10),.12,alum)
+   wall(x+2.8,y,z+h+6,5.6,4,orange if j%2 else brick)
+   mark(x+2.8,y-.05,z+h+8,3.8)
+
+def canopies():
+ for i in range(8):
+  d,z=rim(i)
+  covered=roof=='rim' or i in ([2,6] if roof in ('wings','sails') else [2] if roof=='harbor' else [])
+  if not covered:
+   if i in (1,7):
+    for t in ([.51,.86] if i==1 else [.14,.49]):
+     x,y,_=sector(i,t,d,0)
+     high=z+18+9*t
+     for dx in (-2,2):
+      tube((x+dx,y,z),(x+dx,y,high),.42,iron)
+     light_bank(x,y,high,16)
+   continue
+  reach={'rim':30,'wings':50,'sails':45,'harbor':37}[roof]
+  bays=16 if i in (2,6) else 10
+  for j in range(bays):
+   def point(k,depth):
+    t=k/bays
+    height=(max(79,rim(0)[1]+24) if roof=='rim' else 72)+(6*sin(t*pi) if roof=='wings' else 6*(k%2) if roof=='sails' else 0)
+    # Keep the rear supports behind the last occupied row and clear of video boards.
+    back=max(d+4,68) if roof=='rim' else d+2
+    return sector(i,t,back*(1-depth)+(68-reach)*depth,height+depth*(7 if roof=='wings' else -3))
+   a,c,e,f=point(j,0),point(j+1,0),point(j+1,1),point(j,1)
+   face(mat('d4dfed',.66) if roof in ('sails','wings') else iron,a,c,e,f)
+   tube(a,f,.63,steel);tube(e,f,.52,coal)
+   tube((a[0],a[1],z-12),a,.64,iron)
+   tip=(*a[:2],a[2]+9)
+   tube(a,tip,.42,alum);tube(tip,f,.19,steel)
+   tube((*e[:2],e[2]-.55),(*f[:2],f[2]-.55),.22,led)
+   tube((*e[:2],e[2]-1),(*f[:2],f[2]-1),.38,orange)
+
+def closed_roof():
+ # Barrel, skylight tracks, sawtooth, folded ridge and radial shells.
+ ring=85 if roof=='iris' else 73
+ def height(x,y):
+  if roof=='shed':return 86+6*((y/9)%2)
+  if roof=='ridge':return 106-abs(x-27)*.21
+  if roof=='tracks':return 90-13*(x/125)**2
+  return 99-13*(x/125)**2-12*(y/171)**2
+ panel=mat({'night':'1b253e','dusk':'da9985','day':'a3bdd2','cloud':'c1cfdf'}[light],1.45,.09)
+ if roof in ('halo','iris','dome'):
+  for j in range(64):
+   def radial(k,r):
+    theta=2*pi*k/64+(r*.57 if roof=='iris' else 0)
+    return (r*175*cos(theta),r*210*sin(theta),105-29*r*r)
+   for q in range(10):
+    a,c,e,f=radial(j,q/10),radial(j+1,q/10),radial(j+1,(q+1)/10),radial(j,(q+1)/10)
+    face(iron if roof=='dome' else panel if (j//4)%2 else coal,a,c,e,f)
+    if j%2==0:tube(a,f,.6,steel)
+    if q in [3,6,8]:tube(e,f,.47,alum)
+   for r in ([.44,.5,.71] if roof=='halo' else [.55,.61] if roof=='iris' else [.39,.68]):
+    a,c=radial(j,r),radial(j+1,r)
+    tube((*a[:2],ring),(*c[:2],ring),.84,orange)
+    tube((*a[:2],ring-1),(*c[:2],ring-1),.27,led)
+    if j%3==0:tube(a,(*a[:2],ring),.16,steel)
+ else:
+  for i in range(-20,20):
+   for j in range(-19,19):
+    x=i*6.3;y=j*9
+    a,c,e,f=[(u,v,height(u,v)) for u,v in [(x,y),(x+6.3,y),(x+6.3,y+9),(x,y+9)]]
+    face(panel if (j%2 if roof=='shed' else abs(i)<(8 if roof=='tracks' else 15)) else iron,a,c,e,f)
+    tube(a,c,.39,steel);tube(a,f,1.26 if roof=='tracks' and abs(i)==8 else .27,coal)
+    if j%2==0:
+     tube(a,(c[0],y,c[2]-5),.28,iron)
+     tube((x,y,a[2]-5),(c[0],y,c[2]-5),.43,iron)
+  flush('Daylight panels');b.data.objects['Daylight panels'].visible_shadow=False
+ bridge=81 if roof=='iris' or (roof=='tracks' and venue['end']=='tiers') else 68
+ for i in range(8):
+  band(i,45,bridge,2.8,coal);band(i,44.8,bridge,.43,orange)
+  for j in range(30):
+   a=sector(i,j/30,45,bridge+2)
+   tube(a,(*a[:2],height(*a[:2]) if roof not in ('halo','iris','dome') else 97),.16,steel)
+   if j%4:tube(sector(i,j/30,44.5,bridge+1),sector(i,(j+.91)/30,44.5,bridge+1),.36,led)
+ if feature=='banners':
+  for a in (-1,1):
+   for j in range(3):
+    x=a*(47+j*12);y=106-j*10
+    wall(x,y,47,9,18,brick);mark(x,y-.12,59,8)
+    text(venue['code'][j if a>0 else 2-j],(x,y-.19,51),4,6,white)
+    tube((x,y,65),(x,y,86),.14,steel)
+
+if not cle:
+ y,z,h=north_board()
+ landmark(y,z,h)
+ if inside:closed_roof()
+ else:
+  outdoor_sky()
+  canopies()
+ flush('Architecture • '+venue['name'])
+
+if cle:
+ # North LED crown above the fan wall. Scaled for a field-level sight line.
+ for sign in [1,-1]:
+  Y=sign*(143 if sign==1 else 128)
+  def board(z,w,h,m,p=0):wall(0,Y-sign*p,z,w,h,m)
+  board(57,106,20,black);board(57.3,105,19.4,steel,.04);board(57.6,104.5,18.8,coal,.08)
+  board(58.4,102,17,mat('321716',1,1.2),.14)
+  board(58.5,102,1,fire,.2);board(74.7,102,.5,orange,.2)
+  for a in (-1,1):
+   wall(a*41,Y-sign*.24,59.5,20,15.1,orange)
+   mark(a*41,Y-sign*.32,67,15.4,False,sign)
+   for j in range(4):
+    x=a*(52+j*3)
+    face(fire,(x,Y,59),(x+1.4*a,Y,59),(x+6*a,Y,74),(x+4.6*a,Y,74))
+  text('CLEVELAND' if sign==1 else 'BULLDOGS',(0,Y-sign*.4,67.7),73,12.9,white,(pi/2,0,0 if sign==1 else pi))
+  for j in range(-8,9):
+   tube((j*6,Y,76),(j*6,Y,85),.28,coal)
+ # Curved, diffuse ETFE roof panels with linked lenticular trusses.
+ def arch(x,y):return 91-20*(x/125)**2-4*(y/171)**2
+ flush('Video boards')
  for i in range(-20,20):
-  x=6.3*i;z=arch(x,y);z2=arch(x+6.3,y)
-  a=(x,y,z-1);b1=(x+6.3,y,z2-1);c=(x+3.15,y,(z+z2)/2-6.5)
-  tube(a,b1,.48,coal);tube(a,c,.23,iron);tube(c,b1,.23,iron)
-  tube((x,y,z-6.5),(x+6.3,y,z2-6.5),.41,coal)
-  if i%3==0:tube(c,(x+3.15,y+18,arch(x+3.15,y+18)-6.5),.22,iron)
-flush('Barrel vault • translucent daylight roof')
-# Lighting bridges, service catwalks and banks of individual floodlights
-for i in range(8):
- d=56 if i in (0,1,7) else 45;z=68 if i in (0,1,7) else 63
- for q,m,w in [(0,coal,.52),(.55,steel,.09),(1.2,iron,.19),(2.5,coal,.29)]:
-  band(i,d,z+q,w,m)
- n=6 if i in (0,4) else 13
- for j in range(n):
-  t=j/n
-  a=sector(i,t,d,z);tube(a,(*a[:2],arch(*a[:2])-.1),.12,iron)
-  for k in range(9):
-   t=(j+.19+k*.07)/n
-   for h in [0,.68]:
-    tube(sector(i,t,d-.35,z+h),sector(i,t+.056/n,d-.35,z+h),.24,led,4)
-  tube(sector(i,j/n,d,z+2.5),sector(i,(j+.5)/n,d,z+.3),.12,iron)
-  tube(sector(i,(j+.5)/n,d,z+.3),sector(i,(j+1)/n,d,z+2.5),.12,iron)
-# Second row of lights running inward from the catwalk.
-for i in range(8):
- d=33; z=70
- band(i,d,z-.5,2.6,coal)
- band(i,d-.2,z+1.4,.12,alum)
- for a in range(50):
-  t=a/50
-  if a%2==0:
-   v=sector(i,t,d,z+2)
-   tube(v,(*v[:2],arch(*v[:2])),.14,iron)
-  if a%5==0:continue
-  tube(sector(i,t,d-.3,z+.55),sector(i,t+.016,d-.3,z+.55),.29,led,5)
-flush('Light bridges')
+  for j in range(-19,19):
+   x=i*6.3;y=j*9
+   face(sky if abs(i)<13 else mat('29384c',.97,1),*[(a,c,arch(a,c)) for a,c in [(x,y),(x+6.3,y),(x+6.3,y+9),(x,y+9)]])
+ flush('Daylight membrane')
+ b.data.objects['Daylight membrane'].visible_shadow=False
+ for i in range(-20,20):
+  for j in range(-19,19):
+   x=i*6.3;y=j*9
+   tube((x,y,arch(x,y)-.16),(x,y+9,arch(x,y+9)-.16),.18,iron)
+   tube((x,y,arch(x,y)-.16),(x+6.3,y,arch(x+6.3,y)-.16),.18,steel)
+ for j in range(-18,19,2):
+  y=j*9
+  for i in range(-20,20):
+   x=6.3*i;z=arch(x,y);z2=arch(x+6.3,y)
+   a=(x,y,z-1);b1=(x+6.3,y,z2-1);c=(x+3.15,y,(z+z2)/2-6.5)
+   tube(a,b1,.48,coal);tube(a,c,.23,iron);tube(c,b1,.23,iron)
+   tube((x,y,z-6.5),(x+6.3,y,z2-6.5),.41,coal)
+   if i%3==0:tube(c,(x+3.15,y+18,arch(x+3.15,y+18)-6.5),.22,iron)
+ flush('Barrel vault • translucent daylight roof')
+ # Lighting bridges, service catwalks and banks of individual floodlights
+ for i in range(8):
+  d=56 if i in (0,1,7) else 45;z=68 if i in (0,1,7) else 63
+  for q,m,w in [(0,coal,.52),(.55,steel,.09),(1.2,iron,.19),(2.5,coal,.29)]:
+   band(i,d,z+q,w,m)
+  n=6 if i in (0,4) else 13
+  for j in range(n):
+   t=j/n
+   a=sector(i,t,d,z);tube(a,(*a[:2],arch(*a[:2])-.1),.12,iron)
+   for k in range(9):
+    t=(j+.19+k*.07)/n
+    for h in [0,.68]:
+     tube(sector(i,t,d-.35,z+h),sector(i,t+.056/n,d-.35,z+h),.24,led,4)
+   tube(sector(i,j/n,d,z+2.5),sector(i,(j+.5)/n,d,z+.3),.12,iron)
+   tube(sector(i,(j+.5)/n,d,z+.3),sector(i,(j+1)/n,d,z+2.5),.12,iron)
+ # Second row of lights running inward from the catwalk.
+ for i in range(8):
+  d=33; z=70
+  band(i,d,z-.5,2.6,coal)
+  band(i,d-.2,z+1.4,.12,alum)
+  for a in range(50):
+   t=a/50
+   if a%2==0:
+    v=sector(i,t,d,z+2)
+    tube(v,(*v[:2],arch(*v[:2])),.14,iron)
+   if a%5==0:continue
+   tube(sector(i,t,d-.3,z+.55),sector(i,t+.016,d-.3,z+.55),.29,led,5)
+ flush('Light bridges')
 for sign in [-1,1]:
  for j in [-1,1]:
   x=j*17
   wall(x,65.22*sign,.16,10,1.87,brick)
-  text('BULLDOGS',(x,65.15*sign,1.11),7.2,1.35,white,(pi/2,0,0 if sign==1 else pi))
+  text(nickname,(x,65.15*sign,1.11),7.2,1.35,coal if not cle and team['abbr']=='NO' else white,(pi/2,0,0 if sign==1 else pi))
  for x in [-8,8]:mark(x,65.14*sign,1.26,2.12,False,sign)
-# Large black banners at the sides of the north stand.
-for side in (-1,1):
- for j in range(3):
-  x=side*(62+j*11);y=114-j*11
-  wall(x,y,45+j*2,8,19,coal)
-  wall(x,y-.02,45+j*2,8,.65,orange)
-  mark(x,y-.05,57+j*2,7.3)
-  text(('216')[j],(x,y-.1,50+j*2),3.3,5.6,ivory)
-  for dx in [-4,4]:tube((x+dx,y,64+j*2),(x+dx,y,arch(x+dx,y)),.085,iron)
+if cle:
+ # Large black banners at the sides of the north stand.
+ for side in (-1,1):
+  for j in range(3):
+   x=side*(62+j*11);y=114-j*11
+   wall(x,y,45+j*2,8,19,coal)
+   wall(x,y-.02,45+j*2,8,.65,orange)
+   mark(x,y-.05,57+j*2,7.3)
+   text(('216')[j],(x,y-.1,50+j*2),3.3,5.6,ivory)
+   for dx in [-4,4]:tube((x+dx,y,64+j*2),(x+dx,y,arch(x+dx,y)),.085,iron)
 flush('Banners and field padding')
 s.use_nodes=True
 g=b.data.node_groups.new('Floodlight bloom','CompositorNodeTree')
@@ -431,6 +738,15 @@ rl=g.nodes.new('CompositorNodeRLayers');gl=g.nodes.new('CompositorNodeGlare');gl
 gl.inputs['Threshold'].default_value=2.6;gl.inputs['Size'].default_value=.64;gl.inputs['Strength'].default_value=1.2
 o=g.nodes.new('NodeGroupOutput');g.links.new(rl.outputs[0],gl.inputs[0]);g.links.new(gl.outputs[0],o.inputs[0])
 for name,eye,target,lens in [('wall',(-9,21,1.85),(0,92,21.7),16),('bowl',(-19,-31,17),(7,22,20),15),('hero',(0,-4,5),(0,93,23),18),('corner',(-25,4,3),(-3,68,21),14)]:
+ if not cle:
+  # Lower the sight line at the open, short end of a horseshoe.
+  drop=max(0,53-rim(0)[1])
+  target=(target[0]+seed%11-5,target[1],target[2]-drop*(.16 if name=='bowl' else .26))
+  if name=='bowl':eye=(eye[0],eye[1],14+seed%10)
+  if not inside and name=='corner' and roof in ('harbor','wings','sails'):
+   eye=(24,4,3);target=(-43,38,29);lens=13
+  if inside and name=='corner':
+   target=(target[0],62,33);lens=12
  cam=b.data.cameras.new(name);ob=b.data.objects.new(name,cam);s.collection.objects.link(ob)
  ob.location=eye;ob.rotation_euler=(Vector(target)-Vector(eye)).to_track_quat('-Z','Y').to_euler();cam.lens=lens;cam.clip_end=800
  s.camera=ob;s.render.filepath=str(out/(name+'.png'))
@@ -438,5 +754,5 @@ for name,eye,target,lens in [('wall',(-9,21,1.85),(0,92,21.7),16),('bowl',(-19,-
   b.ops.file.pack_all()
  if len(args)==2 or name in args[2:]:b.ops.render.render(write_still=True)
 
-if W>=1800:
- s.camera=b.data.objects['wall'];s.render.filepath='//wall.png';b.ops.wm.save_as_mainfile(filepath=str(out/'Foundry Field.blend'),compress=True)
+if W>=1800 or os.getenv('SAVE_BLEND')=='1':
+ s.camera=b.data.objects['wall'];s.render.filepath='//wall.png';b.ops.wm.save_as_mainfile(filepath=str(out/('Foundry Field.blend' if cle else venue['name']+'.blend')),compress=True)

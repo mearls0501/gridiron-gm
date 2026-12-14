@@ -3,7 +3,7 @@
 import { newGame } from "@/lib/core/newGame";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { preset } from "@/lib/core/difficulty";
-import { FoundryTour } from "./FoundryTour";
+import { StadiumTour } from "./StadiumTour";
 import { ClubPreview } from "./ClubPreview";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -144,7 +144,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
         >
           {ready && preview ? <ClubPreview league={{ ...preview, settings: { ...preview.settings!, difficulty } }} id={teamId} /> :
             <div className="club-preview">{seedInvalid ? "Check the league seed below." : "Evaluating the roster…"}</div>}
-          {clevelandDome && FRANCHISES[teamId].abbr === "CLE" && <div className="mb-4"><FoundryTour /></div>}
+          {ready && preview && <div className="mb-4"><StadiumTour key={teamId} club={preview.teams[teamId]} /></div>}
           <div className="mb-4"><DifficultyPanel value={difficulty} onChange={setDifficulty} /></div>
           <label className="block mb-4">
             <span className="text-xs text-[var(--color-muted)]">Franchise name</span>
