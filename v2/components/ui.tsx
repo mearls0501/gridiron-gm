@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Children, Fragment, ReactElement, ReactNode, isValidElement, useEffect, useRef } from "react";
 import { Player, Position, Team } from "@/lib/core/types";
+import { FRANCHISES } from "@/lib/core/names";
 import { ovrTier } from "@/lib/core/ratings";
 import { ColumnPriority, hiddenColumns, scrollEdges } from "@/lib/view/tableColumns";
 import { READ_ONLY_HINT, useGame } from "@/lib/store/game";
@@ -248,9 +249,11 @@ export function teamBadgeColors(primary: string, secondary: string): { bg: strin
   return { bg, ink: white };
 }
 
+const clubMarks = new Set<string>(FRANCHISES.map(f => f.abbr));
+
 export function TeamMark({ team, size = 24 }: { team: Pick<Team, "abbr" | "primary" | "secondary">; size?: number }) {
-  if (team.abbr === "BOS") {
-    return <img className="shrink-0" src="/teams/bos.svg" width={size} height={size} alt="BOS" />;
+  if (clubMarks.has(team.abbr)) {
+    return <img className="shrink-0" src={`/teams/${team.abbr.toLowerCase()}.svg`} width={size} height={size} alt={team.abbr} />;
   }
   const { bg, ink } = teamBadgeColors(team.primary, team.secondary);
   // A dark primary disappears into the page; give those a lighter edge.

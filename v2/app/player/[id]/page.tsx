@@ -1,6 +1,6 @@
 "use client";
 
-import { BostonPortrait } from "@/components/Boston";
+import { PlayerPortrait } from "@/components/ClubArt";
 
 import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
@@ -301,8 +301,8 @@ export default function PlayerPage() {
 
       <Card>
         <div className="flex flex-wrap items-center gap-4">
-          {team?.abbr === "BOS" && !retired && !p.prospect ? (
-            <BostonPortrait player={p} size={108} />
+          {!retired && p.portrait !== undefined ? (
+            <PlayerPortrait player={p} size={108} />
           ) : team ? (
             <TeamMark team={team} size={48} />
           ) : (

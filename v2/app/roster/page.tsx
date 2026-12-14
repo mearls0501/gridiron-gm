@@ -1,6 +1,6 @@
 "use client";
 
-import { BostonPortrait } from "@/components/Boston";
+import { PlayerPortrait } from "@/components/ClubArt";
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -488,12 +488,10 @@ export default function RosterPage() {
               return (
                 <Row key={p.id} highlight={confirming}>
                   <Cell align="left">
-                    {team.abbr === "BOS" ? (
-                      <span className="flex items-center gap-2">
-                        <BostonPortrait player={p} size={32} />
-                        <PlayerLink p={p} className="font-medium" />
-                      </span>
-                    ) : <PlayerLink p={p} className="font-medium" />}
+                    <span className="flex items-center gap-2">
+                      <PlayerPortrait player={p} size={32} />
+                      <PlayerLink p={p} className="font-medium" />
+                    </span>
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />

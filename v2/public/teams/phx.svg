@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
+  <title>Phoenix Sidewinders</title>
+  <path d="M5 73L31 56L13 44L34 17L76 14L95 31L79 52L54 45L67 34H40L65 58L53 82L22 87Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
+  <path d="M14 74L47 65L28 43L39 39L58 60L46 77ZM47 23L72 22L83 31L74 39L69 29Z" fill="#ffb612" stroke="#081322" stroke-width="3" paint-order="stroke" />
+  <path d="M70 24L84 29L78 35Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+</svg>

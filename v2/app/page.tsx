@@ -31,11 +31,11 @@ import {
 } from "@/lib/core/offseason";
 import { incomingOffersOnTheTable } from "@/lib/core/trades";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
-import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, isHarsh, weatherLabel, type GameState } from "@/lib/core/types";
+import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, type GameState } from "@/lib/core/types";
 import { SeasonReviewPanels } from "@/components/SeasonReview";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { DecisionInbox } from "@/components/DecisionInbox";
-import { BostonLineup, BostonMatchup, BostonPortrait } from "@/components/Boston";
+import { ClubLineup, ClubMatchup, PlayerPortrait, MatchHelmet, stadium } from "@/components/ClubArt";
 import { BetaBanner } from "@/components/BetaBanner";
 import { buildActionItems } from "@/lib/core/season/briefing";
 import { ContractProposalButton } from "@/components/ContractProposalButton";
@@ -112,7 +112,6 @@ export default function Hub() {
 
   if (!state || !derived) return null;
   const { team, rec, cap, next, bye, injured, onIr, issues, clip, divRankLabel, roster, topPerformers } = derived;
-  const boston = team.abbr === "BOS";
   const cal = calendarView(state);
   const offers = incomingOffersOnTheTable(state);
   const filmNews = focusFilmLines(state);
@@ -138,12 +137,12 @@ export default function Hub() {
   };
 
   return (
-    <div className={cx("club-hub space-y-4", boston && "bos-hub")}>
-      <div className="club-hero" style={{ "--club": team.primary, "--trim": team.secondary } as CSSProperties}>
+    <div className="club-hub space-y-4" style={{
+      "--club": team.primary, "--trim": team.secondary, "--stadium": stadium(team),
+    } as CSSProperties}>
+      <div className="club-hero">
         <div className="club-art" aria-hidden>
-          {boston
-            ? <img src="/teams/bos.webp" width="1024" height="872" fetchPriority="high" alt="" />
-            : <span>{team.abbr}</span>}
+          <MatchHelmet club={team} />
         </div>
         <div className="club-copy">
           <p className="club-phase">
@@ -155,7 +154,7 @@ export default function Hub() {
             <b>{recordString(rec)}</b> · {divRankLabel ?? divisionName(team.division)}
           </p>
           <PhaseAction state={state} />
-          {boston && next && (
+          {next && (
             <a className="bos-inbox-link" href="#inbox" onClick={() => markGuideStep(state.id, "inbox")}>
               Jump to decisions ↓
             </a>
@@ -227,7 +226,7 @@ export default function Hub() {
       <div className="club-desk">
         {/* ---- Decision inbox: the same list This Week shows ----------------- */}
         <div className="club-decisions">
-          {boston && !isOffseason && <BostonLineup state={state} roster={roster} />}
+          {!isOffseason && <ClubLineup state={state} roster={roster} />}
           <div id="inbox" className="scroll-mt-28">
             <DecisionInbox
               items={buildActionItems(state).action}
@@ -251,56 +250,30 @@ export default function Hub() {
         </div>
 
         {/* ---- Next game / last results ----------------------------------- */}
-        {boston && next ? (
-          <BostonMatchup state={state} game={next} records={derived.recs} bye={bye} />
+        {next ? (
+          <ClubMatchup state={state} game={next} records={derived.recs} bye={bye}>
+            {!bye && (state.phase === "regular" || state.phase === "playoffs") && (
+              <Link href="/play">
+                <span className="block rounded-lg bg-[var(--color-accent)] px-3.5 py-1.5 text-sm font-semibold text-[#06101f] hover:brightness-110">
+                  Play the Game
+                </span>
+              </Link>
+            )}
+          </ClubMatchup>
         ) : (
           <Card
-            title={bye ? "Bye week" : next ? "Next Game" : userSeasonGames.length > 0 ? "Season Recap" : state.phase === "preseason" ? "Season preparation" : "Season"}
+            title={bye ? "Bye week" : userSeasonGames.length > 0 ? "Season Recap" : state.phase === "preseason" ? "Season preparation" : "Season"}
             className="lg:col-span-1"
-            padded={!( !next && userSeasonGames.length > 0 )}
+            padded={userSeasonGames.length === 0}
             actions={
-              !next && userSeasonGames.length > 0 ? (
+              userSeasonGames.length > 0 ? (
                 <Link href="/recap">
                   <Button size="sm" variant="ghost">Full recap</Button>
                 </Link>
               ) : undefined
             }
           >
-            {next ? (
-              (() => {
-                const home = next.homeId === team.id;
-                const opp = state.teams[home ? next.awayId : next.homeId];
-                const oppRec = derived.recs.get(opp.id)!;
-                const forecast = next.conditions?.weather;
-                return (
-                  <div className="text-center py-2">
-                    <div className="text-xs text-[var(--color-muted)]">
-                      {bye && "Up next · "}{next.playoffRound ? next.playoffRound : `Week ${next.week}`} · {home ? "Home" : "Away"}
-                    </div>
-                    <div className="club-match">
-                      {(home ? [opp, team] : [team, opp]).map((club) => (
-                        <div key={club.id}>
-                          <TeamMark team={club} size={38} />
-                          <div>{club.city} {club.name}</div>
-                          <b>{recordString(club.id === team.id ? rec : oppRec)}</b>
-                        </div>
-                      ))}
-                    </div>
-                    {forecast && (
-                      <p className={cx("text-xs mb-3", isHarsh(forecast) ? "text-[var(--color-warn)]" : "text-[var(--color-muted)]")}>
-                        {weatherLabel(forecast)}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      {!bye && (state.phase === "regular" || state.phase === "playoffs") && (
-                        <Button href="/play" size="sm">Play the Game</Button>
-                      )}
-                      <Button href="/depth-chart" size="sm" variant="ghost">Check the depth chart</Button>
-                    </div>
-                  </div>
-                );
-              })()
-            ) : bye && state.phase === "regular" ? (
+            {bye && state.phase === "regular" ? (
               <div className="space-y-3">
                 <Empty title="Bye week" hint="No game this week. Advance to move on." />
               </div>
@@ -894,7 +867,7 @@ export default function Hub() {
                   </Cell>
                   <Cell align="left">
                     <span className="flex items-center gap-2 min-w-0">
-                      {boston && <BostonPortrait player={row.player} size={32} />}
+                      <PlayerPortrait player={row.player} size={32} />
                       <PosBadge pos={row.player.pos} />
                       <PlayerLink p={row.player} className="truncate" />
                     </span>

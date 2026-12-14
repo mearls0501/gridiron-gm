@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { updateBostonFaces } from "../view/bostonPortraits";
+import { updatePortraits } from "../view/portraits";
 import { GameState } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
 import { newGame, NewGameOptions } from "../core/newGame";
@@ -274,7 +274,7 @@ interface Store {
 // Always reconcile before publishing a roster, including intermediate draft
 // and sim steps. Store the assignments on the same document queued for saving.
 function publishedState(s: GameState) {
-  updateBostonFaces(s);
+  updatePortraits(s);
   return { ...s };
 }
 
@@ -481,7 +481,7 @@ export const useGame = create<Store>((set, get) => ({
     try {
       clearDraftSession();
       const s = newGame(opts);
-      updateBostonFaces(s);
+      updatePortraits(s);
       await createSave(s);
       backupPin = null;
       // A brand-new id: no other tab can hold it.

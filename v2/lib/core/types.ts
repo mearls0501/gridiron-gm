@@ -248,6 +248,8 @@ export interface SeasonStatLine {
 
 export interface Player {
   id: number;
+  /** Presentation only. Assigned on publish and retained across roster moves. */
+  portrait?: number;
   firstName: string;
   lastName: string;
   pos: Position;
@@ -1573,7 +1575,7 @@ export interface LedgerEntry {
 }
 
 export interface GameState {
-  /** Boston pilot only. [player ID, portrait slot] in assignment order. */
+  /** Imported Boston pilot saves only. Consumed on first portrait assignment. */
   bostonPortraits?: [number, number][];
   version: number;
   id: string;

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
+  <title>Buffalo Blizzard</title>
+  <path d="M44 5H56V21L69 12L73 23L56 35V42L77 33L80 22L91 25L86 41L72 47L91 53L95 67L82 69L78 62L57 55L73 75L60 78L56 72V91H44V72L35 81L25 75L42 55L21 62L16 70L5 66L10 52L29 47L12 41L8 26L20 23L24 33L44 42V35L27 23L31 12L44 21Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
+  <path d="M50 25L64 46L50 70L36 46Z" fill="#c60c30" stroke="#081322" stroke-width="3" paint-order="stroke" />
+  <path d="M50 36L55 46L50 56L45 46Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+</svg>

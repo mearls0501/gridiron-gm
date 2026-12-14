@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
+  <title>Los Angeles Moguls</title>
+  <path d="M5 75L21 31L33 53L50 10L67 53L79 31L95 75Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
+  <path d="M11 83L85 80L69 90H30ZM50 21L56 40L79 43L61 54L66 74L50 61L34 74L39 54L21 43L44 40Z" fill="#ffa300" stroke="#081322" stroke-width="3" paint-order="stroke" />
+  <path d="M50 38L56 47L50 56L44 47Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+</svg>
