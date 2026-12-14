@@ -13,6 +13,10 @@
  *   - playtest-5f2bdc7-2026-12-10: a Settings export from playtest 3
  *     (saveVersion 3): the 2026 cutdown, whose ledger names two retirees the
  *     next rollover prunes (m3).
+ *   - playtest-5f2bdc7-2026-12-10-2028: the same playtest's 2028 cutdown
+ *     (saveVersion 3, tight cap). One camp week of waiver claims used to
+ *     stash cuts on a CPU practice squad past 100 men, so MIN wore duplicate
+ *     numbers no repair could undo.
  *
  * For each save, through the app's own code (`loadGame` / `saveGame` /
  * `importSave` over an in-memory IndexedDB):
@@ -96,12 +100,13 @@ function* readArchive(file: string, manifest: ManifestEntry[]): Generator<Fixtur
   assert.equal(i, manifest.length, `${file}: archive is missing saves the manifest lists`);
 }
 
-/** Quick tier (npm test, fast gate): one save per source, each a different phase. */
+/** Quick tier (npm test, fast gate): one save per source, each a different phase, plus the 2028 jersey regression. */
 const QUICK_SET = new Set([
   "696dea1/s1-tag", "de0e1bb/s1-regular-wk9", "09866cd/s1-cutdown", "6c6b18a/s1-playoffs",
   "79bf5ec/s2-preseason", "saveVersion-2/s1-preseason",
   "playtest-09866cd/save-s2-fired-forced-move-playtest-cleveland-2027",
   "playtest-5f2bdc7/save-2026-cutdown-ps-stash",
+  "playtest-5f2bdc7/save-2028-cutdown-tight-cap",
 ]);
 
 // ---------------------------------------------------------------------------

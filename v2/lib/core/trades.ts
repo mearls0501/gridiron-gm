@@ -12,6 +12,7 @@ import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./
 import { askingPrice } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
 import { playerById, rosterMoved, teamPool } from "./rosterIndex";
+import { assignJerseyOnJoin } from "./jersey";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
 import { contractApy, stampApy } from "./contractApy";
@@ -487,6 +488,7 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
   p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
   p.teamId = toTeamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
 }
 
 /** Re-point every unexercised slot at its current owner after a mid-draft swap. */

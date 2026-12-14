@@ -165,6 +165,10 @@ export const WHATS_NEW: BetaItem[] = [
     title: "Contracts, practice squad and draft day",
     detail: "A contract's yearly average stays what it was signed for, so its last year no longer reads as a raise. Practice-squad players earn a practice-squad salary, retirements and void years leave smaller dead-money hits, free agents who sit out a whole season usually retire, and computer clubs draft quarterbacks closer to their consensus rank.",
   },
+  {
+    title: "Small fixes",
+    detail: "Two players on one club no longer wear the same jersey number after a training-camp week; a club with every number in use lets a waived player go to free agency instead of keeping him on its practice squad.",
+  },
 ];
 
 export interface KnownIssue {

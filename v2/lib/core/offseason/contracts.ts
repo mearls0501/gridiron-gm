@@ -21,6 +21,7 @@ import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
 import { rosterMoved } from "../rosterIndex";
+import { assignJerseyOnJoin } from "../jersey";
 
 /** Next-season committed + add must stay at or under this share of the cap. */
 const COMMITTED_HEADROOM = 0.90;
@@ -891,6 +892,7 @@ export function signPlayer(
 
   p.teamId = teamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
   p.contract = contract;
   clearRosterSlot(p);
   state.log.push({
@@ -1418,6 +1420,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
 
     p.teamId = teamId;
     rosterMoved(state);
+    assignJerseyOnJoin(state, p);
     p.contract = probe;
     kept.push(p);
     // Kept as the starter: the paid one he replaces is released, not paid too.
@@ -1804,6 +1807,7 @@ function signAtMarket(state: GameState, teamId: number, p: Player, rng: Rng): bo
   if (ceiling !== null && signingHit(state, contract) > ceiling) return false;
   p.teamId = teamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
   p.contract = contract;
   clearRosterSlot(p);
   return true;
@@ -2151,6 +2155,7 @@ function signMinimum(state: GameState, teamId: number, p: Player, rng: Rng): num
   if (hit > signingRoom(state, teamId)) return 0;
   p.teamId = teamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
   p.contract = contract;
   clearRosterSlot(p);
   state.log.push({
@@ -2432,6 +2437,7 @@ export function spendToFloor(state: GameState, teamId: number, rng: Rng): void {
     const yrs = suggestedYears(best);
     best.teamId = teamId;
     rosterMoved(state);
+    assignJerseyOnJoin(state, best);
     best.contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
     state.log.push({
       season: state.season, week: state.week, kind: "transaction",
@@ -2591,6 +2597,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
     const yrs = suggestedYears(best);
     best.teamId = teamId;
     rosterMoved(state);
+    assignJerseyOnJoin(state, best);
     best.contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
     swaps++;
   }

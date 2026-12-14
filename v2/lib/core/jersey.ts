@@ -1,4 +1,5 @@
 import { Rng } from "./rng";
+import { teamPool } from "./rosterIndex";
 import { GameState, HofEntry, Player, Position, Team } from "./types";
 
 /**
@@ -110,8 +111,32 @@ function retiredSet(team: Team): Set<number> {
   return out;
 }
 
+/** Every number a club can wear: 0 through 99. */
+export const JERSEY_NUMBERS = 100;
+
 /**
- * Assign a unique, position-legal number on this club.
+ * Whether this club has a number left to hand a man who joins it: 0–99, less
+ * its retired numbers, less one for every player it carries (active, practice
+ * squad and injured reserve all keep a number). A club with none cannot add a
+ * body without two men sharing a number, so a move that would add one does
+ * not happen (playtest 3: a CPU club stashing camp cuts on its practice
+ * squad while at the 90-man camp ceiling carried 104 men). No draw.
+ */
+export function hasFreeJersey(state: GameState, teamId: number, joining?: Player): boolean {
+  const team = state.teams[teamId];
+  if (!team) return false;
+  let carried = 0;
+  for (const q of teamPool(state, teamId)) {
+    if (q.teamId === teamId && q !== joining) carried++;
+  }
+  return carried + retiredSet(team).size < JERSEY_NUMBERS;
+}
+
+/**
+ * Assign a unique, position-legal number on this club. Every roster move
+ * that puts a man on a club calls this (signing, claim, stash, trade, camp
+ * fill, draft), so no club ever holds two men with one number between the
+ * store's repair passes.
  * Keeps the existing number when it is still legal and free.
  */
 export function assignJerseyOnJoin(state: GameState, p: Player): void {
@@ -124,7 +149,7 @@ export function assignJerseyOnJoin(state: GameState, p: Player): void {
   const team = state.teams[p.teamId];
   if (!team) return;
   const blocked = retiredSet(team);
-  for (const q of state.players) {
+  for (const q of teamPool(state, p.teamId)) {
     if (q.id === p.id || q.teamId !== p.teamId) continue;
     if (typeof q.number === "number") blocked.add(q.number);
   }
