@@ -441,7 +441,7 @@ export function previewUserBid(state: GameState, p: Player, years: number, apy: 
 }
 
 /** Cap hit of a bid. Seed is constant because `makeContract` does not consume RNG. */
-function bidCapHit(state: GameState, bid: FaBid): number {
+export function bidCapHit(state: GameState, bid: FaBid): number {
   return capHit(makeContract(
     new Rng(1), bid.apy, bid.years, state.season,
     defaultGuaranteedYears(bid.apy, bid.years)

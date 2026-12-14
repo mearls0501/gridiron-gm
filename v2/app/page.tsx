@@ -1,5 +1,6 @@
 "use client";
 
+import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useGame } from "@/lib/store/game";
@@ -221,6 +222,8 @@ export default function Hub() {
           </div>
         </div>
       )}
+
+      {isOffseason && !simming && <OffseasonPlan state={state} />}
 
       {/* ---- Weekly desk ---- */}
       <div className="club-desk">
@@ -529,8 +532,9 @@ export default function Hub() {
         return (
           <div id="resign" className="scroll-mt-4 min-w-0">
           <Card
+            id="re-sign"
             title={<Term k="reSign">Re-sign</Term>}
-            subtitle="Every expiring player. Offer or Meet asking before Continue, or he walks."
+            subtitle="Offer locks in the club price. Meet asking gives you a clean exit after year one. Unsigned players walk when you continue."
           >
             {rows.length === 0 ? (
               <p className="text-sm text-[var(--color-muted)]">

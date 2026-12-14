@@ -1,5 +1,6 @@
 "use client";
 
+import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -175,6 +176,7 @@ export function PhaseAction({ state }: { state: GameState }) {
       )}
       {confirming ? (
         <>
+          <OffseasonPlan state={state} compact />
           {rookieNote && (
             <span
               className={`text-xs max-w-[260px] ${rookieNote.over ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}`}

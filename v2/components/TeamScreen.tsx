@@ -4,8 +4,10 @@ import type { Team, Player } from "@/lib/core/types";
 import { MatchHelmet, PlayerPortrait, stadium } from "./ClubArt";
 import { TeamMark } from "./ui";
 
-export function TeamScreen({ team, title, eyebrow, player, details, links, children }: {
+export function TeamScreen({ team, title, eyebrow, player, details, links, children, opponent, compact }: {
   team?: Team | null;
+  opponent?: Team;
+  compact?: boolean;
   title: ReactNode;
   eyebrow?: ReactNode;
   player?: Player;
@@ -19,9 +21,11 @@ export function TeamScreen({ team, title, eyebrow, player, details, links, child
     "--venue": team ? stadium(team) : "none",
   } as CSSProperties;
   return (
-    <div className="team-screen space-y-4" style={theme}>
+    <div className={compact ? "team-screen compact-room space-y-4" : "team-screen space-y-4"} style={theme}>
       <header className={player ? "team-banner player-banner" : "team-banner"}>
-        {team && <div className="team-shell" aria-hidden><MatchHelmet club={team} /></div>}
+        {team && <div className={opponent ? "team-shell opponents" : "team-shell"} aria-hidden>
+          <MatchHelmet club={team} />{opponent && <MatchHelmet club={opponent} left />}
+        </div>}
         {player && (
           <div className="profile-photo">
             {player.retired && team ? <TeamMark team={team} size={94} /> : <PlayerPortrait player={player} size={144} />}

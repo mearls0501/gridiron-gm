@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
@@ -244,8 +246,12 @@ export default function FrontOfficePage() {
   const worstFits = fitRows.slice(-5).reverse();
 
   return (
-    <div className="space-y-4">
-      <h1 className="sr-only">Front Office</h1>
+    <TeamScreen team={state.teams[state.userTeamId]} title="Front Office"
+      links={<>
+        <DeskLink href="/staff">Staff</DeskLink>
+        <DeskLink href="/draft">Draft</DeskLink>
+      </>}>
+
       <Card
         title={<Term k="staffBudget">Staff Budget</Term>}
         subtitle={`${STAFF_POINTS} points a season. Every club gets the same hundred — what separates you from them is where they go.`}
@@ -448,6 +454,6 @@ export default function FrontOfficePage() {
           </div>
         )}
       </Card>
-    </div>
+    </TeamScreen>
   );
 }

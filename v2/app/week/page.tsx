@@ -1,5 +1,8 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
+import { GameRead, OpponentForm } from "@/components/GameRead";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -52,10 +55,15 @@ export default function WeekPage() {
   const postseasonMode = postseasonCardMode(state.phase);
 
   return (
-    <div className="space-y-4 max-w-5xl">
+    <TeamScreen team={state.teams[state.userTeamId]} title="This Week" opponent={b.opponent ? state.teams[b.opponent.teamId] : undefined}
+      links={<>
+        <DeskLink href="/play">Play</DeskLink>
+        <DeskLink href="/depth-chart">Depth Chart</DeskLink>
+        <DeskLink href="/schedule">Schedule</DeskLink>
+      </>}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold">This Week</h1>
+
           <p className="text-xs text-[var(--color-muted)]">
             {phaseHeading(state.season, state.phase)}
             {state.phase === "regular" && ` · Week ${state.week}`}
@@ -97,6 +105,10 @@ export default function WeekPage() {
             </Link>
           }
         >
+          {(() => {
+            const g = state.games.find(g => g.id === b.yourGame?.gameId);
+            return g?.boxScore && <GameRead box={g.boxScore} home={state.teams[g.homeId]} away={state.teams[g.awayId]} focus={state.userTeamId} />;
+          })()}
           {b.yourGame.turningPoint && (
             <p className="text-sm mb-3">{b.yourGame.turningPoint}</p>
           )}
@@ -164,6 +176,7 @@ export default function WeekPage() {
           </p>
         </Card>
       )}
+      {preparingGame && b.opponent && <OpponentForm state={state} id={b.opponent.teamId} />}
       {b.opponent && !b.onBye && (
         <Card
           title={`Next Up: ${b.opponent.name}`}
@@ -212,6 +225,7 @@ export default function WeekPage() {
           const agg = sheet.aggression;
           return (
             <Card
+              id="call-sheet"
               title="This Week's Call Sheet"
               subtitle="Honored by Play Week and Auto. CPU games stay auto. Bulk-sim does not wait for snap clicks."
             >
@@ -425,6 +439,6 @@ export default function WeekPage() {
           </div>
         </Card>
       )}
-    </div>
+    </TeamScreen>
   );
 }

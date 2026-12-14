@@ -12,14 +12,17 @@ import {
   type ContractProposalKind,
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
+import { extensionStructure, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
+import { deadMoney } from "@/lib/core/select";
+import { formatMoney } from "@/lib/view/format";
 import { ContractFinancials } from "./ContractFinancials";
 import { ReviewIdentity } from "./ReviewIdentity";
 import { TagReview } from "./TagReview";
 import { Button } from "./ui";
 
 const EXPLAIN: Record<ContractProposalKind, string> = {
-  offer: "Sends the club's number. The new deal replaces the current one as soon as you confirm.",
-  "meet-asking": "Pays at least the club offer for the same term. The player will also accept the club offer if it fits under the cap.",
+  offer: "Club price with escalating salaries. Unpaid guarantees and remaining bonus charges follow you if you release him.",
+  "meet-asking": "Flat salary at his asking price. Only the first year is guaranteed. No signing bonus, so you can release him after year one without dead money unless you restructure.",
   restructure: "Turns this year's base salary into signing bonus. Room now comes from charges moved into later years.",
   void: "Adds accounting-only years so the leftover bonus spreads further. No extra playing seasons; the remainder lands as dead cap when the real term ends.",
   tag: "Uses this year's one exclusive franchise tag. He will play next season on a 1-year tender instead of entering free agency.",
@@ -96,6 +99,27 @@ export function ContractProposalButton({
               </>
             )}
           </p>
+          {subject && (kind === "offer" || kind === "meet-asking") && (() => {
+            const { years, apy } = officeExtensionTerms(state, state.userTeamId, subject);
+            const ask = Math.max(apy, extensionAskingApy(state, state.userTeamId, subject));
+            return (
+              <div className="deal-choice">
+                {[false, true].map((flat) => {
+                  const price = flat ? ask : apy;
+                  const c = extensionStructure(state, years, price, flat);
+                  const exit = deadMoney({ ...c, yearsRemaining: years - 1, baseSalary: c.baseSalary.slice(1),
+                    guaranteedYears: Math.max(0, c.guaranteedYears - 1) });
+                  const chosen = flat === (kind === "meet-asking");
+                  return <div key={String(flat)} data-selected={chosen}>
+                    <b>{flat ? "Meet asking" : "Club offer"}{chosen ? " ✓" : ""}</b>
+                    <strong>{formatMoney(price)} / yr</strong>
+                    <span>{years} years · {formatMoney(price * years)} total</span>
+                    <span>Cut after year 1 · {formatMoney(exit)} dead</span>
+                  </div>;
+                })}
+              </div>
+            );
+          })()}
           {proposal.plan.ok ? (
             <>
               <p className="text-sm">{pendingMessage(proposal.plan.message)}.</p>

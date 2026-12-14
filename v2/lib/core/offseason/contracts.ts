@@ -1081,8 +1081,19 @@ export function extensionAskingApy(state: GameState, teamId: number, p: Player):
   return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM), Math.round(ceiling)));
 }
 
+/** Flat pay trades the club discount for an exit after the first season. */
+export function extensionStructure(state: GameState, years: number, apy: number, flexible: boolean): Contract {
+  const deal = makeContract(contractOfficeChildRng(state), apy, years, state.season, defaultGuaranteedYears(apy, years));
+  if (flexible) {
+    deal.signingBonus = 0;
+    deal.baseSalary = Array(years).fill(apy);
+    deal.guaranteedYears = 1;
+  }
+  return deal;
+}
+
 export function applyOfficeExtension(
-  state: GameState, teamId: number, playerId: number, offeredApy?: number
+  state: GameState, teamId: number, playerId: number, offeredApy?: number, flexible = false
 ): SignResult {
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
@@ -1095,6 +1106,9 @@ export function applyOfficeExtension(
   const currentHit = capHit(p.contract);
   const { years: yrs, apy: clubOffer } = officeExtensionTerms(state, teamId, p);
   const apy = offeredApy ?? clubOffer;
+  if (flexible && apy < extensionAskingApy(state, teamId, p)) {
+    return { ok: false, reason: "A flat deal requires the player's asking price." };
+  }
   // The club number is market. Meet asking pays the premium on top.
   // Refusing every market offer made the Offer button a dead click.
   if (apy < clubOffer) {
@@ -1110,9 +1124,7 @@ export function applyOfficeExtension(
   // its rate and the new deal pays the weeks left.
   const tagWindow = state.phase === "offseason-tag";
   const paidOld = tagWindow ? 0 : departingPaidOut(state, p.contract);
-  const contract = startContractNow(state, makeContract(
-    contractOfficeChildRng(state), apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)
-  ));
+  const contract = startContractNow(state, extensionStructure(state, yrs, apy, flexible));
   if (tagWindow) contract.startsNextLeagueYear = true;
   const hit = tagWindow ? annualCapHit(contract) : capHit(contract);
   const available = tagWindow
@@ -1151,7 +1163,7 @@ export function submitOfficeOffer(
   const terms = officeExtensionTerms(state, teamId, p);
   const ask = extensionAskingApy(state, teamId, p);
   const apy = meetAsk ? Math.max(ask, terms.apy) : terms.apy;
-  const r = applyOfficeExtension(state, teamId, p.id, apy);
+  const r = applyOfficeExtension(state, teamId, p.id, apy, meetAsk);
   if (!r.ok) return { ok: false, message: r.reason ?? "That extension was turned down." };
   return {
     ok: true,

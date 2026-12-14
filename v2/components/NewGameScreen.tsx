@@ -1,5 +1,7 @@
 "use client";
 
+import { newGame } from "@/lib/core/newGame";
+import { ClubPreview } from "./ClubPreview";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -30,6 +32,21 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
     ? Math.min(Number(seedText.trim()), 2147483646)
     : undefined;
   const seedInvalid = seedText.trim().length > 0 && parsedSeed === undefined;
+
+  // Keep the randomly generated league fixed while browsing teams. Nothing
+  // reaches IndexedDB until Start Franchise uses this same league seed.
+  const [preview, setPreview] = useState<ReturnType<typeof newGame> | null>(null);
+  const randomSeed = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (seedInvalid) return;
+    const timer = window.setTimeout(() => {
+      const league = newGame({ seed: parsedSeed ?? randomSeed.current, userTeamId: teamId });
+      if (parsedSeed === undefined) randomSeed.current = league.seed;
+      setPreview(league);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [parsedSeed, seedInvalid, teamId]);
+  const ready = !seedInvalid && preview && preview.seed === (parsedSeed ?? randomSeed.current) && preview.userTeamId === teamId;
 
   // Summary rows only (see `listSaves`): the picker never decodes a save.
   useEffect(() => {
@@ -103,10 +120,10 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           actions={
             <Button
               variant="primary"
-              disabled={busy || seedInvalid}
+              disabled={busy || !ready}
               onClick={() =>
                 void startNew({
-                  userTeamId: teamId, name, seed: parsedSeed,
+                  userTeamId: teamId, name, seed: preview?.seed,
                   settings: { firingEnabled: firing },
                 }).then(onDone)
               }
@@ -115,6 +132,8 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             </Button>
           }
         >
+          {ready && preview ? <ClubPreview league={preview} id={teamId} /> :
+            <div className="club-preview">{seedInvalid ? "Check the league seed below." : "Evaluating the roster…"}</div>}
           <label className="block mb-4">
             <span className="text-xs text-[var(--color-muted)]">Franchise name</span>
             <input

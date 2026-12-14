@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
 import { GameState, LogEntry } from "@/lib/core/types";
@@ -55,9 +57,14 @@ export default function LeaguePage() {
   const history = [...state.history].sort((a, b) => b.season - a.season);
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={state.teams[state.userTeamId]} title="League"
+      links={<>
+        <DeskLink href="/standings">Standings</DeskLink>
+        <DeskLink href="/history">History</DeskLink>
+        <DeskLink href="/stats">Stats</DeskLink>
+      </>}>
       <div>
-        <h1 className="text-lg font-semibold">League</h1>
+
         <p className="text-xs text-[var(--color-muted)] mt-0.5">
           {leagueYear(state)} · 32 teams · {state.players.filter((p) => !p.retired && !p.prospect).length} players
         </p>
@@ -228,6 +235,6 @@ export default function LeaguePage() {
           )}
         </Card>
       </div>
-    </div>
+    </TeamScreen>
   );
 }

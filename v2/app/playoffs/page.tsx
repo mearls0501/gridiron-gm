@@ -1,5 +1,7 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
 import Link from "next/link";
 import { useGame } from "@/lib/store/game";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
@@ -45,9 +47,13 @@ export default function PlayoffsPage() {
 
   if (!ps) {
     return (
-      <div className="space-y-4">
+      <TeamScreen team={state.teams[state.userTeamId]} title="Playoffs"
+        links={<>
+          <DeskLink href="/standings">Standings</DeskLink>
+          <DeskLink href="/schedule">Schedule</DeskLink>
+        </>}>
         <div>
-          <h1 className="text-lg font-semibold">Playoffs</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">{state.season} postseason</p>
         </div>
         <Card>
@@ -56,7 +62,7 @@ export default function PlayoffsPage() {
             hint="Seeding is locked in the moment the regular season ends. Play out the remaining weeks and the fourteen qualifiers will appear here."
           />
         </Card>
-      </div>
+      </TeamScreen>
     );
   }
 
@@ -194,10 +200,14 @@ export default function PlayoffsPage() {
   const userInBracket = seedByTeam.has(userTeamId);
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={state.teams[state.userTeamId]} title="Playoffs"
+      links={<>
+        <DeskLink href="/standings">Standings</DeskLink>
+        <DeskLink href="/schedule">Schedule</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Playoffs</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {state.season} postseason ·{" "}
             {ps.complete ? "Complete" : `${roundLabel(ps.round)} up next`}
@@ -293,6 +303,6 @@ export default function PlayoffsPage() {
           </Card>
         ))}
       </div>
-    </div>
+    </TeamScreen>
   );
 }

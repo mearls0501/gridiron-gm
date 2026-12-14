@@ -1,5 +1,8 @@
 "use client";
 
+import { TeamScreen } from "@/components/TeamScreen";
+import DeskLink from "next/link";
+import { GameRead } from "@/components/GameRead";
 import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -554,10 +557,14 @@ export default function GamePage() {
   }
 
   return (
-    <div className="space-y-4">
+    <TeamScreen team={away} title="Box Score" opponent={home} compact
+      links={<>
+        <DeskLink href="/week">Week</DeskLink>
+        <DeskLink href="/stats">Stats</DeskLink>
+      </>}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Box Score</h1>
+
           <p className="text-xs text-[var(--color-muted)] mt-0.5 tnum">
             {game.season} ·{" "}
             {game.playoffRound ? roundLabel(game.playoffRound) : `Week ${game.week}`} · Final
@@ -595,6 +602,7 @@ export default function GamePage() {
       />
 
       {shown === "summary" && (<>
+      <GameRead box={box} home={home} away={away} focus={userTeamId} />
       <Card title="Linescore" padded={false}>
         <Table head={[L("Team"), ...periodLabels, "T"]}>
           {[
@@ -883,6 +891,6 @@ export default function GamePage() {
         <ReturnsBoard />
       </div>
       )}
-    </div>
+    </TeamScreen>
   );
 }

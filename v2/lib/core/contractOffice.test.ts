@@ -61,6 +61,14 @@ function ok(label: string) { console.log("ok   ", label); }
   assert.equal(low.ok, false, "under the club number still refuses");
   assert.match(low.reason ?? "", /turned down/i);
   assert.equal(p.contract!.yearsRemaining, beforeYears, "a refused offer does not re-sign");
+  const flexible = structuredClone(st);
+  const signed = applyOfficeExtension(flexible, st.userTeamId, p.id, ask, true);
+  assert.ok(signed.ok, signed.reason ?? "flat extension");
+  const flat = flexible.players.find((x) => x.id === p.id)!.contract!;
+  assert.equal(flat.signingBonus, 0);
+  assert.equal(flat.guaranteedYears, 1);
+  assert.deepEqual(flat.baseSalary, Array(terms.years).fill(ask));
+  assert.equal(flexible.rngState, beforeRng);
   const clubOffer = applyOfficeExtension(st, st.userTeamId, p.id, terms.apy);
   assert.equal(clubOffer.ok, true, clubOffer.reason ?? "club market offer");
   assert.ok(p.contract);
