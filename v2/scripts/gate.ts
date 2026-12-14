@@ -62,6 +62,12 @@ interface Step {
   ownsPanel?: boolean;
   /** Additional baseline metrics required even when their original harness is absent. */
   requiredMetrics?: readonly string[];
+  /**
+   * A multi-seed tier runs this step on at least this many seeds (1..N),
+   * for a row whose per-seed noise is wider than its band allows on the
+   * tier's own panel. `--seeds 1` stays one seed.
+   */
+  panel?: number;
 }
 
 const FAST: Step[] = [
@@ -152,6 +158,7 @@ const FAST: Step[] = [
   { name: "retirementdead", cmd: "npx", args: ["tsx", "lib/core/retirementDead.test.ts"], exitGates: true },
   { name: "contractapy", cmd: "npx", args: ["tsx", "lib/core/contractApy.test.ts"], exitGates: true },
   { name: "qbplan", cmd: "npx", args: ["tsx", "lib/core/qbPlan.test.ts"], exitGates: true },
+  { name: "freeagentpool", cmd: "npx", args: ["tsx", "lib/core/freeAgentPool.test.ts"], exitGates: true },
   { name: "top51", cmd: "npx", args: ["tsx", "lib/core/top51.test.ts"], exitGates: true },
   { name: "contractceiling", cmd: "npx", args: ["tsx", "lib/core/contractCeiling.test.ts"], exitGates: true },
   { name: "draftrules", cmd: "npx", args: ["tsx", "lib/core/draftRules.test.ts"], exitGates: true },
@@ -185,7 +192,10 @@ const FAST: Step[] = [
   { name: "verify",      cmd: "npx", args: ["tsx", "scripts/verify.ts", "3"],      exitGates: true },
   { name: "sweep",       cmd: "npx", args: ["tsx", "scripts/sweep.ts", "5", "2"],  exitGates: true },
   { name: "calibrate",   cmd: "npx", args: ["tsx", "scripts/calibrate.ts", "300"], exitGates: false },
-  { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts"],        exitGates: false },
+  // `--lead-tackles-panel 4` (playtest 3 round 3, Matt approved): only the
+  // `statcheck.leadTackles` row reads four regular seasons in this tier; one
+  // season's leader has a standard deviation near 8 against a 92–128 band.
+  { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts", "--lead-tackles-panel", "4"], exitGates: false },
   { name: "rbpanel", cmd: "npx", args: ["tsx", "scripts/rbPanel.ts"], exitGates: true, ownsPanel: true },
   { name: "wrpanel", cmd: "npx", args: ["tsx", "scripts/wrPanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["statcheck.wr10RecYds"] },
   { name: "byepanel", cmd: "npx", args: ["tsx", "scripts/byePanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["conditions.byeWinPct"] },
@@ -284,6 +294,7 @@ const FULL: Step[] = [
   { name: "retirementdead", cmd: "npx", args: ["tsx", "lib/core/retirementDead.test.ts"], exitGates: true },
   { name: "contractapy", cmd: "npx", args: ["tsx", "lib/core/contractApy.test.ts"], exitGates: true },
   { name: "qbplan", cmd: "npx", args: ["tsx", "lib/core/qbPlan.test.ts"], exitGates: true },
+  { name: "freeagentpool", cmd: "npx", args: ["tsx", "lib/core/freeAgentPool.test.ts"], exitGates: true },
   { name: "top51", cmd: "npx", args: ["tsx", "lib/core/top51.test.ts"], exitGates: true },
   { name: "contractceiling", cmd: "npx", args: ["tsx", "lib/core/contractCeiling.test.ts"], exitGates: true },
   { name: "draftrules", cmd: "npx", args: ["tsx", "lib/core/draftRules.test.ts"], exitGates: true },
@@ -337,10 +348,23 @@ const FULL: Step[] = [
   // burn-in (a new league is generated rather than drafted, so its filler
   // absorbs all the early churn) and cannot judge anyone inside his first four
   // years, so a shorter run measures almost nobody.
-  { name: "careers",     cmd: "npx", args: ["tsx", "scripts/careers.ts", "24"],    exitGates: false },
+  //
+  // `--path2-horizon 40`: every careers table is still read at 24 seasons;
+  // the league then plays to 40 and only the pooled path-2 burn-in row
+  // (`careers.path2BurnIn*`) is read there. At 24 seasons five seeds pooled
+  // about 110 QBs, a standard error near 4 points, and main's fixed panel
+  // read 26.61 against a 26.7 ceiling while the 30-seed rate was 22.1%
+  // (playtest 3 gate follow-up, Matt approved). Forty seasons pool about
+  // 2.7x the QBs for about 1.7x the careers step.
+  { name: "careers",     cmd: "npx", args: ["tsx", "scripts/careers.ts", "24", "12345", "--path2-horizon", "40"], exitGates: false },
   // Cheap next to `careers` — it plays two short leagues rather than one long
   // one — and it guards the one invariant the whole staff design rests on.
-  { name: "staff",       cmd: "npx", args: ["tsx", "scripts/staffcheck.ts", "8"],  exitGates: true },
+  // panel 15 (playtest 3 round 2, Matt approved): `staff.leagueOvrDelta`
+  // reads about 0.4 per seed (main e45ee0e, seeds 1–15: 0.29–1.37), so the
+  // five-seed mean has a standard error near 0.18 against a 1.2 cap and main
+  // itself was one draw from red. Fifteen seeds cut that to about 0.10. Every
+  // staff row reads the same 15 seeds. Cost: about 70 s a seed, +12 minutes.
+  { name: "staff",       cmd: "npx", args: ["tsx", "scripts/staffcheck.ts", "8"],  exitGates: true, panel: 15 },
   { name: "scout",       cmd: "npx", args: ["tsx", "scripts/scoutcheck.ts"],       exitGates: true },
 ];
 
@@ -450,7 +474,10 @@ const POOLED: readonly { rate: string; num: string; den: string }[] = [
 function run(step: Step): Promise<Result> {
   return new Promise(async (resolve) => {
     const started = Date.now();
-    const panel = step.ownsPanel ? [0] : seeds.length ? seeds : [0];
+    const wide = step.panel && seeds.length > 1 && step.panel > seeds.length
+      ? Array.from({ length: step.panel }, (_, i) => 1 + i)
+      : null;
+    const panel = step.ownsPanel ? [0] : wide ?? (seeds.length ? seeds : [0]);
     const runs: Record<string, number>[] = [];
     let worstCode = 0;
     let tail = "";

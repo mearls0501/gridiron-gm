@@ -60,6 +60,7 @@ for (const newlySigned of [false, true]) {
   incumbent.ovr = 75; player.ovr = 80; player.yearsPro = 2;
   // Paid adequately: any filing in this case would be a false role complaint.
   player.contract!.baseSalary = player.contract!.baseSalary.map(() => 100_000_000);
+  player.contract!.apy = 100_000_000; // pay is read from the signing APY (playtest 3, m8)
   player.injuryWeeks = 0; delete player.status;
   const wrongPosition = st.players.find(p => p.teamId === 4 && p.pos === "QB")!;
   const retired = st.players.find(p => p.teamId === 5 && p.pos === "OG" && p.id !== departed.id)!;

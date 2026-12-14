@@ -14,7 +14,7 @@ import { draftOrder } from "./season/standings";
 import { playerById, rosterMoved, teamPool } from "./rosterIndex";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
-import { contractApy } from "./contractApy";
+import { contractApy, stampApy } from "./contractApy";
 
 /**
  * Trades.
@@ -484,7 +484,7 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
 
   // The receiving club inherits base salary and whatever of it is guaranteed
   // (docs/nfl-reference.md, "Trade cap accounting"); the bonus stays behind.
-  p.contract = { ...p.contract, signingBonus: 0, bonusProrationYears: 0 };
+  p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
   p.teamId = toTeamId;
   rosterMoved(state);
 }

@@ -82,6 +82,11 @@ assert.equal(QB_DEMAND_TARGET, 12);
   const per = (n: number) => n / SEEDS;
   // Measured on these seeds: 0.25 / 0.19 / 1.94 (blind 0.81 / 0.81 / 4.44).
   // Over 82 seeds: 0.50 / 0.27 / 2.21 (blind 0.84 / 0.66 / 5.15).
+  // Playtest 3 (m6): the CPU board and this board now share the succession
+  // read and the board credits QB growth, so QBs go earlier and a non-QB in
+  // the top 5 is passed over a little more: 0.50 / 0.19 / 2.38 on these seeds
+  // (blind 0.81 / 0.56 / 4.44). Across 12 seeds × 12 seasons see
+  // nfl-reference §2.6b.
   assert.ok(per(now.sliders) <= 0.5, `sliders per draft ${per(now.sliders)}`);
   assert.ok(per(now.qbSliders) <= 0.35, `QB sliders per draft ${per(now.qbSliders)}`);
   assert.ok(per(now.qb32) >= 1.25 && per(now.qb32) <= 3, `QBs in consensus top 32 ${per(now.qb32)}`);

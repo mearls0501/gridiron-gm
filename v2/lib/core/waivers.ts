@@ -1,7 +1,7 @@
 import { watchUserClub } from "./ledger";
 import { GameState, Player, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
 import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
-import { placeOnPs, clearRosterSlot } from "./rosterStatus";
+import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "./rosterStatus";
 import { compareTeamsCore, leagueStandings } from "./season/standings";
 import { evaluate, teamOutlook, TeamOutlook } from "./frontOffice";
 import { POSITION_VALUE } from "./ratings";
@@ -280,19 +280,30 @@ export function waiveToPracticeSquad(state: GameState, playerId: number): Return
 
 function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: WaiverClaim): void {
   const originalTeamId = entry.originalTeamId;
-  const hit = capHit(p.contract);
   const bag = idx.bags[originalTeamId];
   const space = spaceOf(state, bag, originalTeamId);
+  // A stash is a new practice-squad contract (playtest 3). His old deal is
+  // released either way, so the guarantee left on it lands on this club
+  // whether he is stashed or walks; the squad deal has to fit on top.
+  const owed = entry.bookedAtCut ? deadMoney(p.contract) : 0;
+  const psHit = capHit(practiceSquadContract(state, p));
   if (
     stashesOwnCut(state, entry) &&
+    practiceSquadEligible(state, p, originalTeamId) &&
     psN(bag) < PRACTICE_SQUAD_LIMIT &&
-    space >= hit
+    space - owed >= psHit
   ) {
     p.teamId = originalTeamId;
     rosterMoved(state);
     clearRosterSlot(p);
     const parked = placeOnPs(state, p.id);
     if (parked.ok) {
+      // The bonus was booked at the cut; an entry from before that rule
+      // clears with no charge, once (as below).
+      if (!entry.bookedAtCut && p.contract) {
+        p.contract = { ...p.contract, guaranteedYears: 0, signingBonus: 0, bonusProrationYears: 0 };
+      }
+      signPracticeSquadContract(state, p, originalTeamId, false);
       insertMember(idx, originalTeamId, p);
       return;
     }

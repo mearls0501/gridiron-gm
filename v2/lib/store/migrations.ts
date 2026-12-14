@@ -15,6 +15,7 @@
  *   3  original team names and league terms. Migration 2→3 below.
  *   4  ledger rows may carry `gone` (names of pruned players). Migration
  *      3→4 below.
+ *   5  every contract carries its signing APY. Migration 4→5 below.
  *
  * Rules for a new migration:
  *   - Bump `SAVE_VERSION` and append one entry to `SAVE_MIGRATIONS`.
@@ -34,11 +35,13 @@
  */
 
 import { RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
+import { estimateSigningApy } from "../core/contractApy";
+import type { Contract } from "../core/types";
 
 /** Encoded save document. Structurally a `GameState` with sparse stat rows. */
 export type RawSave = Record<string, unknown>;
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 /** Version assumed for a document without `saveVersion`. */
 export const UNVERSIONED_SAVE = 1;
 export const SAVE_VERSION_KEY = "saveVersion";
@@ -176,6 +179,29 @@ function migrateV3toV4(raw: RawSave): void {
   }
 }
 
+/**
+ * 4 → 5: `Contract.apy`, the average per year as signed (playtest 3, m8).
+ * APY used to be read as the value left over the real years left, which
+ * charged a void-year remainder to the final real season and made a 22%
+ * deal read 28%. A deal without the field gets `estimateSigningApy`: the
+ * value left with any void-year remainder spread over the whole real term.
+ * On a deal with no void years that is the number older builds showed.
+ * A finite `apy` already present is kept (idempotent); a non-finite one is
+ * replaced. No RNG, no sim.
+ */
+function migrateV4toV5(raw: RawSave): void {
+  if (!Array.isArray(raw.players)) return;
+  for (const p of raw.players) {
+    if (!isObject(p) || !isObject(p.contract)) continue;
+    const c = p.contract;
+    if (typeof c.apy === "number" && Number.isFinite(c.apy)) continue;
+    delete c.apy;
+    if (!Array.isArray(c.baseSalary) || typeof c.yearsRemaining !== "number") continue;
+    const apy = estimateSigningApy(c as unknown as Contract);
+    if (Number.isFinite(apy)) c.apy = apy;
+  }
+}
+
 export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
   {
     to: 2,
@@ -191,6 +217,11 @@ export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
     to: 4,
     summary: "decision-ledger rows may carry the names of pruned players (gone)",
     run: migrateV3toV4,
+  },
+  {
+    to: 5,
+    summary: "signing APY on every contract",
+    run: migrateV4toV5,
   },
 ];
 

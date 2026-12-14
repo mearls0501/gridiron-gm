@@ -31,7 +31,7 @@ import {
 } from "@/lib/core/types";
 import { isActiveRoster } from "@/lib/core/select";
 import {
-  activateFromIr, canDesignateIr, irActivationBlock, canElevateFromPs, canPlaceOnPs,
+  activateFromIr, canDesignateIr, irActivationBlock, canElevateFromPs, canPlaceOnPs, practiceSquadEligible,
   designateIr, elevateFromPs,
 } from "@/lib/core/rosterStatus";
 import { rosterCapView } from "@/lib/view/rosterCap";
@@ -382,8 +382,10 @@ export default function RosterPage() {
           <p className="text-sm text-[var(--color-muted)]">
             Training camp may hold up to {clip.cap}. Release or Place on PS below — both
             go to waivers first. If nobody claims him, Place on PS keeps him on your
-            16-man practice squad (his contract stays on your cap); a released player
-            becomes a free agent. Start the Season still locks the active 53.
+            16-man practice squad on a practice-squad deal ($225K a season; any guarantee
+            left on his old contract is dead money). Place on PS is offered for players
+            with 2 or fewer accrued seasons, plus up to 6 veterans ($302K). A released player becomes
+            a free agent. Start the Season still locks the active 53.
             Hub Auto-fix is not required.
           </p>
         </Card>
@@ -558,7 +560,7 @@ export default function RosterPage() {
                             Designate IR
                           </Button>
                         )}
-                        {canPlaceOnPs(state, p) && (
+                        {canPlaceOnPs(state, p) && practiceSquadEligible(state, p, p.teamId!) && (
                           <Button writes
                             size="sm"
                             variant="ghost"

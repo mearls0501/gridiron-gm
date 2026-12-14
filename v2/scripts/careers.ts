@@ -32,6 +32,22 @@ import { passerRating } from "../lib/core/season/stats";
 
 const SEASONS = Number(process.argv[2] ?? 25);
 const SEED = seedFor(Number(process.argv[3] ?? 12345));
+/**
+ * Horizon for the graded path-2 read (`careers.path2BurnIn*`). Every other
+ * table and metric is read at SEASONS, as before; the league then plays on
+ * to this horizon and only the path-2 burn-in row is read again there.
+ *
+ * Why (playtest 3, gate follow-up; Matt approved): at 24 seasons a seed holds
+ * about nine burn-in classes with year 8 inside the horizon, so a five-seed
+ * panel pools about 110 QBs and the rate's standard error is about 4 points.
+ * The 30-seed rate was 22.1%; main's fixed panel read 26.61 against a
+ * ceiling of 26.7. Forty seasons hold about 25 such classes per seed, so the
+ * same five seeds pool roughly 2.7 times the population for 1.7 times the
+ * seasons, which is cheaper than more seeds (each new seed pays the 8-season
+ * burn-in again). `--path2-horizon N`; equal to SEASONS turns it off.
+ */
+const path2Arg = process.argv.indexOf("--path2-horizon");
+const PATH2_HORIZON = Math.max(SEASONS, path2Arg >= 0 ? Number(process.argv[path2Arg + 1]) : SEASONS);
 
 const pad = (s: string | number, n: number) => String(s).padStart(n);
 const pct = (num: number, den: number) => (den === 0 ? "—" : `${((num / den) * 100).toFixed(1)}%`);
@@ -175,7 +191,7 @@ function record(state: GameState, season: number): void {
   }
 }
 
-for (let s = 0; s < SEASONS; s++) {
+function playSeason(s: number, of: number): void {
   const season = st.season;
   let g = 0;
   while (st.phase !== "offseason-recap" && g++ < 40) advance(st);
@@ -184,8 +200,10 @@ for (let s = 0; s < SEASONS; s++) {
   while (isOffseason(st.phase) && o++ < 40) advanceOffseason(st);
   // The draft happens in the offseason, so new rookies appear only now.
   enrol(st, season);
-  progress(`  season ${season} (${s + 1}/${SEASONS}) careers=${careers.size}`);
+  progress(`  season ${season} (${s + 1}/${of}) careers=${careers.size}`);
 }
+
+for (let s = 0; s < SEASONS; s++) playSeason(s, PATH2_HORIZON);
 
 /**
  * Two filters, and the second one matters more than it looks.
@@ -427,41 +445,58 @@ const top10Pr = top10PasserRatingKeys(st);
  */
 const lastRecordedSeason = startSeason + SEASONS - 1;
 
-function path2Counts(group: Career[]) {
+interface Path2Read {
+  byId: Map<number, Player>;
+  top10: Set<string>;
+  lastRecorded: number;
+}
+
+/**
+ * Also counts, report-only, the two shares §2.7 / §2.7c compare against the
+ * NFL: drafted QBs with 9+ starts in years 1–3 (`started`; real 43/117 =
+ * 36.8%), and population QBs who win 9+ starts in years 4–8 at a club that
+ * is not one of his bad ones (`movedStarter`; real 9/35 = 26%).
+ */
+function path2Counts(group: Career[], read: Path2Read = { byId, top10: top10Pr, lastRecorded: lastRecordedSeason }) {
   let horizonDraftedQb = 0;
   let pop = 0;
   let events = 0;
   let viaScene = 0;
+  let started = 0;
+  let movedStarter = 0;
   for (const c of group) {
     if (c.pos !== "QB" || c.round === null) continue;
-    if (c.draftSeason + 7 > lastRecordedSeason) continue;
-    const p = byId.get(c.playerId);
+    if (c.draftSeason + 7 > read.lastRecorded) continue;
+    const p = read.byId.get(c.playerId);
     if (!p) continue;
     horizonDraftedQb++;
     const badClubs = new Set<number>();
+    let startedEarly = false;
     for (const line of p.stats) {
       const year = line.season - c.draftSeason + 1;
       if (year < 1 || year > 3) continue;
       if (line.gamesStarted < STARTER_GAMES || line.teamId === null) continue;
+      startedEarly = true;
       if (isBottomThirdStarter(st, p, line.season)) badClubs.add(line.teamId);
     }
+    if (startedEarly) started++;
     if (badClubs.size === 0) continue;
     pop++;
     let event = false;
+    let moved = false;
     for (const line of p.stats) {
       const year = line.season - c.draftSeason + 1;
       if (year < 4 || year > 8) continue;
       if (line.teamId === null || badClubs.has(line.teamId)) continue;
-      if (top10Pr.has(`${p.id}:${line.season}`)) {
-        event = true;
-        break;
-      }
+      if (line.gamesStarted >= STARTER_GAMES) moved = true;
+      if (read.top10.has(`${p.id}:${line.season}`)) event = true;
     }
+    if (moved) movedStarter++;
     if (!event) continue;
     events++;
     if (p.secondScene) viaScene++;
   }
-  return { horizonDraftedQb, pop, events, viaScene };
+  return { horizonDraftedQb, pop, events, viaScene, started, movedStarter };
 }
 
 function secondSceneCounts(group: Career[]) {
@@ -562,6 +597,28 @@ console.log(`  clean mean games missed: ${cleanMissedMean.toFixed(2)} (n=${misse
 console.log(`  major mean games missed: ${majorMissedMean.toFixed(2)} (n=${missedMajor.length})`);
 console.log(`  ratio major/clean:       ${medicalMajorGamesMissedRatio.toFixed(3)}`);
 
+// Read now: the league plays on below for the path-2 horizon only.
+const hofPerClass = hofInducteesPerClass(st);
+const path2BurnIn24 = path2BurnIn;
+
+// The graded path-2 burn-in row, read on the longer horizon (see PATH2_HORIZON).
+let path2Gate = path2BurnIn24;
+if (PATH2_HORIZON > SEASONS) {
+  for (let s = SEASONS; s < PATH2_HORIZON; s++) playSeason(s, PATH2_HORIZON);
+  const read: Path2Read = {
+    byId: new Map(st.players.map((p) => [p.id, p])),
+    top10: top10PasserRatingKeys(st),
+    lastRecorded: startSeason + PATH2_HORIZON - 1,
+  };
+  path2Gate = path2Counts([...careers.values()].filter((c) => c.draftSeason >= startSeason + BURN_IN), read);
+}
+bar(`PATH 2 — gate read, ${PATH2_HORIZON} seasons (careers.path2BurnIn*)`);
+console.log(`  horizon drafted QBs:     ${path2Gate.horizonDraftedQb}`);
+console.log(`  started 9+ in years 1–3: ${path2Gate.started}  (${pct(path2Gate.started, path2Gate.horizonDraftedQb)}; real 43/117 = 36.8%)`);
+console.log(`  population:              ${path2Gate.pop}  (${pct(path2Gate.pop, path2Gate.horizonDraftedQb)} of horizon QBs; real 35/116 = 30.2%)`);
+console.log(`  9+ starts at a new club: ${path2Gate.movedStarter}  (${pct(path2Gate.movedStarter, path2Gate.pop)} of population; real 9/35 = 26%)`);
+console.log(`  events (top-10, new club): ${path2Gate.events}  (${pct(path2Gate.events, path2Gate.pop)} of population; real 4/35 = 11.4%)`);
+
 emitAll({
   // Sample-size floors. A harness measuring nothing has to fail loudly rather
   // than report a flattering zero — that is exactly how the leverage probe
@@ -585,7 +642,7 @@ emitAll({
 
   // League Hall of Fame class size. Report-only; nfl ≈ 5–8
   // (`docs/nfl-reference.md` §4). No baseline in this packet.
-  "careers.hofInducteesPerClass": hofInducteesPerClass(st),
+  "careers.hofInducteesPerClass": hofPerClass,
 
   // Second scene — additive, no band. QB rates.
   // secondSceneStarPct: later Pro Bowl OVR year, report-only.
@@ -613,12 +670,21 @@ emitAll({
   "careers.path2EventsViaScene": path2.viaScene,
   "careers.path2Events": path2.events,
   "careers.path2HorizonDraftedQb": path2.horizonDraftedQb,
-  "careers.path2BurnInTop10PrPct": pctOrZero(path2BurnIn.events, path2BurnIn.pop),
-  "careers.path2BurnInPopN": path2BurnIn.pop,
-  "careers.path2BurnInPopPctOfDraftedQb": pctOrZero(path2BurnIn.pop, path2BurnIn.horizonDraftedQb),
-  "careers.path2BurnInEventsViaScene": path2BurnIn.viaScene,
-  "careers.path2BurnInEvents": path2BurnIn.events,
-  "careers.path2BurnInHorizonDraftedQb": path2BurnIn.horizonDraftedQb,
+  // The graded row and its pooled counts, on PATH2_HORIZON seasons (gate:
+  // `--path2-horizon`). path2BurnIn24*: the same row on SEASONS, report-only,
+  // so a panel can still be compared with the old 24-season read.
+  // StartedEarlyPct / MovedStarterPct: report-only, §2.7 / §2.7c.
+  "careers.path2BurnInTop10PrPct": pctOrZero(path2Gate.events, path2Gate.pop),
+  "careers.path2BurnInPopN": path2Gate.pop,
+  "careers.path2BurnInPopPctOfDraftedQb": pctOrZero(path2Gate.pop, path2Gate.horizonDraftedQb),
+  "careers.path2BurnInEventsViaScene": path2Gate.viaScene,
+  "careers.path2BurnInEvents": path2Gate.events,
+  "careers.path2BurnInHorizonDraftedQb": path2Gate.horizonDraftedQb,
+  "careers.path2BurnInStartedEarlyPct": pctOrZero(path2Gate.started, path2Gate.horizonDraftedQb),
+  "careers.path2BurnInMovedStarterPct": pctOrZero(path2Gate.movedStarter, path2Gate.pop),
+  "careers.path2BurnIn24Top10PrPct": pctOrZero(path2BurnIn24.events, path2BurnIn24.pop),
+  "careers.path2BurnIn24Events": path2BurnIn24.events,
+  "careers.path2BurnIn24PopN": path2BurnIn24.pop,
 
   // Medical grade teeth — additive, no band. Matt signs the hazard.
   "careers.medicalMajorGamesMissedRatio": medicalMajorGamesMissedRatio,

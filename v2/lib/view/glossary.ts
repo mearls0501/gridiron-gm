@@ -171,14 +171,14 @@ export const GLOSSARY = {
     term: "Practice squad",
     group: "Roster",
     definition:
-      "Up to 16 extra players who practise with the club but do not count toward the 53 (they do count on the cap). Place on PS waives a player; if no club claims him, he lands here on his current contract. A player you release is not stashed here: if unclaimed he becomes a free agent.",
+      "Up to 16 extra players who practise with the club and count on the cap, not toward the 53: men with 2 or fewer accrued seasons, plus up to 6 veterans. Place on PS waives a player; if unclaimed, his old deal is released (any guarantee becomes dead money) and he signs a squad deal ($225K, veterans $302K). A released player is not stashed: unclaimed, he becomes a free agent.",
     aliases: ["PS"],
   },
   elevation: {
     term: "Elevation",
     group: "Roster",
     definition:
-      "Moving a practice-squad player up to the 53. Here it is a lasting move, not a one-game call-up: it needs an open spot, and each player can be elevated 3 times a season.",
+      "Moving a practice-squad player up to the 53. Here it is a lasting move, not a one-game call-up: it needs an open spot, each player can be elevated 3 times a season, and on the 53 he is paid at least the league minimum.",
     aliases: ["elevate"],
   },
   injuredReserve: {
