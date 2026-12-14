@@ -1,34 +1,53 @@
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
+import { faces } from "@/lib/view/bostonPortraits";
+import { useGame } from "@/lib/store/game";
 import { isSat } from "@/lib/core/inactives";
 import { isHoldoutInactive } from "@/lib/core/psychology";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
 import { isActiveRoster, recordString } from "@/lib/core/select";
-import { type Game, type GameState, type Player, type TeamRecord, isHarsh, weatherLabel } from "@/lib/core/types";
+import { type Game, type GameState, type Player, type Team, type TeamRecord, isHarsh, weatherLabel } from "@/lib/core/types";
 import { Button } from "./ui";
 
-// Tile boundaries in the two source contact sheets, including their uneven margins.
-const portraits = [
-  { src: "bos-portraits", x: [0,313,627,940,1254], y: [0,313,626,939,1254] },
-  { src: "bos-squad", x: [0,205,378,552,723,900,1077,1254], y: [0,190,370,554,740,910,1084,1254] },
-];
-
-// IDs 1–53 are Boston's opening roster. Never key faces by depth order or jersey.
 export function BostonPortrait({ player, size }: { player: Player; size: number }) {
-  const index = (player.id - 1) % 65;
-  const { src, x, y } = portraits[index < 16 ? 0 : 1];
-  const cell = index < 16 ? index : index - 16;
-  const col = cell % (x.length - 1);
-  const row = Math.floor(cell / (x.length - 1));
-  const side = Math.min(x[col+1] - x[col], y[row+1] - y[row]) - 5;
-  const left = (x[col] + x[col+1] - side) / 2;
-  const top = y[row] + 2;
-  return <span aria-hidden className="bos-portrait" style={{
-    width: size, height: size,
-    backgroundImage: `url(/teams/${src}.webp)`,
-    backgroundSize: `${125400 / side}%`,
-    backgroundPosition: `${100 * left / (1254 - side)}% ${100 * top / (1254 - side)}%`,
-  }} />;
+  const slot = useGame(s => s.state?.bostonPortraits?.find(([id]) => id === player.id)?.[1]);
+  const face = slot === undefined ? undefined : faces[slot];
+  return (
+    <span aria-hidden className="bos-portrait" style={{ width: size, height: size, ...face }}>
+      {!face && `${player.firstName[0]}${player.lastName[0]}`}
+    </span>
+  );
+}
+
+// The template has an orange shell and neutral hardware. Map the shell's
+// red-minus-blue channel to the club paint, preserving neutral highlights.
+function MatchHelmet({ club, left }: { club: Team; left: boolean }) {
+  const filter = useId().replace(/:/g, "");
+  const label = `${club.city} ${club.name} helmet`;
+  if (club.abbr === "BOS") {
+    return (
+      <img className="bos-helmet" src={left ? "/teams/bos-left.webp" : "/teams/bos.webp"} alt={label} />
+    );
+  }
+  const paint = [1,3,5].map(start => parseInt(club.primary.slice(start,start+2), 16) / 255);
+  const matrix = paint.map(v => `${v} 0 ${1-v} 0 0`).join(" ") + " 0 0 0 1 0";
+  return (
+    <svg className="bos-helmet" viewBox="0 0 480 410" role="img" aria-label={label}>
+      <defs>
+        <filter id={filter} colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={matrix} />
+        </filter>
+      </defs>
+      <image href="/teams/visitor.webp" width="480" height="410" filter={`url(#${filter})`}
+        transform={left ? "translate(480 0) scale(-1 1)" : undefined} />
+      <g transform={`translate(${left ? 357 : 123} 135) rotate(${left ? 7 : -7}) skewX(-11)`}>
+        <path d="M-57 32H55L-53 43Z" fill={club.secondary} stroke="white" strokeWidth="2" />
+        <text textAnchor="middle" y="21" textLength="109" lengthAdjust="spacingAndGlyphs"
+          fill="white" stroke="#07101f" strokeWidth="7" paintOrder="stroke"
+          fontFamily="Arial Black, system-ui, sans-serif" fontWeight="900" fontSize="66">{club.abbr}</text>
+      </g>
+    </svg>
+  );
 }
 
 export function BostonLineup({ state, roster }: { state: GameState; roster: Player[] }) {
@@ -71,6 +90,7 @@ export function BostonMatchup({ state, game, records, bye }: {
         <div className="bos-sides">
           {[away, home].map(club => (
             <div key={club.id} style={{ "--side": club.primary } as CSSProperties}>
+              <MatchHelmet club={club} left={club.id === home.id} />
               <small>{club.city}</small>
               <strong>{club.name}</strong>
               <span>{recordString(records.get(club.id)!)}</span>

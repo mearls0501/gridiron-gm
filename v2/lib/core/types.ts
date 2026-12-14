@@ -1573,6 +1573,8 @@ export interface LedgerEntry {
 }
 
 export interface GameState {
+  /** Boston pilot only. [player ID, portrait slot] in assignment order. */
+  bostonPortraits?: [number, number][];
   version: number;
   id: string;
   name: string;

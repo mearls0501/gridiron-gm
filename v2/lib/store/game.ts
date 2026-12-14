@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { updateBostonFaces } from "../view/bostonPortraits";
 import { GameState } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
 import { newGame, NewGameOptions } from "../core/newGame";
@@ -270,6 +271,13 @@ interface Store {
   setError: (e: string | null) => void;
 }
 
+// Always reconcile before publishing a roster, including intermediate draft
+// and sim steps. Store the assignments on the same document queued for saving.
+function publishedState(s: GameState) {
+  updateBostonFaces(s);
+  return { ...s };
+}
+
 async function continueOffseason(
   set: (partial: Partial<Store>) => void,
   get: () => Store,
@@ -288,7 +296,7 @@ async function continueOffseason(
     const step = offseasonContinueStepper(s);
     let result = step();
     while (!result.done) {
-      set({ state: { ...s }, rev: get().rev + 1, simLabel: result.label });
+      set({ state: publishedState(s), rev: get().rev + 1, simLabel: result.label });
       await yieldToPaint();
       result = step();
     }
@@ -296,7 +304,7 @@ async function continueOffseason(
     maybeRetireNumbersForHallOfFame(s);
     const message = result.message;
     set({
-      state: { ...s },
+      state: publishedState(s),
       rev: get().rev + 1,
       toast: message ? message : null,
       error: null,
@@ -310,7 +318,7 @@ async function continueOffseason(
     // The state may be half-changed: keep the backup from before this run.
     pinBackup(s.id);
     set({
-      state: { ...s },
+      state: publishedState(s),
       rev: get().rev + 1,
       error: e instanceof Error ? e.message : "Something went wrong.",
       busy: false,
@@ -351,7 +359,7 @@ async function simDraftNight(
       ensureJerseyNumbers(s);
       maybeRetireNumbersForHallOfFame(s);
       set({
-        state: { ...s },
+        state: publishedState(s),
         rev: get().rev + 1,
         toast: drained.message ? drained.message : null,
         error: null,
@@ -375,7 +383,7 @@ async function simDraftNight(
         ensureJerseyNumbers(s);
         maybeRetireNumbersForHallOfFame(s);
         set({
-          state: { ...s },
+          state: publishedState(s),
           rev: get().rev + 1,
           draftAlert: alert,
           busy: false,
@@ -393,7 +401,7 @@ async function simDraftNight(
         ensureJerseyNumbers(s);
         maybeRetireNumbersForHallOfFame(s);
         set({
-          state: { ...s },
+          state: publishedState(s),
           rev: get().rev + 1,
           toast: result.message ? result.message : null,
           error: null,
@@ -408,7 +416,7 @@ async function simDraftNight(
         return;
       }
       set({
-        state: { ...s },
+        state: publishedState(s),
         rev: get().rev + 1,
         simLabel: result.label,
         draftTape: nextTape,
@@ -419,7 +427,7 @@ async function simDraftNight(
     // The state may be half-changed: keep the backup from before this run.
     pinBackup(s.id);
     set({
-      state: { ...s },
+      state: publishedState(s),
       rev: get().rev + 1,
       error: e instanceof Error ? e.message : "Something went wrong.",
       busy: false,
@@ -456,7 +464,7 @@ export const useGame = create<Store>((set, get) => ({
         const s = await loadGame(id);
         if (s) {
           await tabLock().claim(s.id);
-          set({ state: s, rev: get().rev + 1, hydrated: true });
+          set({ state: publishedState(s), rev: get().rev + 1, hydrated: true });
           // An existing franchise from before this build was never asked for.
           void askPersistence(set, true);
           return;
@@ -473,12 +481,13 @@ export const useGame = create<Store>((set, get) => ({
     try {
       clearDraftSession();
       const s = newGame(opts);
+      updateBostonFaces(s);
       await createSave(s);
       backupPin = null;
       // A brand-new id: no other tab can hold it.
       await tabLock().claim(s.id);
       set({
-        state: s,
+        state: publishedState(s),
         rev: get().rev + 1,
         busy: false,
         toast: "Franchise created",
@@ -507,7 +516,7 @@ export const useGame = create<Store>((set, get) => ({
       // roll the backup slot onto a copy of the same save.
       if (role !== "readonly") await setLastSaveId(s.id);
       set({
-        state: s,
+        state: publishedState(s),
         rev: get().rev + 1,
         busy: false,
         toast: "Franchise loaded",
@@ -552,7 +561,7 @@ export const useGame = create<Store>((set, get) => ({
       await setLastSaveId(id);
       const now = tabLock().status();
       set({
-        state: s,
+        state: publishedState(s),
         rev: get().rev + 1,
         busy: false,
         error: null,
@@ -587,7 +596,7 @@ export const useGame = create<Store>((set, get) => ({
       const s = await loadGame(id);
       if (s) {
         set({
-          state: s,
+          state: publishedState(s),
           rev: get().rev + 1,
           error: null,
           toast: "Previous save restored",
@@ -625,7 +634,7 @@ export const useGame = create<Store>((set, get) => ({
       // re-renders normally instead of every screen having to subscribe to a
       // revision counter and remember why.
       set({
-        state: { ...s },
+        state: publishedState(s),
         rev: get().rev + 1,
         toast: typeof msg === "string" && msg ? msg : null,
         error: null,
@@ -686,7 +695,7 @@ export const useGame = create<Store>((set, get) => ({
       const step = simToStepper(s, target);
       let result = step();
       while (!result.done) {
-        set({ state: { ...s }, rev: get().rev + 1 });
+        set({ state: publishedState(s), rev: get().rev + 1 });
         await yieldToPaint();
         result = step();
       }
@@ -694,7 +703,7 @@ export const useGame = create<Store>((set, get) => ({
       maybeRetireNumbersForHallOfFame(s);
       const message = result.message;
       set({
-        state: { ...s },
+        state: publishedState(s),
         rev: get().rev + 1,
         toast: message ? message : null,
         error: null,
@@ -708,7 +717,7 @@ export const useGame = create<Store>((set, get) => ({
       // The state may be half-changed: keep the backup from before this run.
       pinBackup(s.id);
       set({
-        state: { ...s },
+        state: publishedState(s),
         rev: get().rev + 1,
         error: e instanceof Error ? e.message : "Something went wrong.",
         busy: false,
