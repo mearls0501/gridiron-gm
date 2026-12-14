@@ -10,12 +10,14 @@ s=b.context.scene
 args=sys.argv[sys.argv.index('--')+1:]
 out=Path(args[0]);out.mkdir(exist_ok=True,parents=True)
 W=int(args[1]);random.seed(216)
-s.render.engine='CYCLES';s.cycles.samples=24 if W>=1800 else 8
-s.cycles.use_denoising=False;s.cycles.max_bounces=1;s.cycles.use_adaptive_sampling=False
+s.render.engine='CYCLES';s.cycles.samples=64 if W>=1800 else 16
+s.cycles.use_denoising=True;s.cycles.max_bounces=0;s.cycles.sample_clamp_indirect=.6;s.cycles.use_adaptive_sampling=False
 s.render.resolution_percentage=100;s.render.resolution_x=W;s.render.resolution_y=round(W*.515)
 s.view_settings.view_transform='AgX';s.view_settings.look='AgX - Medium High Contrast';s.view_settings.exposure=-.32
-s.world=b.data.worlds.new('Lake daylight');s.world.color=(.6,.74,.9)
+s.world=b.data.worlds.new('Lake daylight');s.world.color=(0,0,0)
+s.render.use_persistent_data=True
 s.render.image_settings.file_format='PNG'
+s.cycles.use_light_tree=True
 def rgb(h):return tuple((int(h[i:i+2],16)/255)**2.2 for i in (0,2,4))
 mats=[];cache={}
 def mat(h,p=1,grain=0):
@@ -30,10 +32,11 @@ def mat(h,p=1,grain=0):
   for el,mult in zip(ramp.color_ramp.elements,[.45,1.45]):el.color=(*(c*mult for c in rgb(h)),1)
   link(t.outputs[0],ramp.inputs[0]);link(ramp.outputs[0],e.inputs[0])
  link(e.outputs[0],n.get('Material Output').inputs[0]);m.diffuse_color=(*rgb(h),1)
+ m.cycles.emission_sampling='NONE'
  idx=len(mats);cache[k]=idx;mats.append(m);return idx
 coal=mat('10141d');black=mat('070b10');iron=mat('2a3240');steel=mat('536473');alum=mat('95a5b6')
 orange=mat('ff510a',1.65);fire=mat('ff4b04',3);brick=mat('9b321e');white=mat('fffaf1',2);ivory=mat('eee6cf');amber=mat('ff9c43',4)
-gold=mat('ffcd11',2.1);led=mat('cde9ff',75);sky=mat('7597b9',1.2,.041)
+gold=mat('ffcd11',2.1);led=mat('d8edff',34);sky=mat('97bbda',1.85,.041)
 V=[];F=[];M=[]
 def face(m,*v):
  j=len(V);V.extend(v);F.append(tuple(range(j,j+len(v))));M.append(m)
@@ -68,14 +71,55 @@ def mark(x,y,z,sz,flat=False,side=1):
     else:
      a,b=map(int,coord.split());pts.append((a-50,50-b))
    if len(pts)>2:face(m,*[(x+a*sz/100*side,y+b*sz/100*side,z+.004*k) if flat else (x+a*sz/100*side,y-.01*k*side,z+b*sz/100) for a,b in pts])
+# Broad skylight through the translucent membrane and stadium fill.
+def lit(m,color,ambient):
+ n=m.node_tree.nodes;link=m.node_tree.links.new
+ e=n.get('Emission');e.inputs[1].default_value=ambient
+ diffuse=n.new('ShaderNodeBsdfDiffuse');link(color,diffuse.inputs['Color'])
+ add=n.new('ShaderNodeAddShader')
+ link(e.outputs[0],add.inputs[0]);link(diffuse.outputs[0],add.inputs[1])
+ link(add.outputs[0],n.get('Material Output').inputs[0])
+ return diffuse
+
+def sunlight(name,origin,energy,color,angle):
+ light=b.data.lights.new(name,'SUN');light.energy=energy;light.angle=radians(angle)
+ light.color=color;obj=b.data.objects.new(name,light);s.collection.objects.link(obj)
+ obj.location=origin;obj.rotation_euler=(-Vector(origin)).to_track_quat('-Z','Y').to_euler()
+sunlight('Afternoon through ETFE',(-53,-29,100),3.85,(1,.91,.77),1.65)
+sunlight('Cool floodlight spill',(42,12,65),1.36,(.67,.81,1),19)
+def turf(h):
+ idx=mat(h,1.03,54);m=mats[idx];m.name='Cut pile • '+h
+ n=m.node_tree.nodes;link=m.node_tree.links.new
+ tex=n.get('Texture Coordinate').outputs['Object']
+ blades=n.get('Noise Texture');blades.inputs['Detail'].default_value=2
+ ramp=n.get('Color Ramp')
+ for e,mult in zip(ramp.color_ramp.elements,[.16,1.73]):e.color=(*(c*mult for c in rgb(h)),1)
+ # Overlap infill, wear and lengthwise brushed fibres, including painted areas.
+ color=ramp.outputs[0]
+ for scale,stretch,low,high in [(.53,1.5,.43,1.30),(4.6,7,.56,1.45)]:
+  vec=n.new('ShaderNodeVectorMath');vec.operation='MULTIPLY'
+  link(tex,vec.inputs[0]);vec.inputs[1].default_value=(stretch,1,1)
+  noise=n.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value=scale;noise.inputs['Detail'].default_value=3
+  link(vec.outputs[0],noise.inputs['Vector'])
+  value=n.new('ShaderNodeMapRange');link(noise.outputs[0],value.inputs[0])
+  value.inputs[3].default_value=low;value.inputs[4].default_value=high
+  mix=n.new('ShaderNodeVectorMath');mix.operation='SCALE'
+  link(color,mix.inputs[0]);link(value.outputs[0],mix.inputs['Scale']);color=mix.outputs[0]
+ link(color,n.get('Emission').inputs[0])
+ diffuse=lit(m,color,.31)
+ bump=n.new('ShaderNodeBump');bump.inputs['Strength'].default_value=.41;bump.inputs['Distance'].default_value=.016
+ link(blades.outputs[0],bump.inputs['Height']);link(bump.outputs[0],diffuse.inputs['Normal'])
+ return idx
+
+paint=turf("e6e6d7")
 # Playing surface with a full field of yard ticks, hashes and paired numbers.
-plane(0,0,-.09,104,154,mat('232e34',1,3));plane(0,0,-.04,65,130,mat('20432d',1,4))
-plane(0,0,-.02,56,122,ivory)
-for i in range(20):plane(0,-47.5+i*5,0,160/3,5,mat(['387849','427f48'][i%2],1.10,12))
+plane(0,0,-.09,104,154,mat('232e34',1,3));plane(0,0,-.04,65,130,turf('24442f'))
+plane(0,0,-.02,56,122,paint)
+for i in range(20):plane(0,-47.5+i*5,0,160/3,5,turf(['365f3c','407046'][i%2]))
 for sign in [-1,1]:
- plane(0,55*sign,0,160/3,10,mat('a33413',1.65,10));plane(0,59.1*sign,.01,53.33,.27,coal)
+ plane(0,55*sign,0,160/3,10,turf('be400f'));plane(0,59.1*sign,.01,53.33,.27,coal)
  plane(0,50.9*sign,.01,53.33,.27,coal)
- text('B U L L D O G S' if sign==1 else 'C L E V E L A N D',(0,55*sign,.035),52,7.1,ivory,(0,0,0 if sign==1 else pi))
+ text('B U L L D O G S' if sign==1 else 'C L E V E L A N D',(0,55*sign,.004),52,7.1,paint,(0,0,0 if sign==1 else pi))
  for x in [-26.67,26.67]:
   for y in [50,60]:tube((x,sign*y,0),(x,sign*y,.67),.084,fire)
  for x in [-3.0833,3.0833]:tube((x,sign*60,3.333),(x,sign*60,15),.086,gold,10)
@@ -84,14 +128,29 @@ for sign in [-1,1]:
  tube((0,sign*62,0),(0,sign*62,2.5),.34,coal,12)
  for i in range(-49,50):
   if i%5==0:continue
-  for x in [3.4,26.18]:plane(sign*x,i,.02,.67,.067,ivory)
+  for x in [3.4,26.18]:plane(sign*x,i,.02,.67,.067,paint)
  for i in range(-40,41,10):
   rot=pi/2*sign
-  text(str(50-abs(i)),(sign*16.4,i,.04),3,2.15,ivory,(0,0,rot))
- for y in range(-45,46,5):plane(sign*29.6,y,.01,.12,2.3,ivory)
-for i in range(-50,51,5):plane(0,i,.016,53.33,.13,ivory)
+  if i:
+   y=i+math.copysign(2.04,i);x=sign*16.4
+   face(paint,(x-.32,y,.004),(x+.32,y,.004),(x,y+math.copysign(.52,i),.004))
+  text(str(50-abs(i)),(sign*16.4,i,.004),3,2.15,paint,(0,0,rot))
+ for y in range(-45,46,5):plane(sign*29.6,y,.01,.12,2.3,paint)
+for i in range(-50,51,5):plane(0,i,.016,53.33,.13,paint)
 mark(0,0,.05,15,True)
 flush('Field • 100 yards + end zones')
+# Visible pile in front of the field cameras. Keep the painted marks clear.
+pile=random.Random(216)
+fibres=[mat(c,k) for c,k in [('6c9352',.9),('33532b',.8),('21452e',.7),('638953',1.1)]]
+for cx,cy in [(-9,21),(-25,4),(0,-4)]:
+ for blade in range(105000):
+  x=cx+pile.uniform(-16,16);y=cy+pile.uniform(2,17)
+  if abs(x)>26.62 or abs(y-5*round(y/5))<.09 or (abs(x)<7 and abs(y)<7):continue
+  if abs(y-round(y))<.06 and (abs(abs(x)-3.4)<.38 or abs(x)>25.79):continue
+  if abs(abs(x)-16.4)<1.45 and abs(y-10*round(y/10))<2.6:continue
+  h=pile.uniform(.009,.024)
+  face(pile.choice(fibres),(x-.003,y,0),(x+.003,y,0),(x+pile.uniform(-.009,.009),y+.009,h))
+ flush('Turf • brushed fibres')
 # Horseshoe corners transition to a single uninterrupted north rake.
 def sector(i,t,d,z):
  r=10+d;xx=24;yy=55.4
@@ -103,31 +162,122 @@ def sector(i,t,d,z):
 def strip(i,d,z,d2,z2,m,n=32):
  for j in range(n):face(m,sector(i,j/n,d,z),sector(i,(j+1)/n,d,z),sector(i,(j+1)/n,d2,z2),sector(i,j/n,d2,z2))
 def band(i,d,z,h,m):strip(i,d,z,d,z+h,m)
-crowd=[mat(c,k) for c in ['f45a18','f9460a','d53608','f68c3e','ec4108','9d2811','2b1b1a','0e1621','452622','fff4d9','6c372d','353741','191b20','6b707b','edc99b','1b1215'] for k in [.22,.62,1.12]]
-heads=[mat(c,k) for c in ['cd835e','6f402b','efe1cb','231913','202431','d9460a','945a40','4c3129'] for k in [.26,.76]]
+# Build a library of posed figures in seat-local coordinates. Reuse topology
+# and transform whole groups at once, keeping the editable scene manageable.
+import numpy as np
+from collections import defaultdict
+kits=['ff550c','ef4609','de3e0b','f7802e','f05009','b83212','392322','121725','532e21','fff8ea','794532','393942','211b21','88939b','f0dfc7','291813']
+skin=['e5a475','9e5938','f3c4a1','753e29','cd8459','593124']
+hair=['322421','221e1d','604034','c89860','888077']
 step=mat('737985',.66,5);aisle=mat('b5b6ad',.78,2);glass=mat('537182',.6,1)
+groups=defaultdict(list)
 def fan(i,t,d,z,dt,fanwall):
- X,Y,Z=sector(i,t,d,z)
- shade=random.choice([0,0,1] if (z>46 or (not fanwall and (16<z<24 or 30<z<40))) else [0,1,1,1,2])
- if cos(.11*X-.15*Y+.21*z)>.7 and shade>0:shade-=1
- idx=random.randrange(6 if fanwall and random.random()<.62 else 16)
- m=crowd[idx*3+shade];h=random.uniform(.57,.94)
- def P(x,y):return sector(i,t+x*dt,d,z+y)
- # Segmented bodies keep the side sections visible in grazing views.
- a1=sector(i,t,d-.15,z+.05)
- a2=sector(i,t,d-.15,z+h*.8)
- face(m,P(-.27,0),a1,a2,P(-.22,h*.86),P(-.34,h*.76))
- face(crowd[idx*3+max(0,shade-1)],a1,P(.28,0),P(.34,h*.76),P(.21,h*.86),a2)
- helmet=random.choice(heads)
- peak=sector(i,t,d-.124,z+h+.09);jaw=sector(i,t,d-.122,z+h*.82)
- face(helmet,P(-.14,h*.81),jaw,peak,P(-.1,h+.13),P(-.155,h+.055))
- face(helmet,jaw,P(.13,h*.81),P(.16,h+.065),P(.095,h+.13),peak)
- face(helmet,P(-.1,h+.13),peak,P(.095,h+.13),sector(i,t,d+.12,z+h+.1))
- if shade==2 or random.random()<.16:
-  face(crowd[idx*3+min(2,shade+1)],P(-.34,h*.78),P(-.15,h*.87),P(-.1,h*.81),P(-.3,h*.71))
- if random.random()<.18:
-  for a in [-1,1]:face(m,P(.31*a,h*.68),P(.65*a,h+.22),P(.55*a,h+.29),P(.24*a,h*.87))
- if random.random()<.22:face(random.choice([ivory,orange,coal]),P(-.135,.28),P(.135,.28),P(.135,.50),P(-.135,.50))
+ x,y,_=sector(i,t,d,z)
+ u,v,_=sector(i,t+dt,d,z)
+ phi=atan2(v-y,u-x)+random.uniform(-.32,.32)
+ # Section colour runs and visible shade beneath the suite overhangs.
+ shade=random.uniform(.72,1.24)*(.46 if z>46 or (not fanwall and (16<z<24 or 30<z<40)) else 1)
+ home=fanwall and random.random()<.48+.18*sin(x*.32+z*.13)
+ shade*=.76-.24*min(1,z/56)+.14*sin(.137*x-.083*y+.14*z)
+ kit=random.randrange(6 if home else len(kits))
+ pose=random.randrange(48)
+ if (pose%8)<3 and random.random()>(.62 if fanwall else .32):pose+=3
+ groups[pose].append((x,y,z,phi,random.uniform(.87,1.10),random.uniform(.9,1.08),
+  kit,random.randrange(len(skin)),random.randrange(len(hair)),shade))
+
+def supporters():
+ idx=mat('ececee',.43)
+ m=mats[idx];m.name='Supporters • fabric, hair and skin'
+ n=m.node_tree.nodes;link=m.node_tree.links.new
+ c=n.new('ShaderNodeVertexColor');c.layer_name='Fabric'
+ link(c.outputs[0],n.get('Emission').inputs[0])
+ lit(m,c.outputs[0],.235)
+ for pose,rows in groups.items():
+  verts=[];faces=[];parts=[]
+  def ring(x,y,z,w,r,N=6):
+   j=len(verts)
+   verts.extend((x+w*cos(2*pi*k/N),y+r*sin(2*pi*k/N),z) for k in range(N))
+   return list(range(j,j+N))
+  def join(a,b,part):
+   for k in range(len(a)):
+    faces.append((a[k-1],a[k],b[k],b[k-1]));parts.append(part)
+  def limb(a,b,r,R,part):
+   u=Vector(b)-Vector(a);v=u.orthogonal().normalized();w=u.normalized().cross(v)
+   j=len(verts)
+   for p,siz in [(a,r),(b,R)]:
+    verts.extend(tuple(Vector(p)+siz*q) for q in [v,w,-v,-w])
+   join(list(range(j,j+4)),list(range(j+4,j+8)),part)
+   faces.append(tuple(range(j+4,j+8)));parts.append(part)
+  def patch(x,y,z,w,h,part):
+   j=len(verts)
+   verts.extend([(x-w,y,z),(x+w,y,z),(x+w,y,z+h),(x-w,y,z+h)])
+   faces.append((j,j+1,j+2,j+3));parts.append(part)
+  # Local +Y faces the play. Standing, seated, clapping, fists and scarves.
+  lift=.44 if pose%8 in (0,1,2,7) else 0
+  h=1.06+lift
+  for a in [-1,1]:
+   limb((a*.135,.15,.04),(a*.116,.06,.52+lift),.095,.138,4)
+  waist=ring(0,0,.38+lift,.215,.163)
+  chest=ring(0,.027,h-.12,.292,.19)
+  neck=ring(0,.035,h,.127,.112)
+  join(waist,chest,0);join(chest,neck,0)
+  jaw=ring(0,.065,h-.02,.095,.105)
+  brow=ring(0,.06,h+.185,.132,.143)
+  top=ring(0,.04,h+.275,.059,.075)
+  join(jaw,brow,1);join(brow,top,2)
+  join(top,ring(0,.035,h+.293,.003,.003),2)
+  # Side hair and small facial details on the closest rows.
+  for a in [-1,1]:
+   patch(a*.05,.187,h+.104,.016,.016,2)
+   patch(a*.105,.119,h+.112,.015,.073,2)
+  patch(0,.181,h+.042,.029,.01,2)
+  if pose%3==0:
+   join(ring(0,.06,h+.145,.14,.15),ring(0,.05,h+.275,.084,.09),0)
+   limb((0,.13,h+.16),(0,.256,h+.15),.092,.054,0)
+  if pose%4!=1:
+   # The observer faces local +Y from the field, so positive X reads left.
+   number=str(1+(17*pose+23)%99)
+   for k,digit in enumerate(number):
+    x=(k-(len(number)-1)/2)*.11
+    for segment in ('abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg')[int(digit)]:
+     left,bottom,width,height={
+      'a':(0,.149,.045,.027),'g':(0,.075,.045,.027),'d':(0,0,.045,.027),
+      'b':(.032,.085,.013,.08),'c':(.032,.01,.013,.08),
+      'e':(-.032,.01,.013,.08),'f':(-.032,.085,.013,.08)
+     }[segment]
+     patch(-x-left,.202,h-.415+bottom,width,height,3)
+  for a in [-1,1]:
+   raised=pose%8 in (0,1) or (pose%8==2 and a==1)
+   elbow=(a*.354,.095,h+(.14 if raised else -.34))
+   hand=(a*(.41 if pose%8==1 else .32),.15,h+.49) if raised else (
+    (a*.045,.405,h-.14) if pose%8 in (3,4) else (a*.22,.29,h-.52))
+   limb((a*.185,.038,h-.095),elbow,.155,.103,0)
+   limb(elbow,hand,.10,.069,0 if pose%3 else 1)
+   limb(hand,(hand[0],hand[1]+.035,hand[2]+.101),.088,.067,1)
+  if pose%8==1 and pose<24:
+   patch(0,.162,h+.51,.51,.137,0)
+   patch(0,.168,h+.54,.49,.038,3)
+  x,y,z,phi,w,H,kit,tone,locks,shade=np.array(rows).T
+  vx,vy,vz=np.array(verts).T;co=np.cos(phi)[:,None];si=np.sin(phi)[:,None]
+  points=np.stack((x[:,None]+w[:,None]*(vx*co-vy*si),
+                   y[:,None]+w[:,None]*(vx*si+vy*co),z[:,None]+H[:,None]*vz),axis=-1)
+  quads=np.array(faces)[None,:,:]+len(verts)*np.arange(len(rows))[:,None,None]
+  def colors(palette,which):return np.array([rgb(c) for c in palette])[which.astype(int)]
+  jerseys=colors(kits,kit)
+  trim=np.where((kit==9)[:,None],rgb('301a12'),rgb('d8c4a8'))
+  palette=np.stack([jerseys,colors(skin,tone),colors(hair,locks),trim,
+                    np.tile(rgb('232432'),(len(rows),1))],axis=1)
+  rgba=np.ones((len(rows),len(parts),4),dtype='f')
+  rgba[:,:,:3]=palette[:,parts,:]*shade[:,None,None]
+  me=b.data.meshes.new('Terraces %02d'%pose)
+  me.vertices.add(points.size//3);me.vertices.foreach_set('co',points.astype('f').ravel())
+  me.loops.add(quads.size);me.loops.foreach_set('vertex_index',quads.astype('i').ravel())
+  me.polygons.add(quads.size//4);me.polygons.foreach_set('loop_start',np.arange(0,quads.size,4,dtype='i'))
+  me.update()
+  col=me.color_attributes.new(name='Fabric',type='BYTE_COLOR',domain='CORNER')
+  col.data.foreach_set('color',np.repeat(rgba.reshape(-1,4),4,axis=0).ravel())
+  me.materials.append(m)
+  obj=b.data.objects.new(me.name,me);s.collection.objects.link(obj)
 fans=0
 for i in range(8):
  wallend=i in (0,1,7)
@@ -189,6 +339,7 @@ for i in range(8):
    for q in [2.2,3.1,9]:band(i,d-.1,z+q,.4,steel)
  flush('Stands • '+str(i))
 print('Occupied places',fans,flush=True)
+supporters()
 # North LED crown above the fan wall. Scaled for a field-level sight line.
 for sign in [1,-1]:
  Y=sign*(143 if sign==1 else 128)
@@ -207,10 +358,16 @@ for sign in [1,-1]:
   tube((j*6,Y,76),(j*6,Y,85),.28,coal)
 # Curved, diffuse ETFE roof panels with linked lenticular trusses.
 def arch(x,y):return 91-20*(x/125)**2-4*(y/171)**2
+flush('Video boards')
 for i in range(-20,20):
  for j in range(-19,19):
   x=i*6.3;y=j*9
   face(sky if abs(i)<13 else mat('29384c',.97,1),*[(a,c,arch(a,c)) for a,c in [(x,y),(x+6.3,y),(x+6.3,y+9),(x,y+9)]])
+flush('Daylight membrane')
+b.data.objects['Daylight membrane'].visible_shadow=False
+for i in range(-20,20):
+ for j in range(-19,19):
+  x=i*6.3;y=j*9
   tube((x,y,arch(x,y)-.16),(x,y+9,arch(x,y+9)-.16),.18,iron)
   tube((x,y,arch(x,y)-.16),(x+6.3,y,arch(x+6.3,y)-.16),.18,steel)
 for j in range(-18,19,2):
@@ -279,7 +436,7 @@ for name,eye,target,lens in [('wall',(-9,21,1.85),(0,92,21.7),16),('bowl',(-19,-
  s.camera=ob;s.render.filepath=str(out/(name+'.png'))
  if name=='wall' and W>=1800:
   b.ops.file.pack_all()
- b.ops.render.render(write_still=True)
+ if len(args)==2 or name in args[2:]:b.ops.render.render(write_still=True)
 
 if W>=1800:
  s.camera=b.data.objects['wall'];s.render.filepath='//wall.png';b.ops.wm.save_as_mainfile(filepath=str(out/'Foundry Field.blend'),compress=True)
