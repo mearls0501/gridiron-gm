@@ -557,7 +557,7 @@ export default function GamePage() {
   }
 
   return (
-    <TeamScreen team={away} title="Box Score" opponent={home} compact
+    <TeamScreen team={away} title="Box Score" opponent={home} venue={home} compact
       links={<>
         <DeskLink href="/week">Week</DeskLink>
         <DeskLink href="/stats">Stats</DeskLink>

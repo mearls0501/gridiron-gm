@@ -251,8 +251,10 @@
 .read-grid span,.deal-choice span { color:#b3c5d8; font-size:13px; }
 .game-read { margin-block:12px; }
 .deal-choice { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.deal-choice > div { display:grid; gap:4px; border:1px solid #354962; background:#101a29; border-radius:10px; padding:12px; overflow-wrap:anywhere; }
-.deal-choice [data-selected=true] { border-color:#8bc6ff; background:#162e49; }
+.deal-choice > button { display:grid; gap:4px; border:1px solid #354962; background:#101a29; border-radius:10px; padding:12px; overflow-wrap:anywhere; }
+.deal-choice button { text-align:left; cursor:pointer; }
+.deal-choice button:hover { border-color:#8bc6ff; }
+.deal-choice [aria-pressed=true] { border-color:#8bc6ff; background:#162e49; }
 .deal-choice b { font-size:13px; color:#baddff; }
 .deal-choice strong { font-size:19px; }
 @media(max-width:760px) {
@@ -262,7 +264,7 @@
   .preview-helmet { height:86px; width:29%; }
   .preview-facts { gap:5px 14px; }
   .plan-metrics > div,.read-grid > div { padding-inline:7px; }
-  .deal-choice > div { padding:8px; }
+  .deal-choice > button { padding:8px; }
   .deal-choice strong { font-size:15px; }
   .club-copy:has(.advance-risk) { width:100%; padding-right:15px; }
 }

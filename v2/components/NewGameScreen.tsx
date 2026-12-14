@@ -167,6 +167,9 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
                         <span className="min-w-0">
                           <span className="block text-xs text-[var(--color-muted)] truncate">{f.city}</span>
                           <span className="block text-xs font-medium truncate">{f.name}</span>
+                          {ready && preview && <span className="block text-[11px] text-[var(--color-muted)]">
+                            {preview.teams[i].seasonExpectedWins} win target
+                          </span>}
                         </span>
                       </button>
                     ))}

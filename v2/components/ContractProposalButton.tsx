@@ -35,7 +35,7 @@ const EXPLAIN: Record<ContractProposalKind, string> = {
  * before the franchise changed cannot be confirmed.
  */
 export function ContractProposalButton({
-  kind, playerId, label, title, disabled, variant = "default",
+  kind: initialKind, playerId, label, title, disabled, variant = "default",
 }: {
   kind: ContractProposalKind;
   playerId: number;
@@ -60,10 +60,10 @@ export function ContractProposalButton({
   if (!state) return null;
   const stale = proposal !== null && proposal.rev !== rev;
 
-  function open() {
+  function open(choice: ContractProposalKind) {
     if (!state) return;
     try {
-      setProposal({ plan: planContractProposal(state, kind, playerId), rev });
+      setProposal({ plan: planContractProposal(state, choice, playerId), rev });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not prepare that proposal.");
     }
@@ -74,11 +74,12 @@ export function ContractProposalButton({
     setProposal(null);
   }
 
+  const kind = proposal?.plan.kind ?? initialKind;
   const action = CONTRACT_PROPOSAL_ACTION[kind];
   const subject = proposal ? state.players.find((p) => p.id === proposal.plan.playerId) ?? null : null;
   return (
     <>
-      <Button writes size="sm" variant={variant} disabled={disabled || busy} title={title} onClick={open}>
+      <Button writes size="sm" variant={variant} disabled={disabled || busy} title={title} onClick={() => open(initialKind)}>
         {label}
       </Button>
       {proposal && (
@@ -110,12 +111,15 @@ export function ContractProposalButton({
                   const exit = deadMoney({ ...c, yearsRemaining: years - 1, baseSalary: c.baseSalary.slice(1),
                     guaranteedYears: Math.max(0, c.guaranteedYears - 1) });
                   const chosen = flat === (kind === "meet-asking");
-                  return <div key={String(flat)} data-selected={chosen}>
+                  const choice = flat ? "meet-asking" : "offer";
+                  return <button key={choice} type="button" aria-pressed={chosen}
+                    disabled={stale || busy} onClick={() => { if (!chosen) open(choice); }}>
                     <b>{flat ? "Meet asking" : "Club offer"}{chosen ? " ✓" : ""}</b>
                     <strong>{formatMoney(price)} / yr</strong>
                     <span>{years} years · {formatMoney(price * years)} total</span>
                     <span>Cut after year 1 · {formatMoney(exit)} dead</span>
-                  </div>;
+                    {!flat && exit === 0 && <span>Already a clean exit</span>}
+                  </button>;
                 })}
               </div>
             );

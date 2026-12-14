@@ -1,8 +1,8 @@
 import { positionOrders } from "../core/depthChart";
 import { teamOutlook } from "../core/frontOffice";
-import { projectedRoomAfterRookies } from "../core/offseason/contracts";
+import { projectedRoomAfterRookies, extensionStructure, officeExtensionTerms } from "../core/offseason/contracts";
 import { bidCapHit, userBids } from "../core/offseason/freeAgency";
-import { isActiveRoster, teamCap, teamRoster } from "../core/select";
+import { annualCapHit, isActiveRoster, teamCap, teamRoster } from "../core/select";
 import { GameState, POSITION_MIN, POSITIONS, STARTERS } from "../core/types";
 import { resignStepRows } from "./resignStep";
 
@@ -34,5 +34,20 @@ export function offseasonPlan(state: GameState) {
   const bids = state.phase === "offseason-fa" && !state.fa?.complete ? userBids(state) : [];
   const bidCost = bids.reduce((n,b) => n + bidCapHit(state,b), 0);
   const rookie = projectedRoomAfterRookies(state);
-  return { walk, atRisk, gaps, bids, bidCost, rookie, room: rookie.roomAfter - bidCost };
+  // Reserve the rookie class first. Cover a short position before spending
+  // on depth. The user still reviews and approves each deal separately.
+  let budget = rookie.roomAfter;
+  const remaining = new Map(gaps.map(g => [g.pos, g.need]));
+  const recommendations = atRisk.map(({ player, offerable }) => {
+    const { years, apy } = officeExtensionTerms(state, id, player);
+    const hit = annualCapHit(extensionStructure(state, years, apy, false));
+    const need = remaining.get(player.pos) ?? 0;
+    const recommend = offerable && need > 0 && hit <= budget;
+    if (recommend) {
+      remaining.set(player.pos, need - 1);
+      budget -= hit;
+    }
+    return { player, offerable, hit, recommend };
+  });
+  return { walk, atRisk, recommendations, budget, gaps, bids, bidCost, rookie, room: rookie.roomAfter - bidCost };
 }

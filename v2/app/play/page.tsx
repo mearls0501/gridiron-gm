@@ -196,7 +196,7 @@ export default function PlayPage() {
   const hasLog = !!view && (view.drives.length > 0 || shownPlays.length > 0);
 
   return (
-    <TeamScreen team={us} title="Play the Game" opponent={opp} compact
+    <TeamScreen team={us} title="Play the Game" opponent={opp} venue={userIsHome ? us : opp} compact
       links={<>
         <DeskLink href="/week">Week</DeskLink>
         <DeskLink href="/depth-chart">Depth Chart</DeskLink>

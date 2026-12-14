@@ -15,8 +15,8 @@ export function GameRead({ box, home, away, focus }: { box: BoxScore; home: Team
     ...(box.plays?.length ? [["Gains of 20+", big(club.id), big(rival.id)]] : []),
   ];
   const key = lost > 0 ? `${club.abbr} gave away ${lost} more possession${lost === 1 ? "" : "s"} than ${rival.abbr}. Review those drives before changing the game plan.`
-    : a.sacksAllowed > b.sacksAllowed ? `${club.abbr} allowed ${a.sacksAllowed} sacks on ${attempts.passAtt + a.sacksAllowed} pass attempts and sacks combined. Check the offensive line and available backups.`
-    : a.redZoneAtt > a.redZoneTd ? `${club.abbr} came away without a touchdown on ${a.redZoneAtt - a.redZoneTd} of ${a.redZoneAtt} red zone trips. Review the calls inside the 20.`
+    : a.sacksAllowed > b.sacksAllowed ? `${club.abbr} allowed ${a.sacksAllowed} sacks and attempted ${attempts.passAtt} passes. Check the offensive line and available backups.`
+    : a.redZoneAtt > a.redZoneTd ? `${club.abbr} scored touchdowns on ${a.redZoneTd} of ${a.redZoneAtt} red zone trips. Review the calls inside the 20.`
     : lost < 0 ? `${club.abbr} finished +${-lost} in turnovers. Compare the scoring drives to see how well the offense used those chances.`
     : `${club.abbr} gained ${a.totalYards} yards on ${a.plays} plays. ${rival.abbr} gained ${b.totalYards} on ${b.plays}.`;
   return <section className="game-read">

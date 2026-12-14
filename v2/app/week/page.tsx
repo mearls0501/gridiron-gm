@@ -55,9 +55,12 @@ export default function WeekPage() {
   const postseasonMode = postseasonCardMode(state.phase);
 
   return (
-    <TeamScreen team={state.teams[state.userTeamId]} title="This Week" opponent={b.opponent ? state.teams[b.opponent.teamId] : undefined}
+    <TeamScreen team={state.teams[state.userTeamId]} title="This Week"
+      venue={b.opponent && !b.opponent.home ? state.teams[b.opponent.teamId] : undefined}
+      opponent={b.opponent ? state.teams[b.opponent.teamId] : undefined}
       links={<>
-        <DeskLink href="/play">Play</DeskLink>
+        {preparingGame && <a href="#call-sheet">Game plan</a>}
+        {preparingGame && <DeskLink href="/play">Play</DeskLink>}
         <DeskLink href="/depth-chart">Depth Chart</DeskLink>
         <DeskLink href="/schedule">Schedule</DeskLink>
       </>}>

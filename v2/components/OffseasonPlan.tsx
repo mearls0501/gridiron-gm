@@ -10,7 +10,7 @@ export function OffseasonPlan({ state, compact = false }: { state: GameState; co
   const market = state.phase === "offseason-fa";
   const draft = state.phase === "offseason-draft";
   if (!tag && !market && !draft && state.phase !== "offseason-final") return null;
-  const { atRisk, walk, gaps, rookie, room, bids, bidCost } = offseasonPlan(state);
+  const { atRisk, recommendations, budget, walk, gaps, rookie, room, bids, bidCost } = offseasonPlan(state);
   const needs = gaps.map(g => g.pos + " × " + g.need).join(" · ");
   const destination = tag ? "/#retain" : market ? "/free-agency#market" : draft ? "/draft" : "/roster";
   const copy = tag ? `${walk.length} unsigned players will enter free agency, including ${atRisk.length} listed starters.`
@@ -35,8 +35,10 @@ export function OffseasonPlan({ state, compact = false }: { state: GameState; co
     {room < 0 && <Link href="/finances#contracts">Review contracts to clear {formatMoney(-room)} →</Link>}
     {tag && atRisk.length > 0 && <details>
       <summary>Review {atRisk.length} departing starters individually</summary>
-      {atRisk.map(({player:p,offerable}) => <div key={p.id} className="retain-row">
+      <p>Suggested offers cover position shortages in rating order. If you accept all {recommendations.filter(r => r.recommend).length} suggested club offers, you’ll have about {formatMoney(budget)} after rookies, before filling other vacancies.</p>
+      {recommendations.map(({player:p,offerable,hit,recommend}) => <div key={p.id} className="retain-row">
         <PlayerIdentity player={p}><small>{p.pos} · Age {p.age}</small></PlayerIdentity>
+        <span>{recommend ? "Suggested" : "Optional"} · {formatMoney(hit)} year one</span>
         <ContractProposalButton kind="offer" playerId={p.id} label="Review offer" disabled={!offerable}/>
       </div>)}
     </details>}
