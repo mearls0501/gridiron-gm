@@ -20,6 +20,9 @@ presets.forEach((name, i) => assert.equal(presetName(preset(i as Level)), name))
 s.settings!.difficulty = preset(2);
 advance(s);
 advance(old);
+advance(s);
+advance(old);
+assert.equal(s.week, 2);
 assert.deepEqual(s.games, old.games);
 assert.deepEqual(s.players, old.players);
 assert.equal(s.rngState, old.rngState);
@@ -58,5 +61,7 @@ assert.equal(veteranIntel(s, other).potHigh, other.pot);
 console.log("PASS Preset effects and commissioner overrides respect legal trades and cap carryover");
 rookie.settings!.difficulty!.injuries = 0;
 advance(rookie);
+advance(rookie);
+assert.equal(rookie.week, 2);
 assert.equal(rookie.players.filter(x => x.injuryWeeks > 0).length, 0);
 console.log("PASS Injury-free week");
