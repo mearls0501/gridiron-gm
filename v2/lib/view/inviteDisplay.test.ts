@@ -21,6 +21,8 @@ import { DEPTH_CHART_HELP, starterCountLabel } from "./depthChartCopy";
 import { draftYearLabel } from "./draftYear";
 import { UNCOMMITTED_BUDGET_WARNING } from "./budgetLeave";
 import { formatMoney } from "../core/select";
+import { askingPrice, formatFloor, minimumAcceptableApy } from "../core/offseason/contracts";
+import { ensureFaState, placeUserBid } from "../core/offseason/freeAgency";
 import { tradeBoardAssetLabel, tradeBoardOvr } from "./tradeBoard";
 
 function ladder(age: number, ovr: number): number {
@@ -207,12 +209,39 @@ const GROUPS: { name: string; positions: Position[] }[] = [
 }
 
 {
-  const fa = readFileSync(new URL("../../lib/core/offseason/freeAgency.ts", import.meta.url), "utf8");
-  assert.match(
-    fa,
-    /will not listen below \$\{formatMoney\(asking\)\} per year/,
-    "the lowball reply uses the same rounding as the list",
-  );
+  // The offseason lowball reply quotes the floor the bid check uses (92% of
+  // asking, whole dollars up), rounded up as the in-season refusal does, not
+  // the asking price: offering the quoted figure is heard.
+  const st = newGame({ seed: 20261214 });
+  st.phase = "offseason-fa";
+  ensureFaState(st);
+  const uid = st.userTeamId;
+  st.teams[uid].capCarryover = 80_000_000;
+  const spare = st.players.filter((x) => x.teamId === uid && !x.prospect).sort((a, b) => a.ovr - b.ovr || a.id - b.id)[0];
+  spare.teamId = null;
+  spare.contract = null;
+  const priced = st.players
+    .filter((x) => x.teamId === null && !x.retired && !x.prospect && askingPrice(st, x) > 2_000_000)
+    .sort((a, b) => askingPrice(st, b) - askingPrice(st, a) || a.id - b.id)
+    .slice(0, 12);
+  assert.ok(priced.length >= 5, "priced free agents exist");
+  for (const p of priced) {
+    const asking = askingPrice(st, p);
+    const floor = minimumAcceptableApy(st, p);
+    const low = placeUserBid(st, p.id, 2, floor - 1);
+    assert.equal(low.ok, false, "a dollar under the floor is refused");
+    assert.equal(low.reason, `${p.lastName} will not listen below ${formatFloor(floor)} per year.`);
+    assert.notEqual(low.reason, `${p.lastName} will not listen below ${formatMoney(asking)} per year.`,
+      "not his asking price");
+    const [, num, unit] = /\$([\d.]+)([MK])/.exec(low.reason!)!;
+    const quoted = Math.round(Number(num) * (unit === "M" ? 1_000_000 : 1_000));
+    for (const offer of [floor, quoted]) {
+      const r = placeUserBid(st, p.id, 2, offer);
+      // The bid at the quoted floor may only fail on room, never on price.
+      assert.doesNotMatch(r.reason ?? "", /will not listen/, `${offer} is heard: ${r.reason}`);
+    }
+    st.fa!.bids = st.fa!.bids.filter((b) => b.teamId !== uid);
+  }
   assert.equal(formatMoney(9_400_000), "$9.40M");
   assert.equal(formatMoney(12_000_000), "$12.0M");
   assert.equal(formatMoney(750_000), "$750K");

@@ -13,10 +13,13 @@ import { migrate } from "../store/save";
 import { runRecap } from "./offseason";
 import { blankSeasonLine } from "./season/stats";
 import { GameState, Player } from "./types";
+import { resolveWaivers } from "./waivers";
 import {
   HOF_RETIRE_SEASONS,
+  JERSEY_NUMBERS,
   assignJerseyOnJoin,
   ensureJerseyNumbers,
+  hasFreeJersey,
   isLegalJersey,
   maybeRetireNumbersForHallOfFame,
   preferredJersey,
@@ -233,4 +236,72 @@ function snapshot(state: GameState): string {
     b.players.map((p: Player) => p.number),
   );
   ok("same seed same numbers");
+}
+
+// Playtest 3 (2028 cutdown save): one camp week of waiver claims stashed cuts
+// on a CPU practice squad while the club already carried 90 in camp, plus IR.
+// MIN held 104 men for 100 numbers, so two pairs had to share. Every move
+// that puts a man on a club now hands him a free number, and a club with no
+// number left does not stash: he clears to free agency instead.
+{
+  /** A clean, cheap, young cut nobody else wants, on the wire from `teamId`. */
+  const wire = (st: GameState, teamId: number): Player => {
+    const p = st.players.find((x) => x.teamId === null && !x.retired && !x.prospect)!;
+    p.pos = "WR"; p.ovr = 20; p.pot = 20; p.ceiling = 20; p.age = 22; p.yearsPro = 0;
+    p.draftedRound = null; p.contract = null;
+    st.waivers = [{ playerId: p.id, originalTeamId: teamId, bookedAtCut: true }];
+    return p;
+  };
+  /** Carry `n` men on the club: extra free agents parked on IR. */
+  const carry = (st: GameState, teamId: number, n: number): void => {
+    const pool = st.players.filter((x) => x.teamId === null && !x.retired && !x.prospect);
+    let have = st.players.filter((x) => x.teamId === teamId).length;
+    for (const x of pool) {
+      if (have >= n) break;
+      x.teamId = teamId; x.status = "ir"; x.irSeason = st.season; x.irGames = 0;
+      assignJerseyOnJoin(st, x);
+      have++;
+    }
+    assert.equal(st.players.filter((x) => x.teamId === teamId).length, n);
+  };
+
+  for (const [carried, stashed] of [[JERSEY_NUMBERS - 1, true], [JERSEY_NUMBERS, false]] as const) {
+    const st = newGame({ seed: 20261214 });
+    st.phase = "offseason-final";
+    const cpu = st.teams.find((t) => t.id !== st.userTeamId)!.id;
+    carry(st, cpu, carried);
+    const p = wire(st, cpu);
+    // His old club's number is taken on this club.
+    p.number = st.players.find((x) => x.teamId === cpu && x.pos === "WR")!.number;
+    assert.equal(hasFreeJersey(st, cpu), stashed, `${carried} carried: a number is free`);
+    const rng = st.rngState;
+    resolveWaivers(st);
+    assert.equal(st.rngState, rng, "no parent draw");
+    assert.equal(p.teamId, stashed ? cpu : null, stashed ? "stashed on his squad" : "cleared to free agency");
+    const nums = clubNumbers(st, cpu);
+    assert.ok(nums.length <= JERSEY_NUMBERS, `${carried} carried: at most ${JERSEY_NUMBERS} men`);
+    assert.equal(new Set(nums).size, nums.length, `${carried} carried: no two men share a number`);
+    if (stashed) assert.equal(isLegalJersey(p.pos, p.number!), true);
+  }
+  ok("a club with no free number does not stash; a stash takes a free number");
+
+  // A claim hands the claimed man a free number on his new club.
+  const st = newGame({ seed: 20261215 });
+  const user = st.userTeamId;
+  const from = st.teams.find((t) => t.id !== user)!.id;
+  const p = st.players.find((x) => x.teamId === from && x.pos === "WR" && !x.status)!;
+  const mine = st.players.find((x) => x.teamId === user && x.pos === "WR")!;
+  const cut = st.players.find((x) => x.teamId === user && x.pos === "OT" && x.id !== mine.id)!;
+  cut.teamId = null; // room on the 53
+  p.number = mine.number;
+  p.teamId = null;
+  p.ovr = 20; p.pot = 20; p.ceiling = 20; // only the user wants him
+  p.contract = { ...p.contract!, baseSalary: p.contract!.baseSalary.map(() => 800_000), signingBonus: 0, guaranteedYears: 0 };
+  st.waivers = [{ playerId: p.id, originalTeamId: from, claims: [user], bookedAtCut: true }];
+  resolveWaivers(st);
+  assert.equal(p.teamId, user, "the claim landed");
+  assert.notEqual(p.number, mine.number, "he does not keep a number his new club already wears");
+  const nums = clubNumbers(st, user);
+  assert.equal(new Set(nums).size, nums.length, "no two men share a number");
+  ok("a waiver claim takes a free number");
 }

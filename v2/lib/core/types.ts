@@ -1265,7 +1265,20 @@ export interface LogEntry {
   /** True when this row is a cut/waiver. Missing = not a cut. */
   cut?: boolean;
   playerId?: number;
+  /**
+   * The offseason step it was written in, as an index into `LEDGER_PHASES`
+   * (3 Season Review through 7 Roster Cutdown), so its date follows
+   * `leagueYear`: the tag window through cutdown belong to season + 1.
+   * `LOG_PHASE_OFFSEASON_BUILD` (8) marks a row from a save before the field
+   * that was written somewhere from the tag window to cutdown, step unknown
+   * (migration 5 to 6). Missing = written in season (preseason, regular season
+   * or playoffs), or a row that migration could not place.
+   */
+  ph?: number;
 }
+
+/** `LogEntry.ph` for an older save's row from the tag window through cutdown. */
+export const LOG_PHASE_OFFSEASON_BUILD = 8;
 
 /** One player whose injury fields changed during a finished /play game. */
 export interface SealedLiveInjury {

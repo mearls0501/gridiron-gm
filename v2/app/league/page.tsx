@@ -14,7 +14,7 @@ import {
   Card, Cell, Empty, Pill, PlayerLink, Row, Table, TeamMark, cx,
 } from "@/components/ui";
 import { fmtSigned } from "@/lib/view/format";
-import { leagueYear } from "@/lib/view/leagueYear";
+import { leagueYear, newsWhen } from "@/lib/view/leagueYear";
 
 /**
  * League overview: every team's shape at a glance, the running transaction log,
@@ -144,7 +144,7 @@ export default function LeaguePage() {
                   <Pill tone={LOG_TONE[e.kind]}>{e.kind}</Pill>
                   <span className={cx("text-xs flex-1 min-w-0", LOG_TEXT[e.kind])}>{presentNewsText(presentNewsRatings(state, e.text))}</span>
                   <span className="text-[11px] text-[var(--color-faint)] tnum shrink-0">
-                    {e.season} W{e.week}
+                    {newsWhen(e)}
                   </span>
                 </li>
               ))}

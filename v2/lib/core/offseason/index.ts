@@ -22,6 +22,7 @@ import { maybeRetireNumbersForHallOfFame } from "../jersey";
 import { playPreseasonWeek, preseasonWeeksLeft } from "../preseason";
 import { recordLedger, watchUserClub } from "../ledger";
 import { withRosterIndex } from "../rosterIndex";
+import { pushLog } from "../news";
 
 export * from "./contracts";
 export * from "./draft";
@@ -114,7 +115,7 @@ export function runRecap(state: GameState): OffseasonReport {
 
   for (const r of report.retirements) {
     r.player.retiredSeason = state.season;
-    state.log.push({
+    pushLog(state, {
       season: state.season, week: 0, kind: "milestone",
       text: `${r.player.firstName} ${r.player.lastName} (${r.player.pos}, ${r.player.ovr} OVR) retires at ${r.age}.`,
     });
@@ -398,7 +399,7 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   // Last, so the entry announcing the new season is never the one trimmed.
   runHousekeeping(state);
 
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: 0, kind: "system",
     text: `${state.season} preseason begins.`,
   });

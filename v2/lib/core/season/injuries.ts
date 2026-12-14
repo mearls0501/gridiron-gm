@@ -2,6 +2,7 @@ import { factor } from "../difficulty";
 import { injuryRiskMultiplier, recoveryMultiplier } from "../staff";
 import { Rng, clamp } from "../rng";
 import { Game, GameState, Player, Position, RiskGrade } from "../types";
+import { pushLog } from "../news";
 
 /**
  * The injury model that lives outside the game.
@@ -252,7 +253,7 @@ export function rollWeeklyInjuries(state: GameState, games: Game[]): void {
     const isUser = p.teamId === state.userTeamId;
     if (!isUser && p.injuryWeeks < 4) continue;
 
-    state.log.push({
+    pushLog(state, {
       season: state.season,
       week: state.week,
       kind: "injury",

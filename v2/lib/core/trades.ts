@@ -13,9 +13,11 @@ import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./
 import { askingPrice } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
 import { playerById, rosterMoved, teamPool } from "./rosterIndex";
+import { assignJerseyOnJoin } from "./jersey";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
 import { contractApy, stampApy } from "./contractApy";
+import { pushLog } from "./news";
 
 /**
  * Trades.
@@ -488,6 +490,7 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
   p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
   p.teamId = toTeamId;
   rosterMoved(state);
+  assignJerseyOnJoin(state, p);
 }
 
 /** Re-point every unexercised slot at its current owner after a mid-draft swap. */
@@ -547,7 +550,7 @@ export function executeTrade(state: GameState, offer: TradeOffer): TradeCheck {
 
   const from = state.teams[offer.fromTeamId];
   const to = state.teams[offer.toTeamId];
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     // `state.week` is still sitting on the last playoff week all offseason.
     week: state.phase.startsWith("offseason") ? 0 : state.week,

@@ -7,6 +7,7 @@ import { dedupeOwnerAndCoachNames } from "./peopleNames";
 import { Rng, clamp } from "./rng";
 import { ForcedMove, GameState, GAMES_PER_TEAM, Owner } from "./types";
 import { computeRecords, startSeason } from "./select";
+import { pushLog } from "./news";
 
 /**
  * Club owners. Patience is generated once on a child stream keyed
@@ -474,7 +475,7 @@ export function applyUserGmFiring(state: GameState): ForcedMove | null {
     season: state.season,
     openChairs,
   };
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "milestone",
@@ -512,7 +513,7 @@ export function acceptGmChair(
   // The club he left is a CPU club now. The recap carousel skipped its open
   // chairs while it was his; fill them now rather than a season from now.
   fillVacatedCpuChairs(state, fromTeamId);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "milestone",
@@ -531,7 +532,7 @@ export function retireFromLeague(state: GameState): { ok: boolean; reason?: stri
     runCpuFranchiseTags(state, new Rng(state.rngState));
   }
   const from = state.teams[state.forcedMove!.fromTeamId];
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "milestone",

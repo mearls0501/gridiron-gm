@@ -13,6 +13,10 @@
  *   - playtest-5f2bdc7-2026-12-10: a Settings export from playtest 3
  *     (saveVersion 3): the 2026 cutdown, whose ledger names two retirees the
  *     next rollover prunes (m3).
+ *   - playtest-5f2bdc7-2026-12-10-2028: the same playtest's 2028 cutdown
+ *     (saveVersion 3, tight cap). One camp week of waiver claims used to
+ *     stash cuts on a CPU practice squad past 100 men, so MIN wore duplicate
+ *     numbers no repair could undo.
  *
  * For each save, through the app's own code (`loadGame` / `saveGame` /
  * `importSave` over an in-memory IndexedDB):
@@ -42,7 +46,7 @@ import { advance } from "../core/season/engine";
 import { advanceOffseason } from "../core/offseason";
 import { acceptGmChair, isPendingForcedMove } from "../core/owner";
 import { capHit, practiceSquadCount, rosterCount, teamCap } from "../core/select";
-import { GameState, PRACTICE_SQUAD_LIMIT, ROSTER_LIMIT, rosterLimit } from "../core/types";
+import { GameState, LOG_PHASE_OFFSEASON_BUILD, PRACTICE_SQUAD_LIMIT, ROSTER_LIMIT, rosterLimit } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
 import { ensureScouting } from "../core/scouting";
 import { runOffseasonContinue } from "./offseasonContinue";
@@ -96,12 +100,13 @@ function* readArchive(file: string, manifest: ManifestEntry[]): Generator<Fixtur
   assert.equal(i, manifest.length, `${file}: archive is missing saves the manifest lists`);
 }
 
-/** Quick tier (npm test, fast gate): one save per source, each a different phase. */
+/** Quick tier (npm test, fast gate): one save per source, each a different phase, plus the 2028 jersey regression. */
 const QUICK_SET = new Set([
   "696dea1/s1-tag", "de0e1bb/s1-regular-wk9", "09866cd/s1-cutdown", "6c6b18a/s1-playoffs",
   "79bf5ec/s2-preseason", "saveVersion-2/s1-preseason",
   "playtest-09866cd/save-s2-fired-forced-move-playtest-cleveland-2027",
   "playtest-5f2bdc7/save-2026-cutdown-ps-stash",
+  "playtest-5f2bdc7/save-2028-cutdown-tight-cap",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -376,6 +381,44 @@ function migrationUnitChecks(): void {
   migrateSave(v4again);
   assert.deepEqual(v4again, v4, "4→5 is idempotent");
   console.log("ok    migrateSave 4→5 fills the signing APY, spreads a void remainder, keeps a set APY");
+
+  // 5 → 6: offseason news rows get their step. 2027 is over: its review
+  // (through the last retirement) is 3, the rest of its offseason is the
+  // tag-to-cutdown marker. 2028 is at Season Review: every row after its
+  // championship is the review. Results, in-season rows and stamped rows stay.
+  const row = (season: number, week: number, kind: string, text: string, ph?: number) =>
+    ph === undefined ? { season, week, kind, text } : { season, week, kind, text, ph };
+  const v5: Record<string, unknown> = {
+    saveVersion: 5, season: 2028, phase: "offseason-recap",
+    log: [
+      row(2027, 5, "injury", "in season"),
+      row(2027, 22, "result", "Championship: A beat B 20-17"),
+      row(2027, 22, "milestone", "A win the championship!"),
+      row(2027, 0, "milestone", "Old Man (QB, 70 OVR) retires at 38."),
+      row(2027, 22, "transaction", "C placed the franchise tag on D"),
+      row(2027, 22, "draft", "Round 1, pick 1: E select F, QB"),
+      row(2027, 22, "transaction", "already stamped", 7),
+      row(2028, 0, "system", "2028 preseason begins."),
+      row(2028, 22, "result", "Championship: G beat H 27-24"),
+      row(2028, 22, "milestone", "G win the championship!"),
+    ],
+  };
+  assert.equal(migrateSave(v5), 5);
+  assert.equal(v5.saveVersion, SAVE_VERSION);
+  assert.deepEqual((v5.log as { ph?: number }[]).map((e) => e.ph),
+    [undefined, undefined, 3, 3, LOG_PHASE_OFFSEASON_BUILD, LOG_PHASE_OFFSEASON_BUILD, 7, undefined, undefined, 3]);
+  const v5again = structuredClone(v5);
+  v5again.saveVersion = 5;
+  migrateSave(v5again);
+  assert.deepEqual(v5again, v5, "5→6 is idempotent");
+  // In season: the current season's rows are left alone.
+  const inSeason: Record<string, unknown> = {
+    saveVersion: 5, season: 2028, phase: "playoffs",
+    log: [row(2028, 19, "result", "Wild Card: A beat B"), row(2028, 19, "injury", "X hurt")],
+  };
+  migrateSave(inSeason);
+  assert.equal("ph" in (inSeason.log as object[])[1], false, "a playoff row is not offseason");
+  console.log("ok    migrateSave 5→6 dates offseason news: review rows, then tag window to cutdown");
 }
 
 /** Ledger ids each row can name: on file, or kept on the row (`gone`). */
@@ -400,6 +443,8 @@ let keptLedgerNames = 0;
 let filledHoldoutStop = 0;
 /** Contracts the 4→5 migration gave a signing APY (every corpus save predates it). */
 let filledApy = 0;
+/** Offseason news rows the 5→6 migration dated (tag window to cutdown). */
+let datedNews = 0;
 
 async function runFixture(f: Fixture): Promise<string> {
   const doc = JSON.parse(f.text) as Record<string, unknown>;
@@ -426,6 +471,7 @@ async function runFixture(f: Fixture): Promise<string> {
     assert.ok(Number.isFinite(p.contract.apy), `load: player ${p.id} contract has a signing APY`);
     filledApy++;
   }
+  for (const e of s.log) if (e.ph === LOG_PHASE_OFFSEASON_BUILD) datedNews++;
 
   // 2. Store.load writes straight back; a reload must read the same franchise.
   await saveGame(s);
@@ -509,6 +555,8 @@ async function main(): Promise<void> {
   console.log(`ok    ledger names: ${keptLedgerNames} pruned players still named after advancing (m3)`);
   assert.ok(filledApy > 0, "the corpus exercises migration 4→5");
   console.log(`ok    migration 4→5: ${filledApy} contracts carry a signing APY after load`);
+  assert.ok(datedNews > 0, "the corpus exercises migration 5→6");
+  console.log(`ok    migration 5→6: ${datedNews} older offseason news rows dated to the coming league year`);
   if (failed.length) throw new Error(`${failed.length}/${ran} saves failed: ${failed.join(", ")}`);
   console.log(`ok    save compatibility — ${ran} saves from ${sources.size} sources load, export/import, and advance`);
 }

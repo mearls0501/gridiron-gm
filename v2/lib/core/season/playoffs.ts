@@ -18,6 +18,7 @@ import { clearInactives, declareGamedayInactives } from "../inactives";
 import { clearCallSheets, userSimOpts } from "../callSheet";
 import { applySealedLive, clearSealedLive } from "../liveGame";
 import { resolveWaivers } from "../waivers";
+import { pushLog } from "../news";
 
 /**
  * Postseason.
@@ -242,7 +243,7 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
 
     const winner = g.homeScore > g.awayScore ? g.homeId : g.awayId;
     const loser = g.homeScore > g.awayScore ? g.awayId : g.homeId;
-    state.log.push({
+    pushLog(state, {
       season: state.season,
       week: g.week,
       kind: "result",
@@ -279,7 +280,7 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
       ps.championId = final.homeScore > final.awayScore ? final.homeId : final.awayId;
       ps.complete = true;
       const t = state.teams[ps.championId];
-      state.log.push({
+      pushLog(state, {
         season: state.season, week: final.week, kind: "milestone",
         text: `${t.city} ${t.name} win the championship!`,
       });

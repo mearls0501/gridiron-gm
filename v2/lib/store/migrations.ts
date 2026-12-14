@@ -16,6 +16,8 @@
  *   4  ledger rows may carry `gone` (names of pruned players). Migration
  *      3→4 below.
  *   5  every contract carries its signing APY. Migration 4→5 below.
+ *   6  offseason news rows carry the step they were written in (`ph`).
+ *      Migration 5→6 below.
  *
  * Rules for a new migration:
  *   - Bump `SAVE_VERSION` and append one entry to `SAVE_MIGRATIONS`.
@@ -36,12 +38,12 @@
 
 import { RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
 import { estimateSigningApy } from "../core/contractApy";
-import type { Contract } from "../core/types";
+import { LOG_PHASE_OFFSEASON_BUILD, type Contract } from "../core/types";
 
 /** Encoded save document. Structurally a `GameState` with sparse stat rows. */
 export type RawSave = Record<string, unknown>;
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 /** Version assumed for a document without `saveVersion`. */
 export const UNVERSIONED_SAVE = 1;
 export const SAVE_VERSION_KEY = "saveVersion";
@@ -202,6 +204,56 @@ function migrateV4toV5(raw: RawSave): void {
   }
 }
 
+/** `LEDGER_PHASES` index of Season Review, the first offseason step. */
+const LOG_PHASE_RECAP = 3;
+/** Lines only the Season Review writes: retirements and Hall of Fame inductions. */
+const RECAP_LINE = /\bretires at \d+\.$|\bis inducted into the Hall of Fame\.$/;
+
+/**
+ * 5 → 6: news rows written in the offseason carry the step (`LogEntry.ph`),
+ * so the feed dates them by the league-year rule ("2029 Free Agency", not
+ * "2028 W22"). Older rows never recorded it. What the log does show:
+ *
+ *   - Each season's rows are in the order they were written, and its
+ *     offseason starts after its last result (the championship), once that
+ *     season's playoffs are over (an earlier season, or the save is in the
+ *     offseason now).
+ *   - The Season Review is the only step that writes retirements and Hall of
+ *     Fame inductions, and the tag window opens right after it.
+ *
+ * So rows after the championship up to the last of those lines are the
+ * Season Review (`ph` 3, the closing season), and rows after it are the tag
+ * window through cutdown, step unknown (`LOG_PHASE_OFFSEASON_BUILD`, next
+ * season). A save still at Season Review has only review rows. Results and
+ * rows that cannot be placed (a season whose results were trimmed) keep no
+ * stamp and read as before. A row that already has `ph` is left alone, so
+ * the step is idempotent. No RNG, no sim.
+ */
+function migrateV5toV6(raw: RawSave): void {
+  if (!Array.isArray(raw.log)) return;
+  const log = raw.log.filter(isObject);
+  const current = typeof raw.season === "number" ? raw.season : null;
+  const inOffseason = typeof raw.phase === "string" && raw.phase.startsWith("offseason");
+  const lastResult = new Map<number, number>();
+  log.forEach((e, i) => {
+    if (e.kind === "result" && typeof e.season === "number") lastResult.set(e.season, i);
+  });
+  for (const [season, championship] of lastResult) {
+    if (current === null || season > current || (season === current && !inOffseason)) continue;
+    const after: Record<string, unknown>[] = [];
+    for (let i = championship + 1; i < log.length; i++) {
+      const e = log[i];
+      if (e.season === season && e.kind !== "result" && !("ph" in e)) after.push(e);
+    }
+    if (!after.length) continue;
+    const stillReview = season === current && raw.phase === "offseason-recap";
+    let reviewEnd = -1;
+    if (stillReview) reviewEnd = after.length - 1;
+    else after.forEach((e, i) => { if (typeof e.text === "string" && RECAP_LINE.test(e.text)) reviewEnd = i; });
+    after.forEach((e, i) => { e.ph = i <= reviewEnd ? LOG_PHASE_RECAP : LOG_PHASE_OFFSEASON_BUILD; });
+  }
+}
+
 export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
   {
     to: 2,
@@ -222,6 +274,11 @@ export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
     to: 5,
     summary: "signing APY on every contract",
     run: migrateV4toV5,
+  },
+  {
+    to: 6,
+    summary: "offseason news rows carry the step they were written in",
+    run: migrateV5toV6,
   },
 ];
 

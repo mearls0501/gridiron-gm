@@ -19,6 +19,7 @@ import { consensusValues } from "../scouting-reports";
 import { NEUTRAL_SHARE, share } from "../staff";
 import { playerById, rosterMoved, teamPool } from "../rosterIndex";
 import { QB_DRAFT_GROWTH, draftQbBar, hasQbSuccessor, incumbentQb } from "../qbPlan";
+import { pushLog } from "../news";
 
 /**
  * Draft class generation, scouting and the draft itself.
@@ -722,7 +723,7 @@ export function makePick(state: GameState, playerId: number, rng: Rng): boolean 
   pick.playerId = p.id;
   if (pick.teamId === state.userTeamId) creditUserDraft(state, p, pick.round);
 
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "draft",
     text: `Round ${pick.round}, pick ${pick.pick}: ${state.teams[pick.teamId].abbr} select ${p.firstName} ${p.lastName}, ${p.pos}`,
   });
@@ -879,7 +880,7 @@ export function signUdfa(state: GameState, teamId: number, playerId: number, rng
   assignJerseyOnJoin(state, p);
   p.scoutedOvrLow = null;
   p.scoutedOvrHigh = null;
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "draft",
     text: `UDFA: ${state.teams[teamId].abbr} sign ${p.firstName} ${p.lastName}, ${p.pos} (${p.profile?.college ?? "college"})`,
   });
