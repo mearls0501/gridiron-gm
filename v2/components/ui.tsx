@@ -249,6 +249,9 @@ export function teamBadgeColors(primary: string, secondary: string): { bg: strin
 }
 
 export function TeamMark({ team, size = 24 }: { team: Pick<Team, "abbr" | "primary" | "secondary">; size?: number }) {
+  if (team.abbr === "BOS") {
+    return <img className="shrink-0" src="/teams/bos.svg" width={size} height={size} alt="BOS" />;
+  }
   const { bg, ink } = teamBadgeColors(team.primary, team.secondary);
   // A dark primary disappears into the page; give those a lighter edge.
   const edge = luminance(team.primary) < 0.03 ? "#4a5364" : `${team.secondary}55`;

@@ -136,8 +136,9 @@ export function jobSecurityRead(state: GameState): JobSecurityRead | null {
       if (verdict.wouldFire === "early") {
         return {
           level: "early",
-          label: "Job security: pacing under the owner's bar",
-          detail: `${ruleLine(job, job.seasonsWithGm)}. You are ${counted}. ${owner} reads a verdict after more than five games.${keepLine(need)}`,
+          // Early can refer to wins banked so far even when the projection is healthy.
+          label: pace.margin < 0 ? "Job security: pacing under the owner's bar" : "Job security: early season outlook",
+          detail: `You are ${paceLabel(pace.pace)} wins. ${owner} will assess your pace after six games.${keepLine(need)}`,
           urgent: false,
         };
       }

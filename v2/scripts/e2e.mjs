@@ -234,8 +234,7 @@ async function main() {
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
 
-  // Laptop/tablet leftover: nowrap + overflow-x-auto half-cut Front Office
-  // and hid League. Wrap so every NAV label is fully on-screen.
+  // Check each disclosure while open, including keyboard dismissal.
   const NAV_LABELS = [
     "Hub", "This Week", "Roster", "Depth Chart", "Schedule", "Standings",
     "Stats", "Records", "History", "Playoffs", "Free Agency", "Trades", "Draft",
@@ -244,22 +243,24 @@ async function main() {
   for (const width of [1024, 768]) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(120);
-    const problemsAt = await page.evaluate((labels) => {
-      const nav = document.querySelector("header nav");
-      if (!nav) return ["no header nav"];
-      const found = [...nav.querySelectorAll("a")].map((a) => a.textContent.trim());
-      const missing = labels.filter((l) => !found.includes(l)).map((l) => `missing ${l}`);
-      const vw = window.innerWidth;
-      const clipped = [...nav.querySelectorAll("a")]
-        .filter((a) => {
-          const r = a.getBoundingClientRect();
-          return r.right > vw + 1 || r.left < -1 || r.width < 8;
-        })
-        .map((a) => `clipped ${a.textContent.trim()}`);
-      return [...missing, ...clipped];
-    }, NAV_LABELS);
-    if (problemsAt.length) fail(`nav @${width}: ${problemsAt.join(", ")}`);
-    else console.log(`  ok    nav fully visible at ${width}px`);
+    const nav = page.locator('nav[data-nav="bar"]');
+    const found = new Set();
+    for (const button of await nav.getByRole("button").all()) {
+      await button.click();
+      for (const link of await nav.getByRole("link").all()) {
+        const box = await link.boundingBox();
+        const label = (await link.textContent()).trim();
+        if (!box || box.x < 0 || box.x + box.width > width + 1 || box.width < 8) {
+          fail(`nav @${width}: clipped ${label}`);
+        }
+        found.add(label);
+      }
+      await page.keyboard.press("Escape");
+      if (await button.getAttribute("aria-expanded") !== "false") fail("nav stayed open after Escape");
+    }
+    const missing = NAV_LABELS.filter(label => !found.has(label));
+    if (missing.length) fail(`nav @${width}: missing ${missing.join(", ")}`);
+    else console.log(`  ok    all nav destinations reachable at ${width}px`);
   }
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
