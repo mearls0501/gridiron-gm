@@ -128,7 +128,7 @@
 .bos-sides > div:nth-child(2)::before { right:-20%; }
 .bos-sides small { font-size:min(11px,7.6cqi); text-transform:uppercase; font-weight:700; letter-spacing:.16em; }
 .bos-sides strong, .bos-sides i { font:italic 900 clamp(22px,2.3vw,33px)/1.1 "Avenir Next Condensed","Arial Narrow",Impact,system-ui,sans-serif; letter-spacing:-.035em; }
-.bos-sides strong { font-size:min(32px,16cqi); display:block; text-transform:uppercase; margin:5px 0 9px; overflow-wrap:anywhere; }
+.bos-sides strong { font-size:min(32px,14.7cqi); display:block; text-transform:uppercase; margin:5px 0 9px; overflow-wrap:anywhere; }
 .bos-sides span { font-size:16px; font-weight:700; }
 .bos-sides i { position:absolute; left:50%; top:36%; transform:translate(-50%,-50%) skewX(-10deg); font-size:19px; padding:6px 8px; background:#f5f7fb; color:#0c1523; }
 .bos-comparison { padding:8px 18px 12px; }
