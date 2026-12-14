@@ -17,6 +17,7 @@ import {
   ProspectProfile, RiskGrade, SCOUTING_WINDOWS, ScoutingMethod,
   ScoutingState, ScoutingWindow, UserIntel,
 } from "./types";
+import { pushLog } from "./news";
 
 /**
  * The fog of war over a draft class.
@@ -964,7 +965,7 @@ export function tickFocusFilm(state: GameState, week = state.week): void {
     const by = scout ? scout.name : "The desk";
     return `${by} watched ${who}`;
   });
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week,
     kind: "system",

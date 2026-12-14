@@ -7,6 +7,7 @@ import { divisionRankLabelFrom } from "./season/standings";
 import {
   STARTER_GAMES, fullTimeSnapBaseline, positionRanks, snapshot,
 } from "./outcomes";
+import { pushLog } from "./news";
 
 /**
  * Franchise history presenter + league Hall of Fame induction.
@@ -643,7 +644,7 @@ export function runHofInduction(state: GameState): LeagueHofEntry[] {
     const entry = toLeagueEntry(state, p);
     hall.push(entry);
     inducted.push(entry);
-    state.log.push({
+    pushLog(state, {
       season: state.season,
       week: 0,
       kind: "milestone",

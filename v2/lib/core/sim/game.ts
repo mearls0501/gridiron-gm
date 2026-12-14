@@ -13,6 +13,7 @@ import { emergencyQuarterback } from "../emergencyQb";
 import { effectiveCoach, type SimOpts, type SnapInfo } from "../callSheet";
 import { coordinatorPlayYards, vacantStcFgDelta, vacantStcPuntDelta } from "../coaches";
 import { teamPool } from "../rosterIndex";
+import { pushLog } from "../news";
 
 /**
  * Drive-and-play simulation.
@@ -1108,7 +1109,7 @@ function* runGameSim(
     // Match the reporting convention the weekly roll uses: everything for the
     // user's team, only what costs real time elsewhere.
     if (p.teamId === state.userTeamId || weeks >= 1) {
-      state.log.push({
+      pushLog(state, {
         season: state.season,
         week: game.week,
         kind: "injury",

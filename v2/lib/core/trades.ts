@@ -16,6 +16,7 @@ import { assignJerseyOnJoin } from "./jersey";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
 import { contractApy, stampApy } from "./contractApy";
+import { pushLog } from "./news";
 
 /**
  * Trades.
@@ -548,7 +549,7 @@ export function executeTrade(state: GameState, offer: TradeOffer): TradeCheck {
 
   const from = state.teams[offer.fromTeamId];
   const to = state.teams[offer.toTeamId];
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     // `state.week` is still sitting on the last playoff week all offseason.
     week: state.phase.startsWith("offseason") ? 0 : state.week,

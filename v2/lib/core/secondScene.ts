@@ -3,6 +3,7 @@ import { Rng, clamp } from "./rng";
 import { passerRating, playedSnaps } from "./season/stats";
 import { schemeFit, schemeFor } from "./staff";
 import { GameState, Player, Position, SeasonStatLine, Team } from "./types";
+import { pushLog } from "./news";
 
 /**
  * The second scene ("the Darnold path").
@@ -150,7 +151,7 @@ export function maybeApplySecondScene(state: GameState, p: Player): boolean {
   const lift = clamp(draw, 0, gap);
   p.ceiling += lift;
   p.secondScene = { season: state.season, teamId: p.teamId, lift };
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "milestone",

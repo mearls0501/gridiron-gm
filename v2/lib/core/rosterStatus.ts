@@ -8,6 +8,7 @@ import {
   startContractNow, teamCap,
 } from "./select";
 import { playerById } from "./rosterIndex";
+import { pushLog } from "./news";
 
 export interface RosterMoveResult {
   ok: boolean;
@@ -197,7 +198,7 @@ export function designateIr(state: GameState, playerId: number): RosterMoveResul
   p.status = "ir";
   p.irGames = 0;
   p.irSeason = state.season;
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -215,7 +216,7 @@ export function activateFromIr(state: GameState, playerId: number): RosterMoveRe
   const t = state.teams[teamId];
   if (irReturnIsInSeason(state, p)) t.irReturnsUsed = (t.irReturnsUsed ?? 0) + 1;
   clearRosterSlot(p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -237,7 +238,7 @@ export function placeOnPs(state: GameState, playerId: number): RosterMoveResult 
   const teamId = p.teamId;
   p.status = "ps";
   delete p.irGames;
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -268,7 +269,7 @@ export function elevateFromPs(state: GameState, playerId: number): RosterMoveRes
   p.psElevations = (p.psElevations ?? 0) + 1;
   promoteFromPracticeSquad(state, p);
   clearRosterSlot(p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",

@@ -1,6 +1,7 @@
 import { Rng } from "./rng";
 import { teamPool } from "./rosterIndex";
 import { GameState, HofEntry, Player, Position, Team } from "./types";
+import { pushLog } from "./news";
 
 /**
  * Jersey numbers and retired numbers.
@@ -265,7 +266,7 @@ export function retireUserNumber(state: GameState, playerId: number): { ok: true
   const number = p.number;
   writeRetired(state, team, p, number, "user");
   state.jerseyRetireSeason = state.season;
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "system",

@@ -10,6 +10,7 @@ import {
   GameState,
   Team,
 } from "./types";
+import { pushLog } from "./news";
 
 /**
  * People-layer coaches: HC / OC / DC / STC with contracts and schemes.
@@ -476,7 +477,7 @@ export function releaseCoach(
   delete staff[role];
   const verb = kind === "expired" ? "let" : "fired";
   const tail = kind === "expired" ? "'s contract expire." : ".";
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "transaction",
     text: `The ${team.city} ${team.name} ${verb} ${roleLabel(role)} ${person.name}${tail}`,
   });
@@ -517,7 +518,7 @@ export function hireCoach(
   if (!team.coaches) team.coaches = {};
   team.coaches[role] = person;
   uniquifyPersonName(state, person);
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "transaction",
     text: `The ${team.city} ${team.name} hired ${person.name} as ${roleLabel(role)}.`,
   });
@@ -739,7 +740,7 @@ function poachUserOc(state: GameState, hiring: Team, rng: Rng): CarouselEvent | 
   if (!hiring.coaches) hiring.coaches = {};
   hiring.coaches.hc = oc;
   uniquifyPersonName(state, oc);
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "transaction",
     text: `The ${hiring.city} ${hiring.name} hired ${oc.name} as head coach, poaching him from the ${user.city} ${user.name}.`,
   });
@@ -774,7 +775,7 @@ function fillCpuChair(
   if (!team.coaches) team.coaches = {};
   team.coaches[role] = person;
   uniquifyPersonName(state, person);
-  state.log.push({
+  pushLog(state, {
     season: state.season, week: state.week, kind: "transaction",
     text: `The ${team.city} ${team.name} hired ${person.name} as ${roleLabel(role)}.`,
   });

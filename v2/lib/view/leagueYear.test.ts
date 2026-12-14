@@ -17,7 +17,12 @@ import { GameState, LedgerEntry, Phase } from "../core/types";
 import { capLeagueYear, chargeSchedule } from "./contractProposal";
 import { draftPickDeskLabel } from "./tradeBoard";
 import { describeLedgerEntry, ledgerStamp, pickText, presentLedger } from "./ledger";
-import { leagueYear, phaseHeading, standingsCaption, tradeOfferWhen } from "./leagueYear";
+import { leagueYear, newsWhen, phaseHeading, standingsCaption, tradeOfferWhen } from "./leagueYear";
+import { pushLog } from "../core/news";
+import { advance } from "../core/season/engine";
+import { advanceOffseason } from "../core/offseason";
+import { runOffseasonContinue } from "../store/offseasonContinue";
+import { LOG_PHASE_OFFSEASON_BUILD, LogEntry } from "../core/types";
 import { describeBackup } from "../../components/backupLabel";
 
 let passed = 0;
@@ -182,6 +187,61 @@ ok("an older save whose player was already pruned reads plainly, without an inte
   const row: LedgerEntry = { s: 2026, w: 2, ph: 1, k: "cut", p: [9_999_999] };
   state.ledger = [row];
   assert.equal(describeLedgerEntry(state, row), "Released a player no longer on file");
+});
+
+// ---------------------------------------------------------------------------
+// News-feed dates follow the same rule (offseason rows used to read "2028 W22")
+// ---------------------------------------------------------------------------
+
+ok("a news row written in each phase is dated by the league-year rule", () => {
+  const state = newGame({ seed: 20261214 });
+  state.season = 2028;
+  const want: Record<Phase, string> = {
+    preseason: "2028 W0", regular: "2028 W5", playoffs: "2028 W20",
+    "offseason-recap": "2028 Season Review", "offseason-tag": "2029 Franchise Tag",
+    "offseason-fa": "2029 Free Agency", "offseason-draft": "2029 Draft", "offseason-final": "2029 Roster Cutdown",
+  };
+  for (const phase of PHASES) {
+    state.phase = phase;
+    state.week = phase === "preseason" ? 0 : phase === "regular" ? 5 : phase === "playoffs" ? 20 : 22;
+    const e: LogEntry = { season: state.season, week: state.week, kind: "transaction", text: phase };
+    pushLog(state, e);
+    assert.equal(newsWhen(e), want[phase], phase);
+    assert.ok(newsWhen(e).startsWith(`${leagueYear(state)} `), `${phase}: the header's year`);
+    assert.equal("ph" in e, phase.startsWith("offseason"), `${phase}: only offseason rows are stamped`);
+  }
+});
+
+ok("results keep their season; older rows fall back plainly", () => {
+  assert.equal(newsWhen({ season: 2028, week: 22, kind: "result", ph: 5 }), "2028 W22");
+  assert.equal(newsWhen({ season: 2028, week: 22, kind: "transaction", ph: LOG_PHASE_OFFSEASON_BUILD }), "2029 Offseason");
+  assert.equal(newsWhen({ season: 2028, week: 22, kind: "transaction" }), "2028 W22", "an unplaced row reads as before");
+});
+
+ok("a played offseason: every row from the tag window to cutdown names the coming year", () => {
+  const state = newGame({ seed: 20261214 });
+  const season = state.season;
+  let g = 0;
+  while (state.phase !== "offseason-recap" && g++ < 40) advance(state);
+  const championship = state.log.length;
+  let o = 0;
+  while (state.phase !== "preseason" && o++ < 30) {
+    if (state.phase === "offseason-fa" || state.phase === "offseason-draft") runOffseasonContinue(state);
+    else advanceOffseason(state);
+  }
+  assert.equal(state.season, season + 1);
+  const rows = state.log.slice(championship).filter((e) => e.season === season);
+  assert.ok(rows.length > 100, `offseason rows: ${rows.length}`);
+  const dates = new Set(rows.map(newsWhen));
+  for (const e of rows) {
+    assert.equal(typeof e.ph, "number", `stamped: ${e.text}`);
+    const label = newsWhen(e);
+    assert.ok(label === `${season} Season Review` || label.startsWith(`${season + 1} `), `${label}: ${e.text}`);
+    assert.doesNotMatch(label, / W\d+$/, e.text);
+  }
+  for (const d of [`${season} Season Review`, `${season + 1} Franchise Tag`, `${season + 1} Free Agency`, `${season + 1} Draft`, `${season + 1} Roster Cutdown`]) {
+    assert.ok(dates.has(d), `${d} appears (${[...dates].join(", ")})`);
+  }
 });
 
 console.log(`\nleagueYear: ${passed} passed`);

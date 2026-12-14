@@ -11,6 +11,7 @@ import { rosterMoved } from "./rosterIndex";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
 import { contractApy } from "./contractApy";
+import { pushLog } from "./news";
 
 const TIME = typeof process !== "undefined" && process.env.WAIVER_TIME === "1";
 let resolvePass = 0;
@@ -75,7 +76,7 @@ export function submitWaiverClaim(state: GameState, playerId: number): { ok: boo
   if (!w.claims) w.claims = [];
   if (!w.claims.includes(state.userTeamId)) w.claims.push(state.userTeamId);
   const p = getPlayer(state, playerId);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -243,7 +244,7 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
   clearRosterSlot(p);
   assignJerseyOnJoin(state, p);
   insertMember(idx, teamId, p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",
@@ -328,7 +329,7 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
   p.teamId = null;
   rosterMoved(state);
   clearRosterSlot(p);
-  state.log.push({
+  pushLog(state, {
     season: state.season,
     week: state.week,
     kind: "transaction",

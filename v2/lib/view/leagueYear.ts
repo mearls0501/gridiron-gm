@@ -1,4 +1,5 @@
-import { REGULAR_SEASON_WEEKS, type GameState, type Phase } from "../core/types";
+import { LEDGER_PHASES } from "../core/ledger";
+import { LOG_PHASE_OFFSEASON_BUILD, REGULAR_SEASON_WEEKS, type GameState, type LogEntry, type Phase } from "../core/types";
 
 /**
  * Which year a screen shows. One rule, used by every screen that names a
@@ -84,4 +85,22 @@ export function tradeOfferWhen(season: number, week: number): string {
   if (week === 0) return `${season} Preseason`;
   if (week <= REGULAR_SEASON_WEEKS) return `${season} · Week ${week}`;
   return "Offseason";
+}
+
+/**
+ * A news-feed row's date. Results keep the season they were played in, and a
+ * row written in season reads "2028 W5". A row written in the offseason reads
+ * as the header did when it was written: "2028 Season Review", then from the
+ * franchise tag on "2029 Free Agency", "2029 Draft", "2029 Roster Cutdown"
+ * (`phaseHeading`, the `leagueYear` rule). It used to read "2028 W22" all
+ * offseason. An older save's row from the tag window through cutdown, whose
+ * step is not known (migration 5 to 6), reads "2029 Offseason".
+ */
+export function newsWhen(e: Pick<LogEntry, "season" | "week" | "kind" | "ph">): string {
+  if (e.kind !== "result" && typeof e.ph === "number") {
+    if (e.ph === LOG_PHASE_OFFSEASON_BUILD) return `${e.season + 1} Offseason`;
+    const phase = LEDGER_PHASES[e.ph];
+    if (phase && phase.startsWith("offseason")) return phaseHeading(e.season, phase);
+  }
+  return `${e.season} W${e.week}`;
 }
