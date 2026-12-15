@@ -1,9 +1,11 @@
 import {
-  CONTENDER_PULL_PER_WIN, LostBid, OfferAppeal, leadingOfferByAppeal, offerAppeal, previewUserBid,
+  liveBids, userBids, bidCapHit, CONTENDER_PULL_PER_WIN, LostBid, OfferAppeal, leadingOfferByAppeal, offerAppeal, previewUserBid,
 } from "../core/offseason/freeAgency";
 import { teamOutlook } from "../core/frontOffice";
 import { formatMoney } from "../core/select";
-import { FaBid, GameState } from "../core/types";
+import { factor } from "../core/difficulty";
+import { askingPrice, projectedRoomAfterRookies } from "../core/offseason/contracts";
+import { FaBid, GameState, Player } from "../core/types";
 
 /**
  * Free-agency wording on the player's own read of an offer (`offerAppeal`,
@@ -95,4 +97,37 @@ export function bidPullNote(state: GameState, playerId: number, years: number, a
     ? `As he reads it today, this beats ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}). He adds a little of his own judgement, and clubs not on the board can still join.`
     : `As he reads it today, ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}) still beats this — to lead it on money alone you need about ${formatMoney(Math.ceil(apy * best!.a.appeal / yours.appeal / 50_000) * 50_000)}/yr.`;
   return `${head} ${verdict}`;
+}
+
+// All-Pro opening auctions on the same 76 targets won 6 at +5%, 25 at
+// +20%, and 53 at +35%. Use those as planning anchors for top targets,
+// never as odds. Later waves and depth players use a smaller cushion.
+export function bidGuide(state: GameState, p: Player, years: number, premium: boolean) {
+  if (state.phase !== "offseason-fa" || !state.fa || state.fa.complete ||
+      !Number.isInteger(years) || years < 1 || years > 6) return null;
+  const ask = askingPrice(state, p);
+  const ours = (apy: number) => previewUserBid(state, p, years, apy);
+  const rivals = liveBids(state).filter(b => b.playerId === p.id && b.teamId !== state.userTeamId);
+  const lead = Math.max(0, ...rivals.map(b => offerAppeal(state, p, b).appeal));
+  const step = 50_000;
+  const roundUp = (price: number) => Math.ceil(price / step) * step;
+  const opening = premium && state.fa.round <= 1;
+  const pressure = factor(state, "market");
+  let low = roundUp(ask * Math.max(1, (opening ? 1.2 : 1) * pressure));
+  // Match the strongest visible rival on the player's terms. A change in
+  // salary also changes his bonus, so reprice the actual candidate bid.
+  if (lead > 0) {
+    let high = Math.max(low, roundUp(ask * lead * 2));
+    while (low < high) {
+      const mid = low + Math.floor((high - low) / (2 * step)) * step;
+      if (offerAppeal(state, p, ours(mid)).appeal > lead) high = mid;
+      else low = mid + step;
+    }
+  }
+  const high = roundUp(Math.max(low * (rivals.length ? 1.06 : 1), ask * (opening ? 1.35 : 1.1) * pressure));
+  const reserved = userBids(state).filter(b => b.playerId !== p.id)
+    .reduce((sum, b) => sum + bidCapHit(state, b), 0);
+  const room = projectedRoomAfterRookies(state).roomAfter - reserved;
+  return { low, high, opening, rivals: rivals.length, room,
+    fits: (apy: number) => bidCapHit(state, ours(apy)) <= room };
 }

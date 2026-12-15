@@ -564,6 +564,11 @@ const QB_SPREAD = 0.0040;
 const RB_SKILL_SLOPE = 0.024;
 const RB_SKILL_SLOPE_OLD = 0.049;
 const RB_CENTRE_FALLBACK = 70;
+// Opening lead backs averaged 77.5 across five franchise seeds. As draft
+// classes replace them, keep the league baseline separate from the live
+// centre used to compare backs. Otherwise the old, steeper slope prices
+// the same cohort decline into both ordinary runs and breakaways.
+const RB_OPENING_LEVEL = 77.5;
 
 /**
  * Victory formation. Real quarterbacks kneel 0.761 times a team-game for a
@@ -894,6 +899,8 @@ function* runGameSim(
     rbCentreN++;
   }
   const rbCentre = rbCentreN > 0 ? rbCentreSum / rbCentreN : RB_CENTRE_FALLBACK;
+
+  const rbLevel = state.history.length && rbCentreN ? RB_OPENING_LEVEL : rbCentre;
 
   /**
    * Put both twenty-two on the field for one scrimmage play.
@@ -1709,8 +1716,9 @@ function* runGameSim(
 
     const rbCarry = carrier.pos === "RB";
     const skillCentre = rbCarry ? rbCentre : 60;
+    const skillLevel = rbCarry ? rbLevel : 60;
     const skillSlope = rbCarry ? RB_SKILL_SLOPE : RB_SKILL_SLOPE_OLD;
-    const skillTerm = (skillCentre - 60) * RB_SKILL_SLOPE_OLD + (skill - skillCentre) * skillSlope;
+    const skillTerm = (skillLevel - 60) * RB_SKILL_SLOPE_OLD + (skill - skillCentre) * skillSlope;
     const bo1Slope = rbCarry ? 0.0011 * (RB_SKILL_SLOPE / RB_SKILL_SLOPE_OLD) : 0.0011;
     const bo2Slope = rbCarry ? 0.00054 * (RB_SKILL_SLOPE / RB_SKILL_SLOPE_OLD) : 0.00054;
 
@@ -1726,10 +1734,10 @@ function* runGameSim(
       3.30
     );
     const breakout = clamp(0.40 + advantage * 1.25, 0.40, 1.70);
-    if (rng.chance((0.046 + (skillCentre - 60) * 0.0011 + (skill - skillCentre) * bo1Slope) * breakout)) {
+    if (rng.chance((0.046 + (skillLevel - 60) * 0.0011 + (skill - skillCentre) * bo1Slope) * breakout)) {
       yards += Math.abs(rng.normal(13, 9));           // through the second level
     }
-    if (rng.chance((0.0113 + (skillCentre - 60) * 0.00054 + (skill - skillCentre) * bo2Slope) * breakout)) {
+    if (rng.chance((0.0113 + (skillLevel - 60) * 0.00054 + (skill - skillCentre) * bo2Slope) * breakout)) {
       yards += Math.abs(rng.normal(23, 13.5));          // gone
     }
     yards += coordinatorPlayYards(o.team, d.team);

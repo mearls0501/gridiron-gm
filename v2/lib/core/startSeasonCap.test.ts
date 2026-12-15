@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
 import { defaultGuaranteedYears, makeContract } from "./generate";
-import { advanceOffseason } from "./offseason";
-import { enforceCap, reconcileRoster } from "./offseason/contracts";
+import { advance } from "./season/engine";
+import { advanceOffseason, coverAutomatedCutdown } from "./offseason";
+import { enforceCap, reconcileRoster, restructurePreview } from "./offseason/contracts";
 import { capHit, capSavingsFromCut, deadMoney, formatMoney, rosterCount, rosterIssues, teamCap } from "./select";
 import { LEAGUE_MINIMUM, PRESEASON_WEEKS, ROSTER_LIMIT, type GameState, type Player } from "./types";
 import { autoFixComplianceToast, hubAdvanceBlock } from "../view/seasonStartGate";
@@ -91,8 +92,30 @@ function dealSnapshot(p: Player): string {
   const after = hubAdvanceBlock(st.phase, rosterIssues(st, uid));
   assert.ok(after, "preseason still blocks the same over-cap book");
   assert.ok(after!.includes(formatMoney(-teamCap(st, uid).space)));
+  const before = JSON.stringify(st);
+  assert.match(advance(st), /Season not started.*Over the salary cap/);
+  assert.equal(JSON.stringify(st) === before, true, "blocked advance must not even settle waivers");
 }
 ok("over-cap user at Start the Season: no rewrite, no phantom waive, blocked");
+
+{
+  const st = newGame({ seed: 7 });
+  const uid = st.userTeamId;
+  const club = rostered(st, uid);
+  const savings = club.map(p => restructurePreview(st, uid, p).savings).filter(n => n > 0);
+  assert(savings.length > 1);
+  const gap = Math.max(...savings) + 1;
+  st.teams[uid].deadCap += teamCap(st, uid, true).space + gap;
+  const rng = st.rngState;
+  const before = club.map(dealSnapshot);
+  coverAutomatedCutdown(st);
+  assert(teamCap(st, uid, true).space >= 0);
+  assert.equal(st.rngState, rng);
+  assert.deepEqual(rostered(st, uid).map(p => p.id), club.map(p => p.id));
+  assert.equal(club.filter((p, i) => dealSnapshot(p) !== before[i]).length, 2);
+  assert.match(advance(st), /season started/);
+}
+ok("automated cutdown closes a multi-deal gap without releases or random draws");
 
 // Same hole on a CPU club: the release pass and the minimum rewrite stay.
 {

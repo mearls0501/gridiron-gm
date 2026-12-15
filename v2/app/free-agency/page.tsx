@@ -33,7 +33,7 @@ import { ContractFinancials } from "@/components/ContractFinancials";
 import { Term } from "@/components/Term";
 import { bidGuaranteed, pendingMessage, planFreeAgentOffer, type FreeAgentPlan } from "@/lib/view/contractProposal";
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
-import { bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
+import { bidGuide, bidPullNote, leadingOfferCell, lostBidReason } from "@/lib/view/faMarket";
 import type { LostBid } from "@/lib/core/offseason/freeAgency";
 import { capSpaceTone, rosterRoomTone } from "@/lib/view/tone";
 import {
@@ -81,6 +81,9 @@ interface WaveSigning {
   /** Lost bids only: why he chose the other club (`lostBidReason`). */
   why?: string;
 }
+
+// Preserve the guide's $50K increments even above $10M.
+const guidePrice = (apy: number) => `$${(apy / 1e6).toFixed(2)}M`;
 
 export default function FreeAgencyPage() {
   const state = useGame((s) => s.state);
@@ -183,6 +186,10 @@ export default function FreeAgencyPage() {
   const poolDupes = duplicateNameIds(pool);
   const boardDupes = duplicateNameIds(bidBoard.map((b) => playerById.get(b.playerId)).filter((p): p is Player => !!p));
   const myDupes = duplicateNameIds(myBids.map((b) => playerById.get(b.playerId)).filter((p): p is Player => !!p));
+  const target = offer && playerById.get(offer.playerId);
+  const guide = target && offer && faPhase && !marketDone
+    ? bidGuide(state, target, Number(offer.years), pool.filter(p => p.pos !== "K" && p.pos !== "P").slice(0, 15).includes(target))
+    : null;
   const reviewPlayer = review ? playerById.get(review.playerId) ?? null : null;
   const reviewOverbid = review?.plan.ok && reviewPlayer
     ? overbidWarning(state, reviewPlayer, review.years, review.apy)
@@ -195,10 +202,11 @@ export default function FreeAgencyPage() {
   /** Prefill the editor from this desk's read of the free agent. */
   function startOffer(p: Player, asking: number) {
     if (!state) return;
+    const existing = myBids.find(b => b.playerId === p.id);
     setOffer({
       playerId: p.id,
-      years: String(deskSuggestedYears(state, p)),
-      apyM: (asking / 1_000_000).toFixed(2),
+      years: String(existing?.years ?? deskSuggestedYears(state, p)),
+      apyM: ((existing?.apy ?? asking) / 1_000_000).toFixed(2),
     });
   }
 
@@ -666,7 +674,25 @@ export default function FreeAgencyPage() {
                   <Cell className="text-[var(--color-muted)]">{deskSuggestedYears(state, p)}</Cell>
                   <Cell>
                     {editing ? (
-                      <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap max-sm:w-56">
+                      <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap w-72 max-sm:w-56">
+                        {guide && (
+                          <div data-bid-guide className="w-full rounded-lg border border-sky-300/30 bg-sky-400/5 p-2.5 text-left text-xs whitespace-normal space-y-2">
+                            <strong className="block break-words sm:hidden">{playerName(p)} · {p.pos}</strong>
+                            <strong className="block text-sky-200">Competitive range · per year</strong>
+                            <div className="flex gap-2">
+                              {[...new Set([guide.low, guide.high])].map(price => (
+                                <Button key={price} size="sm" variant="ghost"
+                                  onClick={() => setOffer({ ...offer, apyM: (price / 1e6).toFixed(2) })}>
+                                  Use {guidePrice(price)}
+                                </Button>
+                              ))}
+                            </div>
+                            <p>{guide.rivals ? `${guide.rivals} rival bid${guide.rivals === 1 ? "" : "s"}. The lower offer leads for now.` : "No rival bids yet."} {guide.opening ? "Top targets often draw late counters." : "Other clubs can still enter."}</p>
+                            <p className="text-[var(--color-muted)]">Estimate only · {formatMoney(guide.room)} left after rookies and other bids.</p>
+                            {Number(offer.apyM) > 0 && !guide.fits(Number(offer.apyM) * 1e6) &&
+                              <p className="text-[var(--color-warning)]">This offer would eat into your rookie budget or exceed available room.</p>}
+                          </div>
+                        )}
                         <label className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">
                           Yrs
                         </label>
@@ -687,7 +713,7 @@ export default function FreeAgencyPage() {
                         <input
                           type="number"
                           min={0}
-                          step={0.25}
+                          step={0.05}
                           value={offer.apyM}
                           onChange={(e) => setOffer({ ...offer, apyM: e.target.value })}
                           className="w-24 bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1 text-sm tnum text-right outline-none focus:border-[var(--color-accent)] transition-colors"
@@ -759,6 +785,9 @@ export default function FreeAgencyPage() {
               extra={`asking ${formatMoney(askingPrice(state, reviewPlayer))}/yr`}
             />
           )}
+          {review.plan.bidding && guide && (
+            <p className="text-sm text-sky-200">Estimated range {guidePrice(guide.low)}–{guidePrice(guide.high)}/yr · {review.apy < guide.low ? "Below range" : review.apy > guide.high ? "Above range" : "In range"}</p>
+          )}
           {reviewNamesake && (
             <p role="note" className="text-sm text-[var(--color-warning)]" data-namesake-note>{reviewNamesake}</p>
           )}
@@ -807,7 +836,7 @@ export default function FreeAgencyPage() {
                 roomLabel={review.plan.bidding ? "Cap room if every bid holds" : "Cap room"}
               />
               {review.plan.rookieWarning && (
-                <p role="status" className="text-sm text-[var(--color-warn)]" data-rookie-bill-warning>
+                <p role="status" className="text-sm text-[var(--color-warning)]" data-rookie-bill-warning>
                   {review.plan.rookieWarning}
                 </p>
               )}

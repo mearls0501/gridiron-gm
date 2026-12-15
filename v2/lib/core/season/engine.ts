@@ -1,3 +1,4 @@
+import { teamCap, formatMoney } from "../select";
 import { Rng } from "../rng";
 import { observeUserAvailability } from "../developmentOutcomes";
 import { simulateGame } from "../sim/game";
@@ -40,7 +41,9 @@ const TRADE_WEEK_WEIGHTS = [0.40, 0.18, 0.11, 0.07, 0.06, 0.05, 0.045, 0.04, 0.0
  * UI can get into with no way out.
  */
 
-export function startRegularSeason(state: GameState): void {
+export function startRegularSeason(state: GameState): string | undefined {
+  const room = teamCap(state, state.userTeamId, true).space;
+  if (room < 0) return `Season not started. Over the salary cap by ${formatMoney(-room)}. Release or restructure first.`;
   // Camp's preseason results and camp lines are done once the season starts.
   delete state.preseason;
   settleWaivers(state);
@@ -196,8 +199,7 @@ export function advance(state: GameState, onRegularKickoff?: RegularKickoffObser
 function advanceStep(state: GameState, onRegularKickoff?: RegularKickoffObserver): string {
   switch (state.phase) {
     case "preseason": {
-      startRegularSeason(state);
-      return `${state.season} season started`;
+      return startRegularSeason(state) ?? `${state.season} season started`;
     }
 
     case "regular": {
