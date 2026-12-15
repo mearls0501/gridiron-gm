@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Chicago Gales</title>
-  <path d="M4 36H63C86 34 68 9 59 28L44 26C59 -4 104 15 84 41L70 48H22ZM9 55H70C101 55 91 91 63 85L57 73Q81 78 70 66H31Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M6 47H47L33 52ZM44 52L60 38L58 50L74 51L48 69L51 56Z" fill="#c83803" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Chicago Ironclads</title>
+<path d="M8 57L20 29 35 29 35 13H47V29H56V8H68V29H82L94 57 78 83 50 95 22 83Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M8 57L20 29 35 29 35 13H47V29H56V8H68V29H82L94 57 78 83 50 95 22 83Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M9 53L50 42 91 53 78 65 50 55 22 65ZM21 70L50 60 79 70 50 89Z" fill="#e27536" stroke="#101722" stroke-width="3"/>
+<path d="M24 35H76L80 43 50 37 20 43ZM47 57H53L50 89Z" fill="#101722"/>
 </svg>

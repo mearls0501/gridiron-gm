@@ -211,9 +211,9 @@ const filmLines = (log?.lines ?? []).map((row) => {
   return `${scout?.name} watched ${p?.firstName} ${p?.lastName} (${p?.pos}, ${p?.profile?.college})`;
 });
 assert.deepEqual(filmLines, [
-  "Ruth Vogel watched Evan Ulrich (DT, Holloway State)",
-  "Ruth Vogel watched Garrett Wright III (EDGE, Brier College)",
-  "Victor Ward watched Lincoln Lopez (C, Millbrook University)",
+  "Ruth Vogel watched Allen Treadway Jr. (DT, Holloway State)",
+  "Ruth Vogel watched Alec Goodman (EDGE, Brier College)",
+  "Victor Ward watched Raymundo Ortiz (C, Millbrook University)",
 ]);
 console.log("seed 42 week-1 focus film:");
 for (const line of filmLines) console.log(`  ${line}`);

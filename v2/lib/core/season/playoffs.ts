@@ -93,7 +93,7 @@ export function buildRoundGames(state: GameState): Game[] {
     // January football: the championship is at a neutral warm-weather site.
     conditions: makeConditions(
       ps.round === "SB" ? "dome" : FRANCHISES[homeId].climate,
-      Math.min(18, week), 7, 7, rng
+      Math.min(18, week), 7, 7, rng, state.teams[homeId].venue === "foundry"
     ),
   });
 

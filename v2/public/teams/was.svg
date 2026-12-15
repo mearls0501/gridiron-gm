@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Washington Statesmen</title>
-  <path d="M4 40L50 10L96 40L87 46H13ZM18 51H32V70H18ZM43 51H57V70H43ZM68 51H82V70H68ZM14 74H86L94 84H6Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M50 15L55 26H68L58 33L61 44L50 37L39 44L42 33L32 26H45Z" fill="#ffb612" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Washington Wardens</title>
+<path d="M5 16L50 5 95 16 83 65 50 96 17 65Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M5 16L50 5 95 16 83 65 50 96 17 65Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M15 26L31 22 39 56 50 34 61 56 69 22 85 26 70 68 59 77 50 59 41 77 30 68Z" fill="#ebb45a" stroke="#101722" stroke-width="3"/>
+<path d="M50 10L54 18 65 19 56 25 59 34 50 29 41 34 44 25 35 19 46 18Z" fill="#101722"/>
 </svg>

@@ -1,3 +1,4 @@
+import { namePool } from "../playerNames";
 import { watchUserClub } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, makePlayer } from "../generate";
@@ -129,10 +130,11 @@ export function writeDraftClass(
 ): Player[] {
   const out: Player[] = [];
 
+  const usedNames = namePool(state.players);
   const add = (targetOvr: number, pos: Position) => {
     const age = rng.int(21, 23);
     const p = makePlayer(rng, opts.nextId(), {
-      pos, targetOvr, age, season, prospect: true,
+      pos, targetOvr, age, season, prospect: true, usedNames,
       potBoost: rng.chance(0.12) ? rng.int(3, 9) : 0,
     });
     p.draftClassSeason = season;

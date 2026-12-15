@@ -1,16 +1,6 @@
 import { Rng } from "./rng";
 
-const FIRST = [
-  "James","Michael","Robert","David","William","Richard","Joseph","Thomas","Chris","Daniel",
-  "Marcus","Andre","DeShawn","Tyrell","Jamal","Xavier","Malik","Terrence","Devin","Jalen",
-  "Ethan","Mason","Logan","Lucas","Caleb","Hunter","Blake","Colton","Bryce","Tanner",
-  "Antonio","Carlos","Miguel","Diego","Rafael","Julian","Mateo","Elias","Andres","Ivan",
-  "Trey","Deion","Cam","Jaylen","Kion","Rashad","Demarcus","Tevin","Darnell","Isiah",
-  "Aaron","Brandon","Cameron","Derrick","Evan","Garrett","Isaac","Jordan","Kyle","Landon",
-  "Nathan","Owen","Patrick","Quinn","Ryan","Sean","Travis","Vince","Wyatt","Zach",
-  "Amari","Bryson","Cade","Dax","Emmett","Finn","Grady","Hayden","Ira","Jace",
-  "Keegan","Lincoln","Micah","Nico","Omar","Preston","Rowan","Silas","Tate","Uriah",
-];
+export { makeName } from "./playerNames";
 
 const LAST = [
   "Smith","Johnson","Williams","Brown","Jones","Garcia","Miller","Davis","Rodriguez","Martinez",
@@ -24,15 +14,6 @@ const LAST = [
   "Grimaldi","Hawthorne","Ingersoll","Jacoby","Kendrick","Lockhart","Montoya","Nakamura","Okafor","Prescott",
   "Radcliffe","Sinclair","Tillman","Ulrich","Voss","Whitlock","Xiong","Yeager","Zeller","Abernathy",
 ];
-
-const SUFFIX = ["", "", "", "", "", "", "", "", "", "", " Jr.", " II", " III"];
-
-export function makeName(rng: Rng): { firstName: string; lastName: string } {
-  return {
-    firstName: rng.pick(FIRST),
-    lastName: rng.pick(LAST) + rng.pick(SUFFIX),
-  };
-}
 
 const COACH_FIRST = [
   "Bill","Andy","Mike","Sean","John","Kyle","Matt","Nick","Doug","Pete",
@@ -58,43 +39,43 @@ export const FRANCHISES: {
   climate: "dome" | "cold" | "temperate" | "warm";
 }[] = [
   { city: "Boston",      name: "Minutemen",  abbr: "BOS", conference: "AFC", division: "AFC East",  primary: "#0b2265", climate: "cold", secondary: "#c60c30" },
-  { city: "Brooklyn",    name: "Bridges",    abbr: "BKN", conference: "AFC", division: "AFC East",  primary: "#101820", climate: "cold", secondary: "#a5acaf" },
-  { city: "Buffalo",     name: "Blizzard",   abbr: "BUF", conference: "AFC", division: "AFC East",  primary: "#00338d", climate: "cold", secondary: "#c60c30" },
-  { city: "Hartford",    name: "Charter Oaks",abbr: "HAR", conference: "AFC", division: "AFC East",  primary: "#00843d", climate: "cold", secondary: "#ffffff" },
+  { city: "Brooklyn",    name: "Knights",    abbr: "BKN", conference: "AFC", division: "AFC East",  primary: "#131c32", climate: "cold", secondary: "#b9d0dc" },
+  { city: "Buffalo",     name: "Stampede",   abbr: "BUF", conference: "AFC", division: "AFC East",  primary: "#143768", climate: "cold", secondary: "#ee463b" },
+  { city: "Hartford",    name: "Admirals",abbr: "HAR", conference: "AFC", division: "AFC East",  primary: "#063d42", climate: "cold", secondary: "#ddbf79" },
 
-  { city: "Cleveland",   name: "Ironworks",  abbr: "CLE", conference: "AFC", division: "AFC North", primary: "#311d00", climate: "cold", secondary: "#ff3c00" },
+  { city: "Cleveland",   name: "Bulldogs",  abbr: "CLE", conference: "AFC", division: "AFC North", primary: "#38201c", climate: "cold", secondary: "#ff601c" },
   { city: "Pittsburgh",  name: "Forge",      abbr: "PIT", conference: "AFC", division: "AFC North", primary: "#101820", climate: "cold", secondary: "#ffb612" },
-  { city: "Cincinnati",  name: "Riverboats", abbr: "CIN", conference: "AFC", division: "AFC North", primary: "#fb4f14", climate: "cold", secondary: "#101820" },
+  { city: "Cincinnati",  name: "Copperheads", abbr: "CIN", conference: "AFC", division: "AFC North", primary: "#122b32", climate: "cold", secondary: "#e78645" },
   { city: "Columbus",    name: "Cavalry",    abbr: "CMB", conference: "AFC", division: "AFC North", primary: "#7a1b1b", climate: "cold", secondary: "#d4b483" },
 
   { city: "Houston",     name: "Wildcatters",abbr: "HOU", conference: "AFC", division: "AFC South", primary: "#03202f", climate: "dome", secondary: "#a71930" },
-  { city: "Nashville",   name: "Rhythm",     abbr: "NSH", conference: "AFC", division: "AFC South", primary: "#4b92db", climate: "temperate", secondary: "#0c2340" },
-  { city: "Jacksonville",name: "Tides",      abbr: "JAX", conference: "AFC", division: "AFC South", primary: "#006778", climate: "warm", secondary: "#d7a22a" },
-  { city: "Memphis",     name: "Bluffs",     abbr: "MEM", conference: "AFC", division: "AFC South", primary: "#5d3b8e", climate: "temperate", secondary: "#f0c419" },
+  { city: "Nashville",   name: "Railmen",     abbr: "NSH", conference: "AFC", division: "AFC South", primary: "#16273b", climate: "temperate", secondary: "#f7b552" },
+  { city: "Jacksonville",name: "Hammerheads",      abbr: "JAX", conference: "AFC", division: "AFC South", primary: "#053d4b", climate: "warm", secondary: "#42d7bf" },
+  { city: "Memphis",     name: "Hounds",     abbr: "MEM", conference: "AFC", division: "AFC South", primary: "#37255e", climate: "temperate", secondary: "#edb83e" },
 
   { city: "Denver",      name: "Bighorns",   abbr: "DEN", conference: "AFC", division: "AFC West",  primary: "#fb4f14", climate: "cold", secondary: "#002244" },
-  { city: "Las Vegas",   name: "Neon",       abbr: "LV",  conference: "AFC", division: "AFC West",  primary: "#101820", climate: "dome", secondary: "#a5acaf" },
-  { city: "San Diego",   name: "Swells",     abbr: "SD",  conference: "AFC", division: "AFC West",  primary: "#0080c6", climate: "warm", secondary: "#ffc20e" },
-  { city: "Kansas City", name: "Stampede",   abbr: "KC",  conference: "AFC", division: "AFC West",  primary: "#e31837", climate: "cold", secondary: "#ffb81c" },
+  { city: "Las Vegas",   name: "Scorpions",       abbr: "LV",  conference: "AFC", division: "AFC West",  primary: "#211931", climate: "dome", secondary: "#ecb966" },
+  { city: "San Diego",   name: "Riptide",     abbr: "SD",  conference: "AFC", division: "AFC West",  primary: "#07507d", climate: "warm", secondary: "#ffd36b" },
+  { city: "Kansas City", name: "Drovers",   abbr: "KC",  conference: "AFC", division: "AFC West",  primary: "#801d30", climate: "cold", secondary: "#ffb342" },
 
   { city: "New York",    name: "Sentinels",  abbr: "NYS", conference: "NFC", division: "NFC East",  primary: "#0b2265", climate: "cold", secondary: "#a71930" },
-  { city: "Philadelphia",name: "Founders",   abbr: "PHI", conference: "NFC", division: "NFC East",  primary: "#004c54", climate: "cold", secondary: "#a5acaf" },
-  { city: "Washington",  name: "Statesmen",  abbr: "WAS", conference: "NFC", division: "NFC East",  primary: "#5a1414", climate: "temperate", secondary: "#ffb612" },
-  { city: "Baltimore",   name: "Blackbirds", abbr: "BAL", conference: "NFC", division: "NFC East",  primary: "#241773", climate: "temperate", secondary: "#000000" },
+  { city: "Philadelphia",name: "Keystones",   abbr: "PHI", conference: "NFC", division: "NFC East",  primary: "#143a54", climate: "cold", secondary: "#60c6b3" },
+  { city: "Washington",  name: "Wardens",  abbr: "WAS", conference: "NFC", division: "NFC East",  primary: "#3e2032", climate: "temperate", secondary: "#ebb45a" },
+  { city: "Baltimore",   name: "Corsairs", abbr: "BAL", conference: "NFC", division: "NFC East",  primary: "#271845", climate: "temperate", secondary: "#bf99f5" },
 
-  { city: "Chicago",     name: "Gales",      abbr: "CHI", conference: "NFC", division: "NFC North", primary: "#0b162a", climate: "cold", secondary: "#c83803" },
+  { city: "Chicago",     name: "Ironclads",      abbr: "CHI", conference: "NFC", division: "NFC North", primary: "#152435", climate: "cold", secondary: "#e27536" },
   { city: "Green Bay",   name: "Lumberjacks",abbr: "GB",  conference: "NFC", division: "NFC North", primary: "#203731", climate: "cold", secondary: "#ffb612" },
-  { city: "Detroit",     name: "Motors",     abbr: "DET", conference: "NFC", division: "NFC North", primary: "#0076b6", climate: "dome", secondary: "#b0b7bc" },
+  { city: "Detroit",     name: "Redlines",     abbr: "DET", conference: "NFC", division: "NFC North", primary: "#242b36", climate: "dome", secondary: "#ff4147" },
   { city: "Minneapolis", name: "Voyageurs",  abbr: "MIN", conference: "NFC", division: "NFC North", primary: "#4f2683", climate: "dome", secondary: "#ffc62f" },
 
-  { city: "Atlanta",     name: "Peaches",    abbr: "ATL", conference: "NFC", division: "NFC South", primary: "#a71930", climate: "dome", secondary: "#101820" },
+  { city: "Atlanta",     name: "Firebirds",    abbr: "ATL", conference: "NFC", division: "NFC South", primary: "#361529", climate: "dome", secondary: "#ff572b" },
   { city: "New Orleans", name: "Krewe",      abbr: "NO",  conference: "NFC", division: "NFC South", primary: "#d3bc8d", climate: "dome", secondary: "#101820" },
   { city: "Tampa Bay",   name: "Marauders",  abbr: "TB",  conference: "NFC", division: "NFC South", primary: "#d50a0a", climate: "warm", secondary: "#34302b" },
-  { city: "Charlotte",   name: "Crowns",     abbr: "CAR", conference: "NFC", division: "NFC South", primary: "#0085ca", climate: "temperate", secondary: "#101820" },
+  { city: "Carolina",   name: "Monarchs",     abbr: "CAR", conference: "NFC", division: "NFC South", primary: "#292047", climate: "temperate", secondary: "#e8c464" },
 
   { city: "San Francisco",name: "Prospectors",abbr: "SF",  conference: "NFC", division: "NFC West",  primary: "#aa0000", climate: "temperate", secondary: "#b3995d" },
   { city: "Seattle",     name: "Evergreens", abbr: "SEA", conference: "NFC", division: "NFC West",  primary: "#002244", climate: "temperate", secondary: "#69be28" },
-  { city: "Los Angeles", name: "Moguls",     abbr: "LA",  conference: "NFC", division: "NFC West",  primary: "#003594", climate: "warm", secondary: "#ffa300" },
+  { city: "Los Angeles", name: "Condors",     abbr: "LA",  conference: "NFC", division: "NFC West",  primary: "#19284d", climate: "warm", secondary: "#ffa445" },
   { city: "Phoenix",     name: "Sidewinders",abbr: "PHX", conference: "NFC", division: "NFC West",  primary: "#97233f", climate: "dome", secondary: "#ffb612" },
 ];
 
@@ -143,16 +124,16 @@ export function divisionName(division: string): string {
  * rewrites old news text; new leagues get the new names from `FRANCHISES`.
  */
 export const RETIRED_TEAM_NAMES: readonly { city: string; from: string; to: string }[] = [
-  { city: "Hartford",     from: "Whalers",     to: "Charter Oaks" },
-  { city: "Las Vegas",    from: "Aces",        to: "Neon" },
+  { city: "Hartford",     from: "Whalers",     to: "Admirals" },
+  { city: "Las Vegas",    from: "Aces",        to: "Scorpions" },
   { city: "Minneapolis",  from: "North Stars", to: "Voyageurs" },
-  { city: "Charlotte",    from: "Cardinals",   to: "Crowns" },
+  { city: "Carolina",     from: "Cardinals",   to: "Monarchs" },
   { city: "Denver",       from: "Summit",      to: "Bighorns" },
-  { city: "San Diego",    from: "Current",     to: "Swells" },
-  { city: "Philadelphia", from: "Liberty",     to: "Founders" },
-  { city: "Washington",   from: "Federals",    to: "Statesmen" },
-  { city: "Memphis",      from: "Kings",       to: "Bluffs" },
-  { city: "Los Angeles",  from: "Stars",       to: "Moguls" },
+  { city: "San Diego",    from: "Current",     to: "Riptide" },
+  { city: "Philadelphia", from: "Liberty",     to: "Keystones" },
+  { city: "Washington",   from: "Federals",    to: "Wardens" },
+  { city: "Memphis",      from: "Kings",       to: "Hounds" },
+  { city: "Los Angeles",  from: "Stars",       to: "Condors" },
   { city: "Phoenix",      from: "Heat",        to: "Sidewinders" },
 ];
 
@@ -187,3 +168,26 @@ export function rebrandText(text: string): string {
   for (const [re, to] of RETIRED_TERMS) out = out.replace(re, to);
   return out;
 }
+
+/** Match the previous club by its stable code, including the Stampede move. */
+export const PRIOR_CLUBS: Record<string, string> = {
+  BKN: "Bridges",
+  BUF: "Blizzard",
+  HAR: "Charter Oaks",
+  CLE: "Ironworks",
+  CIN: "Riverboats",
+  NSH: "Rhythm",
+  JAX: "Tides",
+  MEM: "Bluffs",
+  LV: "Neon",
+  SD: "Swells",
+  KC: "Stampede",
+  PHI: "Founders",
+  WAS: "Statesmen",
+  BAL: "Blackbirds",
+  CHI: "Gales",
+  DET: "Motors",
+  ATL: "Peaches",
+  CAR: "Crowns",
+  LA: "Moguls",
+};

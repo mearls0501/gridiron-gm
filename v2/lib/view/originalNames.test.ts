@@ -165,7 +165,7 @@ function labels(): void {
   for (const d of DIVISIONS) assertClean(`${divisionName(d)} ${divisionPlaceLabel(1, d)}`, "division label");
 
   // The stored-text mapping the 2→3 migration uses.
-  assert.equal(rebrandText("Super Bowl: Aces beat Stars 30-20"), "Championship: Neon beat Moguls 30-20");
+  assert.equal(rebrandText("Super Bowl: Aces beat Stars 30-20"), "Championship: Scorpions beat Condors 30-20");
   assert.equal(rebrandText("Minneapolis North Stars clinch the NFC North"), "Minneapolis Voyageurs clinch the Heritage North");
   assert.equal(rebrandText("BKN signed Kion Smith (QB) — 2yr / $3.0M per year"), "BKN signed Kion Smith (QB) — 2yr / $3.0M per year");
   ok("labels: rounds, sim button, rating tiers, conferences, divisions, stored-text mapping");

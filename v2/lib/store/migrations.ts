@@ -36,14 +36,14 @@
  * would strand the franchise, which is the one thing this file exists to stop.
  */
 
-import { RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
+import { FRANCHISES, PRIOR_CLUBS, RETIRED_TEAM_NAMES, rebrandText } from "../core/names";
 import { estimateSigningApy } from "../core/contractApy";
 import { LOG_PHASE_OFFSEASON_BUILD, type Contract } from "../core/types";
 
 /** Encoded save document. Structurally a `GameState` with sparse stat rows. */
 export type RawSave = Record<string, unknown>;
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 /** Version assumed for a document without `saveVersion`. */
 export const UNVERSIONED_SAVE = 1;
 export const SAVE_VERSION_KEY = "saveVersion";
@@ -142,7 +142,7 @@ function migrateV2toV3(raw: RawSave): void {
   if (Array.isArray(raw.teams)) {
     for (const t of raw.teams) {
       if (!isObject(t)) continue;
-      const hit = RETIRED_TEAM_NAMES.find((r) => r.city === t.city && r.from === t.name);
+      const hit = RETIRED_TEAM_NAMES.find((r) => r.city === (t.city === "Charlotte" ? "Carolina" : t.city) && r.from === t.name);
       if (hit) t.name = hit.to;
     }
   }
@@ -254,6 +254,39 @@ function migrateV5toV6(raw: RawSave): void {
   }
 }
 
+// One pass keeps Buffalo's new nickname out of Kansas City's rename.
+// Old transactions can contain player surnames like Bridges. Only change
+// standalone nicknames in team contexts, never a player's stored identity.
+function migrateV6toV7(raw: RawSave): void {
+  const labels = new Map<string, string>();
+  for (const club of FRANCHISES) {
+    const old = PRIOR_CLUBS[club.abbr];
+    if (!old) continue;
+    const city = club.abbr === "CAR" ? "Charlotte" : club.city;
+    labels.set(city + " " + old, club.city + " " + club.name);
+    labels.set(old, club.name);
+    if (Array.isArray(raw.teams)) {
+      const team = raw.teams.find(t => isObject(t) && (t.abbr === club.abbr || (!t.abbr && t.city === city)));
+      if (isObject(team) && (team.name === old || team.name === club.name)) {
+        Object.assign(team, { name: club.name, city: club.city, primary: club.primary, secondary: club.secondary });
+      }
+    }
+  }
+  labels.set("Charlotte Monarchs", "Carolina Monarchs");
+  const match = new RegExp("\\b(" + Array.from(labels.keys()).join("|") + ")\\b", "g");
+  const rewrite = (log: unknown) => {
+    if (!Array.isArray(log)) return;
+    for (const e of log) {
+      if (!isObject(e) || typeof e.text !== "string") continue;
+      e.text = e.text.replace(match, (word: string, _label: string, index: number, line: string) =>
+        word.includes(" ") || /(?:the |^)$/.test(line.slice(0, index)) || e.kind === "result"
+          ? labels.get(word)! : word);
+    }
+  };
+  rewrite(raw.log);
+  if (isObject(raw.sealedLive)) rewrite(raw.sealedLive.log);
+}
+
 export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
   {
     to: 2,
@@ -279,6 +312,11 @@ export const SAVE_MIGRATIONS: readonly SaveMigration[] = [
     to: 6,
     summary: "offseason news rows carry the step they were written in",
     run: migrateV5toV6,
+  },
+  {
+    to: 7,
+    summary: "club names, colors and offseason news for the identity update",
+    run: migrateV6toV7,
   },
 ];
 

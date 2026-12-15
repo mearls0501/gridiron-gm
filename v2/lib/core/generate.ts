@@ -1,3 +1,4 @@
+import { namePool } from "./playerNames";
 import { SCHEMES, evenBudget } from "./staff";
 import { ensureJerseyNumbers, assignJerseyOnJoin } from "./jersey";
 import { Rng, clamp } from "./rng";
@@ -255,10 +256,11 @@ export interface MakePlayerOpts {
   season: number;
   prospect?: boolean;
   potBoost?: number;
+  usedNames?: Set<string>;
 }
 
 export function makePlayer(rng: Rng, id: number, o: MakePlayerOpts): Player {
-  const { firstName, lastName } = makeName(rng);
+  const { firstName, lastName } = makeName(rng, o.season - o.age, o.usedNames);
   const attrs = generateAttrs(rng, o.pos, o.targetOvr);
   const ovr = computeOvr(attrs, o.pos);
 
@@ -391,7 +393,7 @@ function rosterSlotOvr(rng: Rng, pos: Position, depthIndex: number, teamStrength
 }
 
 function makeRosterForTeam(
-  rng: Rng, state: GameState, team: Team, teamStrength: number
+  rng: Rng, state: GameState, team: Team, teamStrength: number, usedNames: Set<string>
 ): void {
   const created: Player[] = [];
 
@@ -402,7 +404,7 @@ function makeRosterForTeam(
       // Age curve: starters skew prime, depth skews young.
       const age = clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
-        pos, targetOvr: target, age, season: state.season,
+        pos, targetOvr: target, age, season: state.season, usedNames,
       });
       p.teamId = team.id;
       state.players.push(p);
@@ -597,6 +599,7 @@ function emptyDepthChart(): Record<Position, number[]> {
 // ---------------------------------------------------------------------------
 
 export interface NewGameOptions {
+  clevelandDome?: boolean;
   seed?: number;
   userTeamId?: number;
   startSeason?: number;
@@ -687,6 +690,7 @@ export function createNewGame(opts: NewGameOptions = {}): GameState {
     ].id,
   }));
 
+  if (opts.clevelandDome) state.teams.find(t => t.abbr === "CLE")!.venue = "foundry";
   dedupeOwnerAndCoachNames(state);
 
   // Team strength spread, shuffled so franchise order isn't destiny.
@@ -694,7 +698,8 @@ export function createNewGame(opts: NewGameOptions = {}): GameState {
     state.teams.map((_, i) => (i - 15.5) / 9.5) // roughly -1.6 .. +1.6
   );
 
-  state.teams.forEach((team, i) => makeRosterForTeam(rng, state, team, strengths[i]));
+  const usedNames = namePool(state.players);
+  state.teams.forEach((team, i) => makeRosterForTeam(rng, state, team, strengths[i], usedNames));
 
   // A pool of veteran free agents so rosters can always be filled legally.
   for (let i = 0; i < 140; i++) {
@@ -703,7 +708,7 @@ export function createNewGame(opts: NewGameOptions = {}): GameState {
       pos,
       targetOvr: clamp(Math.round(rng.normal(64, 6)), 47, 82),
       age: clamp(Math.round(rng.normal(28, 3.5)), 22, 36),
-      season,
+      season, usedNames,
     });
     state.players.push(p);
   }
@@ -726,7 +731,7 @@ export function makeFreeAgent(rng: Rng, state: GameState, pos: Position, ovr: nu
     pos,
     targetOvr: ovr,
     age: clamp(Math.round(rng.normal(26, 3)), 21, 34),
-    season: state.season,
+    season: state.season, usedNames: namePool(state.players),
   });
   state.players.push(p);
   assignJerseyOnJoin(state, p);

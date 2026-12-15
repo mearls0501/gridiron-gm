@@ -1,5 +1,6 @@
 "use client";
 
+import { StadiumTour } from "@/components/StadiumTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -161,6 +162,7 @@ export default function Hub() {
             </a>
           )}
         </div>
+        <StadiumTour key={team.abbr} club={team} />
       </div>
       <div className="club-stats">
         {derived.owner && !isOffseason ? (

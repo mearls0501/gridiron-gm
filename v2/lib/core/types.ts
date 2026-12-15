@@ -417,6 +417,7 @@ export interface FrontOffice {
 }
 
 export interface Team {
+  venue?: "foundry";
   id: number;
   city: string;
   name: string;

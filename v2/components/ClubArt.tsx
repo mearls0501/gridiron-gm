@@ -8,8 +8,10 @@ import { isActiveRoster, recordString } from "@/lib/core/select";
 import { type Game, type GameState, type Player, type Team, type TeamRecord, isHarsh, weatherLabel } from "@/lib/core/types";
 import { Button } from "./ui";
 
+import { homeGround, stadiumImage } from "@/lib/view/stadium";
+
 export function stadium(club: Team) {
-  return `url(/teams/${club.abbr.toLowerCase()}-stadium.webp)`;
+  return `url(${stadiumImage(club, "hero")})`;
 }
 
 export function PlayerPortrait({ player, size }: { player: Player; size: number }) {
@@ -31,7 +33,7 @@ export function MatchHelmet({ club, left = false }: { club: Team; left?: boolean
       <img className="bos-helmet" src={left ? "/teams/bos-left.webp" : "/teams/bos.webp"} alt={label} />
     );
   }
-  const reverseMark = left && ["CMB", "DEN", "BAL", "CIN", "CHI"].includes(club.abbr);
+  const reverseMark = left && ["CMB", "DEN", "BAL", "CIN", "BKN", "BUF", "MEM", "JAX", "ATL", "LA", "SD"].includes(club.abbr);
   const paint = [1,3,5].map(start => parseInt(club.primary.slice(start,start+2), 16) / 255);
   const matrix = paint.map(v => `${v} 0 ${1-v} 0 0`).join(" ") + " 0 0 0 1 0";
   return (
@@ -84,7 +86,7 @@ export function ClubMatchup({ state, game, records, bye, children }: {
   const round = game.playoffRound || (division ? "Division matchup" : "Next game");
   return (
     <section className="bos-matchup" aria-label="Next game">
-      <div className="bos-broadcast" style={{ "--venue": stadium(home) } as CSSProperties}>
+      <div className="bos-broadcast" style={{ "--venue": `url(${stadiumImage(home, "corner")})` } as CSSProperties}>
         <h2>{bye ? "After the bye" : round} <span>Week {game.week}</span></h2>
         <div className="bos-sides">
           {[away, home].map(club => (
@@ -98,7 +100,7 @@ export function ClubMatchup({ state, game, records, bye, children }: {
           <i aria-hidden>VS</i>
         </div>
         <div className="bos-location">
-          {home.city} · {home.id === state.userTeamId ? "Home" : "Away"}
+          {homeGround(home)?.name ?? home.city} · {home.id === state.userTeamId ? "Home" : "Away"}
           {forecast && <span className={isHarsh(forecast) ? "text-[var(--color-warn)]" : ""}>{weatherLabel(forecast)}</span>}
         </div>
       </div>

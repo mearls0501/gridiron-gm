@@ -311,17 +311,17 @@ function migrationUnitChecks(): void {
   };
   assert.equal(migrateSave(v2), 2);
   assert.equal(v2.saveVersion, SAVE_VERSION);
-  assert.deepEqual((v2.teams as { name: string }[]).map((t) => t.name), ["Charter Oaks", "Voyageurs", "Minutemen"]);
+  assert.deepEqual((v2.teams as { name: string }[]).map((t) => t.name), ["Admirals", "Voyageurs", "Minutemen"]);
   assert.deepEqual((v2.teams as { division: string }[]).map((t) => t.division), ["AFC East", "NFC North", "AFC East"],
     "division keys are internal and stay");
   assert.deepEqual(v2.playoffs, { seeds: [{ teamId: 0, seed: 1, conference: "AFC" }] }, "seed conference keys stay");
   assert.equal(v2.name, "Hartford Whalers dynasty", "the franchise name the user typed is kept");
   assert.deepEqual((v2.log as { text: string }[]).map((e) => e.text), [
-    "Wild Card: Charter Oaks beat Voyageurs 24-17",
-    "Championship: Los Angeles Moguls beat the Frontier's Las Vegas Neon",
-    "Week 3: You beat Charlotte Crowns 20-10",
+    "Wild Card: Admirals beat Voyageurs 24-17",
+    "Championship: Los Angeles Condors beat the Frontier's Las Vegas Scorpions",
+    "Week 3: You beat Carolina Monarchs 20-10",
   ]);
-  assert.equal((v2.sealedLive as { log: { text: string }[] }).log[0].text, "Week 5: You lost to Memphis Bluffs 3-6");
+  assert.equal((v2.sealedLive as { log: { text: string }[] }).log[0].text, "Week 5: You lost to Memphis Hounds 3-6");
   const v2again = structuredClone(v2);
   v2again.saveVersion = 2;
   migrateSave(v2again);

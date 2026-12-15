@@ -3,6 +3,7 @@
 import { newGame } from "@/lib/core/newGame";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { preset } from "@/lib/core/difficulty";
+import { StadiumTour } from "./StadiumTour";
 import { ClubPreview } from "./ClubPreview";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -20,12 +21,18 @@ import { PRIVACY_LINE, PRIVACY_PAGE } from "@/lib/view/betaNotes";
 export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   const { startNew, load, saves, busy, error } = useGame();
   const [teamId, setTeamId] = useState(0);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("team");
+    const id = FRANCHISES.findIndex(t => t.abbr === code);
+    if (id >= 0) setTeamId(id);
+  }, []);
   const [name, setName] = useState("My Franchise");
   const [existing, setExisting] = useState<SaveSummary[]>([]);
   const [importing, setImporting] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [seedText, setSeedText] = useState("");
   const [difficulty, setDifficulty] = useState(() => preset(2));
+  const [clevelandDome, setClevelandDome] = useState(true);
   const [firing, setFiring] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -43,12 +50,12 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   useEffect(() => {
     if (seedInvalid) return;
     const timer = window.setTimeout(() => {
-      const league = newGame({ seed: parsedSeed ?? randomSeed.current, userTeamId: teamId });
+      const league = newGame({ seed: parsedSeed ?? randomSeed.current, userTeamId: teamId, clevelandDome });
       if (parsedSeed === undefined) randomSeed.current = league.seed;
       setPreview(league);
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [parsedSeed, seedInvalid, teamId]);
+  }, [parsedSeed, seedInvalid, teamId, clevelandDome]);
   const ready = !seedInvalid && preview && preview.seed === (parsedSeed ?? randomSeed.current) && preview.userTeamId === teamId;
 
   // Summary rows only (see `listSaves`): the picker never decodes a save.
@@ -126,7 +133,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
               disabled={busy || !ready}
               onClick={() =>
                 void startNew({
-                  userTeamId: teamId, name, seed: preview?.seed,
+                  userTeamId: teamId, name, seed: preview?.seed, clevelandDome,
                   settings: { firingEnabled: firing, difficulty },
                 }).then(onDone)
               }
@@ -137,6 +144,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
         >
           {ready && preview ? <ClubPreview league={{ ...preview, settings: { ...preview.settings!, difficulty } }} id={teamId} /> :
             <div className="club-preview">{seedInvalid ? "Check the league seed below." : "Evaluating the roster…"}</div>}
+          {ready && preview && <div className="mb-4"><StadiumTour key={teamId} club={preview.teams[teamId]} /></div>}
           <div className="mb-4"><DifficultyPanel value={difficulty} onChange={setDifficulty} /></div>
           <label className="block mb-4">
             <span className="text-xs text-[var(--color-muted)]">Franchise name</span>
@@ -206,6 +214,10 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             >
               {advanced ? "▾" : "▸"} Advanced
             </button>
+            {advanced && <label className="flex items-center gap-2 mt-3 text-sm">
+              <input type="checkbox" checked={clevelandDome} onChange={e => setClevelandDome(e.target.checked)} />
+              Cleveland plays indoors at Foundry Field
+            </label>}
             {advanced && (
               <label className="block mt-2">
                 <span className="block text-xs text-[var(--color-muted)]">

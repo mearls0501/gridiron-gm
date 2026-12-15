@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>San Diego Swells</title>
-  <path d="M3 65L22 43Q50 9 81 38L97 56Q76 47 58 60Q35 79 3 65Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M18 37A32 32 0 0 1 83 34Q53 13 18 37ZM12 78Q41 81 60 67Q74 57 92 65L73 71Q38 95 12 78Z" fill="#ffc20e" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>San Diego Riptide</title>
+<path d="M5 69Q14 23 48 13Q85 4 96 42Q62 24 55 47Q52 63 92 62Q68 96 18 82L38 73Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M5 69Q14 23 48 13Q85 4 96 42Q62 24 55 47Q52 63 92 62Q68 96 18 82L38 73Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M12 62Q36 14 82 27Q52 27 42 47Q31 66 74 70Q49 84 18 77L47 69Z" fill="#ffd36b" stroke="#101722" stroke-width="3"/>
+<path d="M61 51Q70 34 87 46L75 48 85 54Z" fill="#101722"/>
 </svg>

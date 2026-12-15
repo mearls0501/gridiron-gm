@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Jacksonville Tides</title>
-  <path d="M4 72Q23 67 30 36Q42 7 72 17Q95 22 94 49Q78 32 66 47Q54 63 92 67Q59 91 4 72Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M18 69Q36 62 42 39Q51 20 73 27Q52 28 49 49Q48 67 74 70Q48 77 18 69Z" fill="#d7a22a" stroke="#081322" stroke-width="3" paint-order="stroke" />
-  <path d="M69 12L75 2L80 16ZM84 18L99 12L92 25Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Jacksonville Hammerheads</title>
+<path d="M2 44L25 24 43 25 59 4 67 26 97 33 97 49 71 48 55 65 36 70 21 91 20 68 7 56 33 58 46 44 4 52Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M2 44L25 24 43 25 59 4 67 26 97 33 97 49 71 48 55 65 36 70 21 91 20 68 7 56 33 58 46 44 4 52Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M5 43L25 28 92 35 80 41 36 37Z" fill="#42d7bf" stroke="#101722" stroke-width="3"/>
+<path d="M13 42L22 37 25 44ZM77 38L91 37 88 44ZM48 52L66 46 53 59Z" fill="#101722"/>
 </svg>

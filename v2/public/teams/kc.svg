@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Kansas City Stampede</title>
-  <path d="M4 18Q27 30 40 24H60Q77 30 96 18Q88 43 73 44L68 69L56 86H44L32 69L27 44Q12 43 4 18Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M15 29L38 34L43 52L32 41ZM85 29L62 34L57 52L68 41ZM38 65L50 59L62 65L55 77H45Z" fill="#ffb81c" stroke="#081322" stroke-width="3" paint-order="stroke" />
-  <path d="M30 45L44 48L43 55ZM70 45L56 48L57 55Z" fill="#081322" stroke="white" stroke-width="1.8" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Kansas City Drovers</title>
+<path d="M4 17Q26 40 42 31L50 23 58 31Q74 40 96 17Q95 50 71 52L62 82 50 92 38 82 29 52Q5 50 4 17Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M4 17Q26 40 42 31L50 23 58 31Q74 40 96 17Q95 50 71 52L62 82 50 92 38 82 29 52Q5 50 4 17Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M4 17Q26 40 43 30L36 47Q10 49 4 17ZM96 17Q74 40 57 30L64 47Q90 49 96 17Z" fill="#ffb342" stroke="#101722" stroke-width="3"/>
+<path d="M31 49L45 53 42 61ZM69 49L55 53 58 61ZM50 38L54 64 50 78 46 64Z" fill="#101722"/>
 </svg>

@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Brooklyn Bridges</title>
-  <path d="M4 70V59L21 46V19L32 12V31Q50 50 68 31V12L79 19V46L96 59V70ZM31 56H69V44Q50 58 31 44Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M5 74H95L67 83H32ZM25 23H29V54H25ZM71 23H75V54H71Z" fill="#a5acaf" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Brooklyn Knights</title>
+<path d="M9 22L48 4 90 20 84 56 66 84 50 95 20 73Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M9 22L48 4 90 20 84 56 66 84 50 95 20 73Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M23 50L25 29 52 14 75 28 83 44 55 38 42 47 74 51 60 81 34 69 34 49Z" fill="#b9d0dc" stroke="#101722" stroke-width="3"/>
+<path d="M50 54L48 73 42 68 42 55ZM64 56L57 73 57 55ZM16 16L41 23 27 31Z" fill="#101722"/>
 </svg>

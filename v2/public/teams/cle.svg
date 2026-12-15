@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" fill-rule="evenodd" stroke-linejoin="round">
-  <title>Cleveland Ironworks</title>
-  <path d="M7 22H85L75 39H59L49 66H68L61 82H10L18 66H30L40 39H1Z" fill="white" stroke="#081322" stroke-width="6" paint-order="stroke" />
-  <path d="M65 6L42 45H57L40 95L90 39H71L92 6Z" fill="#ff3c00" stroke="#081322" stroke-width="3" paint-order="stroke" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 114 114" stroke-linejoin="round" fill-rule="evenodd">
+<title>Cleveland Bulldogs</title>
+<path d="M7 13L28 19 40 13 60 13 72 19 93 13 91 39 85 47 96 68 83 85 63 89 50 95 37 89 17 85 4 68 15 47 9 39Z" fill="white" stroke="#fff" stroke-width="12"/>
+<path d="M7 13L28 19 40 13 60 13 72 19 93 13 91 39 85 47 96 68 83 85 63 89 50 95 37 89 17 85 4 68 15 47 9 39Z" fill="white" stroke="#101722" stroke-width="6"/>
+<path d="M9 15L30 22 16 42ZM91 15L70 22 84 42ZM43 14H57L52 30 63 41H37L48 30ZM11 74L36 81 50 86 64 81 89 74 81 87 50 96 19 87Z" fill="#ff601c" stroke="#101722" stroke-width="3"/>
+<path d="M17 31L42 39 45 47 27 43ZM83 31L58 39 55 47 73 43ZM33 50L41 44H59L67 50 56 59H44ZM20 55L28 49 15 68 29 69 32 57 39 68 50 61 61 68 68 57 71 69 85 68 72 49 80 55 91 71 64 80 50 75 36 80 9 71Z" fill="#101722"/>
 </svg>

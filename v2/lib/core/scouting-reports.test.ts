@@ -184,20 +184,21 @@ function fitWord(score: number): Exclude<SchemeFitVerdict, "?"> {
 
   const named = (first: string, last: string, pos: string) =>
     pool.find((p) => p.firstName === first && p.lastName === last && p.pos === pos);
-  const davis = named("Nico", "Davis", "TE");
-  const delacroix = named("Dax", "Delacroix", "WR");
-  const flores = named("Carlos", "Flores", "WR");
-  const young = named("DeShawn", "Young", "EDGE");
-  assert.ok(davis && delacroix && flores && young);
-  assert.equal(scoutedSchemeFit(state, davis).verdict, "strong");
-  assert.equal(scoutedSchemeFit(state, davis).identity, "Vertical Passing");
-  const middle = scoutedSchemeFit(state, delacroix);
+  const walker = named("Rashawn", "Walker", "TE");
+  const belanger = named("Kian", "Belanger", "WR");
+  const houston = named("Blake", "Houston", "WR");
+  const dawson = named("Dylan", "Dawson", "EDGE");
+  assert.ok(walker && belanger && houston && dawson);
+  assert.deepEqual([walker.id, belanger.id, houston.id, dawson.id], [1873, 1885, 1846, 1837]);
+  assert.equal(scoutedSchemeFit(state, walker).verdict, "strong");
+  assert.equal(scoutedSchemeFit(state, walker).identity, "Vertical Passing");
+  const middle = scoutedSchemeFit(state, belanger);
   assert.equal(middle.verdict, "some");
   assert.equal(middle.applies, true);
   assert.equal(middle.identity, "Vertical Passing");
-  assert.equal(scoutedSchemeFit(state, flores).verdict, "poor");
-  assert.equal(scoutedSchemeFit(state, flores).best, "Spread and Space");
-  const edge = scoutedSchemeFit(state, young);
+  assert.equal(scoutedSchemeFit(state, houston).verdict, "poor");
+  assert.equal(scoutedSchemeFit(state, houston).best, "Spread and Space");
+  const edge = scoutedSchemeFit(state, dawson);
   assert.equal(edge.verdict, "?");
   assert.equal(edge.identity, "Pressure and Man");
   assert.equal(edge.best, "?");

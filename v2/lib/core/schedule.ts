@@ -457,7 +457,7 @@ export function generateSchedule(state: GameState, rng: Rng): Game[] {
       playoffRound: null,
       boxScore: null,
       conditions: makeConditions(
-        FRANCHISES[a.homeId].climate, a.week, homeRest, awayRest, rng
+        FRANCHISES[a.homeId].climate, a.week, homeRest, awayRest, rng, state.teams[a.homeId].venue === "foundry"
       ),
     };
   });

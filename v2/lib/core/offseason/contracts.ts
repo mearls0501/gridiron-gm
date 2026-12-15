@@ -1,3 +1,4 @@
+import { namePool } from "../playerNames";
 import { capCredit, factor } from "../difficulty";
 import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
@@ -1764,9 +1765,9 @@ function chooseFill(
   return bestAffordable(state, teamId, pos, exclude, respectMax);
 }
 
-function rollReplacement(rng: Rng, id: number, pos: Position, season: number): Player {
+function rollReplacement(rng: Rng, id: number, pos: Position, season: number, usedNames?: Set<string>): Player {
   return makePlayer(rng, id, {
-    pos,
+    pos, usedNames,
     targetOvr: clamp(Math.round(rng.normal(56, 4)), 45, 66),
     age: rng.int(22, 28),
     season,
@@ -2372,7 +2373,7 @@ function moveWorstSurplus(
 }
 
 function generateReplacement(state: GameState, pos: Position, rng: Rng): Player {
-  const p = rollReplacement(rng, state.nextPlayerId++, pos, state.season);
+  const p = rollReplacement(rng, state.nextPlayerId++, pos, state.season, namePool(state.players));
   state.players.push(p);
   return p;
 }
