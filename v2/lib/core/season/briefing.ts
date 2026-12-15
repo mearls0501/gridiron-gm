@@ -321,16 +321,15 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
   }
 
   const expiringStaff = COACH_ROLES.filter(role => staffSlot(team, role)?.yearsRemaining === 1);
-  if (expiringStaff.length) action.push({
-    label: `Coach contracts ending · ${expiringStaff.map(roleLabel).join(", ")}`,
-    detail: "Extend coaches on Staff before leaving Season Review. Expired contracts leave vacancies.",
-    href: "/staff", urgent: state.phase === "offseason-recap", category: "staff",
-  });
-
-  // Empty chairs are one urgent decision, not a list of quiet notes.
   const vacancy = staffVacancyItem(staffChairFlags(team));
-  if (vacancy) {
-    action.push({ label: vacancy.label, detail: vacancy.detail, href: "/staff", urgent: true, category: "staff" });
+  if (vacancy || expiringStaff.length) {
+    const roles = expiringStaff.map(roleLabel).join(", ");
+    const renewal = expiringStaff.length ? "Extend " + roles + " on Staff before leaving Season Review to avoid vacancies." : "";
+    action.push({
+      label: vacancy?.label ?? "Coach contracts ending · " + roles,
+      detail: [vacancy?.detail, renewal].filter(Boolean).join(" "),
+      href: "/staff", urgent: !!vacancy || state.phase === "offseason-recap", category: "staff",
+    });
   }
 
   const offers = incomingOffersOnTheTable(state);
