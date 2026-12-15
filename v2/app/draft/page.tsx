@@ -33,7 +33,7 @@ import {
   calendarView,
   canAdvanceScoutingWindow,
   ensureScouting,
-  boardNote,
+  boardNote, attrBand, personalBoard, rankProspect, METHOD_PER_PROSPECT,
   getIntel,
   methodAtCap,
   methodCapReason,
@@ -54,7 +54,7 @@ import { draftYearLabel } from "@/lib/view/draftYear";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import {
   boardGrade,
-  boardLean,
+  boardLean, verdictFor,
   consensusGrade,
   consensusValues,
   gradeContext,
@@ -99,11 +99,11 @@ import {
  * already in shows his slot on your board and on consensus — not a rating.
  */
 
-type SortKey = "board" | "band" | "age" | "scouted" | "pos" | "fit";
+type SortKey = "board" | "consensus" | "age" | "scouted" | "pos" | "fit";
 
 const SORTS: { value: SortKey; label: string }[] = [
-  { value: "board", label: "Board" },
-  { value: "band", label: "Your Grade" },
+  { value: "board", label: "Staff grade" },
+  { value: "consensus", label: "Consensus" },
   { value: "fit", label: "Fit" },
   { value: "age", label: "Age" },
   { value: "scouted", label: "Scouting" },
@@ -144,6 +144,9 @@ export default function DraftPage() {
 
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("board");
+  const readOnly = useGame(s => s.readOnly);
+  const [personal, setPersonal] = useState(false);
+  const [heldOrder, setHeldOrder] = useState<Map<number, number> | null>(null);
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [focusId, setFocusId] = useState<number | null>(null);
@@ -210,23 +213,27 @@ export default function DraftPage() {
     return m;
   }, [state, pool, rev]);
 
+  const ranks = useMemo(() => new Map((state ? personalBoard(state) : []).map((id, i) => [id, i + 1])), [state, rev]);
   const rows = useMemo<Player[]>(() => {
     const q = query.trim().toLowerCase();
     const filtered = pool.filter((p) => {
+      if (personal && !ranks.has(p.id)) return false;
       if (pos !== "ALL" && p.pos !== pos) return false;
       if (q && !playerName(p).toLowerCase().includes(q)) return false;
       return true;
     });
-    // "Board" and "Your Grade" are the department's order. The public
-    // band is consensus, and it has its own column.
+    if (personal) return filtered.sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
+    // A changed grade can move a prospect past the 60-row cutoff. Keep
+    // the current page in place until the GM requests a new ordering.
+    if (heldOrder) return filtered.sort((a, b) => (heldOrder.get(a.id) ?? Infinity) - (heldOrder.get(b.id) ?? Infinity));
     const slot = (p: Player) => boardGrade(state!, p, ctx).slot;
     if (sortKey === "board") {
       return filtered.slice().sort((a, b) => slot(a) - slot(b) || a.id - b.id);
     }
     return filtered.slice().sort((a, b) => {
       switch (sortKey) {
-        case "band":
-          return slot(a) - slot(b) || a.id - b.id;
+        case "consensus":
+          return consensusGrade(state!, a, ctx).slot - consensusGrade(state!, b, ctx).slot;
         case "age":
           return a.age - b.age || slot(a) - slot(b);
         case "scouted":
@@ -246,7 +253,7 @@ export default function DraftPage() {
         }
       }
     });
-  }, [pool, pos, sortKey, query, state, ctx, rev, fits]);
+  }, [pool, pos, sortKey, query, state, ctx, rev, fits, personal, ranks, heldOrder]);
 
   const byId = useMemo(
     () => (state ? playerMap(state) : new Map<number, Player>()),
@@ -289,7 +296,7 @@ export default function DraftPage() {
     ? d.picks.filter((p) => p.playerId !== null).slice(-15).reverse()
     : [];
 
-  const visible = showAll ? rows : rows.slice(0, 60);
+  const visible = personal || showAll ? rows : rows.slice(0, 60);
 
   const latest = recent[0];
   const selection = latest?.playerId != null ? byId.get(latest.playerId) : undefined;
@@ -307,7 +314,39 @@ export default function DraftPage() {
     setNoteDraft("");
   }
 
+  function boardControls(p: Player) {
+    const rank = ranks.get(p.id);
+    const change = (next: number | null) => apply(s => {
+      rankProspect(s, p.id, next);
+      return next === null ? `Removed ${playerName(p)} from My board` : `${playerName(p)} · My board #${next}`;
+    });
+    return (
+      <div className="flex items-center gap-1.5">
+        {rank && (
+          <select aria-label={`Rank ${playerName(p)} on My board`} value={rank}
+            disabled={readOnly || busy || simming} onChange={e => change(Number(e.target.value))}
+            className="rounded-md bg-[var(--color-surface-2)] border border-[var(--color-line)] px-1 py-1 text-xs text-[var(--color-info)]">
+            {Array.from({ length: ranks.size }, (_, i) => <option key={i} value={i + 1}>#{i + 1}</option>)}
+          </select>
+        )}
+        <Button writes size="sm" variant="ghost" disabled={busy || simming}
+          onClick={() => change(rank ? null : ranks.size + 1)}
+          title={rank ? "Remove from My board" : "Add to the end of My board"}>
+          {rank ? "Remove" : "+ Add to board"}
+        </Button>
+      </div>
+    );
+  }
+
+  const testingOpen = athletics.phase !== "before";
+  function filmRead(p: Player, key: "spd" | "agi" | "str" | "jmp") {
+    if (!getIntel(state!, p).methods.film) return "—";
+    const band = attrBand(state!, p, key);
+    return verdictFor((band.low + band.high) / 2);
+  }
+
   function scout(p: Player, method: ScoutingMethod = "film") {
+    if (!personal && !heldOrder) setHeldOrder(new Map(rows.map((row, i) => [row.id, i])));
     const name = playerName(p);
     apply((s) => {
       const blocked = scoutingBlockReason(s, method, p.id);
@@ -471,10 +510,8 @@ export default function DraftPage() {
     "Pos",
     "Age",
     "Size",
-    "40",
-    "Bench",
-    "Vert",
-    <span key="board"><span className="hidden sm:inline">Your </span>Board</span>,
+    ...(testingOpen ? ["40", "Bench", "Vert"] : ["Speed", "Agility", "Strength"]),
+    "Staff grade",
     "Consensus",
     "Fit",
     "Scouting",
@@ -622,7 +659,7 @@ export default function DraftPage() {
         </section>
       )}
       {!d?.complete && (
-        <OffseasonRail title="Top available on your board" action="View scouting report" onSelect={openReport}
+        <OffseasonRail title="Top available by staff grade" action="View scouting report" onSelect={openReport}
           entries={leaders.map(({ player, slot }) => ({
             player, label: `Board #${slot}`,
             detail: `Consensus #${consensusGrade(state, player, ctx).slot} · ${player.profile?.college}`,
@@ -1046,7 +1083,7 @@ export default function DraftPage() {
         const sheet = athleticSheet(state, focus, athletics);
         const eraNote =
           sheet.era === "campus"
-            ? "Hand-timed forty. Verified drills are not out."
+            ? testingOpen ? "Awaiting pro day. No combine results for this player." : "Verified drills arrive at the combine and pro days."
             : sheet.era === "combine"
               ? "Combine. A blank is a drill he did not run."
               : "Pro day. A blank is a drill he did not run.";
@@ -1084,6 +1121,12 @@ export default function DraftPage() {
                     </div>
                   ))}
                 </div>
+                <h4 className="mt-4 mb-1 text-xs font-semibold">Film estimates · {intel.methods.film ?? 0}/{METHOD_PER_PROSPECT.film} studies</h4>
+                {intel.methods.film ? ([["spd", "Speed"], ["agi", "Agility"], ["str", "Strength"], ["jmp", "Jumping"]] as const).map(([key, label]) => (
+                  <div key={key} className="flex justify-between text-xs py-0.5">
+                    <span>{label}</span><span className="capitalize text-[var(--color-info)]">{filmRead(focus, key)}</span>
+                  </div>
+                )) : <p className="text-xs text-[var(--color-muted)]">No film on file.</p>}
               </div>
 
               <div>
@@ -1222,7 +1265,7 @@ export default function DraftPage() {
                       >
                         {METHOD_LABEL[m]}
                         {!open ? " · closed" : noVisits ? " · no visits" : atCap ? " · done" : ""}
-                        {done > 0 && !revealed ? ` (×${done})` : ""}
+                        {m === "film" ? ` (${done}/${METHOD_PER_PROSPECT.film})` : done > 0 && !revealed ? ` (×${done})` : ""}
                       </Button>
                     );
                   })}
@@ -1233,6 +1276,7 @@ export default function DraftPage() {
                 <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">
                   Board call
                 </div>
+                <div className="mb-3">{boardControls(focus)}</div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {([1, 2, 3, 4, 5] as const).map((t) => (
                     <Button writes
@@ -1352,7 +1396,7 @@ export default function DraftPage() {
           <div className="px-4 py-3 space-y-3 border-b border-[var(--color-line-soft)]">
             <p className="text-sm text-[var(--color-muted)]">
               These classes are already in the league. Film, visits, and medicals stay on the{" "}
-              {draftYearLabel(state.season)}. What you can see here is public: school, size, campus testing,
+              {draftYearLabel(state.season)}. You can see each player’s school, listed size,
               and the consensus board. A knee or an early declaration changes who is in the class
               before that year opens.
             </p>
@@ -1369,7 +1413,7 @@ export default function DraftPage() {
             <Empty title={`No one is in the ${draftYearLabel(shownFuture)}.`} />
           ) : (
             <Table
-              head={["Prospect", "Pos", "Year", "School", "Size", "40", "Consensus", "News"]}
+              head={["Prospect", "Pos", "Year", "School", "Size", "Consensus", "News"]}
             >
               {futureVisible.map((row) => (
                 <Row key={row.id}>
@@ -1385,7 +1429,6 @@ export default function DraftPage() {
                   <Cell>{row.classYear}</Cell>
                   <Cell>{row.college}</Cell>
                   <Cell>{row.size}</Cell>
-                  <Cell>{row.forty ? `${row.forty}s` : "—"}</Cell>
                   <Cell>{row.consensus}</Cell>
                   <Cell align="left">
                     {row.notes.length > 0 ? row.notes[row.notes.length - 1] : "—"}
@@ -1412,11 +1455,24 @@ export default function DraftPage() {
         padded={false}
       >
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
-          <Tabs value={pos} onChange={setPos} options={POS_OPTIONS} />
-          <Tabs value={sortKey} onChange={setSortKey} options={SORTS} />
+          <div className="flex flex-wrap gap-2 items-center w-full">
+            <Button size="sm" pressed={!personal} onClick={() => setPersonal(false)}>All prospects</Button>
+            <Button size="sm" pressed={personal} onClick={() => { setPersonal(true); setPos("ALL"); setQuery(""); }}>My board ({ranks.size})</Button>
+            <span className="text-xs text-[var(--color-muted)]">{personal
+              ? "Choose a rank to move a player. Drafted players leave this list."
+              : "Add prospects to rank them separately from staff grades."}</span>
+          </div>
+          <p className="text-xs text-[var(--color-muted)] w-full">
+            {defaultMethod === "film" && `Each prospect gets ${METHOD_PER_PROSPECT.film} film studies, including staff focus work. `}
+            {testingOpen ? "Combine results appear first. Other prospects test at pro days. A dash means no result."
+              : "Film estimates playing traits. Timed drills, bench reps and vertical jumps arrive at the combine and pro days."}
+          </p>
+          <Tabs value={pos} onChange={value => { setPos(value); setHeldOrder(null); }} options={POS_OPTIONS} />
+          {!personal && <Tabs value={sortKey} onChange={value => { setSortKey(value); setHeldOrder(null); }} options={SORTS} />}
+          {!personal && <Button size="sm" variant="ghost" disabled={!heldOrder} onClick={() => setHeldOrder(null)}>Refresh order</Button>}
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setHeldOrder(null); }}
             placeholder="Search prospects…"
             className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
           />
@@ -1428,6 +1484,7 @@ export default function DraftPage() {
                 setQuery("");
                 setPos("ALL");
                 setSortKey("board");
+                setHeldOrder(null);
               }}
             >
               Reset
@@ -1440,6 +1497,9 @@ export default function DraftPage() {
             title="No prospects to scout"
             hint={`Next year's class is generated when the season rolls over. Once it exists, every player here carries a round grade and a file instead of a rating.`}
           />
+        ) : personal && !ranks.size ? (
+          <Empty title="Your board is empty" hint="Add a player from All prospects or the War Room to start ranking."
+            action={<Button onClick={() => setPersonal(false)}>Browse prospects</Button>} />
         ) : rows.length === 0 ? (
           <Empty
             title="No prospects match those filters"
@@ -1480,17 +1540,25 @@ export default function DraftPage() {
                         </span>
                       )}
                     </span>
+                    <div className="mt-1.5">{boardControls(p)}</div>
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
                   </Cell>
                   <Cell>{p.age}</Cell>
                   {(() => {
-                    const meas = boardTesting(athleticSheet(state, p, athletics), p.pos);
+                    const sheet = athleticSheet(state, p, athletics);
+                    const meas = boardTesting(sheet, p.pos);
+                    if (!testingOpen) return <>
+                      <Cell>{meas.size}</Cell>
+                      {(["spd", "agi", "str"] as const).map(key =>
+                        <Cell key={key}><span className="capitalize text-[var(--color-info)]">{filmRead(p, key)}</span></Cell>)}
+                    </>;
                     return (
                       <>
                         <Cell>
                           <span className="tnum whitespace-nowrap text-xs">{meas.size}</span>
+                          <span className="block text-[11px] text-[var(--color-muted)]">{sheet.era === "campus" ? "Pro day pending" : sheet.eraLabel}</span>
                         </Cell>
                         <Cell>
                           <span className="tnum whitespace-nowrap" title={meas.fortyTitle}>
@@ -1610,8 +1678,11 @@ export default function DraftPage() {
                                 : `${METHOD_LABEL[defaultMethod]} is not available during ${WINDOW_LABEL[cal.window]}`
                         }
                       >
-                        Scout
+                        {defaultMethod === "film" ? atCap ? "Film done" : "Scout" : METHOD_LABEL[defaultMethod]}
                       </Button>
+                      {defaultMethod === "film" && (
+                        <span className="text-[11px] tnum text-[var(--color-muted)]">Film {intel.methods.film ?? 0}/{METHOD_PER_PROSPECT.film}</span>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1664,7 +1735,7 @@ export default function DraftPage() {
             </Button>
           </div>
         )}
-        {showAll && rows.length > 60 && (
+        {!personal && showAll && rows.length > 60 && (
           <div className="px-4 py-3 border-t border-[var(--color-line-soft)] text-center">
             <Button size="sm" variant="ghost" onClick={() => setShowAll(false)}>
               Show top 60 only

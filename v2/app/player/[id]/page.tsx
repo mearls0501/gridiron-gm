@@ -379,7 +379,7 @@ export default function PlayerPage() {
           {future ? (
             <div className="space-y-3">
               <p className="text-xs text-[var(--color-muted)]">
-                This class is not the one you are scouting. School, size, campus testing, and the
+                This class is not the one you are scouting. School, listed size, and the
                 consensus board are public. Your department does not open a file until the year
                 of the draft.
               </p>
@@ -519,13 +519,13 @@ export default function PlayerPage() {
                 <span className="tnum">Vert {testing.vertical}&quot;</span>
               )}
               {testing?.bench != null && (
-                <span className="tnum">Bench {testing.bench}</span>
+                <span className="tnum">Bench {testing.bench} reps</span>
               )}
             </div>
           )}
           {future ? (
             <p className="text-xs text-[var(--color-muted)]">
-              School, size, and campus testing are public. Attribute ranges are a scouting
+              School and listed size are public. Testing starts in his draft offseason. Attribute ranges are a scouting
               product, and this class is not the one being scouted.
             </p>
           ) : key.length === 0 ? (
