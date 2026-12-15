@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { PlayerPortrait } from "@/components/ClubArt";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -290,6 +291,22 @@ export default function DraftPage() {
 
   const visible = showAll ? rows : rows.slice(0, 60);
 
+  const latest = recent[0];
+  const selection = latest?.playerId != null ? byId.get(latest.playerId) : undefined;
+  const leaders = pool.filter((p) => p.profile)
+    .map((player) => ({ player, slot: boardGrade(state, player, ctx).slot }))
+    .sort((a, b) => a.slot - b.slot).slice(0, 3);
+
+  function openReport(p: Player) {
+    roomTrigger.current = document.activeElement as HTMLElement;
+    if (focusId === p.id) {
+      document.getElementById("war-room")?.scrollIntoView({ block: "start" });
+      return;
+    }
+    setFocusId(p.id);
+    setNoteDraft("");
+  }
+
   function scout(p: Player, method: ScoutingMethod = "film") {
     const name = playerName(p);
     apply((s) => {
@@ -571,6 +588,46 @@ export default function DraftPage() {
           </>
         )}
       </div>
+
+      {d && (selection || onClock) && (
+        <section className="off-stage" aria-label="Draft night">
+          <div className="off-reveal" key={latest?.pick ?? 0} aria-live="polite">
+            {selection ? (
+              <>
+                <PlayerPortrait player={selection} size={80} />
+                <div>
+                  <small>Pick {latest.pick} · {state.teams[latest.teamId].abbr} select</small>
+                  <strong>{playerName(selection)}</strong>
+                  {selection.pos} · {selection.profile?.college ?? "College unknown"}
+                </div>
+              </>
+            ) : onClockTeam && (
+              <>
+                <TeamMark team={onClockTeam} size={62} />
+                <div><small>Opening pick</small><strong>{onClockTeam.city} {onClockTeam.name}</strong>On the clock</div>
+              </>
+            )}
+          </div>
+          {onClock ? (
+            <ol aria-label="Upcoming draft order">
+              {d.picks.slice(d.onClock, d.onClock + 6).map((slot) => (
+                <li key={slot.pick} className={slot.teamId === teamId ? "owned" : ""}>
+                  <small>#{slot.pick}</small>
+                  <TeamMark team={state.teams[slot.teamId]} size={32} />
+                  {state.teams[slot.teamId].abbr}
+                </li>
+              ))}
+            </ol>
+          ) : <strong>Draft complete</strong>}
+        </section>
+      )}
+      {!d?.complete && (
+        <OffseasonRail title="Top available on your board" action="View scouting report" onSelect={openReport}
+          entries={leaders.map(({ player, slot }) => ({
+            player, label: `Board #${slot}`,
+            detail: `Consensus #${consensusGrade(state, player, ctx).slot} · ${player.profile?.college}`,
+          }))} />
+      )}
 
       {!d && (
         <Card
@@ -1558,12 +1615,7 @@ export default function DraftPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => {
-                          roomTrigger.current = document.activeElement as HTMLElement;
-                          if (focusId === p.id) document.getElementById("war-room")?.scrollIntoView({ block: "start" });
-                          setFocusId(p.id);
-                          setNoteDraft("");
-                        }}
+                        onClick={() => openReport(p)}
                         title="Open the war room on this prospect"
                       >
                         Room

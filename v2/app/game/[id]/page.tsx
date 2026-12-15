@@ -1,15 +1,15 @@
 "use client";
 
-import { TeamScreen } from "@/components/TeamScreen";
+import { gameSky } from "@/lib/view/atmosphere";
+import { Broadcast, GameHighlights } from "@/components/GameDay";
 import DeskLink from "next/link";
 import { GameRead } from "@/components/GameRead";
-import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ReactNode, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
-  PlayerGameStat, SeasonStatLine, Team, TeamGameStats, isHarsh, weatherLabel,
+  PlayerGameStat, SeasonStatLine, Team, TeamGameStats,
 } from "@/lib/core/types";
 import { roundLabel } from "@/lib/core/season/playoffs";
 import {
@@ -22,7 +22,7 @@ import {
 } from "@/components/ui";
 import {
   clockLabel, downDistance, driveBar, drivePlays, driveResultLabelFor, driveResultTone,
-  formatVisiblePlay, quarterLabel, spotLabel, visiblePlays,
+  formatVisiblePlay, quarterLabel, spotLabel, visiblePlays, wentToOvertime,
 } from "@/lib/view/playByPlay";
 import { fmtInt, fmtSigned } from "@/lib/view/format";
 
@@ -382,7 +382,7 @@ export default function GamePage() {
   const homeWon = game.homeScore > game.awayScore;
   const awayWon = game.awayScore > game.homeScore;
 
-  const periods = Math.max(box.quarters.home.length, box.quarters.away.length, 4);
+  const periods = wentToOvertime(box) ? Math.max(box.quarters.home.length, box.quarters.away.length, 5) : 4;
   const periodLabels = Array.from({ length: periods }, (_, i) => quarterLabel(i + 1));
   const pbpLinked = !!box.plays?.length;
   const hasDrives = !!(box.drives?.length || box.plays?.length);
@@ -398,31 +398,6 @@ export default function GamePage() {
     const scroller = pbpScroller.current;
     const target = driveNodes.current.get(n);
     if (scroller && target) revealDriveSnaps(scroller, target);
-  }
-
-  function teamHeading(t: Team, score: number, won: boolean) {
-    return (
-      <div className="flex items-center gap-3 min-w-0">
-        <TeamMark team={t} size={40} />
-        <div className="min-w-0">
-          <div
-            className={cx(
-              "text-sm truncate",
-              won && "font-semibold",
-              t.id === userTeamId && "text-[var(--color-info)]"
-            )}
-          >
-            {t.city} {t.name}
-          </div>
-          <div className="text-xs text-[var(--color-faint)] uppercase tracking-wider">
-            {divisionName(t.division)}
-          </div>
-        </div>
-        <div className={cx("text-2xl tnum ml-3", won ? "font-semibold" : "text-[var(--color-muted)]")}>
-          {score}
-        </div>
-      </div>
-    );
   }
 
   function rowsFor(grp: Group, teamId: number) {
@@ -557,39 +532,16 @@ export default function GamePage() {
   }
 
   return (
-    <TeamScreen team={away} title="Box Score" opponent={home} venue={home} compact
-      links={<>
-        <DeskLink href="/week">Week</DeskLink>
-        <DeskLink href="/stats">Stats</DeskLink>
-      </>}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-
-          <p className="text-xs text-[var(--color-muted)] mt-0.5 tnum">
-            {game.season} ·{" "}
-            {game.playoffRound ? roundLabel(game.playoffRound) : `Week ${game.week}`} · Final
-          </p>
+    <div className="team-screen game-day space-y-4">
+      <Broadcast sky={gameSky(game, home, state.games)} game={game} away={away} home={home} score={game} box={box} title="Box Score"
+        links={<><DeskLink href="/week">Week</DeskLink><DeskLink href="/stats">Stats</DeskLink>
+          <Link href="/schedule">Full schedule</Link></>} />
+      {(awayRest || homeRest) && (
+        <div className="flex flex-wrap gap-4 text-xs text-[var(--color-muted)]">
+          {awayRest && <span>{away.abbr} {awayRest}</span>}
+          {homeRest && <span>{home.abbr} {homeRest}</span>}
         </div>
-        <Link href="/schedule" className="text-xs text-[var(--color-info)] hover:underline">
-          Full schedule
-        </Link>
-      </div>
-
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          {teamHeading(away, game.awayScore, awayWon)}
-          <span className="text-xs text-[var(--color-faint)] uppercase tracking-wider">at</span>
-          {teamHeading(home, game.homeScore, homeWon)}
-        </div>
-        {conditions && (
-          <div className="mt-3 pt-3 border-t border-[var(--color-line-soft)] flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--color-muted)]">
-            <span className="tnum">{weatherLabel(conditions.weather)}</span>
-            {isHarsh(conditions.weather) && <Pill tone="warn">Tough conditions</Pill>}
-            {awayRest && <span>{away.abbr} {awayRest}</span>}
-            {homeRest && <span>{home.abbr} {homeRest}</span>}
-          </div>
-        )}
-      </Card>
+      )}
 
       <Tabs
         value={shown}
@@ -602,6 +554,7 @@ export default function GamePage() {
       />
 
       {shown === "summary" && (<>
+      <GameHighlights home={home} away={away} players={players} box={box} />
       <GameRead box={box} home={home} away={away} focus={userTeamId} />
       <Card title="Linescore" padded={false}>
         <Table head={[L("Team"), ...periodLabels, "T"]}>
@@ -744,7 +697,7 @@ export default function GamePage() {
                     <div className="mt-1.5 h-2 rounded-full bg-[var(--color-surface-3)] relative overflow-hidden">
                       <div
                         className="absolute inset-y-0 rounded-full opacity-80"
-                        style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: t.primary }}
+                        style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: `color-mix(in srgb, ${t.primary} 60%, white)` }}
                       />
                     </div>
                   </>
@@ -891,6 +844,6 @@ export default function GamePage() {
         <ReturnsBoard />
       </div>
       )}
-    </TeamScreen>
+    </div>
   );
 }

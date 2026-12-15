@@ -1,0 +1,89 @@
+.cast,.bos-broadcast { position:relative; overflow:hidden; isolation:isolate; background:#0c192b; }
+.stadium-sky {
+  position:absolute; inset:0; z-index:-2; overflow:hidden; pointer-events:none;
+  background:#0b1626; --veil:linear-gradient(#020b1ccb,#05122526 39%,#040a16ab 92%);
+}
+.stadium-sky::before,.stadium-sky::after { content:""; position:absolute; inset:0; }
+.stadium-sky::before { background:var(--scene) center 24%/cover; }
+.stadium-sky::after { background:var(--veil); }
+.stadium-sky[data-light=night]::before { background-position:center 17%; filter:contrast(1.12) brightness(.86); }
+.stadium-sky[data-weather=rain]::before { filter:saturate(.58) brightness(.68); }
+.stadium-sky[data-weather=snow]::before { filter:saturate(.42) brightness(.84); }
+.team-banner:has(.stadium-sky) { background:#091222; }
+.team-banner .stadium-sky { --veil:linear-gradient(95deg,#051020f7,#0510209c 42%,#05102022 90%); }
+.cast .stadium-sky::after {
+  background:var(--veil),linear-gradient(90deg,
+    color-mix(in srgb,var(--visitor) 48%,#030a18a8),#050c1d3d 47%,#050c1d3d 53%,
+    color-mix(in srgb,var(--host) 48%,#030a18a8));
+}
+.cast-score { padding-block:30px 22px; }
+.cast-nav,.bos-broadcast h2 { background:#050e1daf; text-shadow:0 1px 4px #000; }
+.bos-broadcast h2 { flex-wrap:wrap; gap:6px; }
+.bos-location { background:#071323de; }
+.bos-sides > div::before { opacity:.69; }
+.bos-sides > div { text-shadow:0 2px 6px #000,0 0 12px #0009; }
+.floodlights {
+  position:absolute; inset:0; z-index:1;
+  background:radial-gradient(ellipse 24% 25% at 19% 19%,#93c9ff47,transparent),
+    radial-gradient(ellipse 24% 25% at 81% 19%,#93c9ff47,transparent);
+}
+.precipitation {
+  position:absolute; inset:0 -30%; transform:skewX(calc(0deg - var(--drift)));
+  --texture:url(/weather/rain.svg); --fall:.55s; --density:.63; z-index:1;
+  mask-image:linear-gradient(transparent,black 22%,#0009 85%,transparent);
+}
+[data-weather=snow] .precipitation { --texture:url(/weather/snow.svg); --fall:4.5s; --density:.9; }
+.precipitation::before,.precipitation::after {
+  content:""; position:absolute; inset:-256px 0 0; background-image:var(--texture);
+  background-size:168px 128px; opacity:var(--density);
+}
+.precipitation::after { background-size:84px 64px; background-position:31px 20px; opacity:.4; }
+@media(prefers-reduced-motion:no-preference) {
+  .precipitation::before { animation:fall var(--fall) linear infinite; }
+  .precipitation::after { animation:fall calc(var(--fall) * 1.7) linear infinite; }
+  @keyframes fall { to { transform:translateY(256px); } }
+}
+.broadcast-badge,.night-slot {
+  display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800;
+  color:#c5dcff; letter-spacing:.09em; text-transform:uppercase; line-height:1.2;
+}
+.night-slot { margin-right:8px; font-size:10px; }
+.broadcast-badge svg { width:17px; height:20px; flex:none; }
+.broadcast-badge[data-round] { color:#ffe1a4; }
+.team-heading .broadcast-badge { margin-top:8px; }
+:is(.cast,.team-banner,.bos-broadcast):has(.stadium-sky[data-round]) {
+  border-color:#ad8854; box-shadow:inset 0 2px #ecc27c,inset 0 -2px #ecc27c;
+}
+.cast:has([data-round]) .cast-clock { border-color:#ebc787; box-shadow:0 3px 18px #050914aa; }
+.cast:has([data-round]) .cast-clock small { color:#ffdb94; }
+:is(.cast,.bos-broadcast):has([data-round]) :is(.cast-nav,h2) {
+  background:linear-gradient(105deg,#0c1328f5,#403320df 52%,#0c1328f5);
+  border-bottom:1px solid #cca065a8;
+}
+:is(.cast,.bos-broadcast):has([data-round=SB]) .broadcast-badge {
+  background:linear-gradient(105deg,#f8d595,#fff2cd,#d7a057); color:#162139;
+  padding:4px 12px; border-radius:4px; text-shadow:none;
+}
+.broadcast-badge[data-round=SB] svg { color:inherit; }
+.pitch[data-light=night] { box-shadow:0 0 16px #74baff24; }
+.pitch[data-weather=rain] .gridiron {
+  background:linear-gradient(125deg,transparent 20%,#a6e3fa24 34%,transparent 45%,#c7efff1c 75%,transparent 84%),
+    repeating-linear-gradient(90deg,#fff6 0 1px,transparent 1px 5%),
+    repeating-linear-gradient(90deg,#174d47 0 5%,#14413c 5% 10%);
+}
+.pitch[data-weather=snow] .gridiron {
+  background:linear-gradient(#d7f3ff99,transparent 33% 67%,#d7f3ff99),url(/weather/snow.svg) 0 0/84px 64px,
+    repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 5%,#72958f 5% 10%),#5b817b;
+}
+.pitch[data-weather=snow] .gridiron i { text-shadow:0 1px 3px #001423,0 0 4px #001423; color:white; }
+.pitch[data-round] { border-color:#ffdb94; }
+.pitch[data-round]>span { color:#ffe6ad; box-shadow:inset 0 0 0 2px #eac27877; }
+.cast:has([data-round=SB]) .cast-clock { background:linear-gradient(120deg,#221c10,#0e1726); border-color:#f7d694; }
+.cast:has([data-round=SB]) .cast-clock strong { color:#ffe6ad; }
+@media(max-width:760px) {
+  .cast-score { padding-block:12px 10px; }
+  .broadcast-badge { font-size:10px; letter-spacing:.05em; }
+  .cast-nav { row-gap:8px; }
+  .cast-nav .broadcast-badge { margin-left:auto; }
+  .team-heading .broadcast-badge { max-width:100%; }
+}

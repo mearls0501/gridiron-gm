@@ -2,12 +2,15 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import type { Team, Player } from "@/lib/core/types";
 import { MatchHelmet, PlayerPortrait, stadium } from "./ClubArt";
+import type { GameSky } from "@/lib/view/atmosphere";
+import { BroadcastBadge, StadiumSky } from "./Atmosphere";
 import { TeamMark } from "./ui";
 
-export function TeamScreen({ team, title, eyebrow, player, details, links, children, opponent, venue, compact }: {
+export function TeamScreen({ team, title, eyebrow, player, details, links, children, opponent, venue, sky, compact }: {
   team?: Team | null;
   opponent?: Team;
   venue?: Team;
+  sky?: GameSky;
   compact?: boolean;
   title: ReactNode;
   eyebrow?: ReactNode;
@@ -24,6 +27,7 @@ export function TeamScreen({ team, title, eyebrow, player, details, links, child
   return (
     <div className={compact ? "team-screen compact-room space-y-4" : "team-screen space-y-4"} style={theme}>
       <header className={player ? "team-banner player-banner" : "team-banner"}>
+        {sky && <StadiumSky sky={sky} />}
         {team && <div className={opponent ? "team-shell opponents" : "team-shell"} aria-hidden>
           <MatchHelmet club={team} />{opponent && <MatchHelmet club={opponent} left />}
         </div>}
@@ -38,6 +42,7 @@ export function TeamScreen({ team, title, eyebrow, player, details, links, child
             <span>{eyebrow ?? (team && `${team.city} ${team.name}`)}</span>
           </div>
           <h1>{title}</h1>
+          {sky && <BroadcastBadge sky={sky} />}
           {details}
         </div>
         <nav aria-label="Team shortcuts" className="team-links">{links}</nav>

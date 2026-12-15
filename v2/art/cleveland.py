@@ -14,7 +14,7 @@ W=int(args[1])
 # The standalone Cleveland command remains available for the original pilot.
 team=json.loads((out/'team.json').read_text()) if len(args)>2 and args[2].isupper() else None
 cle=not team or team['abbr']=='CLE'
-if team:args=args[:2]
+if team:args=args[:2]+args[3:]
 if cle:
  city='CLEVELAND';nickname='BULLDOGS';seed=216;inside=True
 else:
@@ -48,7 +48,7 @@ def mat(h,p=1,grain=0):
  idx=len(mats);cache[k]=idx;mats.append(m);return idx
 coal=mat('10141d');black=mat('070b10');iron=mat('2a3240');steel=mat('536473');alum=mat('95a5b6')
 orange=mat('ff510a',1.65);fire=mat('ff4b04',3);brick=mat('9b321e');white=mat('fffaf1',2);ivory=mat('eee6cf');amber=mat('ff9c43',4)
-gold=mat('ffcd11',2.1);led=mat('d8edff',34);sky=mat('97bbda',1.85,.041)
+gold=mat('ffcd11',2.1);led=mat('d8edff',34);sky=mat('18274b',.85,.041) if cle and team and team['venue']['light']=='night' else mat('97bbda',1.85,.041)
 if not cle:
  brick=mat(primary,1.32);orange=mat(accent,1.65);fire=mat(accent,2.2)
 V=[];F=[];M=[]
@@ -117,7 +117,10 @@ def sunlight(name,origin,energy,color,angle):
  light=b.data.lights.new(name,'SUN');light.energy=energy;light.angle=radians(angle)
  light.color=color;obj=b.data.objects.new(name,light);s.collection.objects.link(obj)
  obj.location=origin;obj.rotation_euler=(-Vector(origin)).to_track_quat('-Z','Y').to_euler()
-if cle:
+if cle and team and team['venue']['light']=='night':
+ sunlight('Foundry west bank',(-50,-35,90),2.8,(.78,.88,1),7)
+ sunlight('Foundry east bank',(44,14,75),2.35,(.7,.82,1),15)
+elif cle:
  sunlight('Afternoon through ETFE',(-53,-29,100),3.85,(1,.91,.77),1.65)
  sunlight('Cool floodlight spill',(42,12,65),1.36,(.67,.81,1),19)
 else:

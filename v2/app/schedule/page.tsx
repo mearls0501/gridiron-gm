@@ -1,5 +1,6 @@
 "use client";
 
+import { nightGame } from "@/lib/view/atmosphere";
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import Link from "next/link";
@@ -53,11 +54,11 @@ function outcomeTone(o: Side["outcome"]): "good" | "bad" | "neutral" {
 }
 
 /** Compact forecast for a schedule row; older saves have no conditions. */
-function ConditionsNote({ g }: { g: Game }) {
+function ConditionsNote({ g, games }: { g: Game; games: Game[] }) {
   if (!g.conditions) return null;
   return (
     <span className="text-xs text-[var(--color-faint)] tnum shrink-0">
-      {weatherLabel(g.conditions.weather)}
+      {nightGame(g, games) && "Night · "}{weatherLabel(g.conditions.weather)}
     </span>
   );
 }
@@ -200,7 +201,7 @@ export default function SchedulePage() {
                         </span>
                         <TeamMark team={opp} size={20} />
                         <span className="truncate"><span className="max-sm:hidden">{opp.city} </span>{opp.name}</span>
-                        <span className="max-sm:hidden"><ConditionsNote g={g} /></span>
+                        <span className="max-sm:hidden"><ConditionsNote g={g} games={state.games} /></span>
                       </span>
                     </Cell>
                     <Cell>
@@ -243,7 +244,7 @@ export default function SchedulePage() {
                           </span>
                           <TeamMark team={opp} size={20} />
                           <span className="truncate"><span className="max-sm:hidden">{opp.city} </span>{opp.name}</span>
-                          <span className="max-sm:hidden"><ConditionsNote g={g} /></span>
+                          <span className="max-sm:hidden"><ConditionsNote g={g} games={state.games} /></span>
                         </span>
                       </Cell>
                       <Cell>
@@ -334,6 +335,7 @@ export default function SchedulePage() {
                           {g.played ? g.homeScore : "—"}
                         </Cell>
                         <Cell>
+                          {nightGame(g, state.games) && <span className="night-slot">Night</span>}
                           {g.played ? (
                             <Link
                               href={`/game/${g.id}`}

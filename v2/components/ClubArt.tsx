@@ -8,6 +8,8 @@ import { isActiveRoster, recordString } from "@/lib/core/select";
 import { type Game, type GameState, type Player, type Team, type TeamRecord, isHarsh, weatherLabel } from "@/lib/core/types";
 import { Button } from "./ui";
 
+import { BroadcastBadge, StadiumSky } from "./Atmosphere";
+import { gameSky } from "@/lib/view/atmosphere";
 import { homeGround, stadiumImage } from "@/lib/view/stadium";
 
 export function stadium(club: Team) {
@@ -83,11 +85,16 @@ export function ClubMatchup({ state, game, records, bye, children }: {
   const away = state.teams[game.awayId];
   const forecast = game.conditions?.weather;
   const division = home.division === away.division;
-  const round = game.playoffRound || (division ? "Division matchup" : "Next game");
+  const sky = gameSky(game, home, state.games);
   return (
     <section className="bos-matchup" aria-label="Next game">
-      <div className="bos-broadcast" style={{ "--venue": `url(${stadiumImage(home, "corner")})` } as CSSProperties}>
-        <h2>{bye ? "After the bye" : round} <span>Week {game.week}</span></h2>
+      <div className="bos-broadcast">
+        <StadiumSky sky={sky} />
+        <h2>
+          {sky.round || sky.night ? <BroadcastBadge sky={sky} /> : division ? "Division matchup" : "Next game"}
+          {sky.night && !sky.round && division && <span>Division matchup</span>}
+          <span>{bye && "After the bye · "}{sky.round ? game.season : `Week ${game.week}`}</span>
+        </h2>
         <div className="bos-sides">
           {[away, home].map(club => (
             <div key={club.id} style={{ "--side": club.primary } as CSSProperties}>
