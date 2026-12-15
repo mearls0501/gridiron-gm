@@ -460,21 +460,19 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     }
   }
 
-  const cal = calendarView(state);
-  review.push(
-    `${cal.label} is open — ${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} private visits left this cycle.`
-  );
-  action.push({
-    label: `${cal.label} · ${cal.visitsRemaining} visits left`,
-    detail: cal.methods.length === 1
-      ? `The window decides what you can learn. Miss it and that information does not exist this cycle.`
-      : `Available now: last looks at the board. The 30-visit cap does not reset here.`,
-    href: "/draft",
-    // A standing calendar note, not a decision due this week: never urgent.
-    // The inbox lists it under the scouting calendar, after the decisions.
-    urgent: false,
-    category: "scouting",
-  });
+  if (state.phase !== "offseason-final") {
+    const cal = calendarView(state);
+    const detail = {
+      filmFocus: "Two film studies per player, including automatic focus work. Interviews open at season review.",
+      allStar: "Interview each player once before free agency opens.",
+      combine: "Review public drills and request medicals before closing the combine.",
+      proDays: "Check campus results and use individual looks before advancing to visits.",
+      privateVisits: `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} workouts left. Visits close after the last pick.`,
+      udfaPrep: "Finish unused film and interview looks before signing priority rookies."
+    }[cal.window];
+    review.push(`${cal.label} · ${detail}`);
+    action.push({ label: cal.label, detail, href: "/draft", urgent: false, category: "scouting" });
+  }
 
   if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK && TRADE_DEADLINE_WEEK - state.week <= 1) {
     review.push(`The trade deadline is ${state.week === TRADE_DEADLINE_WEEK ? "THIS week" : "next week"}.`);

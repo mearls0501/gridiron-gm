@@ -29,6 +29,7 @@ export function phaseActionPlan(state: GameState): PhaseActionPlan {
   const label = (() => {
     if (phase === "preseason") return "Start the Season";
     if (phase === "offseason-final" && camp?.nextWeek) return `Play Preseason Week ${camp.nextWeek}`;
+    if (phase === "offseason-draft" && state.draft?.complete) return "Enter Training Camp";
     if (phase === "regular") {
       return isOnBye(state, state.userTeamId) ? `Advance Week ${state.week} (Bye)` : `Play Week ${state.week}`;
     }

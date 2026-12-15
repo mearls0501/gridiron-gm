@@ -1680,6 +1680,7 @@ export interface GameState {
   /** Offers currently sitting in front of the user. */
   tradeOffers?: TradeOffer[];
   /** Camp's preseason games and camp lines. Present only from camp to week 1. */
+  campTryoutYear?: number;
   preseason?: PreseasonState;
   nextTradeId?: number;
   /**

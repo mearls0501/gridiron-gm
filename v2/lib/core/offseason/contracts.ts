@@ -2372,6 +2372,20 @@ function moveWorstSurplus(
   return true;
 }
 
+/** One open tryout per camp. Unsigned players enter the ordinary market.
+ * A separate stream keeps scouting a class independent of game results. */
+export function inviteCampTryouts(state: GameState): number {
+  if (state.phase !== "offseason-final" || state.campTryoutYear === state.season + 1) return 0;
+  const rng = featureChildRng(state, "campTryouts");
+  const start = state.players.length;
+  for (const pos of POSITIONS) {
+    for (let i = 0; i < Math.max(2, POSITION_MIN[pos]); i++) generateReplacement(state, pos, rng);
+  }
+  state.campTryoutYear = state.season + 1;
+  rosterMoved(state);
+  return state.players.length - start;
+}
+
 function generateReplacement(state: GameState, pos: Position, rng: Rng): Player {
   const p = rollReplacement(rng, state.nextPlayerId++, pos, state.season, namePool(state.players));
   state.players.push(p);

@@ -6,7 +6,6 @@ import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
-  capHit,
   capSavingsFromCut,
   deadMoney,
   teamRoster,
@@ -72,7 +71,7 @@ export default function FinancesPage() {
     if (!state) return [];
     return teamRoster(state, state.userTeamId)
       .filter((p) => p.contract !== null)
-      .sort((a, b) => capHit(b.contract) - capHit(a.contract) || a.id - b.id);
+      .sort((a, b) => screenCapHit(state!, b) - screenCapHit(state!, a) || a.id - b.id);
     // rev changes on every mutation; the state object itself is mutated in place.
   }, [state, rev]);
 
@@ -83,13 +82,13 @@ export default function FinancesPage() {
       const g = POSITION_GROUP[p.pos];
       const entry = totals.get(g);
       if (entry) {
-        entry.total += capHit(p.contract);
+        entry.total += screenCapHit(state!, p);
         entry.count += 1;
       }
     }
     return GROUP_ORDER.map((g) => ({ group: g, ...(totals.get(g) ?? { total: 0, count: 0 }) }))
       .sort((a, b) => b.total - a.total);
-  }, [contracts]);
+  }, [contracts, state]);
 
   if (!state) return null;
 
@@ -99,7 +98,7 @@ export default function FinancesPage() {
   const maxGroup = byGroup.reduce((m, g) => Math.max(m, g.total), 0);
   const expiring = contracts.filter((p) => p.contract?.yearsRemaining === 1);
   const rows = expiringOnly ? expiring : showAll ? contracts : contracts.slice(0, 25);
-  const top5 = contracts.slice(0, 5).reduce((sum, p) => sum + capHit(p.contract), 0);
+  const top5 = contracts.slice(0, 5).reduce((sum, p) => sum + screenCapHit(state!, p), 0);
   const restructureTargets = contracts.filter((p) => restructurePreview(state, teamId, p).ok);
   const voidTargets = contracts.filter((p) => addVoidYearsPreview(state, teamId, p).ok);
 
@@ -116,6 +115,7 @@ export default function FinancesPage() {
       {capCredit(state, teamId) > 0 && <p className="text-sm text-[var(--color-info)]">
         Cap room includes {formatMoney(capCredit(state, teamId))} of assistance this year. Unused assistance expires.
       </p>}
+      {state.phase === "offseason-tag" && <p className="my-3 text-sm">Cap hits and allocations project the coming year. Expiring deals count as $0 unless retained. Base, bonus and release figures describe existing contracts.</p>}
       <div className="team-numbers five-stats">
         <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${leagueYear(state)} league year`} />
         <Stat
@@ -137,7 +137,7 @@ export default function FinancesPage() {
         <Stat
           label={<Term k="capSpace">Cap Space</Term>}
           value={formatMoney(cap.space)}
-          sub={cap.space < 0 ? "Over the cap" : `${cap.players} players under contract`}
+          sub={cap.space < 0 ? "Over the cap" : state.phase === "offseason-tag" ? `${contracts.filter(p => screenCapHit(state,p)>0).length} under contract next year` : `${cap.players} players under contract`}
           tone={capSpaceTone(cap.space)}
         />
       </div>

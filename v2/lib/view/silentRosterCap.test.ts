@@ -13,7 +13,10 @@
 import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
 import { advanceOffseason, enterCampAfterDraft, enterDraft, simEntireDraft } from "../core/offseason";
-import { expiringPlayers } from "../core/offseason/contracts";
+import { franchiseCalendar } from "./franchiseCalendar";
+import { faPool } from "../core/offseason/freeAgency";
+import { POSITIONS } from "../core/types";
+import { inviteCampTryouts, expiringPlayers } from "../core/offseason/contracts";
 import { Rng } from "../core/rng";
 import { formatMoney, rosterCount, teamCap } from "../core/select";
 import { ROSTER_LIMIT } from "../core/types";
@@ -80,10 +83,24 @@ function tagWindowShort(seed: number): State {
   assert.ok(filled >= 25, `CPU clubs still fill toward 90 (${filled} grew)`);
   ok("Finish the Draft: user roster and cap untouched, CPU camps filled");
 
+  const camp = structuredClone(st);
+  assert.equal(franchiseCalendar(camp).now, "Camp · Game 1");
+  const before = faPool(camp).length;
+  const count = inviteCampTryouts(camp);
+  assert.ok(count > 0);
+  assert.equal(faPool(camp).length, before + count);
+  for (const pos of POSITIONS) assert.ok(faPool(camp).some(p => p.pos === pos));
+  assert.equal(inviteCampTryouts(camp), 0);
+  assert.deepEqual(userIds(camp), idsBefore);
+  assert.equal(screenCap(camp).space, capBefore);
+  assert.equal(camp.rngState, st.rngState);
+  ok("one camp tryout class adds every position without spending cap or changing the roster");
+
   // The camp still runs, and the cutdown still brings the user to a legal 53.
   let guard = 0;
   while (st.phase === "offseason-final" && guard++ < 6) advanceOffseason(st);
   assert.equal(st.phase, "preseason");
+  assert.equal(inviteCampTryouts(st), 0);
   assert.equal(rosterCount(st, u), ROSTER_LIMIT, "cutdown still makes the user legal");
   ok("short user camp plays preseason and reaches a legal 53 at cutdown");
 }

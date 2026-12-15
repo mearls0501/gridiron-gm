@@ -3,13 +3,13 @@
 import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 
 import Link from "next/link";
+import { CampBattles } from "@/components/CampBattles";
 import { useMemo, useState } from "react";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { preseasonFor } from "@/lib/core/preseason";
 import { campLineText } from "@/lib/view/preseasonView";
 import { useGame } from "@/lib/store/game";
 import {
-  capHit,
   capSavingsFromCut,
   deadMoney,
   rosterIssues,
@@ -80,14 +80,14 @@ function yearsLeft(p: Player): number {
   return p.contract ? p.contract.yearsRemaining : 0;
 }
 
-function compare(a: Player, b: Player, key: SortKey): number {
+function compare(state: GameState, a: Player, b: Player, key: SortKey): number {
   switch (key) {
     case "name": return playerName(a).localeCompare(playerName(b));
     case "pos": return POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos);
     case "age": return a.age - b.age;
     case "ovr": return presentedOvr(a.pos, a.ovr) - presentedOvr(b.pos, b.ovr);
     case "pot": return presentedPot(a.pos, a.ovr, a.pot) - presentedPot(b.pos, b.ovr, b.pot);
-    case "cap": return capHit(a.contract) - capHit(b.contract);
+    case "cap": return screenCapHit(state,a) - screenCapHit(state,b);
     case "years": return yearsLeft(a) - yearsLeft(b);
     case "status": return a.injuryWeeks - b.injuryWeeks;
   }
@@ -135,10 +135,10 @@ export default function RosterPage() {
     });
     const dir = sortDir === "asc" ? 1 : -1;
     return filtered.sort((a, b) => {
-      const c = compare(a, b, sortKey);
+      const c = compare(state!, a, b, sortKey);
       return c !== 0 ? c * dir : a.id - b.id;
     });
-  }, [active, group, query, sortKey, sortDir]);
+  }, [state, active, group, query, sortKey, sortDir]);
 
   if (!state) return null;
 
@@ -202,6 +202,7 @@ export default function RosterPage() {
   return (
     <TeamScreen team={team} title="Roster" links={
       <>
+        {state.phase === "offseason-final" && <a href="#battles">Position battles</a>}
         <a href="#active">Active · {active.length}</a>
         <a href="#reserve">IR · {irList.length}</a>
         <a href="#practice">Practice squad · {psList.length}</a>
@@ -209,6 +210,7 @@ export default function RosterPage() {
         <Link href="/depth-chart">Depth chart →</Link>
       </>
     }>
+      {state.phase === "offseason-final" && <CampBattles state={state} />}
       <div className="team-numbers">
         <Stat
           label="Roster"

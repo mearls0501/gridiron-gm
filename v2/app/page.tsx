@@ -3,6 +3,7 @@
 import { StadiumTour } from "@/components/StadiumTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
+import { franchiseCalendar } from "@/lib/view/franchiseCalendar";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useGame } from "@/lib/store/game";
 import { claimableWaivers } from "@/lib/view/waiverDesk";
@@ -168,7 +169,8 @@ export default function Hub() {
         {derived.owner && !isOffseason ? (
           <Stat label="Owner outlook" value={`${derived.owner.expectedWins} wins`} sub="Season expectation" />
         ) : (
-          <Stat label="Scouting visits" value={`${cal.visitsRemaining}/${PRIVATE_VISIT_CAP}`} sub={cal.label} />
+          cal.window === "privateVisits" ? <Stat label="Scouting visits" value={`${cal.visitsRemaining}/${PRIVATE_VISIT_CAP}`} sub={cal.label} />
+          : <Stat label={state.phase === "offseason-final" ? "Camp" : "Scouting"} value={state.phase === "offseason-final" ? "Preseason" : cal.label} sub={franchiseCalendar(state).action} />
         )}
         <Stat
           label="Cap Space"
@@ -192,9 +194,9 @@ export default function Hub() {
 
       {isOffseason && step && (
         <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">
-          <div className="text-xs font-medium">{simming && simLabel ? simLabel : step.title}</div>
+          <div className="text-xs font-medium">{simming && simLabel ? simLabel : franchiseCalendar(state).now}</div>
           <div className="text-xs text-[var(--color-muted)] mt-0.5">
-            {hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? phaseCopy!.description}
+            {state.phase === "offseason-draft" && state.draft?.complete ? franchiseCalendar(state).detail : hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? phaseCopy!.description}
           </div>
           {resignWalk && (
             <div className="text-xs text-[var(--color-warn)] mt-1">
@@ -377,10 +379,12 @@ export default function Hub() {
 
       {camp && (camp.weeksLeft > 0 || camp.results.length > 0) && (
         <Card
+          id="preseason"
           title="Preseason"
+          actions={<div className="flex gap-3 text-sm text-link"><Link href="/roster#battles">Position battles →</Link><Link href="/free-agency">Tryouts →</Link></div>}
           subtitle={
             camp.nextWeek
-              ? `Week ${camp.nextWeek} of 3 next. Results inform the cut; they do not count.`
+              ? `Week ${camp.nextWeek} of 3 next. Rest starters to evaluate reserves. Injuries carry over. Scores and stats stay in camp.`
               : "Three games played. Results do not count toward the season."
           }
         >

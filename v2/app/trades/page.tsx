@@ -20,7 +20,8 @@ import {
   rejectOffer,
   tradeWindowOpen,
 } from "@/lib/core/trades";
-import { capHit, teamCap, teamRoster } from "@/lib/core/select";
+import { screenCap, screenCapHit } from "@/lib/view/resignStep";
+import { teamCap, teamRoster } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import {
   PickOwnership,
@@ -433,7 +434,7 @@ export default function TradesPage() {
                   <TeamMark team={club} size={48} />
                   <div><small>{club.id === userId ? "Your club" : "Trade partner"}</small>
                     <strong>{club.city} {club.name}</strong>
-                    {formatMoney(teamCap(state, club.id).space)} cap room · {picksOwnedBy(state, club.id).length} picks
+                    {formatMoney(screenCap(state, club.id).space)} cap room{state.phase === "offseason-tag" && ` next year · ${formatMoney(teamCap(state, club.id).space)} for current trades`} · {picksOwnedBy(state, club.id).length} picks
                   </div>
                 </div>
               ))}
@@ -863,7 +864,7 @@ function SidePanel({
                 <Cell>
                   <OvrBadge ovr={tradeBoardOvr(state, p)} size="sm" />
                 </Cell>
-                <Cell>{p.contract ? formatMoney(capHit(p.contract)) : "—"}</Cell>
+                <Cell>{p.contract ? formatMoney(screenCapHit(state, p)) : "—"}</Cell>
               </Row>
             );
           })}

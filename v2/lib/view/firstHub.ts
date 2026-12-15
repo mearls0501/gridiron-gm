@@ -85,7 +85,7 @@ export function showStartHere(state: GameState, steps: StartStep[] | null, hidde
  * left"), shown beside it in the decision inbox.
  */
 export const SCOUTING_CALENDAR_HELP: readonly string[] = [
-  "Scouting next year's draft class happens in windows through the year: in-season film, all-star week, the combine, pro days, then private visits. Each window allows one kind of look, and once it closes that look is gone for this class.",
+  "Scouting next year's draft class happens in windows through the year: in-season film, all-star week, the combine, pro days, then private visits. After the draft you can still use remaining film and interview looks on unsigned rookies.",
   "You get 30 private visits a cycle. Film counts against a two-study limit per prospect (pro day, interview and medical are one each), and players you pin to the focus list get filmed during the season.",
-  "None of it is urgent: a skipped window just means a less certain board on draft day.",
+  "Scouting is optional. A report marked not urgent can still have a deadline. Closing a window ends its scheduled events.",
 ];

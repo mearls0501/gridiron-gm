@@ -12,7 +12,9 @@ import {
   FA_ROUNDS, faPool, faPoolFor, liveBids, userBids, withdrawUserBid,
 } from "@/lib/core/offseason/freeAgency";
 import { openFaBidding, runFaWave } from "@/lib/core/offseason";
-import { rosterCount, teamCap } from "@/lib/core/select";
+import { screenCap } from "@/lib/view/resignStep";
+import { inviteCampTryouts } from "@/lib/core/offseason/contracts";
+import { rosterCount } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import { FaBid, POSITIONS, Player, Position, rosterLimit } from "@/lib/core/types";
 import {
@@ -160,7 +162,7 @@ export default function FreeAgencyPage() {
 
   const teamId = state.userTeamId;
   const team = state.teams[teamId];
-  const cap = teamCap(state, teamId);
+  const cap = screenCap(state, teamId);
   const count = rosterCount(state, teamId);
   const limit = rosterLimit(state.phase);
   const rosterFull = count >= limit;
@@ -317,11 +319,21 @@ export default function FreeAgencyPage() {
         <Link href="/roster">Roster</Link>
       </>}
     >
+      {state.phase === "offseason-tag" && <p className="my-3 text-sm">Roster slots still include expiring deals. Cap room reflects next year after unsigned contracts expire. <Link href="/#retain" className="text-link">Retain players →</Link></p>}
+      {faPhase && <p className="my-3 text-sm">Bidding and scouting run together. Advancing a wave leaves scouting open. <Link className="text-link" href="/draft">Review scouting events →</Link></p>}
+      {state.phase === "offseason-final" && <section className="season-plan">
+        <div className="plan-head"><div><h2>Camp tryouts</h2>
+        <p>{state.campTryoutYear === state.season + 1
+          ? "Tryouts joined the market. Filter by position below and review a contract to sign a player."
+          : "Invite unsigned depth players at every position once this camp. Only signed contracts use cap room or roster spots."}</p></div>
+        {state.campTryoutYear !== state.season + 1 && <Button writes size="sm" onClick={() => apply(s => { inviteCampTryouts(s); })}>Invite tryout class</Button>}</div>
+        <Link href="/roster#waivers">Review waiver claims →</Link>
+      </section>}
       <div className={faPhase ? "team-numbers" : "team-numbers three-stats"}>
         <Stat
           label="Cap Space"
           value={formatMoney(cap.space)}
-          sub={`of ${formatMoney(cap.cap)}`}
+          sub={`of ${formatMoney(cap.cap)}${state.phase === "offseason-tag" ? " · coming year" : ""}`}
           tone={capSpaceTone(cap.space)}
         />
         <Stat
@@ -373,7 +385,7 @@ export default function FreeAgencyPage() {
             };
           })} />
       )}
-      {!faPhase && (
+      {!faPhase && state.phase !== "offseason-final" && (
         <Card title="The market is thinner outside free agency">
           <p className="text-sm text-[var(--color-muted)]">
             It is not the offseason signing period, so most of the league is under contract
@@ -618,7 +630,7 @@ export default function FreeAgencyPage() {
         {pool.length === 0 ? (
           <Empty
             title="No free agents available"
-            hint="Every unsigned player has been claimed. More will hit the market when contracts expire at the start of the offseason."
+            hint={state.phase === "offseason-final" ? "Check tryouts above or review waiver claims on the roster." : "More players enter the market as contracts expire or teams make cuts."}
           />
         ) : rows.length === 0 ? (
           <Empty

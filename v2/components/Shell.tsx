@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FranchiseCalendar } from "./FranchiseCalendar";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -267,6 +268,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <ReadOnlyBanner />
+      {pathname !== "/play" && pathname !== "/forced-move" && <FranchiseCalendar key={pathname} state={state} />}
 
       <main className="max-w-[1400px] mx-auto px-4 py-5 animate-in">{children}</main>
 

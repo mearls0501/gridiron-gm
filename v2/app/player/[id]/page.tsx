@@ -4,6 +4,7 @@ import { TeamScreen } from "@/components/TeamScreen";
 
 import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
+import { screenCapHit } from "@/lib/view/resignStep";
 import { useParams } from "next/navigation";
 import { ReactNode, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -433,7 +434,7 @@ export default function PlayerPage() {
                   value={p.contract.yearsRemaining}
                   sub={`of a ${p.contract.years}-year deal`}
                 />
-                <Stat label="Cap Hit" value={formatMoney(capHit(p.contract))} sub="This season" />
+                <Stat label="Cap Hit" value={formatMoney(screenCapHit(state,p))} sub={state.phase === "offseason-tag" ? "Coming year" : "This season"} />
                 <Stat
                   label="Base Salary"
                   value={formatMoney(p.contract.baseSalary[0] ?? 0)}
@@ -457,7 +458,7 @@ export default function PlayerPage() {
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 mt-1">
-                  <span className="text-xs text-[var(--color-muted)]">Cap saved by cutting</span>
+                  <span className="text-xs text-[var(--color-muted)]">Cap saved by cutting{state.phase === "offseason-tag" ? " · existing deal" : ""}</span>
                   <span
                     className={cx(
                       "text-sm font-semibold tnum",
