@@ -1,6 +1,6 @@
 import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
-import { refreshDepthCharts } from "../generate";
+import { refreshDepthCharts, refreshTeamDepthChart } from "../generate";
 import { applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
 import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
@@ -450,6 +450,12 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   for (const t of state.teams) {
     if (t.id === state.userTeamId) continue;
     if (teamCap(state, t.id, true).space < 0) reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
+  }
+  // A tight camp budget can leave an unattended team short. Fill after
+  // rollover so the final cap check includes the actual replacement deals.
+  if (userCutdown && rosterCount(state, state.userTeamId) < ROSTER_LIMIT) {
+    watchUserClub(state, "cutdown", () => runUserCutdown(state, rng));
+    refreshTeamDepthChart(state, state.teams[state.userTeamId]);
   }
   if (userCutdown && teamCap(state, state.userTeamId, true).space < 0) {
     watchUserClub(state, "cap", () => coverAutomatedCutdown(state));
