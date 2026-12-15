@@ -1,5 +1,7 @@
 "use client";
 
+import { gameSky } from "@/lib/view/atmosphere";
+import { userNextGame } from "@/lib/core/season/engine";
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import { GameRead, OpponentForm } from "@/components/GameRead";
@@ -52,10 +54,12 @@ export default function WeekPage() {
   // the Wild Card bye, not after elimination.
   const preparingGame = (state.phase === "regular" || state.phase === "playoffs") &&
     userGameOutlook(state).playsThisWeek;
+  const next = preparingGame ? userNextGame(state) : undefined;
   const postseasonMode = postseasonCardMode(state.phase);
 
   return (
     <TeamScreen team={state.teams[state.userTeamId]} title="This Week"
+      sky={next && gameSky(next, state.teams[next.homeId], state.games)}
       venue={b.opponent && !b.opponent.home ? state.teams[b.opponent.teamId] : undefined}
       opponent={b.opponent ? state.teams[b.opponent.teamId] : undefined}
       links={<>

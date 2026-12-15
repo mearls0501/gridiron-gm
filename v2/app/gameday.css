@@ -1,9 +1,6 @@
 .game-day { --club:#132944; --trim:#79cbff; font-variant-numeric:tabular-nums; }
 .cast {
   overflow:hidden; border:1px solid #42536b; border-radius:16px; color:white;
-  background:linear-gradient(180deg,#060d1aec,transparent 38%,#040b17df),
-    linear-gradient(90deg,color-mix(in srgb,var(--visitor) 58%,#030a18cc),#030b186b 49%,color-mix(in srgb,var(--host) 58%,#030a18cc)),
-    var(--ground) center 48%/cover;
 }
 .cast-nav,.cast-foot { display:flex; align-items:center; gap:14px; padding:10px 20px; font-size:13px; color:#e1eaf8; }
 .cast-nav h1,.cast small,.game-highlights small {

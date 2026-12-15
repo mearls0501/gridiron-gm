@@ -2,14 +2,15 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import type { SnapInfo } from "@/lib/core/callSheet";
 import { weatherLabel, isHarsh, type Game, type Team, type BoxScore, type Player, type DriveSummary } from "@/lib/core/types";
-import { roundLabel } from "@/lib/core/season/playoffs";
+import { BroadcastBadge, StadiumSky } from "./Atmosphere";
+import type { GameSky } from "@/lib/view/atmosphere";
 import { quarterLabel, clockLabel, spotLabel, wentToOvertime } from "@/lib/view/playByPlay";
-import { homeGround, stadiumImage } from "@/lib/view/stadium";
+import { homeGround } from "@/lib/view/stadium";
 import { divisionName } from "@/lib/core/names";
 import { MatchHelmet, PlayerPortrait } from "./ClubArt";
 
-export function Broadcast({ game, home, away, score, info, box, links, title }: {
-  game: Game; home: Team; away: Team; score: Pick<Game, "homeScore" | "awayScore">;
+export function Broadcast({ game, sky, home, away, score, info, box, links, title }: {
+  game: Game; sky: GameSky; home: Team; away: Team; score: Pick<Game, "homeScore" | "awayScore">;
   info?: SnapInfo; box?: BoxScore; links: ReactNode; title: string;
 }) {
   const weather = game.conditions?.weather;
@@ -19,12 +20,13 @@ export function Broadcast({ game, home, away, score, info, box, links, title }: 
   const leader = score.homeScore > score.awayScore ? home : away;
   return (
     <header className="cast" style={{
-      "--ground": `url(${stadiumImage(home, info ? "bowl" : "corner")})`,
       "--visitor": away.primary, "--host": home.primary,
     } as CSSProperties}>
+      <StadiumSky sky={sky} />
       <div className="cast-nav">
         <h1>{title}</h1>
-        <span>{game.season} · {game.playoffRound ? roundLabel(game.playoffRound) : `Week ${game.week}`}</span>
+        <span>{game.season}{!game.playoffRound && ` · Week ${game.week}`}</span>
+        <BroadcastBadge sky={sky} />
         <nav>{links}</nav>
       </div>
       <div className="cast-score" aria-live="polite" aria-atomic="true">
@@ -45,15 +47,15 @@ export function Broadcast({ game, home, away, score, info, box, links, title }: 
         </div>
       </div>
       <div className="cast-foot">
-        <span>{homeGround(home)?.name ?? home.city} · {away.abbr} at {home.abbr}</span>
+        <span>{homeGround(home)?.name ?? home.city} · {away.abbr} at {home.abbr}{sky.round && sky.night && " · Night game"}</span>
         {weather && <span>{weatherLabel(weather)}{isHarsh(weather) && " · Tough conditions"}</span>}
       </div>
     </header>
   );
 }
 
-export function LiveField({ info, offense, defense, drive }: {
-  info: SnapInfo; offense: Team; defense: Team; drive?: DriveSummary;
+export function LiveField({ info, sky, offense, defense, drive }: {
+  info: SnapInfo; sky: GameSky; offense: Team; defense: Team; drive?: DriveSummary;
 }) {
   const ball = Math.max(0, Math.min(100, info.yardLine));
   const target = Math.min(100, ball + info.toGo);
@@ -65,7 +67,7 @@ export function LiveField({ info, offense, defense, drive }: {
         <span>{drive?.plays ?? 0} {drive?.plays === 1 ? "play" : "plays"} · {drive?.yards ?? 0} yds</span>
         {ball >= 80 && <b>Red zone</b>}
       </div>
-      <div className="pitch" role="img" aria-label={`${offense.abbr} started at ${spotLabel(start)}. Ball at ${spotLabel(ball)}, ${info.toGo} to go.`}>
+      <div className="pitch" data-weather={sky.precip} data-light={sky.night ? "night" : "day"} data-round={sky.round ?? undefined} role="img" aria-label={`${offense.abbr} started at ${spotLabel(start)}. Ball at ${spotLabel(ball)}, ${info.toGo} to go.`}>
         <span style={{ background: offense.primary }}>{offense.abbr}</span>
         <div className="gridiron">
           {Array.from({ length: 9 }, (_, i) => (

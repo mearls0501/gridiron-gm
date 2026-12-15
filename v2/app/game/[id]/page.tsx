@@ -1,5 +1,6 @@
 "use client";
 
+import { gameSky } from "@/lib/view/atmosphere";
 import { Broadcast, GameHighlights } from "@/components/GameDay";
 import DeskLink from "next/link";
 import { GameRead } from "@/components/GameRead";
@@ -532,7 +533,7 @@ export default function GamePage() {
 
   return (
     <div className="team-screen game-day space-y-4">
-      <Broadcast game={game} away={away} home={home} score={game} box={box} title="Box Score"
+      <Broadcast sky={gameSky(game, home, state.games)} game={game} away={away} home={home} score={game} box={box} title="Box Score"
         links={<><DeskLink href="/week">Week</DeskLink><DeskLink href="/stats">Stats</DeskLink>
           <Link href="/schedule">Full schedule</Link></>} />
       {(awayRest || homeRest) && (

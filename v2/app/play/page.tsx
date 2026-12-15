@@ -2,6 +2,7 @@
 
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
+import { gameSky } from "@/lib/view/atmosphere";
 import { Broadcast, LiveField } from "@/components/GameDay";
 import { GameRead } from "@/components/GameRead";
 import Link from "next/link";
@@ -204,6 +205,7 @@ export default function PlayPage() {
 
   const home = userIsHome ? us : opp;
   const away = userIsHome ? opp : us;
+  const sky = liveGame && gameSky(liveGame, home, state.games);
   const latest = view?.drives.at(-1);
   // buildDrives closes an unfinished log with end_game at every pause.
   const active = view && !view.done && latest?.offenseId === us.id && latest.result === "end_game"
@@ -211,8 +213,8 @@ export default function PlayPage() {
 
   return (
     <div className="team-screen game-day space-y-4">
-      {view && liveGame && (
-        <Broadcast title="Play the Game" home={home} away={away} game={liveGame}
+      {view && liveGame && sky && (
+        <Broadcast sky={sky} title="Play the Game" home={home} away={away} game={liveGame}
           score={view.done ? view.result : view.info} info={view.done ? undefined : view.info}
           box={view.done ? view.result.box : undefined}
           links={<><DeskLink href="/week">Week</DeskLink><DeskLink href="/depth-chart">Depth Chart</DeskLink></>} />
@@ -231,7 +233,7 @@ export default function PlayPage() {
           title={`${quarterLabel(view.info.quarter)} · ${clockLabel(view.info.clock)}`}
           subtitle={`${view.info.down} & ${view.info.toGo} · ${spotLabel(view.info.yardLine)}`}
         >
-          <LiveField info={view.info} offense={us} defense={opp} drive={active} />
+          {sky && <LiveField info={view.info} sky={sky} offense={us} defense={opp} drive={active} />}
           <div className="call-trend">
             {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
           </div>
