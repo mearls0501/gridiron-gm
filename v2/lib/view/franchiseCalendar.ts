@@ -23,10 +23,10 @@ export function franchiseCalendar(s: GameState) {
     case "offseason-recap": return stage(3, "Review the season and interview prospects. Interviews stay open through tags.", "/recap", "Season review");
     case "offseason-tag": return stage(4, "Retain expiring players and finish interviews before free agency.", "/#retain", "Review deals");
     case "offseason-fa": {
-      const wave = s.fa?.complete ? "Bidding closed" : `Free agency · Wave ${(s.fa?.round ?? 0)+1}`;
+      const wave = s.fa?.complete ? "Bidding closed" : `Free agency · Wave ${Math.max(1, s.fa?.round ?? 1)}`;
       if (cal.window === "combine") return stage(5, "Review drills and medicals. Going straight to the draft skips pro days.", "/draft", "Open combine", wave + " · Combine");
       if (cal.window === "proDays") return stage(6, "Collect campus results and scout players before going to the draft.", "/draft", "Open pro days", wave + " · Pro days");
-      return stage(7, "Settle bids before the draft. Workouts stay open until the last pick.", "/free-agency", "Market", wave + " · Visits");
+      return stage(7, "Workouts stay open through the draft. Advancing to the draft settles any open bids.", "/draft", "Book workouts", wave + " · Visits");
     }
     case "offseason-draft": return s.draft?.complete
       ? stage(9, `${udfaSignedCount(s,s.userTeamId)} of ${UDFA_SIGNINGS_MAX} signed. Entering camp releases the rest to the league.`, "/draft#big-board", "Sign rookies")

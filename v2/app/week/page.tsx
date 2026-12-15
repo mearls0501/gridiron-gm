@@ -73,7 +73,7 @@ export default function WeekPage() {
         <div className="min-w-0">
 
           <p className="text-xs text-[var(--color-muted)]">
-            {phaseHeading(state.season, state.phase)}
+            {state.phase === "offseason-final" ? `${state.season+1} Training camp` : phaseHeading(state.season, state.phase)}
             {state.phase === "regular" && ` · Week ${state.week}`}
           </p>
         </div>

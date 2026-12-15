@@ -83,6 +83,14 @@ function tagWindowShort(seed: number): State {
   assert.ok(filled >= 25, `CPU clubs still fill toward 90 (${filled} grew)`);
   ok("Finish the Draft: user roster and cap untouched, CPU camps filled");
 
+  const market = structuredClone(st);
+  market.phase = "offseason-fa";
+  market.fa = { round: 1, maxRounds: 4, bids: [], complete: false };
+  assert.match(franchiseCalendar(market).now, /Wave 1/);
+  market.fa.round = 4;
+  assert.match(franchiseCalendar(market).now, /Wave 4/);
+  market.fa.complete = true;
+  assert.match(franchiseCalendar(market).now, /Bidding closed/);
   const camp = structuredClone(st);
   assert.equal(franchiseCalendar(camp).now, "Camp · Game 1");
   const before = faPool(camp).length;

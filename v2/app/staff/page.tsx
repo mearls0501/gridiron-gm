@@ -374,6 +374,7 @@ export default function StaffPage() {
 
       {mine && (
         <Card
+          id="college-scouting"
           title="College scouting"
           subtitle="Five people. Lenses and leans, not grades. Accuracy is the scouting share of the staff budget."
         >

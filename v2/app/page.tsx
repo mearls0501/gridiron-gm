@@ -149,6 +149,7 @@ export default function Hub() {
         </div>
         <div className="club-copy">
           <p className="club-phase">
+            {state.phase === "offseason-final" && camp?.nextWeek && `Training camp · Game ${camp.nextWeek} of 3 before `}
             {phaseHeading(state.season, state.phase)}
             {state.phase === "regular" && ` · Week ${state.week} of ${REGULAR_SEASON_WEEKS}`}
           </p>
@@ -170,7 +171,7 @@ export default function Hub() {
           <Stat label="Owner outlook" value={`${derived.owner.expectedWins} wins`} sub="Season expectation" />
         ) : (
           cal.window === "privateVisits" ? <Stat label="Scouting visits" value={`${cal.visitsRemaining}/${PRIVATE_VISIT_CAP}`} sub={cal.label} />
-          : <Stat label={state.phase === "offseason-final" ? "Camp" : "Scouting"} value={state.phase === "offseason-final" ? "Preseason" : cal.label} sub={franchiseCalendar(state).action} />
+          : <Stat label={state.phase === "offseason-final" ? "Camp" : "Scouting"} value={state.phase === "offseason-final" ? (camp?.nextWeek ? "Preseason" : "Cutdown") : cal.label} sub={state.phase === "offseason-final" ? "Evaluate the roster" : "Open the draft board"} />
         )}
         <Stat
           label="Cap Space"

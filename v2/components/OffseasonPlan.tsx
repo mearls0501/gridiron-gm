@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { preseasonWeeksLeft } from "@/lib/core/preseason";
 import type { GameState } from "@/lib/core/types";
 import { offseasonPlan } from "@/lib/view/clubPlan";
 import { formatMoney } from "@/lib/view/format";
@@ -9,7 +10,7 @@ export function OffseasonPlan({ state, compact = false }: { state: GameState; co
   const tag = state.phase === "offseason-tag";
   const market = state.phase === "offseason-fa";
   const draft = state.phase === "offseason-draft";
-  if (state.phase === "offseason-final" && compact && (state.preseason?.week ?? 0) < 3)
+  if (state.phase === "offseason-final" && compact && preseasonWeeksLeft(state) > 0)
     return <div className="advance-risk">This plays one exhibition. Injuries carry over. <Link href="/#preseason">Review starter workloads →</Link></div>;
   if (state.phase === "offseason-recap" && compact) return <div className="advance-risk">Next up are tags and extensions. <Link href="/draft">Interview prospects through the tag window →</Link></div>;
   if (!tag && !market && !draft && state.phase !== "offseason-final") return null;

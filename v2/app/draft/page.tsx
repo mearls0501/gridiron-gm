@@ -531,7 +531,7 @@ export default function DraftPage() {
       >
         {focusIds(state).length === 0 ? (
           <p className="text-sm text-[var(--color-muted)]">
-            Pin a name from the war room. During the season the desk puts a few of them on film, and that film counts against the two-study cap.
+            Choose Add to focus in the war room to track a prospect. During the season staff film counts toward the two-study limit.
           </p>
         ) : (
           <ul className="space-y-1.5">
@@ -607,9 +607,9 @@ export default function DraftPage() {
       )}
 
       <section className="season-plan" aria-label="Scouting department">
-        <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen}/{pool.length} with reports from these methods</h2>
+        <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} of {pool.length} evaluated</h2>
           <p>{event}</p></div><a href="#big-board">Open board →</a></div>
-        <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff">Scouting staff →</Link></p>
+        <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff#college-scouting">Scouting staff →</Link></p>
         {canCloseWindow && <div className="flex flex-wrap items-center gap-3 mt-2">
           {closing ? <>
             <span className="text-sm">Unused {METHOD_LABEL[defaultMethod]} opportunities expire. Published results stay available.</span>
@@ -1511,7 +1511,7 @@ export default function DraftPage() {
             placeholder="Search prospects…"
             className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
           />
-          {(query || pos !== "ALL" || sortKey !== "board") && (
+          {(query || pos !== "ALL" || sortKey !== "board" || group !== "all") && (
             <Button
               size="sm"
               variant="ghost"

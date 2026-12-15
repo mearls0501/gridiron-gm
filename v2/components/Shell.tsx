@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { franchiseCalendar } from "@/lib/view/franchiseCalendar";
 import { FranchiseCalendar } from "./FranchiseCalendar";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
@@ -194,7 +195,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="truncate">
                   {state.phase === "regular"
                     ? <>{state.season} · <span className="hidden md:inline">Regular Season · </span>Week {state.week}</>
-                    : phaseHeading(state.season, state.phase, " · ")}
+                    : state.phase === "offseason-final" || (state.phase === "offseason-draft" && state.draft?.complete)
+                      ? `${state.season + 1} · ${franchiseCalendar(state).now}`
+                      : phaseHeading(state.season, state.phase, " · ")}
                 </span>
                 <span data-record className="shrink-0 whitespace-nowrap">{recordString(rec)}</span>
               </div>

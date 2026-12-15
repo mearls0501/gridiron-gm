@@ -22,7 +22,7 @@ export function CampBattles({state}: {state: GameState}) {
   const needed = POSITION_MIN[pos] - players.length;
   const starters = STARTERS[pos];
   return <section id="battles" className="season-plan scroll-mt-36">
-    <div className="plan-head"><div><h2>Position battles · {ps?.week ?? 0} games played</h2>
+    <div className="plan-head"><div><h2>Position battles · {ps?.week ?? 0} {ps?.week === 1 ? "game" : "games"} played</h2>
       <p>{players.length} {pos} on roster · {healthy.length} available · {starters} starting · {needed > 0 ? `Need ${needed} more to meet the minimum` : "Minimum covered"}</p>
     </div><Link href="/free-agency">Tryouts & signings →</Link></div>
     <div className="flex flex-wrap gap-1 py-3" role="group" aria-label="Compare position">
@@ -35,7 +35,7 @@ export function CampBattles({state}: {state: GameState}) {
       return <div key={p.id} className="grid gap-2 md:grid-cols-[2fr_1fr_2fr_1fr] items-center border-t border-[var(--color-line)] py-3 text-sm">
         <PlayerIdentity player={p}><small>{pos}{i+1} · {presentedOvr(p.pos,p.ovr)} OVR · Age {p.age}</small></PlayerIdentity>
         <strong>{p.injuryWeeks ? `Out · ${p.injuryWeeks} wk` : p.status || (available < starters ? "Starter" : "Reserve")}</strong>
-        <div>{line?.snaps ? <>{line.snaps} snaps · {campLineText(line)}</> : "No snaps yet"}</div>
+        <div>{line?.snaps ? <>{line.snaps} snaps{campLineText(line) !== "—" && ` · ${campLineText(line)}`}</> : "No snaps yet"}</div>
         <div>{formatMoney(screenCapHit(state,p))} cap<small className="block">{formatMoney(capSavingsFromCut(p.contract))} saved if cut</small></div>
       </div>;
     })}
