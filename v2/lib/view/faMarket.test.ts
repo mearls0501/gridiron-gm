@@ -25,7 +25,7 @@ import {
 import { teamOutlook } from "../core/frontOffice";
 import { FA_ROUNDS, openFaBidding, runFaWave, runFreeAgencyOpen } from "../core/offseason";
 import { GameState, Player } from "../core/types";
-import { bidPullNote, leadingOfferCell, lostBidReason } from "./faMarket";
+import { bidGuide, bidPullNote, leadingOfferCell, lostBidReason } from "./faMarket";
 
 function ok(label: string) { console.log("ok   ", label); }
 
@@ -188,6 +188,23 @@ function market(seed: number): { st: GameState; p: Player; jax: number } {
   assert.ok(signed > 50, `the market still clears (${signed} CPU signings)`);
   assert.ok(raised > 0, "a bid under the floor is raised to it, not dropped");
   ok("CPU free-agent bids are raised to the user's 92%-of-asking floor");
+}
+
+{
+  const { st, p, jax } = market(42);
+  const rival = { ...previewUserBid(st, p, 4, 34_000_000), teamId: jax };
+  st.fa!.bids = [rival];
+  const snapshot = JSON.stringify(st);
+  const guide = bidGuide(st, p, 3, true)!;
+  assert.equal(guide.rivals, 1);
+  assert(guide.high >= guide.low);
+  assert(offerAppeal(st, p, previewUserBid(st, p, 3, guide.low)).appeal > offerAppeal(st, p, rival).appeal);
+  assert.equal(JSON.stringify(st), snapshot);
+  st.fa!.bids.push(previewUserBid(st, p, 3, guide.low));
+  assert.equal(bidGuide(st, p, 3, true)!.room, guide.room);
+  st.fa!.complete = true;
+  assert.equal(bidGuide(st, p, 3, true), null);
+  ok("bid estimate beats visible rival appeal, never double counts revisions, and leaves the save untouched");
 }
 
 console.log("faMarket: all ok");

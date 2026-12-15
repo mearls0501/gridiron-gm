@@ -6,7 +6,7 @@ import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -304,6 +304,27 @@ export function runUserCutdown(state: GameState, rng: Rng, opts: { balance?: boo
   reconcileRoster(state, teamId, rng, ROSTER_LIMIT, true, false, opts.balance === true);
 }
 
+// Only unattended cutdowns have authority to move salary. Preserve the
+// roster and total pay. If ordinary restructures cannot cover the entire
+// gap, leave the book untouched for the GM at the preseason gate.
+export function coverAutomatedCutdown(state: GameState): void {
+  const id = state.userTeamId;
+  let gap = -teamCap(state, id, true).space;
+  if (gap <= 0) return;
+  const deals = state.players.filter(p => p.teamId === id)
+    .map(p => ({ id: p.id, ...restructurePreview(state, id, p) }))
+    .filter(d => d.ok && d.savings > 0)
+    .sort((a, b) => a.savings - b.savings || a.id - b.id);
+  if (deals.reduce((total, d) => total + d.savings, 0) < gap) return;
+  while (gap > 0 && deals.length) {
+    // Smallest deal that closes the gap, otherwise the largest available.
+    const index = deals.findIndex(d => d.savings >= gap);
+    const [deal] = deals.splice(index, 1);
+    if (!applyRestructure(state, id, deal.id).ok) break;
+    gap = -teamCap(state, id, true).space;
+  }
+}
+
 export interface FinalizeOptions {
   /**
    * Run the user's cutdown and post-carryover cap cover. True for headless
@@ -412,13 +433,7 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   // land a club a few thousand over. Legalize before the desk opens.
   for (const t of state.teams) {
     if (teamCap(state, t.id).space < 0) {
-      // Last flag: post-carryover hole. A saving release, else the smallest
-      // hit that covers it. The user seat still returns inside.
-      if (t.id === state.userTeamId) {
-        // The hub leaves this to the user: an over-cap book blocks the
-        // preseason advance with the overage named.
-        if (userCutdown) watchUserClub(state, "cap", () => reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true));
-      } else reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
+      if (t.id !== state.userTeamId) reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
     }
   }
   // That legalize does not see a CPU club enforceCap already returned to
@@ -435,6 +450,9 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   for (const t of state.teams) {
     if (t.id === state.userTeamId) continue;
     if (teamCap(state, t.id, true).space < 0) reconcileRoster(state, t.id, rng, ROSTER_LIMIT, true, true);
+  }
+  if (userCutdown && teamCap(state, state.userTeamId, true).space < 0) {
+    watchUserClub(state, "cap", () => coverAutomatedCutdown(state));
   }
   state.rngState = rng.state;
   if (TIME) console.timeEnd("finalizeOffseason");
