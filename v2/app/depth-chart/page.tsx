@@ -127,6 +127,7 @@ export default function DepthChartPage() {
     <TeamScreen team={team} title="Depth Chart" links={
       <>
         <Link href="/roster">← Roster</Link>
+        {state.phase === "offseason-final" && <Link href="/roster#battles">Position battles</Link>}
         <Link href="/week">Game preparation →</Link>
       </>
     }>

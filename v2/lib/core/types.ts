@@ -1138,6 +1138,8 @@ export interface ScoutingState {
   season: number;
   intel: Record<number, UserIntel>;
   board: Record<number, BoardNote>;
+  /** Personal order for this class, independent of staff grades and focus film. */
+  rankedIds?: number[];
   /** Active window on this save. Availability follows this, not a point pool. */
   window: ScoutingWindow;
   /** Official visits left this cycle. Cap 30; resets at the season rollover. */
@@ -1678,6 +1680,7 @@ export interface GameState {
   /** Offers currently sitting in front of the user. */
   tradeOffers?: TradeOffer[];
   /** Camp's preseason games and camp lines. Present only from camp to week 1. */
+  campTryoutYear?: number;
   preseason?: PreseasonState;
   nextTradeId?: number;
   /**

@@ -9,7 +9,7 @@ import { athleticSheet, TestingEra, testingPhase } from "./athleticSheet";
  * A drafted player is no longer a prospect, so a badge of his overall is the
  * answer key whoever took him. The row shows where he sat on the user's
  * board and on consensus. Athletic numbers come from the public sheet:
- * campus forty until the combine, verified drills for invitees, and the
+ * verified combine drills for invitees and the
  * pro-day sheet for everyone else.
  */
 

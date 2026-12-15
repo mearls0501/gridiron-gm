@@ -6,6 +6,7 @@ import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import { GameRead, OpponentForm } from "@/components/GameRead";
 import Link from "next/link";
+import { franchiseCalendar } from "@/lib/view/franchiseCalendar";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
@@ -72,7 +73,7 @@ export default function WeekPage() {
         <div className="min-w-0">
 
           <p className="text-xs text-[var(--color-muted)]">
-            {phaseHeading(state.season, state.phase)}
+            {state.phase === "offseason-final" ? `${state.season+1} Training camp` : phaseHeading(state.season, state.phase)}
             {state.phase === "regular" && ` · Week ${state.week}`}
           </p>
         </div>
@@ -86,9 +87,9 @@ export default function WeekPage() {
 
       {/* ---- Offseason: the current stage is the story --------------------- */}
       {isOffseason && step && (
-        <Card title={step.title} subtitle={step.description}>
+        <Card title={franchiseCalendar(state).now} subtitle={franchiseCalendar(state).detail}>
           <p className="text-sm text-[var(--color-muted)]">
-            {step.action ? `${step.action} when the desk below is clear.` : "Continue when the desk below is clear."}{" "}
+            <Link className="text-link mr-3" href={franchiseCalendar(state).href}>{franchiseCalendar(state).action} →</Link>{" "}
             <Link href="/" className="text-link">Open the Hub →</Link>
           </p>
         </Card>

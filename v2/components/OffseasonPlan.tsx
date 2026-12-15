@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { preseasonWeeksLeft } from "@/lib/core/preseason";
 import type { GameState } from "@/lib/core/types";
 import { offseasonPlan } from "@/lib/view/clubPlan";
 import { formatMoney } from "@/lib/view/format";
@@ -9,17 +10,23 @@ export function OffseasonPlan({ state, compact = false }: { state: GameState; co
   const tag = state.phase === "offseason-tag";
   const market = state.phase === "offseason-fa";
   const draft = state.phase === "offseason-draft";
+  if (state.phase === "offseason-final" && compact && preseasonWeeksLeft(state) > 0)
+    return <div className="advance-risk">This plays one exhibition. Injuries carry over. <Link href="/#preseason">Review starter workloads →</Link></div>;
+  if (state.phase === "offseason-recap" && compact) return <div className="advance-risk">Next up are tags and extensions. <Link href="/draft">Interview prospects through the tag window →</Link></div>;
   if (!tag && !market && !draft && state.phase !== "offseason-final") return null;
   const { atRisk, recommendations, budget, walk, gaps, rookie, room, bids, bidCost } = offseasonPlan(state);
   const needs = gaps.map(g => g.pos + " × " + g.need).join(" · ");
   const destination = tag ? "/#retain" : market ? "/free-agency#market" : draft ? "/draft" : "/roster";
   const copy = tag ? `${walk.length} unsigned players will enter free agency, including ${atRisk.length} listed starters.`
-    : market ? `${bids.length} open bids. Continuing settles the market. Your staff will make no new bids for you.`
-    : draft ? `Your staff will make your ${rookie.picks} remaining picks. You give up the chance to pick or trade down yourself.`
+    : market ? `${bids.length} open bids. Continuing settles bids and closes remaining combine and pro day work. Private visits stay open through the draft.`
+    : draft && state.draft?.complete ? "Entering camp ends priority signings. The league can sign the remaining undrafted players."
+    : draft && !rookie.picks ? "Continuing ends workouts and skips priority signings. Sim in the draft room to stop after the last pick."
+    : draft ? `Your staff will make your ${rookie.picks} remaining picks. This also skips priority signings. Sim in the draft room to stop after the last pick.`
     : "Review your depth and any fifth-year options or tag extensions before starting the season.";
   if (compact) return <div className="advance-risk" role="status">
     {copy} {atRisk.length > 0 && atRisk.slice(0,3).map(r => r.player.lastName).join(", ") + (atRisk.length > 3 ? " and others." : ".")}
     {gaps.length > 0 && <div>Short of opening-day minimums · {needs}</div>}
+    {market && <Link href="/draft">Check scouting events → </Link>}
     <Link href={destination}>Review before advancing →</Link>
   </div>;
   return <section className="season-plan" id="retain">

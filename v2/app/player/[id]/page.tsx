@@ -4,6 +4,7 @@ import { TeamScreen } from "@/components/TeamScreen";
 
 import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
+import { screenCapHit } from "@/lib/view/resignStep";
 import { useParams } from "next/navigation";
 import { ReactNode, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -13,7 +14,8 @@ import {
 import {
   POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, presentedPot, relevantAttrs,
 } from "@/lib/core/ratings";
-import { attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
+import { ProspectRank } from "@/components/ProspectRank";
+import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
 import { boardGrade, consensusGrade, gradeContext, scoutedSchemeFit, verdictFor } from "@/lib/core/scouting-reports";
 import { isFutureProspect } from "@/lib/core/futureClass";
 import { draftYearLabel } from "@/lib/view/draftYear";
@@ -256,6 +258,7 @@ export default function PlayerPage() {
   const lastClub = career?.lastTeamId != null ? state.teams[career.lastTeamId] ?? null : null;
   const fog = !p.prospect && !known && !retired;
   const future = isFutureProspect(state, p);
+  const ranked = p.prospect && !future ? personalBoard(state) : [];
   const testing = p.prospect && p.profile ? prospectTesting(state, p) : null;
   const scheme = p.prospect && !future ? scoutedSchemeFit(state, p) : null;
   const scouted = fog ? veteranIntel(state, p) : null;
@@ -375,11 +378,11 @@ export default function PlayerPage() {
         </Card>
       ) : (
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Contract" className="profile-contract lg:col-span-1">
+        <Card title={p.prospect && !future ? "My board" : "Contract"} className="profile-contract lg:col-span-1">
           {future ? (
             <div className="space-y-3">
               <p className="text-xs text-[var(--color-muted)]">
-                This class is not the one you are scouting. School, size, campus testing, and the
+                This class is not the one you are scouting. School, listed size, and the
                 consensus board are public. Your department does not open a file until the year
                 of the draft.
               </p>
@@ -396,6 +399,7 @@ export default function PlayerPage() {
             </div>
           ) : p.prospect ? (
             <div className="space-y-3">
+              <ProspectRank player={p} rank={ranked.indexOf(p.id) + 1 || undefined} count={ranked.length} />
               <p className="text-xs text-[var(--color-muted)]">
                 Draft prospects sign rookie deals the moment they are picked. Nothing is owed until
                 then.
@@ -430,7 +434,7 @@ export default function PlayerPage() {
                   value={p.contract.yearsRemaining}
                   sub={`of a ${p.contract.years}-year deal`}
                 />
-                <Stat label="Cap Hit" value={formatMoney(capHit(p.contract))} sub="This season" />
+                <Stat label="Cap Hit" value={formatMoney(screenCapHit(state,p))} sub={state.phase === "offseason-tag" ? "Coming year" : "This season"} />
                 <Stat
                   label="Base Salary"
                   value={formatMoney(p.contract.baseSalary[0] ?? 0)}
@@ -454,7 +458,7 @@ export default function PlayerPage() {
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 mt-1">
-                  <span className="text-xs text-[var(--color-muted)]">Cap saved by cutting</span>
+                  <span className="text-xs text-[var(--color-muted)]">Cap saved by cutting{state.phase === "offseason-tag" ? " · existing deal" : ""}</span>
                   <span
                     className={cx(
                       "text-sm font-semibold tnum",
@@ -519,13 +523,13 @@ export default function PlayerPage() {
                 <span className="tnum">Vert {testing.vertical}&quot;</span>
               )}
               {testing?.bench != null && (
-                <span className="tnum">Bench {testing.bench}</span>
+                <span className="tnum">Bench {testing.bench} reps</span>
               )}
             </div>
           )}
           {future ? (
             <p className="text-xs text-[var(--color-muted)]">
-              School, size, and campus testing are public. Attribute ranges are a scouting
+              School and listed size are public. Testing starts in his draft offseason. Attribute ranges are a scouting
               product, and this class is not the one being scouted.
             </p>
           ) : key.length === 0 ? (

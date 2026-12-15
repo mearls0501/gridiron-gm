@@ -54,7 +54,7 @@ export function DecisionInbox({
     >
       {clear ? (
         <>
-          <Empty title="Nothing needs action" hint="The desk is clear — play the week when you're ready." />
+          <Empty title="Nothing needs action" hint={state?.phase.startsWith("offseason") ? "Check the calendar for optional work before advancing." : "Play the week when you’re ready."} />
           <CalendarRows items={calendar} />
         </>
       ) : (
@@ -131,7 +131,7 @@ function CalendarRows({ items }: { items: ActionItem[] }) {
   if (items.length === 0) return null;
   return (
     <div className="border-t border-[var(--color-line-soft)]" data-inbox-calendar>
-      <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]"><Term k="scoutingCalendar">Scouting calendar</Term> · not urgent</h3>
+      <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]"><Term k="scoutingCalendar">Scouting calendar</Term> · optional</h3>
       <ActionRows items={items} quiet />
       <Help label="What the scouting calendar means" className="px-4 pb-3">
         {SCOUTING_CALENDAR_HELP.map((line) => <p key={line}>{line}</p>)}

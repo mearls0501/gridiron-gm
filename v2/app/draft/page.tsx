@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ProspectRank } from "@/components/ProspectRank";
 import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { PlayerPortrait } from "@/components/ClubArt";
@@ -33,7 +34,7 @@ import {
   calendarView,
   canAdvanceScoutingWindow,
   ensureScouting,
-  boardNote,
+  boardNote, attrBand, personalBoard, METHOD_PER_PROSPECT,
   getIntel,
   methodAtCap,
   methodCapReason,
@@ -54,7 +55,7 @@ import { draftYearLabel } from "@/lib/view/draftYear";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import {
   boardGrade,
-  boardLean,
+  boardLean, verdictFor,
   consensusGrade,
   consensusValues,
   gradeContext,
@@ -99,11 +100,11 @@ import {
  * already in shows his slot on your board and on consensus — not a rating.
  */
 
-type SortKey = "board" | "band" | "age" | "scouted" | "pos" | "fit";
+type SortKey = "board" | "consensus" | "age" | "scouted" | "pos" | "fit";
 
 const SORTS: { value: SortKey; label: string }[] = [
-  { value: "board", label: "Board" },
-  { value: "band", label: "Your Grade" },
+  { value: "board", label: "Staff grade" },
+  { value: "consensus", label: "Consensus" },
   { value: "fit", label: "Fit" },
   { value: "age", label: "Age" },
   { value: "scouted", label: "Scouting" },
@@ -129,6 +130,14 @@ const POS_OPTIONS: { value: Position | "ALL"; label: string }[] = [
   ...POSITIONS.map((p) => ({ value: p as Position | "ALL", label: p })),
 ];
 
+// A profile is a detour from the board. Keep one return position in this tab,
+// never in the franchise save or across a change of draft class.
+let returnBoard: {
+  save: string; season: number; pos: Position | "ALL"; sortKey: SortKey; query: string;
+  personal: boolean; showAll: boolean; heldOrder: Map<number, number> | null; scroll: number;
+  group: "all" | "combine" | "campus" | "focus";
+} | undefined;
+
 export default function DraftPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
@@ -144,8 +153,27 @@ export default function DraftPage() {
 
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("board");
+  const [personal, setPersonal] = useState(false);
+  const [heldOrder, setHeldOrder] = useState<Map<number, number> | null>(null);
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [group, setGroup] = useState<"all" | "combine" | "campus" | "focus">("all");
+  const [closing, setClosing] = useState(false);
+  const [endPriority, setEndPriority] = useState(false);
+  useEffect(() => {
+    const saved = returnBoard;
+    if (!state || !saved) return;
+    returnBoard = undefined;
+    if (saved.save !== state.id || saved.season !== state.season) return;
+    setPos(saved.pos);
+    setSortKey(saved.sortKey);
+    setPersonal(saved.personal);
+    setQuery(saved.query);
+    setShowAll(saved.showAll);
+    setHeldOrder(saved.heldOrder);
+    setGroup(saved.group);
+    requestAnimationFrame(() => window.scrollTo(0, saved.scroll));
+  }, [state]);
   const [focusId, setFocusId] = useState<number | null>(null);
   const roomTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -210,23 +238,30 @@ export default function DraftPage() {
     return m;
   }, [state, pool, rev]);
 
+  const ranks = useMemo(() => new Map((state ? personalBoard(state) : []).map((id, i) => [id, i + 1])), [state, rev]);
   const rows = useMemo<Player[]>(() => {
     const q = query.trim().toLowerCase();
     const filtered = pool.filter((p) => {
+      if (group === "focus" && state && !focusIds(state).includes(p.id)) return false;
+      if (group === "combine" && !athletics?.invite.has(p.id)) return false;
+      if (group === "campus" && athletics?.invite.has(p.id)) return false;
+      if (personal && !ranks.has(p.id)) return false;
       if (pos !== "ALL" && p.pos !== pos) return false;
       if (q && !playerName(p).toLowerCase().includes(q)) return false;
       return true;
     });
-    // "Board" and "Your Grade" are the department's order. The public
-    // band is consensus, and it has its own column.
+    if (personal) return filtered.sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
+    // A changed grade can move a prospect past the 60-row cutoff. Keep
+    // the current page in place until the GM requests a new ordering.
+    if (heldOrder) return filtered.sort((a, b) => (heldOrder.get(a.id) ?? Infinity) - (heldOrder.get(b.id) ?? Infinity));
     const slot = (p: Player) => boardGrade(state!, p, ctx).slot;
     if (sortKey === "board") {
       return filtered.slice().sort((a, b) => slot(a) - slot(b) || a.id - b.id);
     }
     return filtered.slice().sort((a, b) => {
       switch (sortKey) {
-        case "band":
-          return slot(a) - slot(b) || a.id - b.id;
+        case "consensus":
+          return consensusGrade(state!, a, ctx).slot - consensusGrade(state!, b, ctx).slot;
         case "age":
           return a.age - b.age || slot(a) - slot(b);
         case "scouted":
@@ -246,7 +281,7 @@ export default function DraftPage() {
         }
       }
     });
-  }, [pool, pos, sortKey, query, state, ctx, rev, fits]);
+  }, [pool, pos, sortKey, query, state, ctx, rev, fits, personal, ranks, heldOrder, group, athletics]);
 
   const byId = useMemo(
     () => (state ? playerMap(state) : new Map<number, Player>()),
@@ -289,7 +324,7 @@ export default function DraftPage() {
     ? d.picks.filter((p) => p.playerId !== null).slice(-15).reverse()
     : [];
 
-  const visible = showAll ? rows : rows.slice(0, 60);
+  const visible = personal || showAll ? rows : rows.slice(0, 60);
 
   const latest = recent[0];
   const selection = latest?.playerId != null ? byId.get(latest.playerId) : undefined;
@@ -307,7 +342,15 @@ export default function DraftPage() {
     setNoteDraft("");
   }
 
+  const testingOpen = athletics.phase !== "before";
+  function filmRead(p: Player, key: "spd" | "agi" | "str" | "jmp") {
+    if (!getIntel(state!, p).methods.film) return "—";
+    const band = attrBand(state!, p, key);
+    return verdictFor((band.low + band.high) / 2);
+  }
+
   function scout(p: Player, method: ScoutingMethod = "film") {
+    if (!personal && !heldOrder) setHeldOrder(new Map(rows.map((row, i) => [row.id, i])));
     const name = playerName(p);
     apply((s) => {
       const blocked = scoutingBlockReason(s, method, p.id);
@@ -471,10 +514,8 @@ export default function DraftPage() {
     "Pos",
     "Age",
     "Size",
-    "40",
-    "Bench",
-    "Vert",
-    <span key="board"><span className="hidden sm:inline">Your </span>Board</span>,
+    ...(testingOpen ? ["40", "Bench", "Vert"] : ["Speed", "Agility", "Strength"]),
+    "Staff grade",
     "Consensus",
     "Fit",
     "Scouting",
@@ -490,7 +531,7 @@ export default function DraftPage() {
       >
         {focusIds(state).length === 0 ? (
           <p className="text-sm text-[var(--color-muted)]">
-            Pin a name from the war room. During the season the desk puts a few of them on film, and that film counts against the two-study cap.
+            Choose Add to focus in the war room to track a prospect. During the season staff film counts toward the two-study limit.
           </p>
         ) : (
           <ul className="space-y-1.5">
@@ -514,17 +555,71 @@ export default function DraftPage() {
       </Card>
   );
 
+  if (state.phase === "offseason-final") return (
+    <TeamScreen team={state.teams[teamId]} title="Rookie class" links={<>
+      <Link href="/roster#battles">Position battles</Link><Link href="/free-agency">Camp tryouts</Link>
+    </>}>
+      <Card title="Priority signings closed" subtitle="Evaluate your rookies in preseason. The next scouting class opens at kickoff.">
+        {myMade.map(pick => {
+          const p = pick.playerId === null ? undefined : byId.get(pick.playerId);
+          return p && <div key={p.id} className="flex items-center gap-4 py-2"><span>#{pick.pick} · {p.pos}</span><PlayerIdentity player={p} /></div>;
+        })}
+        <Link className="text-link" href="/roster">Review all camp players →</Link>
+      </Card>
+    </TeamScreen>
+  );
+
+  const event = {
+    filmFocus: "Study film twice per player, including automatic focus work. Add players to My board to rank them. Interviews open at season review.",
+    allStar: "Interview each prospect once through the tag window. Verified testing starts when free agency opens.",
+    combine: "Drills publish automatically for invitees. Request one medical per player before closing the combine. Other players test on campus.",
+    proDays: "Campus results are in. Spend one pro day look per prospect to improve your report. Missing drills have no recorded result.",
+    privateVisits: "Each private workout costs one visit, including repeat workouts. Your shared budget expires at the last pick.",
+    udfaPrep: "Use any remaining film and interview looks. Sign priority rookies from the board before entering camp."
+  }[cal.window];
+  const seen = pool.filter(p => windowMethods.some(m => (state.scouting?.intel[p.id]?.methods[m] ?? 0) > 0)).length;
+  const invitees = pool.filter(p => athletics.invite.has(p.id)).length;
   return (
     <TeamScreen
       team={state.teams[teamId]}
-      title={d ? "Draft Room" : "Scouting"}
+      title={d?.complete ? "Priority signings" : d ? "Draft Room" : "Scouting"}
       links={<>
         <a href="#big-board">Draft board</a>
         <a href="#focus-list">Focus list</a>
         <Link href="/roster">Roster</Link>
       </>}
     >
-      <div className={cx("team-numbers", d && "five-stats")}>
+      {d && d.complete && !d.udfaDone && (
+        <Card
+          title={`Priority free agency — ${udfaTaken}/${UDFA_SIGNINGS_MAX}`}
+          subtitle={`The draft is over. ${remaining} undrafted men are taking calls — sign up to ${UDFA_SIGNINGS_MAX} before the league picks the pool clean.`}
+          actions={
+            endPriority ? <div className="flex gap-2">
+              <Button writes size="sm" onClick={finishUdfa}>Confirm entry to camp</Button>
+              <Button size="sm" onClick={() => setEndPriority(false)}>Cancel</Button>
+            </div> : <Button writes size="sm" variant="primary" onClick={() => setEndPriority(true)}>Enter Training Camp</Button>
+          }
+        >
+          <p className="text-xs text-[var(--color-faint)] mb-1">
+            Three-year league-minimum deals. Entering camp ends priority access and lets other teams sign the rest. <a className="text-link" href="#big-board">Review available rookies →</a>
+          </p>
+        </Card>
+      )}
+
+      <section className="season-plan" aria-label="Scouting department">
+        <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} of {pool.length} evaluated</h2>
+          <p>{event}</p></div><a href="#big-board">Open board →</a></div>
+        <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff#college-scouting">Scouting staff →</Link></p>
+        {canCloseWindow && <div className="flex flex-wrap items-center gap-3 mt-2">
+          {closing ? <>
+            <span className="text-sm">Unused {METHOD_LABEL[defaultMethod]} opportunities expire. Published results stay available.</span>
+            <Button writes size="sm" onClick={() => { setClosing(false); closeWindow(); }}>Confirm close</Button>
+            <Button size="sm" variant="ghost" onClick={() => setClosing(false)}>Cancel</Button>
+          </> : <><Button writes size="sm" onClick={() => setClosing(true)}>Close {WINDOW_LABEL[cal.window]}</Button>
+          <span className="text-xs">Next · {cal.window === "combine" ? "Pro days" : "Private visits"} · No market advance</span></>}
+        </div>}
+      </section>
+      {!d?.complete && <div className={cx("team-numbers", d && "five-stats")}>
         {d ? (
           <>
             <Stat
@@ -556,7 +651,7 @@ export default function DraftPage() {
             <Stat
               label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
-              sub={`${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left`}
+              sub={cal.window === "privateVisits" ? `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left` : METHOD_LABEL[defaultMethod]}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
             />
             <Stat
@@ -572,7 +667,7 @@ export default function DraftPage() {
             <Stat
               label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
-              sub={`${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left`}
+              sub={cal.window === "privateVisits" ? `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left` : METHOD_LABEL[defaultMethod]}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
             />
             <Stat
@@ -587,9 +682,9 @@ export default function DraftPage() {
             />
           </>
         )}
-      </div>
+      </div>}
 
-      {d && (selection || onClock) && (
+      {d && !d.complete && (selection || onClock) && (
         <section className="off-stage" aria-label="Draft night">
           <div className="off-reveal" key={latest?.pick ?? 0} aria-live="polite">
             {selection ? (
@@ -622,9 +717,9 @@ export default function DraftPage() {
         </section>
       )}
       {!d?.complete && (
-        <OffseasonRail title="Top available on your board" action="View scouting report" onSelect={openReport}
+        <OffseasonRail title="Top available by staff grade" action="View scouting report" onSelect={openReport}
           entries={leaders.map(({ player, slot }) => ({
-            player, label: `Board #${slot}`,
+            player, label: `Staff #${slot}`,
             detail: `Consensus #${consensusGrade(state, player, ctx).slot} · ${player.profile?.college}`,
           }))} />
       )}
@@ -653,23 +748,12 @@ export default function DraftPage() {
               sometimes wrong.
             </p>
           </Help>
-          <p className="text-xs text-[var(--color-muted)] mt-2">
-            {WINDOW_LABEL[cal.window]} is open. Miss a window and that information does not
-            exist this cycle. {cal.visitsRemaining} of {PRIVATE_VISIT_CAP} private visits remain.
-          </p>
-          {canCloseWindow && (
-            <div className="mt-3">
-              <Button writes size="sm" variant="ghost" onClick={closeWindow}>
-                Close {WINDOW_LABEL[cal.window]}
-              </Button>
-            </div>
-          )}
         </Card>
       )}
 
       {!(d && !d.complete) && focusCard}
 
-      {d && (
+      {d && !d.complete && (
         <Card
           className={myTurn && !d.complete ? "border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]" : undefined}
           title={
@@ -851,7 +935,7 @@ export default function DraftPage() {
                   );
                 }
                 return (
-                  <Table head={["Club", "Player", "Pos", "School", "Your board", "Consensus", "Reach / slide"]}>
+                  <Table head={["Club", "Player", "Pos", "School", "Staff grade", "Consensus", "Reach / slide"]}>
                     <Row highlight>
                       <Cell align="left">{live.club}</Cell>
                       <Cell>{live.player}</Cell>
@@ -893,13 +977,13 @@ export default function DraftPage() {
       {d && draftAlert && !d.complete && (
         <Card
           title="He will not last"
-          subtitle={`${draftAlert.name} is on your board, and consensus has him gone before you pick.`}
+          subtitle={`${draftAlert.name} is a watchlist or tier 1 prospect projected to go before your pick.`}
         >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="font-medium">{draftAlert.name}</span>
             <PosBadge pos={draftAlert.pos as Position} />
             <span className="text-[var(--color-muted)]">{draftAlert.school}</span>
-            <span className="text-xs text-[var(--color-muted)]">Your board {draftAlert.board}</span>
+            <span className="text-xs text-[var(--color-muted)]">Staff grade {draftAlert.board}</span>
             <span className="text-xs text-[var(--color-muted)]">Consensus {draftAlert.consensus}</span>
             <span className="text-xs text-[var(--color-faint)]">
               On the clock at #{draftAlert.onPick} · you pick at #{draftAlert.userPick}
@@ -1019,23 +1103,6 @@ export default function DraftPage() {
         </Card>
       )}
 
-      {d && d.complete && !d.udfaDone && (
-        <Card
-          title={`Priority free agency — ${udfaTaken}/${UDFA_SIGNINGS_MAX}`}
-          subtitle={`The draft is over. ${remaining} undrafted men are taking calls — sign up to ${UDFA_SIGNINGS_MAX} before the league picks the pool clean.`}
-          actions={
-            <Button writes size="sm" variant="primary" onClick={finishUdfa}>
-              Finish — let the league chase the rest
-            </Button>
-          }
-        >
-          <p className="text-xs text-[var(--color-faint)] mb-1">
-            Three-year league-minimum deals. Your board notes and scouting reads apply below —
-            sign from the big board, then finish the chase.
-          </p>
-        </Card>
-      )}
-
       {(() => {
         const focus = focusId !== null ? byId.get(focusId) : undefined;
         if (!focus || !focus.prospect || !focus.profile) return null;
@@ -1046,7 +1113,7 @@ export default function DraftPage() {
         const sheet = athleticSheet(state, focus, athletics);
         const eraNote =
           sheet.era === "campus"
-            ? "Hand-timed forty. Verified drills are not out."
+            ? testingOpen ? "Awaiting pro day. No combine results for this player." : "Verified drills arrive at the combine and pro days."
             : sheet.era === "combine"
               ? "Combine. A blank is a drill he did not run."
               : "Pro day. A blank is a drill he did not run.";
@@ -1084,6 +1151,12 @@ export default function DraftPage() {
                     </div>
                   ))}
                 </div>
+                <h4 className="mt-4 mb-1 text-xs font-semibold">Film estimates · {intel.methods.film ?? 0}/{METHOD_PER_PROSPECT.film} studies</h4>
+                {intel.methods.film ? ([["spd", "Speed"], ["agi", "Agility"], ["str", "Strength"], ["jmp", "Jumping"]] as const).map(([key, label]) => (
+                  <div key={key} className="flex justify-between text-xs py-0.5">
+                    <span>{label}</span><span className="capitalize text-[var(--color-info)]">{filmRead(focus, key)}</span>
+                  </div>
+                )) : <p className="text-xs text-[var(--color-muted)]">No film on file.</p>}
               </div>
 
               <div>
@@ -1222,7 +1295,7 @@ export default function DraftPage() {
                       >
                         {METHOD_LABEL[m]}
                         {!open ? " · closed" : noVisits ? " · no visits" : atCap ? " · done" : ""}
-                        {done > 0 && !revealed ? ` (×${done})` : ""}
+                        {m === "film" ? ` (${done}/${METHOD_PER_PROSPECT.film})` : done > 0 && !revealed ? ` (×${done})` : ""}
                       </Button>
                     );
                   })}
@@ -1233,6 +1306,7 @@ export default function DraftPage() {
                 <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">
                   Board call
                 </div>
+                <div className="mb-3"><ProspectRank player={focus} rank={ranks.get(focus.id)} count={ranks.size} /></div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {([1, 2, 3, 4, 5] as const).map((t) => (
                     <Button writes
@@ -1352,7 +1426,7 @@ export default function DraftPage() {
           <div className="px-4 py-3 space-y-3 border-b border-[var(--color-line-soft)]">
             <p className="text-sm text-[var(--color-muted)]">
               These classes are already in the league. Film, visits, and medicals stay on the{" "}
-              {draftYearLabel(state.season)}. What you can see here is public: school, size, campus testing,
+              {draftYearLabel(state.season)}. You can see each player’s school, listed size,
               and the consensus board. A knee or an early declaration changes who is in the class
               before that year opens.
             </p>
@@ -1369,7 +1443,7 @@ export default function DraftPage() {
             <Empty title={`No one is in the ${draftYearLabel(shownFuture)}.`} />
           ) : (
             <Table
-              head={["Prospect", "Pos", "Year", "School", "Size", "40", "Consensus", "News"]}
+              head={["Prospect", "Pos", "Year", "School", "Size", "Consensus", "News"]}
             >
               {futureVisible.map((row) => (
                 <Row key={row.id}>
@@ -1385,7 +1459,6 @@ export default function DraftPage() {
                   <Cell>{row.classYear}</Cell>
                   <Cell>{row.college}</Cell>
                   <Cell>{row.size}</Cell>
-                  <Cell>{row.forty ? `${row.forty}s` : "—"}</Cell>
                   <Cell>{row.consensus}</Cell>
                   <Cell align="left">
                     {row.notes.length > 0 ? row.notes[row.notes.length - 1] : "—"}
@@ -1412,22 +1485,41 @@ export default function DraftPage() {
         padded={false}
       >
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
-          <Tabs value={pos} onChange={setPos} options={POS_OPTIONS} />
-          <Tabs value={sortKey} onChange={setSortKey} options={SORTS} />
+          <div className="flex flex-wrap gap-2 items-center w-full">
+            <Button size="sm" pressed={!personal && group === "all"} onClick={() => { setPersonal(false); setGroup("all"); }}>All prospects</Button>
+            <Button size="sm" pressed={personal} onClick={() => { setPersonal(true); setGroup("all"); setPos("ALL"); setQuery(""); }}>My board ({ranks.size})</Button>
+            <span className="text-xs text-[var(--color-muted)]">{personal
+              ? "Choose a rank to move a player. Drafted players leave this list."
+              : "Add prospects to rank them separately from staff grades."}</span>
+          </div>
+          <p className="text-xs text-[var(--color-muted)] w-full">
+            {defaultMethod === "film" && `Up to ${METHOD_PER_PROSPECT.film} film studies per prospect, including work by your staff. `}
+            {testingOpen ? "Combine results appear first. Other prospects test at pro days. A dash means no result."
+              : "Study film for speed, agility and strength estimates. Timed drills, bench reps and vertical jumps arrive at the combine and pro days."}
+          </p>
+          <Button size="sm" pressed={group === "focus"} onClick={() => { setPersonal(false); setGroup("focus"); }}>Focus players</Button>
+          {testingOpen && <>
+            <Button size="sm" pressed={group === "combine"} onClick={() => { setPersonal(false); setGroup("combine"); }}>Combine invitees ({invitees})</Button>
+            {cal.window !== "combine" && <Button size="sm" pressed={group === "campus"} onClick={() => { setPersonal(false); setGroup("campus"); }}>Campus testing ({pool.length-invitees})</Button>}
+          </>}
+          <Tabs value={pos} onChange={value => { setPos(value); setHeldOrder(null); }} options={POS_OPTIONS} />
+          {!personal && <Tabs value={sortKey} onChange={value => { setSortKey(value); setHeldOrder(null); }} options={SORTS} />}
+          {!personal && <Button size="sm" variant="ghost" disabled={!heldOrder} onClick={() => setHeldOrder(null)}>Refresh order</Button>}
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setHeldOrder(null); }}
             placeholder="Search prospects…"
             className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
           />
-          {(query || pos !== "ALL" || sortKey !== "board") && (
+          {(query || pos !== "ALL" || sortKey !== "board" || group !== "all") && (
             <Button
               size="sm"
               variant="ghost"
               onClick={() => {
-                setQuery("");
+                setQuery(""); setGroup("all");
                 setPos("ALL");
                 setSortKey("board");
+                setHeldOrder(null);
               }}
             >
               Reset
@@ -1440,6 +1532,9 @@ export default function DraftPage() {
             title="No prospects to scout"
             hint={`Next year's class is generated when the season rolls over. Once it exists, every player here carries a round grade and a file instead of a rating.`}
           />
+        ) : personal && !ranks.size ? (
+          <Empty title="Your board is empty" hint="Add a player from All prospects or the War Room to start ranking."
+            action={<Button onClick={() => setPersonal(false)}>Browse prospects</Button>} />
         ) : rows.length === 0 ? (
           <Empty
             title="No prospects match those filters"
@@ -1447,7 +1542,7 @@ export default function DraftPage() {
             action={
               <Button
                 onClick={() => {
-                  setQuery("");
+                  setQuery(""); setGroup("all");
                   setPos("ALL");
                 }}
               >
@@ -1470,7 +1565,10 @@ export default function DraftPage() {
               return (
                 <Row key={p.id} highlight={myTurn && needs.includes(p.pos)}>
                   <Cell align="left">
-                    <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="flex items-center gap-1.5 min-w-0" onClickCapture={e => {
+                      if (!(e.target as Element).closest("a")) return;
+                      returnBoard = {save: state.id, season: state.season, pos, sortKey, query, personal, showAll, heldOrder, group, scroll: window.scrollY};
+                    }}>
                       <PlayerIdentity player={p} />
                       {note.tier && <Pill tone="accent">T{note.tier}</Pill>}
                       {note.watch && <span title="Watchlist">★</span>}
@@ -1480,17 +1578,25 @@ export default function DraftPage() {
                         </span>
                       )}
                     </span>
+                    <div className="mt-1.5"><ProspectRank player={p} rank={ranks.get(p.id)} count={ranks.size} /></div>
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
                   </Cell>
                   <Cell>{p.age}</Cell>
                   {(() => {
-                    const meas = boardTesting(athleticSheet(state, p, athletics), p.pos);
+                    const sheet = athleticSheet(state, p, athletics);
+                    const meas = boardTesting(sheet, p.pos);
+                    if (!testingOpen) return <>
+                      <Cell>{meas.size}</Cell>
+                      {(["spd", "agi", "str"] as const).map(key =>
+                        <Cell key={key}><span className="capitalize text-[var(--color-info)]">{filmRead(p, key)}</span></Cell>)}
+                    </>;
                     return (
                       <>
                         <Cell>
                           <span className="tnum whitespace-nowrap text-xs">{meas.size}</span>
+                          <span className="block text-[11px] text-[var(--color-muted)]">{sheet.era === "campus" ? "Pro day pending" : sheet.eraLabel}</span>
                         </Cell>
                         <Cell>
                           <span className="tnum whitespace-nowrap" title={meas.fortyTitle}>
@@ -1610,8 +1716,11 @@ export default function DraftPage() {
                                 : `${METHOD_LABEL[defaultMethod]} is not available during ${WINDOW_LABEL[cal.window]}`
                         }
                       >
-                        Scout
+                        {defaultMethod === "film" ? (atCap ? "Film done" : "Scout") : METHOD_LABEL[defaultMethod]}
                       </Button>
+                      {defaultMethod === "film" && (
+                        <span className="text-[11px] tnum text-[var(--color-muted)]">Film {intel.methods.film ?? 0}/{METHOD_PER_PROSPECT.film}</span>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1664,7 +1773,7 @@ export default function DraftPage() {
             </Button>
           </div>
         )}
-        {showAll && rows.length > 60 && (
+        {!personal && showAll && rows.length > 60 && (
           <div className="px-4 py-3 border-t border-[var(--color-line-soft)] text-center">
             <Button size="sm" variant="ghost" onClick={() => setShowAll(false)}>
               Show top 60 only
@@ -1690,7 +1799,7 @@ export default function DraftPage() {
               hint="Selections appear here as they happen. Use “Sim to my pick” to let the CPU run its board."
             />
           ) : (
-            <Table head={["Rd", "Pick", "Team", "Player", "Pos", "Your board", "Consensus"]}>
+            <Table head={["Rd", "Pick", "Team", "Player", "Pos", "Staff grade", "Consensus"]}>
               {recent.map((pick) => {
                 const p = pick.playerId !== null ? byId.get(pick.playerId) : undefined;
                 const pickTeam = state.teams[pick.teamId];

@@ -1,4 +1,4 @@
-import { campusForty, isFutureProspect } from "../core/futureClass";
+import { isFutureProspect } from "../core/futureClass";
 import { consensusGrade, gradeContext, slotShade } from "../core/scouting-reports";
 import { calendarView, windowCeiling, windowFloor } from "../core/scouting";
 import {
@@ -15,7 +15,7 @@ import {
  *
  * The sheet on the prospect is generated with the profile. This module
  * decides which of those numbers are on the board, and it never feeds a
- * CPU read. Campus forty is the #146 hand time. Combine invites are the
+ * CPU read. Combine invites are the
  * consensus shade through Priority UDFA — the line `slotShade` already
  * draws before "Camp invite" — not a new draw and not an NFL cutoff.
  * A blank on the verified sheet is a drill he did not run.
@@ -74,7 +74,7 @@ function eraOf(phase: ClassTestingPhase, invited: boolean): TestingEra {
 export function eraLabel(era: TestingEra): string {
   if (era === "combine") return "Combine";
   if (era === "proDay") return "Pro day";
-  return "Campus";
+  return "Testing pending";
 }
 
 export function ordinal(n: number): string {
@@ -127,7 +127,6 @@ function inviteSet(state: GameState, pool: Player[]): Set<number> {
 interface Sample {
   id: number;
   drill: CombineMetric;
-  source: "campus" | "verified";
   value: number;
 }
 
@@ -136,14 +135,11 @@ function publishedValue(
   phase: ClassTestingPhase,
   invited: boolean,
   drill: CombineMetric,
-): { source: "campus" | "verified"; value: number | null } | null {
+): { value: number | null } | null {
   const era = eraOf(phase, invited);
-  if (era === "campus") {
-    if (drill !== "forty") return null;
-    return { source: "campus", value: campusForty(p) };
-  }
+  if (era === "campus") return null;
   const raw = p.profile?.combine[drill];
-  return { source: "verified", value: raw ?? null };
+  return { value: raw ?? null };
 }
 
 /** Percent of this group with a worse or equal result. Best is 100. */
@@ -160,7 +156,7 @@ function percentile(value: number, values: number[], higherBetter: boolean): num
 /**
  * One pass over the class. Consensus rank decides the invite list.
  * Percentiles compare a public number only to the same clock at the
- * same position — a campus forty is not ranked against a combine forty.
+ * same position, using published drills only.
  */
 export function athleticClass(state: GameState, season: number): AthleticClass {
   const pool = classProspects(state, season);
@@ -172,9 +168,9 @@ export function athleticClass(state: GameState, season: number): AthleticClass {
     for (const drill of DRILLS) {
       const pub = publishedValue(p, phase, invited, drill.id);
       if (!pub || pub.value == null) continue;
-      const key = `${p.pos}|${drill.id}|${pub.source}`;
+      const key = `${p.pos}|${drill.id}`;
       const list = groups.get(key);
-      const sample: Sample = { id: p.id, drill: drill.id, source: pub.source, value: pub.value };
+      const sample: Sample = { id: p.id, drill: drill.id, value: pub.value };
       if (list) list.push(sample);
       else groups.set(key, [sample]);
     }
@@ -213,19 +209,12 @@ function emptyRead(): DrillRead {
 }
 
 function campusSheet(p: Player): AthleticSheet {
-  const forty = campusForty(p);
-  const read: DrillRead = {
-    text: forty != null ? forty.toFixed(2) : null,
-    skipped: false,
-    percentile: null,
-  };
   const rows = [{ label: "Ht / Wt", value: prospectSize(p), percentile: null }];
-  if (read.text != null) rows.push({ label: "40-yard", value: `${read.text}s`, percentile: null });
   return {
     era: "campus",
     eraLabel: eraLabel("campus"),
     size: prospectSize(p),
-    forty: read,
+    forty: emptyRead(),
     bench: emptyRead(),
     vertical: emptyRead(),
     rows,
@@ -241,7 +230,7 @@ function drillRead(
   const spec = DRILLS.find((d) => d.id === id)!;
   const pub = publishedValue(p, ax.phase, invited, id);
   if (!pub) return emptyRead();
-  if (pub.value == null) return { text: null, skipped: pub.source === "verified", percentile: null };
+  if (pub.value == null) return { text: null, skipped: true, percentile: null };
   return {
     text: spec.board(pub.value),
     skipped: false,
@@ -249,28 +238,27 @@ function drillRead(
   };
 }
 
-/** Public sheet for one prospect. A future class is campus forty only. */
+/** Public sheet for one prospect. No public drills before the testing window. */
 export function athleticSheet(state: GameState, p: Player, prepared?: AthleticClass): AthleticSheet {
   const season = p.draftClassSeason ?? state.season;
   if (!p.profile || isFutureProspect(state, p) || season > state.season) return campusSheet(p);
   const ax = prepared && prepared.season === season ? prepared : athleticClass(state, season);
   const invited = ax.invite.has(p.id);
   const era = eraOf(ax.phase, invited);
+  if (era === "campus") return campusSheet(p);
   const forty = drillRead(p, ax, invited, "forty");
   const bench = drillRead(p, ax, invited, "bench");
   const vertical = drillRead(p, ax, invited, "vertical");
   const rows: AthleticSheet["rows"] = [{ label: "Ht / Wt", value: prospectSize(p), percentile: null }];
-  const shown = era === "campus" ? DRILLS.filter((d) => d.id === "forty") : DRILLS;
-  for (const spec of shown) {
+  for (const spec of DRILLS) {
     const read =
       spec.id === "forty" ? forty
       : spec.id === "bench" ? bench
       : spec.id === "vertical" ? vertical
       : drillRead(p, ax, invited, spec.id);
-    if (era === "campus" && read.text == null) continue;
     rows.push({
       label: spec.label,
-      value: rowValue(p, spec, read, era),
+      value: rowValue(p, spec, read),
       percentile: read.percentile,
     });
   }
@@ -289,10 +277,8 @@ function rowValue(
   p: Player,
   spec: (typeof DRILLS)[number],
   read: DrillRead,
-  era: TestingEra,
 ): string {
   if (read.text == null) return "—";
-  if (era === "campus") return `${read.text}s`;
   const raw = p.profile?.combine[spec.id];
   if (raw == null) return "—";
   return spec.format(raw);

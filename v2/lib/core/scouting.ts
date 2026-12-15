@@ -916,6 +916,23 @@ export function pruneScouting(state: GameState): void {
   if (state.scouting && state.scouting.season < state.season) delete state.scouting;
 }
 
+/** Available names in the GM's order. Picks leave the list without disturbing the rest. */
+export function personalBoard(state: GameState): number[] {
+  const ids = state.scouting?.season === state.season ? state.scouting.rankedIds : undefined;
+  if (!ids?.length) return [];
+  const available = new Set(state.players.filter(p => p.prospect && !p.retired &&
+    p.teamId === null && p.draftClassSeason === state.season).map(p => p.id));
+  return ids.filter(id => available.has(id));
+}
+
+/** One-based rank, or null to take a prospect off the board. */
+export function rankProspect(state: GameState, id: number, rank: number | null): void {
+  if (!scoutingThisClass(state, id)) return;
+  const order = personalBoard(state).filter(other => other !== id);
+  if (rank !== null) order.splice(Math.max(0, rank - 1), 0, id);
+  ensureScouting(state).rankedIds = order;
+}
+
 /** Ids on the focus list this cycle. Empty when the calendar is another year. */
 export function focusIds(state: GameState): number[] {
   const s = state.scouting;
@@ -1001,8 +1018,8 @@ const MENTAL: AttrKey[] = ["awr", "dec", "dsc"];
  *
  * Centred on truth PLUS stable noise — never on truth alone, because a band
  * centred on truth is just the true rating with decoration, which is the v1
- * bug this codebase was built to never repeat. Physical attributes are tight
- * (the combine made them public), technical attributes tighten with film work,
+ * bug this codebase was built to never repeat. Physical estimates improve with film and workouts independently
+ * of public drill results. Technical attributes tighten with film work,
  * mental ones only really open up after an interview.
  */
 export function attrBand(
@@ -1017,7 +1034,10 @@ export function attrBand(
   const intel = getIntel(state, p);
   let sd: number, width: number;
   if (ATHLETIC.includes(key)) {
-    sd = 1.5; width = 4;
+    const looks = Math.min(2, (intel.methods.film ?? 0) + (intel.methods.proDay ?? 0)
+      + 2 * (intel.methods.privateWorkout ?? 0));
+    sd = [3, 2, 1.5][looks];
+    width = [6, 5, 4][looks];
   } else if (MENTAL.includes(key)) {
     const seen = (intel.methods.interview ?? 0) > 0;
     sd = seen ? 3 : 8; width = seen ? 6 : 16;
