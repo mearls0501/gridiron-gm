@@ -20,7 +20,7 @@ import {
   rejectOffer,
   tradeWindowOpen,
 } from "@/lib/core/trades";
-import { capHit, teamRoster } from "@/lib/core/select";
+import { capHit, teamCap, teamRoster } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import {
   PickOwnership,
@@ -426,6 +426,19 @@ export default function TradesPage() {
         }
       >
         <div className="space-y-3">
+          {other && (
+            <div className="off-partners">
+              {[userTeam, other].map((club) => (
+                <div key={club.id}>
+                  <TeamMark team={club} size={48} />
+                  <div><small>{club.id === userId ? "Your club" : "Trade partner"}</small>
+                    <strong>{club.city} {club.name}</strong>
+                    {formatMoney(teamCap(state, club.id).space)} cap room · {picksOwnedBy(state, club.id).length} picks
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="grid sm:grid-cols-2 gap-3">
             <AssetPanel
               label={`${userTeam.abbr} send`}

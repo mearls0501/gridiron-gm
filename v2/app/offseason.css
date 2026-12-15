@@ -1,0 +1,50 @@
+.off-stage,.off-partners {
+  display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:14px;
+  padding:16px 22px; border:1px solid #3e526a; border-radius:14px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--club) 46%,#091323) 0%,#071324dc 52%,#070e1bf5),
+    var(--venue) center 55%/cover;
+}
+.off-reveal,.off-partners>div,.off-targets button,.off-waves {
+  display:flex; align-items:center; gap:14px; color:#c4d0df; font-size:13px;
+}
+.off-stage small,.off-rail h2,.off-targets small,.off-partners small,.off-waves small {
+  display:block; color:var(--kit); font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+}
+.off-stage strong,.off-targets strong,.off-partners strong {
+  display:block; font:800 21px/1.14 var(--display); color:white; margin:3px 0; overflow-wrap:anywhere;
+}
+.off-reveal strong { font-size:clamp(23px,2.5vw,34px); }
+.off-stage ol { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; }
+.off-stage li {
+  display:grid; justify-items:center; gap:4px; padding:6px 0;
+  font-size:12px; font-weight:750; background:#19283ccc; border-radius:7px;
+}
+.off-stage li small { color:#cbd9ed; letter-spacing:0; }
+.off-stage li.owned { background:color-mix(in srgb,var(--club) 55%,#243959); box-shadow:inset 0 -3px var(--kit); }
+.off-stage li:first-child { outline:1px solid var(--kit); }
+.off-rail h2 { margin:0 0 8px 2px; }
+.off-targets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.off-targets button {
+  text-align:left; padding:12px; gap:10px; font-size:12px; cursor:pointer;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--club) 32%,#18253a),#101c2c);
+  border:1px solid #32455f; border-radius:11px;
+}
+.off-targets button:hover,.off-targets button:focus-visible { border-color:var(--kit); background:#20334b; }
+.off-targets button>span:last-child { margin-left:auto; font-size:17px; color:var(--kit); }
+.off-targets strong { font-size:18px; }
+.off-waves { flex-wrap:wrap; gap:8px; }
+@media (prefers-reduced-motion:no-preference) {
+  .off-reveal { animation:pick-in .32s ease-out; }
+  @keyframes pick-in { from { opacity:.25; transform:translateY(6px); } }
+}
+@media(max-width:1000px) {
+  .off-targets,.off-stage { grid-template-columns:1fr; }
+  .off-targets { gap:6px; }
+  .off-targets button { padding:8px 12px; }
+}
+@media(max-width:640px) {
+  .off-partners { grid-template-columns:1fr; }
+  .off-stage,.off-partners { padding:12px; }
+  .off-stage li { font-size:10px; }
+  .off-stage li>* { max-width:100%; }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -102,9 +103,11 @@ export default function FreeAgencyPage() {
   useEffect(() => {
     if (review && !reviewDialog.current?.open) reviewDialog.current?.showModal();
   }, [review]);
-  const [lastWave, setLastWave] = useState<
-    { round: number; signings: WaveSigning[]; won: WaveSigning[]; lost: WaveSigning[] } | null
-  >(null);
+  const [waves, setWaves] = useState<
+    { round: number; signings: WaveSigning[]; won: WaveSigning[]; lost: WaveSigning[] }[]
+  >([]);
+  const [selectedRound, setSelectedRound] = useState<number | null>(null);
+  const lastWave = waves.find((wave) => wave.round === selectedRound) ?? waves.at(-1);
 
   const pool = useMemo<Player[]>(
     () => (state ? faPool(state) : []),
@@ -166,6 +169,12 @@ export default function FreeAgencyPage() {
   const visible = showAll ? rows : rows.slice(0, 40);
   const playerById = new Map<number, Player>();
   for (const p of state.players) playerById.set(p.id, p);
+  const interest = new Map<number, number>();
+  for (const bid of [...cpuBids, ...myBids]) {
+    interest.set(bid.playerId, (interest.get(bid.playerId) ?? 0) + 1);
+  }
+  const targets = pool.filter((p) => interest.has(p.id))
+    .sort((a, b) => interest.get(b.id)! - interest.get(a.id)!).slice(0, 3);
   const bidBoard = cpuBids
     .slice()
     .sort((a, b) => b.apy - a.apy || a.playerId - b.playerId)
@@ -285,7 +294,8 @@ export default function FreeAgencyPage() {
       if (captured.length === 0) return `Wave ${round}: nobody moved — the market is quiet`;
       return `Wave ${round}: ${captured.length} free agent${captured.length === 1 ? "" : "s"} signed elsewhere`;
     });
-    setLastWave({ round, signings: captured, won, lost });
+    setWaves((previous) => [...previous.filter((w) => w.round < round), { round, signings: captured, won, lost }]);
+    setSelectedRound(null);
     setOffer(null);
   }
 
@@ -338,6 +348,23 @@ export default function FreeAgencyPage() {
         )}
       </div>
 
+      {faPhase && (
+        <OffseasonRail title={targets.length ? "Most active bidding" : "Top available"} action="Show in market"
+          onSelect={(p) => {
+            setQuery(playerName(p));
+            setPos("ALL");
+            setShowAll(false);
+            document.getElementById("market")?.scrollIntoView({ block: "start" });
+          }}
+          entries={(targets.length ? targets : pool.slice(0, 3)).map((player) => {
+            const bids = interest.get(player.id) ?? 0;
+            const lead = leadingOfferCell(state, player.id);
+            return {
+              player, label: bids ? `${bids} bid${bids === 1 ? "" : "s"}` : "Available",
+              detail: lead ? `Leads · ${lead.text}` : `Asking ${formatMoney(askingPrice(state, player))}/yr`,
+            };
+          })} />
+      )}
       {!faPhase && (
         <Card title="The market is thinner outside free agency">
           <p className="text-sm text-[var(--color-muted)]">
@@ -427,6 +454,17 @@ export default function FreeAgencyPage() {
         </Card>
       )}
 
+      {waves.length > 1 && (
+        <nav className="off-waves" aria-label="Results from this visit">
+          <small>Results this visit</small>
+          {waves.map((wave) => (
+            <Button key={wave.round} size="sm" variant="ghost" pressed={lastWave === wave}
+              onClick={() => setSelectedRound(wave.round)}>
+              Wave {wave.round} · {wave.won.length} won / {wave.lost.length} lost
+            </Button>
+          ))}
+        </nav>
+      )}
       {lastWave && lastWave.won.length > 0 && (
         <Card
           title="You won the bidding"
