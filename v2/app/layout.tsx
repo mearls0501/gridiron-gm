@@ -3,6 +3,7 @@ import "./globals.css";
 import "./club.css";
 import "./team.css";
 import "./offseason.css";
+import "./gameday.css";
 import { Shell } from "@/components/Shell";
 
 export const metadata: Metadata = {

@@ -2,6 +2,7 @@
 
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
+import { Broadcast, LiveField } from "@/components/GameDay";
 import { GameRead } from "@/components/GameRead";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import {
 } from "@/lib/core/callSheet";
 import { resumeLiveGame, writeSealedLive, type LiveView } from "@/lib/core/liveGame";
 import {
-  SNAP_INTENT_CHOICES, offenseMargin, resolveSnapIntent, snapSendWord,
+  SNAP_INTENT_CHOICES, resolveSnapIntent, snapSendWord,
 } from "@/lib/core/snapIntent";
 import { SnapCall } from "@/lib/core/types";
 import { playerMap } from "@/lib/core/select";
@@ -45,6 +46,7 @@ export default function PlayPage() {
   const [session, setSession] = useState<ReturnType<typeof resumeLiveGame> | null>(null);
   const [committed, setCommitted] = useState(false);
   const [boundGameId, setBoundGameId] = useState<number | null>(null);
+  const [driveNumber, setDriveNumber] = useState<number | null>(null);
   const [lastSend, setLastSend] = useState<string | null>(null);
   const [restarted, setRestarted] = useState(false);
   const committedRef = useRef(false);
@@ -80,6 +82,7 @@ export default function PlayPage() {
     setView(live.peek());
     setCommitted(false);
     setLastSend(null);
+    setDriveNumber(null);
   }, [state?.id, state?.season, state?.week, state?.phase]);
 
   if (!state) return null;
@@ -157,6 +160,7 @@ export default function PlayPage() {
 
   const pick = (c: SnapCall, via?: string) => {
     if (!session) return;
+    setDriveNumber(null);
     setView(session.call(c));
     persistSnaps(session.snaps());
     setLastSend(via ? `${via} → ${snapSendWord(c)}` : snapSendWord(c));
@@ -164,6 +168,7 @@ export default function PlayPage() {
 
   const finish = () => {
     if (!session) return;
+    setDriveNumber(null);
     setView(session.finishAuto());
     persistSnaps(session.snaps());
   };
@@ -193,25 +198,30 @@ export default function PlayPage() {
       })
     : null;
 
+  const selected = view?.drives.find(d => d.n === driveNumber);
+  const log = selected && view ? visiblePlays(view.plays.slice(selected.from, selected.to)) : shownPlays;
   const hasLog = !!view && (view.drives.length > 0 || shownPlays.length > 0);
 
-  return (
-    <TeamScreen team={us} title="Play the Game" opponent={opp} venue={userIsHome ? us : opp} compact
-      links={<>
-        <DeskLink href="/week">Week</DeskLink>
-        <DeskLink href="/depth-chart">Depth Chart</DeskLink>
-      </>}>
-      <div>
+  const home = userIsHome ? us : opp;
+  const away = userIsHome ? opp : us;
+  const latest = view?.drives.at(-1);
+  // buildDrives closes an unfinished log with end_game at every pause.
+  const active = view && !view.done && latest?.offenseId === us.id && latest.result === "end_game"
+    ? latest : undefined;
 
-        <p className="text-xs text-[var(--color-muted)]">
-          {us.city} {us.name} vs {opp.city} {opp.name} · your snaps only
-        </p>
-        {restarted && (
+  return (
+    <div className="team-screen game-day space-y-4">
+      {view && liveGame && (
+        <Broadcast title="Play the Game" home={home} away={away} game={liveGame}
+          score={view.done ? view.result : view.info} info={view.done ? undefined : view.info}
+          box={view.done ? view.result.box : undefined}
+          links={<><DeskLink href="/week">Week</DeskLink><DeskLink href="/depth-chart">Depth Chart</DeskLink></>} />
+      )}
+      {restarted && (
           <p className="text-xs text-[var(--color-warn)] mt-1" data-testid="play-restarted">
             Your depth chart or roster changed after kickoff. The game restarted.
           </p>
-        )}
-      </div>
+      )}
 
       <div className={hasLog ? "grid gap-4 items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "max-w-3xl"}>
       <div className="space-y-4 min-w-0">
@@ -221,76 +231,24 @@ export default function PlayPage() {
           title={`${quarterLabel(view.info.quarter)} · ${clockLabel(view.info.clock)}`}
           subtitle={`${view.info.down} & ${view.info.toGo} · ${spotLabel(view.info.yardLine)}`}
         >
-          {(() => {
-            const ours = userIsHome ? view.info.homeScore : view.info.awayScore;
-            const theirs = userIsHome ? view.info.awayScore : view.info.homeScore;
-            const margin = offenseMargin(view.info);
-            const yl = Math.max(1, Math.min(99, Math.round(view.info.yardLine)));
-            const line = Math.min(100, yl + view.info.toGo);
-            return (
-              <div className="mb-4">
-                <div className="flex items-center gap-3">
-                  <TeamMark team={us} size={36} />
-                  <div className="min-w-0">
-                    <div className="text-xs text-[var(--color-muted)] leading-tight">{us.abbr} · ball</div>
-                    <div className="text-3xl font-semibold tnum leading-none mt-0.5">{ours}</div>
-                  </div>
-                  <div className="flex-1 text-center">
-                    <Pill tone={margin === 0 ? "default" : margin > 0 ? "good" : "bad"}>
-                      {margin === 0 ? "Tied" : margin > 0 ? `Up ${margin}` : `Down ${-margin}`}
-                    </Pill>
-                  </div>
-                  <div className="min-w-0 text-right">
-                    <div className="text-xs text-[var(--color-muted)] leading-tight">{opp.abbr}</div>
-                    <div className="text-3xl font-semibold tnum leading-none mt-0.5 text-[var(--color-muted)]">{theirs}</div>
-                  </div>
-                  <TeamMark team={opp} size={36} />
-                </div>
-                <div className="snap-trend">
-                  {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
-                </div>
-                {/* Field: our goal line on the left, theirs on the right. */}
-                <div
-                  className="mt-3"
-                  role="img"
-                  aria-label={`Ball on the ${spotLabel(view.info.yardLine)}, ${view.info.toGo} to go`}
-                >
-                  <div className="live-turf relative h-7 rounded-md overflow-hidden border border-[var(--color-line)] bg-[#12261b]">
-                    <div className="absolute inset-y-0 left-0 w-[4%]" style={{ background: us.primary, opacity: 0.9 }} />
-                    <div className="absolute inset-y-0 right-0 w-[4%]" style={{ background: opp.primary, opacity: 0.9 }} />
-                    {[10, 20, 30, 40, 50, 60, 70, 80, 90].map((m) => (
-                      <div
-                        key={m}
-                        className="absolute inset-y-0 w-px bg-white/15"
-                        style={{ left: `${4 + m * 0.92}%` }}
-                      />
-                    ))}
-                    <div
-                      className="absolute inset-y-0 bg-[var(--color-warn)]/25"
-                      style={{ left: `${4 + yl * 0.92}%`, width: `${(line - yl) * 0.92}%` }}
-                    />
-                    <div
-                      className="absolute inset-y-0 w-0.5 bg-[var(--color-warn)]"
-                      style={{ left: `${4 + line * 0.92}%` }}
-                    />
-                    <div
-                      className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-[#0c0e12]"
-                      style={{ left: `${4 + yl * 0.92}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-[11px] text-[var(--color-faint)] mt-1 tnum">
-                    <span>{us.abbr} goal</span>
-                    <span>50</span>
-                    <span>{opp.abbr} goal</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+          <LiveField info={view.info} offense={us} defense={opp} drive={active} />
+          <div className="call-trend">
+            {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
+          </div>
           {view.info.down === 4 && (
             <p className="text-xs text-[var(--color-muted)] mb-3">
               The staff already sent the offense out on fourth down. This desk calls the snap.
             </p>
+          )}
+          <div className="call-controls">
+            <Button writes size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
+            <Button writes size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
+            <Button writes size="lg" onClick={() => pick("auto", "Coach this snap")}>Coach this snap</Button>
+            <span className="flex-1" />
+            <Button writes variant="ghost" onClick={finish}>Let the coach finish</Button>
+          </div>
+          {lastSend && (
+            <p className="text-xs mt-3">Last call: {lastSend}</p>
           )}
           {headline && (
             <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-line-soft)]">
@@ -352,19 +310,6 @@ export default function PlayPage() {
               );
             })}
           </div>
-          <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mt-4 mb-1.5">
-            Or call it yourself
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button writes size="lg" className="min-w-24" onClick={() => pick("run")}>Run</Button>
-            <Button writes size="lg" className="min-w-24" onClick={() => pick("pass")}>Pass</Button>
-            <Button writes size="lg" onClick={() => pick("auto", "Coach this snap")}>Coach this snap</Button>
-            <span className="flex-1" />
-            <Button writes variant="ghost" onClick={finish}>Let the coach finish</Button>
-          </div>
-          {lastSend && (
-            <p className="text-xs mt-3">Last call: {lastSend}</p>
-          )}
           <p className="text-xs text-[var(--color-muted)] mt-3 tnum">{snapMix(view.calls)}</p>
           <Help label="What each call does" className="mt-1">
           <ul className="space-y-1.5">
@@ -424,14 +369,19 @@ export default function PlayPage() {
       {hasLog && (
       <div className="space-y-4 min-w-0">
       {view && view.drives.length > 0 && (
-        <Card title="Drive Log" subtitle={`${view.drives.length} possessions`} padded={false}>
+        <Card title="Drive Log" subtitle={`${view.drives.length} possessions · select a drive to see its plays`} padded={false}>
           <div className="divide-y divide-[var(--color-line-soft)] max-h-56 overflow-y-auto" tabIndex={0}>
-            {view.drives.map((d) => {
+            {view.drives.slice().reverse().map((d) => {
               const t = state.teams[d.offenseId];
               const bar = driveBar(d);
               return (
-                <div key={d.n} className="px-3 py-2">
-                  <div className="flex items-center gap-2 text-sm">
+                <button key={d.n} type="button" className={d === active ? "drive-row current" : "drive-row"}
+                  aria-pressed={d === selected} aria-controls="snap-log"
+                  onClick={() => {
+                    setDriveNumber(d === selected ? null : d.n);
+                    document.getElementById("snap-log")?.scrollIntoView({ block: "nearest" });
+                  }}>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
                     <TeamMark team={t} size={18} />
                     <span>{t.abbr}</span>
                     <span className="text-xs text-[var(--color-muted)] tnum">
@@ -441,16 +391,16 @@ export default function PlayPage() {
                       <span className="text-xs tnum text-[var(--color-muted)]">
                         {d.plays} · {fmtSigned(d.yards)}
                       </span>
-                      <Pill tone={driveResultTone(d.result)}>{driveResultLabelFor(d, { plays: view.plays, drives: view.drives })}</Pill>
+                      {d === active ? <Pill tone="good">In progress</Pill> : <Pill tone={driveResultTone(d.result)}>{driveResultLabelFor(d, { plays: view.plays, drives: view.drives })}</Pill>}
                     </span>
                   </div>
                   <div className="mt-1 h-1.5 rounded-full bg-[var(--color-surface-3)] relative overflow-hidden">
                     <div
                       className="absolute inset-y-0 rounded-full opacity-80"
-                      style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: t.primary }}
+                      style={{ left: `${bar.left}%`, width: `${bar.width}%`, background: `color-mix(in srgb, ${t.primary} 60%, white)` }}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -458,9 +408,10 @@ export default function PlayPage() {
       )}
 
       {view && shownPlays.length > 0 && (
-        <Card title="Play by Play" subtitle={`${shownPlays.length} snaps`} padded={false}>
-          <div className="divide-y divide-[var(--color-line-soft)] max-h-80 lg:max-h-[30rem] overflow-y-auto" tabIndex={0}>
-            {shownPlays.map((row, i) => (
+        <Card id="snap-log" title="Play by Play" subtitle={`${log.length} snaps${selected ? ` · Drive ${selected.n}` : ""}`}
+          actions={selected && <Button size="sm" onClick={() => setDriveNumber(null)}>All snaps</Button>} padded={false}>
+          <div key={selected?.n ?? "all"} className="divide-y divide-[var(--color-line-soft)] max-h-80 lg:max-h-[30rem] overflow-y-auto" tabIndex={0}>
+            {log.map((row, i) => (
               <div
                 key={i}
                 className={`px-3 py-1.5 text-sm flex gap-3 ${
@@ -473,7 +424,7 @@ export default function PlayPage() {
                 <span className="text-xs text-[var(--color-muted)] tnum whitespace-nowrap w-14">
                   {downDistance(row.event)}
                 </span>
-                <span className="min-w-0 truncate">{formatVisiblePlay(row, nameOf, playSides)}</span>
+                <span className="min-w-0 flex-1">{formatVisiblePlay(row, nameOf, playSides)}</span>
               </div>
             ))}
           </div>
@@ -482,7 +433,7 @@ export default function PlayPage() {
       </div>
       )}
       </div>
-    </TeamScreen>
+    </div>
   );
 }
 
