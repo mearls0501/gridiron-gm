@@ -13,7 +13,8 @@ import {
 import {
   POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, presentedPot, relevantAttrs,
 } from "@/lib/core/ratings";
-import { attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
+import { ProspectRank } from "@/components/ProspectRank";
+import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
 import { boardGrade, consensusGrade, gradeContext, scoutedSchemeFit, verdictFor } from "@/lib/core/scouting-reports";
 import { isFutureProspect } from "@/lib/core/futureClass";
 import { draftYearLabel } from "@/lib/view/draftYear";
@@ -256,6 +257,7 @@ export default function PlayerPage() {
   const lastClub = career?.lastTeamId != null ? state.teams[career.lastTeamId] ?? null : null;
   const fog = !p.prospect && !known && !retired;
   const future = isFutureProspect(state, p);
+  const ranked = p.prospect && !future ? personalBoard(state) : [];
   const testing = p.prospect && p.profile ? prospectTesting(state, p) : null;
   const scheme = p.prospect && !future ? scoutedSchemeFit(state, p) : null;
   const scouted = fog ? veteranIntel(state, p) : null;
@@ -375,7 +377,7 @@ export default function PlayerPage() {
         </Card>
       ) : (
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Contract" className="profile-contract lg:col-span-1">
+        <Card title={p.prospect && !future ? "My board" : "Contract"} className="profile-contract lg:col-span-1">
           {future ? (
             <div className="space-y-3">
               <p className="text-xs text-[var(--color-muted)]">
@@ -396,6 +398,7 @@ export default function PlayerPage() {
             </div>
           ) : p.prospect ? (
             <div className="space-y-3">
+              <ProspectRank player={p} rank={ranked.indexOf(p.id) + 1 || undefined} count={ranked.length} />
               <p className="text-xs text-[var(--color-muted)]">
                 Draft prospects sign rookie deals the moment they are picked. Nothing is owed until
                 then.

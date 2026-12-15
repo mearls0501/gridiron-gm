@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ProspectRank } from "@/components/ProspectRank";
 import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { PlayerPortrait } from "@/components/ClubArt";
@@ -33,7 +34,7 @@ import {
   calendarView,
   canAdvanceScoutingWindow,
   ensureScouting,
-  boardNote, attrBand, personalBoard, rankProspect, METHOD_PER_PROSPECT,
+  boardNote, attrBand, personalBoard, METHOD_PER_PROSPECT,
   getIntel,
   methodAtCap,
   methodCapReason,
@@ -144,7 +145,6 @@ export default function DraftPage() {
 
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("board");
-  const readOnly = useGame(s => s.readOnly);
   const [personal, setPersonal] = useState(false);
   const [heldOrder, setHeldOrder] = useState<Map<number, number> | null>(null);
   const [query, setQuery] = useState("");
@@ -312,30 +312,6 @@ export default function DraftPage() {
     }
     setFocusId(p.id);
     setNoteDraft("");
-  }
-
-  function boardControls(p: Player) {
-    const rank = ranks.get(p.id);
-    const change = (next: number | null) => apply(s => {
-      rankProspect(s, p.id, next);
-      return next === null ? `Removed ${playerName(p)} from My board` : `${playerName(p)} · My board #${next}`;
-    });
-    return (
-      <div className="flex items-center gap-1.5">
-        {rank && (
-          <select aria-label={`Rank ${playerName(p)} on My board`} value={rank}
-            disabled={readOnly || busy || simming} onChange={e => change(Number(e.target.value))}
-            className="rounded-md bg-[var(--color-surface-2)] border border-[var(--color-line)] px-1 py-1 text-xs text-[var(--color-info)]">
-            {Array.from({ length: ranks.size }, (_, i) => <option key={i} value={i + 1}>#{i + 1}</option>)}
-          </select>
-        )}
-        <Button writes size="sm" variant="ghost" disabled={busy || simming}
-          onClick={() => change(rank ? null : ranks.size + 1)}
-          title={rank ? "Remove from My board" : "Add to the end of My board"}>
-          {rank ? "Remove" : "+ Add to board"}
-        </Button>
-      </div>
-    );
   }
 
   const testingOpen = athletics.phase !== "before";
@@ -661,7 +637,7 @@ export default function DraftPage() {
       {!d?.complete && (
         <OffseasonRail title="Top available by staff grade" action="View scouting report" onSelect={openReport}
           entries={leaders.map(({ player, slot }) => ({
-            player, label: `Board #${slot}`,
+            player, label: `Staff #${slot}`,
             detail: `Consensus #${consensusGrade(state, player, ctx).slot} · ${player.profile?.college}`,
           }))} />
       )}
@@ -691,8 +667,7 @@ export default function DraftPage() {
             </p>
           </Help>
           <p className="text-xs text-[var(--color-muted)] mt-2">
-            {WINDOW_LABEL[cal.window]} is open. Miss a window and that information does not
-            exist this cycle. {cal.visitsRemaining} of {PRIVATE_VISIT_CAP} private visits remain.
+            {WINDOW_LABEL[cal.window]} is open. Complete individual scouting before the window closes. Public test results stay available. {cal.visitsRemaining} of {PRIVATE_VISIT_CAP} private visits remain.
           </p>
           {canCloseWindow && (
             <div className="mt-3">
@@ -888,7 +863,7 @@ export default function DraftPage() {
                   );
                 }
                 return (
-                  <Table head={["Club", "Player", "Pos", "School", "Your board", "Consensus", "Reach / slide"]}>
+                  <Table head={["Club", "Player", "Pos", "School", "Staff grade", "Consensus", "Reach / slide"]}>
                     <Row highlight>
                       <Cell align="left">{live.club}</Cell>
                       <Cell>{live.player}</Cell>
@@ -930,13 +905,13 @@ export default function DraftPage() {
       {d && draftAlert && !d.complete && (
         <Card
           title="He will not last"
-          subtitle={`${draftAlert.name} is on your board, and consensus has him gone before you pick.`}
+          subtitle={`${draftAlert.name} is a watchlist or tier 1 prospect projected to go before your pick.`}
         >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="font-medium">{draftAlert.name}</span>
             <PosBadge pos={draftAlert.pos as Position} />
             <span className="text-[var(--color-muted)]">{draftAlert.school}</span>
-            <span className="text-xs text-[var(--color-muted)]">Your board {draftAlert.board}</span>
+            <span className="text-xs text-[var(--color-muted)]">Staff grade {draftAlert.board}</span>
             <span className="text-xs text-[var(--color-muted)]">Consensus {draftAlert.consensus}</span>
             <span className="text-xs text-[var(--color-faint)]">
               On the clock at #{draftAlert.onPick} · you pick at #{draftAlert.userPick}
@@ -1276,7 +1251,7 @@ export default function DraftPage() {
                 <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">
                   Board call
                 </div>
-                <div className="mb-3">{boardControls(focus)}</div>
+                <div className="mb-3"><ProspectRank player={focus} rank={ranks.get(focus.id)} count={ranks.size} /></div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {([1, 2, 3, 4, 5] as const).map((t) => (
                     <Button writes
@@ -1463,9 +1438,9 @@ export default function DraftPage() {
               : "Add prospects to rank them separately from staff grades."}</span>
           </div>
           <p className="text-xs text-[var(--color-muted)] w-full">
-            {defaultMethod === "film" && `Each prospect gets ${METHOD_PER_PROSPECT.film} film studies, including staff focus work. `}
+            {defaultMethod === "film" && `Up to ${METHOD_PER_PROSPECT.film} film studies per prospect, including work by your staff. `}
             {testingOpen ? "Combine results appear first. Other prospects test at pro days. A dash means no result."
-              : "Film estimates playing traits. Timed drills, bench reps and vertical jumps arrive at the combine and pro days."}
+              : "Study film for speed, agility and strength estimates. Timed drills, bench reps and vertical jumps arrive at the combine and pro days."}
           </p>
           <Tabs value={pos} onChange={value => { setPos(value); setHeldOrder(null); }} options={POS_OPTIONS} />
           {!personal && <Tabs value={sortKey} onChange={value => { setSortKey(value); setHeldOrder(null); }} options={SORTS} />}
@@ -1540,7 +1515,7 @@ export default function DraftPage() {
                         </span>
                       )}
                     </span>
-                    <div className="mt-1.5">{boardControls(p)}</div>
+                    <div className="mt-1.5"><ProspectRank player={p} rank={ranks.get(p.id)} count={ranks.size} /></div>
                   </Cell>
                   <Cell>
                     <PosBadge pos={p.pos} />
@@ -1678,7 +1653,7 @@ export default function DraftPage() {
                                 : `${METHOD_LABEL[defaultMethod]} is not available during ${WINDOW_LABEL[cal.window]}`
                         }
                       >
-                        {defaultMethod === "film" ? atCap ? "Film done" : "Scout" : METHOD_LABEL[defaultMethod]}
+                        {defaultMethod === "film" ? (atCap ? "Film done" : "Scout") : METHOD_LABEL[defaultMethod]}
                       </Button>
                       {defaultMethod === "film" && (
                         <span className="text-[11px] tnum text-[var(--color-muted)]">Film {intel.methods.film ?? 0}/{METHOD_PER_PROSPECT.film}</span>
@@ -1761,7 +1736,7 @@ export default function DraftPage() {
               hint="Selections appear here as they happen. Use “Sim to my pick” to let the CPU run its board."
             />
           ) : (
-            <Table head={["Rd", "Pick", "Team", "Player", "Pos", "Your board", "Consensus"]}>
+            <Table head={["Rd", "Pick", "Team", "Player", "Pos", "Staff grade", "Consensus"]}>
               {recent.map((pick) => {
                 const p = pick.playerId !== null ? byId.get(pick.playerId) : undefined;
                 const pickTeam = state.teams[pick.teamId];
