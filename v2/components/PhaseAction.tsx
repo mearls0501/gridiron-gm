@@ -2,6 +2,7 @@
 
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
+import { deskCopy } from "@/lib/view/deskCopy";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { shouldDismissSimMenu } from "@/lib/view/simMenu";
@@ -165,7 +166,7 @@ export function PhaseAction({ state }: { state: GameState }) {
       {cutdown && <CutdownReview plan={cutdown.plan} rev={cutdown.rev} onClose={() => setCutdown(null)} />}
       {!canAdvance && advanceBlock && (
         <span className="text-xs text-[var(--color-warn)] max-w-[260px]" data-cap-block>
-          {advanceBlock}
+          {deskCopy(advanceBlock)}
           {capOver && (
             <>
               {" "}
@@ -182,7 +183,7 @@ export function PhaseAction({ state }: { state: GameState }) {
               className={`text-xs max-w-[260px] ${rookieNote.over ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}`}
               data-rookie-bill-confirm
             >
-              {rookieNote.line}
+              {deskCopy(rookieNote.line)}
             </span>
           )}
           {firing && (

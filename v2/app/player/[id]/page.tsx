@@ -4,7 +4,7 @@ import { TeamScreen } from "@/components/TeamScreen";
 
 import { divisionName } from "@/lib/core/names";
 import Link from "next/link";
-import { screenCapHit } from "@/lib/view/resignStep";
+import { screenCapHit, screenContract } from "@/lib/view/resignStep";
 import { useParams } from "next/navigation";
 import { ReactNode, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -22,7 +22,7 @@ import { draftYearLabel } from "@/lib/view/draftYear";
 import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectTesting } from "@/lib/view/scoutFog";
 import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
-import { capHit, deadMoney } from "@/lib/core/select";
+import { capHit, chargedBase, deadMoney, remainingBonusProration } from "@/lib/core/select";
 import { formatMoney, fmtInt } from "@/lib/view/format";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
 import { askingPrice } from "@/lib/core/offseason/contracts";
@@ -261,6 +261,7 @@ export default function PlayerPage() {
   const ranked = p.prospect && !future ? personalBoard(state) : [];
   const testing = p.prospect && p.profile ? prospectTesting(state, p) : null;
   const scheme = p.prospect && !future ? scoutedSchemeFit(state, p) : null;
+  const deal = screenContract(state, p);
   const scouted = fog ? veteranIntel(state, p) : null;
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
   const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
@@ -421,31 +422,31 @@ export default function PlayerPage() {
                 Open free agency
               </Link>
             </div>
-          ) : p.contract === null ? (
+          ) : deal === null ? (
             <Empty
-              title="No active contract."
-              hint="This player is on the roster without a deal on the books — it will be written at the next rollover."
+              title={p.contract ? "Contract expires at rollover" : "No active contract."}
+              hint={p.contract ? "No playing years or base salary remain next year." : "No deal is on the books."}
             />
           ) : (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <Stat
                   label="Years Left"
-                  value={p.contract.yearsRemaining}
-                  sub={`of a ${p.contract.years}-year deal`}
+                  value={deal.yearsRemaining}
+                  sub={`of a ${deal.years}-year deal`}
                 />
                 <Stat label="Cap Hit" value={formatMoney(screenCapHit(state,p))} sub={state.phase === "offseason-tag" ? "Coming year" : "This season"} />
                 <Stat
-                  label="Base Salary"
-                  value={formatMoney(p.contract.baseSalary[0] ?? 0)}
-                  sub="This season"
+                  label="Base charged"
+                  value={formatMoney(chargedBase(deal))}
+                  sub={state.phase === "offseason-tag" ? "Coming year" : "This season"}
                 />
                 <Stat
-                  label="Signing Bonus"
-                  value={formatMoney(p.contract.signingBonus)}
+                  label="Bonus remaining"
+                  value={formatMoney(remainingBonusProration(deal))}
                   sub={
-                    p.contract.bonusProrationYears > 0
-                      ? `Prorated over ${p.contract.bonusProrationYears}y`
+                    deal.bonusProrationYears > 0
+                      ? `Prorated over ${deal.bonusProrationYears}y`
                       : "Fully accounted"
                   }
                 />
@@ -454,26 +455,26 @@ export default function PlayerPage() {
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-xs text-[var(--color-muted)]">Dead money if cut</span>
                   <span className="text-sm font-semibold tnum text-[var(--color-bad)]">
-                    {formatMoney(deadMoney(p.contract))}
+                    {formatMoney(deadMoney(deal))}
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 mt-1">
-                  <span className="text-xs text-[var(--color-muted)]">Cap saved by cutting{state.phase === "offseason-tag" ? " · existing deal" : ""}</span>
+                  <span className="text-xs text-[var(--color-muted)]">Cap saved by cutting{state.phase === "offseason-tag" ? " · after rollover" : ""}</span>
                   <span
                     className={cx(
                       "text-sm font-semibold tnum",
-                      capHit(p.contract) - deadMoney(p.contract) > 0
+                      capHit(deal) - deadMoney(deal) > 0
                         ? "text-[var(--color-good)]"
                         : "text-[var(--color-bad)]"
                     )}
                   >
-                    {formatMoney(capHit(p.contract) - deadMoney(p.contract))}
+                    {formatMoney(capHit(deal) - deadMoney(deal))}
                   </span>
                 </div>
-                {p.contract.guaranteedYears > 0 && (
+                {deal.guaranteedYears > 0 && (
                   <div className="text-xs text-[var(--color-faint)] mt-1.5">
-                    {p.contract.guaranteedYears} guaranteed year
-                    {p.contract.guaranteedYears === 1 ? "" : "s"} remaining.
+                    {deal.guaranteedYears} guaranteed year
+                    {deal.guaranteedYears === 1 ? "" : "s"} remaining.
                   </div>
                 )}
               </div>

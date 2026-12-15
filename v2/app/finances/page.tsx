@@ -6,7 +6,7 @@ import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
-  capSavingsFromCut,
+  chargedBase, capSavingsFromCut,
   deadMoney,
   teamRoster,
 } from "@/lib/core/select";
@@ -22,7 +22,7 @@ import {
 import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { POSITION_GROUP, POSITIONS, Player } from "@/lib/core/types";
 import { presentedOvr } from "@/lib/core/ratings";
-import { screenCap, screenCapHit } from "@/lib/view/resignStep";
+import { screenCap, screenCapHit, screenContract } from "@/lib/view/resignStep";
 import { Term } from "@/components/Term";
 import {
   Bar,
@@ -49,16 +49,6 @@ import { capSpaceTone } from "@/lib/view/tone";
  */
 
 const GROUP_ORDER: string[] = Array.from(new Set(POSITIONS.map((p) => POSITION_GROUP[p])));
-
-function baseSalary(p: Player): number {
-  return p.contract?.baseSalary[0] ?? 0;
-}
-
-function proration(p: Player): number {
-  const c = p.contract;
-  if (!c || c.bonusProrationYears <= 0) return 0;
-  return Math.round(c.signingBonus / c.bonusProrationYears);
-}
 
 export default function FinancesPage() {
   const state = useGame((s) => s.state);
@@ -96,7 +86,7 @@ export default function FinancesPage() {
   const team = state.teams[teamId];
   const cap = screenCap(state, teamId);
   const maxGroup = byGroup.reduce((m, g) => Math.max(m, g.total), 0);
-  const expiring = contracts.filter((p) => p.contract?.yearsRemaining === 1);
+  const expiring = contracts.filter((p) => screenContract(state, p)?.yearsRemaining === 1);
   const rows = expiringOnly ? expiring : showAll ? contracts : contracts.slice(0, 25);
   const top5 = contracts.slice(0, 5).reduce((sum, p) => sum + screenCapHit(state!, p), 0);
   const restructureTargets = contracts.filter((p) => restructurePreview(state, teamId, p).ok);
@@ -115,7 +105,7 @@ export default function FinancesPage() {
       {capCredit(state, teamId) > 0 && <p className="text-sm text-[var(--color-info)]">
         Cap room includes {formatMoney(capCredit(state, teamId))} of assistance this year. Unused assistance expires.
       </p>}
-      {state.phase === "offseason-tag" && <p className="my-3 text-sm">Cap hits and allocations project the coming year. Expiring deals count as $0 unless retained. Base, bonus and release figures describe existing contracts.</p>}
+      {state.phase === "offseason-tag" && <p className="my-3 text-sm">Expiring deals count as $0 unless retained. All columns project the coming year. Release estimates assume a cut after rollover.</p>}
       <div className="team-numbers five-stats">
         <Stat label={<Term k="salaryCap">Salary Cap</Term>} value={formatMoney(cap.cap)} sub={`${leagueYear(state)} league year`} />
         <Stat
@@ -263,13 +253,14 @@ export default function FinancesPage() {
           />
         ) : (
           <Table
-            head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Save if Cut", ""]}
+            head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base charged", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Save if Cut", ""]}
             cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
             sticky="last"
           >
             {rows.map((p) => {
-              const dead = deadMoney(p.contract);
-              const savings = capSavingsFromCut(p.contract);
+              const deal = screenContract(state,p);
+              const dead = deadMoney(deal);
+              const savings = capSavingsFromCut(deal);
               const canExtend = isOfficeExtensionEligible(state, p);
               const ext = canExtend ? officeExtensionTerms(state, teamId, p) : null;
               const ask = canExtend ? extensionAskingApy(state, teamId, p) : null;
@@ -280,7 +271,7 @@ export default function FinancesPage() {
                 <Row key={p.id}>
                   <Cell align="left">
                     <PlayerIdentity player={p}>
-                      <small className="sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR · {p.contract?.yearsRemaining} yr</small>
+                      <small className="sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR · {deal?.yearsRemaining ?? 0} yr</small>
                     </PlayerIdentity>
                     {holding && (
                       <div className="text-[11px] uppercase tracking-wider text-[var(--color-bad)]">Holding out · inactive</div>
@@ -294,10 +285,10 @@ export default function FinancesPage() {
                     <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
                   </Cell>
                   <Cell className="font-medium">{formatMoney(screenCapHit(state, p))}</Cell>
-                  <Cell className="text-[var(--color-muted)]">{formatMoney(baseSalary(p))}</Cell>
-                  <Cell className="text-[var(--color-muted)]">{formatMoney(proration(p))}</Cell>
-                  <Cell>{p.contract?.yearsRemaining ?? 0}</Cell>
-                  <Cell>{p.contract?.voidYears ?? 0}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{formatMoney(chargedBase(deal))}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{formatMoney(screenCapHit(state,p) - chargedBase(deal))}</Cell>
+                  <Cell>{deal?.yearsRemaining ?? 0}</Cell>
+                  <Cell>{deal?.voidYears ?? 0}</Cell>
                   <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}</Cell>
                   <Cell className={cx(savings > 0 ? "text-[var(--color-good)]" : savings < 0 && "text-[var(--color-bad)]")}>
                     {formatMoney(savings)}

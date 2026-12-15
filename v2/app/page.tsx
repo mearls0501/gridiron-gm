@@ -3,6 +3,8 @@
 import { StadiumTour } from "@/components/StadiumTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
+import { roundLabel } from "@/lib/core/season/playoffs";
+import { deskCopy } from "@/lib/view/deskCopy";
 import { franchiseCalendar } from "@/lib/view/franchiseCalendar";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useGame } from "@/lib/store/game";
@@ -197,7 +199,7 @@ export default function Hub() {
         <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">
           <div className="text-xs font-medium">{simming && simLabel ? simLabel : franchiseCalendar(state).now}</div>
           <div className="text-xs text-[var(--color-muted)] mt-0.5">
-            {state.phase === "offseason-draft" && state.draft?.complete ? franchiseCalendar(state).detail : hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? phaseCopy!.description}
+            {state.phase === "offseason-draft" && state.draft?.complete ? franchiseCalendar(state).detail : deskCopy(hubCampFloorCopy(clip) ?? hubCampCutdownCopy(clip) ?? phaseCopy!.description)}
           </div>
           {resignWalk && (
             <div className="text-xs text-[var(--color-warn)] mt-1">
@@ -244,7 +246,7 @@ export default function Hub() {
                 issues.length > 0 ? (
                   <RosterRepairButton
                     mode="fix"
-                    label="Auto-fix"
+                    label={isOffseason ? "Review optional signings" : "Auto-fix"}
                     title={
                       clip.camp
                         ? `Review camp signings whose cap hit fits, up to ${clip.cap}. It does not cut you under the cap.`
@@ -293,7 +295,7 @@ export default function Hub() {
                     <Row key={r.game.id} highlight={r.won}>
                       <Cell align="left">
                         <span className="text-xs text-[var(--color-muted)]">
-                          {r.game.playoffRound ?? r.game.week}
+                          {r.game.playoffRound ? roundLabel(r.game.playoffRound) : r.game.week}
                         </span>
                       </Cell>
                       <Cell align="left">

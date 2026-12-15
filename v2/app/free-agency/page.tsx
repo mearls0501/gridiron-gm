@@ -785,8 +785,9 @@ export default function FreeAgencyPage() {
           ref={reviewDialog}
           onCancel={() => setReview(null)}
           aria-labelledby="fa-review-title"
-          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h overflow-y-auto space-y-4 text-left whitespace-normal"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h contract-review text-left whitespace-normal"
         >
+          <div className="space-y-4 overflow-y-auto min-h-0 px-5 py-4">
           <h2 id="fa-review-title" className="font-semibold">
             Review {review.plan.bidding ? "bid" : "signing"} · {review.name}
           </h2>
@@ -864,6 +865,7 @@ export default function FreeAgencyPage() {
           {review.rev !== rev && (
             <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
           )}
+          </div>
           <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={closeReview}>Cancel</Button>
             <Button writes

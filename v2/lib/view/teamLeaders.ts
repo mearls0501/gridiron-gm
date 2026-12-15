@@ -1,6 +1,6 @@
 import { DEFENSE, GameState, Player, Position, SeasonStatLine } from "../core/types";
 import {
-  currentLine,
+  currentLine, clubLines,
   isReceivingLeaderPos,
   RECEIVING_LEADER_POS,
 } from "../core/season/stats";
@@ -42,10 +42,11 @@ export function receivingLeaders(
 ): StatLeader[] {
   const season = opts.season ?? state.season;
   const rows: StatLeader[] = [];
+  const club = opts.teamId === undefined ? null : clubLines(state, opts.teamId, season);
   for (const p of state.players) {
-    if (opts.teamId !== undefined && p.teamId !== opts.teamId) continue;
+    if (p.prospect) continue;
     if (!isReceivingLeaderPos(p.pos)) continue;
-    const line = qualifyingLine(p, season);
+    const line = club ? club.get(p.id) : qualifyingLine(p, season);
     if (!line || line.recYds <= 0) continue;
     rows.push({ player: p, line, value: line.recYds });
   }
@@ -55,15 +56,15 @@ export function receivingLeaders(
 
 function bestOnClub(
   state: GameState,
-  teamId: number,
+  lines: Map<number, SeasonStatLine>,
   value: (l: SeasonStatLine) => number,
   eligible: (pos: Position) => boolean,
 ): StatLeader | null {
   let best: StatLeader | null = null;
   for (const p of state.players) {
-    if (p.teamId !== teamId) continue;
+    if (p.prospect) continue;
     if (!eligible(p.pos)) continue;
-    const line = qualifyingLine(p, state.season);
+    const line = lines.get(p.id);
     if (!line) continue;
     const v = value(line);
     if (v <= 0) continue;
@@ -104,11 +105,12 @@ function isDefensePos(pos: Position): boolean {
  */
 export function teamLeaders(state: GameState, teamId: number): TeamLeaderRow[] {
   const rows: TeamLeaderRow[] = [];
-  const pass = bestOnClub(state, teamId, (l) => l.passYds, (pos) => pos === "QB");
+  const lines = clubLines(state,teamId,state.season);
+  const pass = bestOnClub(state, lines, (l) => l.passYds, (pos) => pos === "QB");
   if (pass) {
     rows.push({ kind: "passing", label: "Passing", player: pass.player, line: pass.line, text: passText(pass.line) });
   }
-  const rush = bestOnClub(state, teamId, (l) => l.rushYds, isRushLeaderPos);
+  const rush = bestOnClub(state, lines, (l) => l.rushYds, isRushLeaderPos);
   if (rush) {
     rows.push({ kind: "rushing", label: "Rushing", player: rush.player, line: rush.line, text: rushText(rush.line) });
   }
@@ -118,7 +120,7 @@ export function teamLeaders(state: GameState, teamId: number): TeamLeaderRow[] {
   }
   const def = bestOnClub(
     state,
-    teamId,
+    lines,
     (l) => l.sacks * 7 + l.ints * 8 + l.tackles * 0.4,
     isDefensePos,
   );

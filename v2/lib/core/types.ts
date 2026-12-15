@@ -864,6 +864,7 @@ export type Phase =
  * whether they happen.
  */
 export interface GameSettings {
+  balanceTravel?: boolean;
   difficulty?: import("./difficulty").Difficulty;
   /** The owner can fire you. Heat is always computed; this flag is the bite. */
   firingEnabled: boolean;

@@ -584,9 +584,11 @@ export function prospectReports(
   const best = sorted.slice(0, 2);
   const worst = sorted[sorted.length - 1];
 
-  const s1 = pick(STRENGTH[best[0].key] ?? ["does his job"], h);
-  const s2 = best[1] ? pick(STRENGTH[best[1].key] ?? ["contributes"], h >>> 3) : null;
-  const w1 = pick(WEAKNESS[worst.key] ?? ["needs polish"], h >>> 6);
+  const strengths = p.pos === "QB" ? { ...STRENGTH, acc: ["accelerates quickly out of the pocket", "gets upfield quickly on scrambles"] } : STRENGTH;
+  const weaknesses = p.pos === "QB" ? { ...WEAKNESS, elu: ["struggles to evade pressure", "rarely escapes the first rusher"] } : WEAKNESS;
+  const s1 = pick(strengths[best[0].key] ?? ["does his job"], h);
+  const s2 = best[1] ? pick(strengths[best[1].key] ?? ["contributes"], h >>> 3) : null;
+  const w1 = pick(weaknesses[worst.key] ?? ["needs polish"], h >>> 6);
   const soft = !best[0].certain || (best[1] != null && !best[1].certain) || !worst.certain;
   out.push({
     source: src,

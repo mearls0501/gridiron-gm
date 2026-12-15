@@ -16,7 +16,7 @@ import { Contract, GameState, Player } from "../core/types";
 import { Rng } from "../core/rng";
 import { leagueYear } from "./leagueYear";
 import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
-import { capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
+import { chargedBase, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
   addVoidYearsPreview,
   applyFranchiseTag,
@@ -161,7 +161,7 @@ export function chargeSchedule(c: Contract | null, state: Pick<GameState, "seaso
   while (k.yearsRemaining > 0 && k.baseSalary.length > 0) {
     rows.push({
       season,
-      base: k.baseSalary[0] ?? 0,
+      base: chargedBase(k),
       cap: capHit(k),
       dead: deadMoney(k),
       guaranteed: k.guaranteedYears > 0,

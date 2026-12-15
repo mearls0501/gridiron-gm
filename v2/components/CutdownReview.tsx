@@ -100,6 +100,7 @@ export function CutdownReview({
           When the season starts: <span data-cutdown-cap-after className={plan.capAfter < 0 ? "text-[var(--color-bad)]" : undefined}>{formatMoney(plan.capAfter)}</span>
           {door && <> · {door.roster} active</>} (every contract, {hasCuts ? "dead money from this plan, " : "dead money, "}practice squad and IR counted).
         </p>
+        {plan.capAfter > plan.capBefore && <p>After the roster moves above, the net savings exceed the extra charges by {formatMoney(plan.capAfter - plan.capBefore)}. The opening figure includes both effects.</p>}
       </div>
       {blocked && (
         <div className="text-sm text-[var(--color-warn)] space-y-1" data-cutdown-blocked>

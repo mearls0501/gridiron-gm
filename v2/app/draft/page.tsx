@@ -542,6 +542,7 @@ export default function DraftPage() {
               return (
                 <li key={id} className="flex items-center gap-2 text-sm">
                   <PlayerIdentity player={p} />
+                  {p.teamId !== null && <Pill>{d?.picks.some(pick => pick.playerId === p.id) ? "Drafted" : "Signed"} · {state.teams[p.teamId]?.abbr}</Pill>}
                   <PosBadge pos={p.pos} />
                   <span className="text-xs text-[var(--color-faint)] truncate">
                     {scout.name} · {leanWord(scout.lean)}

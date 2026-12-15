@@ -10,6 +10,7 @@
  */
 import { Coach, CoachPerson, CoachRole, GameState, Team } from "../core/types";
 import { ensureCoachMarket, fireCoach, firstSeasonCoaching, hireCoach, roleLabel, userHireTerm } from "../core/coaches";
+import { uniquifyPersonName } from "../core/peopleNames";
 import { effectiveCoach } from "../core/callSheet";
 import { schemeById } from "../core/staff";
 
@@ -22,7 +23,17 @@ export function coachCandidates(state: GameState, role: CoachRole): CoachPerson[
   ensureCoachMarket(copy);
   return (copy.coachMarket ?? []).filter(
     (c) => c.id !== incumbent?.id && (role === "hc" || c.role === role),
-  );
+  ).map(candidate => {
+    const name = candidate.name;
+    const team = copy.teams[teamId];
+    team.coaches ??= {};
+    team.coaches[role] = candidate;
+    uniquifyPersonName(copy, candidate);
+    const preview = { ...candidate };
+    delete team.coaches[role];
+    candidate.name = name;
+    return preview;
+  });
 }
 
 /** Profile dials the sim would actually read with `person` in `role`, call sheet included. */

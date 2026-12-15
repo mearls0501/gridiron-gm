@@ -118,7 +118,7 @@ export default function FrontOfficePage() {
 
   const team = state ? state.teams[state.userTeamId] : null;
   const saved = team ? staffBudget(team) : null;
-  const budget = draft ?? saved;
+  const budget = draft ? normaliseBudget(draft) : saved;
 
   const roster = useMemo(
     () => (state && team ? teamRoster(state, team.id) : []),
@@ -186,10 +186,16 @@ export default function FrontOfficePage() {
     // adds up and the player never has to do the arithmetic themselves.
     const next = { ...budget, [bucket]: value } as StaffBudget;
     const others = STAFF_BUCKETS.filter((k) => k !== bucket);
-    const room = STAFF_POINTS - value;
-    const otherTotal = others.reduce((a, k) => a + budget[k], 0);
+    // Reserve the floors first. Round running shares so the final bucket
+    // takes only the remainder, without changing the user's selected value.
+    const room = STAFF_POINTS - value - MIN_BUCKET * others.length;
+    const excess = others.reduce((sum, k) => sum + budget[k] - MIN_BUCKET, 0);
+    let cumulative = 0, allocated = 0;
     for (const k of others) {
-      next[k] = otherTotal > 0 ? (budget[k] / otherTotal) * room : room / others.length;
+      cumulative += excess ? budget[k] - MIN_BUCKET : 1;
+      const target = Math.round(room * cumulative / (excess || others.length));
+      next[k] = MIN_BUCKET + target - allocated;
+      allocated = target;
     }
     setDraft(next);
   };

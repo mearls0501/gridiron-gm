@@ -75,22 +75,42 @@ export function seasonLine(p: Player, season: number, teamId: number | null): Se
   return line;
 }
 
+/** Count only the snaps and production recorded for this club, including
+ * former players. A season line can combine games for two teams. */
+export function clubLines(state: GameState, teamId: number, season: number) {
+  const lines = new Map<number, SeasonStatLine>();
+  const games = state.games.filter(g => g.season === season && g.played && !g.playoffRound
+    && (g.homeId === teamId || g.awayId === teamId));
+  if (!games.length || games.some(g => !g.boxScore)) {
+    for (const p of state.players) {
+      const line = p.stats.find(l => l.season === season && l.teamId === teamId);
+      if (line) lines.set(p.id,line);
+    }
+    return lines;
+  }
+  for (const g of games) for (const row of g.boxScore!.players) {
+    if (row.teamId !== teamId) continue;
+    const line = lines.get(row.playerId) ?? blankSeasonLine(season,teamId);
+    accumulateGame(line, row);
+    lines.set(row.playerId,line);
+  }
+  return lines;
+}
+
 function foldGameStats(byId: Map<number, Player>, game: Game): void {
   for (const gs of game.boxScore!.players) {
     const player = byId.get(gs.playerId);
     if (!player) continue;
     const line = seasonLine(player, game.season, gs.teamId);
-    line.games += 1;
-    if (gs.started) line.gamesStarted += 1;
-    for (const k of STAT_KEYS) {
-      (line as unknown as Record<string, number>)[k] +=
-        (gs as unknown as Record<string, number>)[k] ?? 0;
-    }
-    for (const k of MAX_KEYS) {
-      const rec = line as unknown as Record<string, number>;
-      rec[k] = Math.max(rec[k] ?? 0, (gs as unknown as Record<string, number>)[k] ?? 0);
-    }
+    accumulateGame(line, gs);
   }
+}
+
+function accumulateGame(line: SeasonStatLine, row: PlayerGameStat): void {
+  line.games++;
+  if (row.started) line.gamesStarted++;
+  for (const k of STAT_KEYS) line[k] += row[k] ?? 0;
+  for (const k of MAX_KEYS) line[k] = Math.max(line[k], row[k] ?? 0);
 }
 
 function recordPostseasonUsage(state: GameState, game: Game): void {

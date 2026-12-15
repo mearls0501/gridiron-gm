@@ -493,6 +493,18 @@ export function fireCoach(
   return releaseCoach(state, teamId, role, "fired");
 }
 
+export function renewCoach(state: GameState, role: CoachRole, id: number): string {
+  const team = state.teams[state.userTeamId];
+  const coach = staffSlot(team, role);
+  if (!coach || coach.id !== id || coach.yearsRemaining !== 1) return "This coach is no longer up for renewal.";
+  const term = userHireTerm(coach, role);
+  coach.years += term;
+  coach.yearsRemaining += term;
+  const text = `${team.abbr} extended ${coach.name} for ${term} more years at the current salary.`;
+  pushLog(state, { season: state.season, week: state.week, kind: "transaction", text });
+  return text;
+}
+
 export function hireCoach(
   state: GameState, teamId: number, coachId: number, role: CoachRole,
 ): { ok: boolean; reason?: string } {

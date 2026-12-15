@@ -2,7 +2,7 @@ import { GameState } from "../core/types";
 import { Rng } from "../core/rng";
 import { settleWaivers } from "../core/waivers";
 import {
-  FA_ROUNDS, TAG_CLOSED, enterCampAfterDraft, runFaWave, runOffseasonTrades, tagCloseStages,
+  FA_ROUNDS, TAG_CLOSED, returnHealthyReserves, enterCampAfterDraft, runFaWave, runOffseasonTrades, tagCloseStages,
 } from "../core/offseason";
 import {
   DRAFT_UNTIL_USER_LIMIT,
@@ -178,6 +178,7 @@ export function offseasonContinueStepper(s: GameState): () => ContinueStep {
         }
         s.rngState = rng.state;
         s.phase = "offseason-draft";
+        returnHealthyReserves(s);
         return finish("Free agency closed — the draft is on the clock");
       }
     }

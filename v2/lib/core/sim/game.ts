@@ -2428,6 +2428,7 @@ function* runGameSim(
         d.stats.penalties++;
         d.stats.penaltyYards += yds;
         const spot = yardLine;
+        const preFoul = { down, toGo };
         yardLine = clamp(yardLine + yds, 1, 99);
         if (yds >= 10 || yds >= toGo) {
           down = 1;
@@ -2440,7 +2441,7 @@ function* runGameSim(
         burn(rng.int(6, 12));
         emit({
           kind: "penalty", result: "accepted", yards: yds,
-          down, toGo, yardLine: spot, offenseId: o.team.id,
+          ...preFoul, yardLine: spot, offenseId: o.team.id,
         });
         continue;
       }

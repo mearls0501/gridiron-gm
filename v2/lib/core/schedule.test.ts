@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
-import { assignWeeks, buildPairings, generateSchedule } from "./schedule";
+import { balanceTravel, assignWeeks, buildPairings, generateSchedule } from "./schedule";
 import { Rng } from "./rng";
 import { GAMES_PER_TEAM, REGULAR_SEASON_WEEKS } from "./types";
 
@@ -35,6 +35,14 @@ for (const seed of seeds) {
       assert.ok(homes===8||homes===9);
       const byes=Array.from({length:REGULAR_SEASON_WEEKS},(_,i)=>i+1).filter(w=>!weeks.has(w));
       assert.equal(byes.length,1);assert.ok(byes[0]>1&&byes[0]<REGULAR_SEASON_WEEKS);
+    }
+    const balanced = assigned.map(g => ({ ...g }));
+    balanceTravel(balanced);
+    assert.deepEqual(balanced.map(key).sort(), pairings.map(key).sort());
+    for (const team of s.teams) {
+      const trips = balanced.filter(g => g.homeId === team.id || g.awayId === team.id)
+        .sort((a,b) => a.week-b.week).map(g => g.homeId === team.id ? "H" : "A").join("");
+      assert.doesNotMatch(trips, /H{5}|A{5}/, seed + "/" + season + " " + trips);
     }
     schedules++;
   }

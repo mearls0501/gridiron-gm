@@ -11,7 +11,7 @@ import {
 } from "@/lib/core/types";
 import {
   COACH_ROLES,
-  coachInFinalYear,
+  coachInFinalYear, renewCoach, userHireTerm,
   ensureCoaches,
   staffSlot,
 } from "@/lib/core/coaches";
@@ -75,6 +75,8 @@ function CoachCard({
   onFire: () => void;
   onHire: () => void;
 }) {
+  const apply = useGame(s => s.apply);
+  const [renew, setRenew] = useState(false);
   const fields = staffCardFields(role);
   const term = person ? coachTermLabel(person, season) : null;
   const dials = person
@@ -122,8 +124,12 @@ function CoachCard({
           </div>
           {own && coachInFinalYear(person) && (
             <p className="text-xs text-[var(--color-warn)]" data-final-year={role}>
-              His contract ends at Season Review and coaches are not re-signed. Hire a replacement
-              then, or the chair stays empty.
+              Renew before leaving Season Review or this chair will open.{" "}
+              {canEdit && (renew ? <>
+                Add {userHireTerm(person, role)} years at {formatMoney(person.salary)} per year. Coaching pay is outside the player cap.{" "}
+                <Button writes size="sm" onClick={() => { setRenew(false); apply(s => renewCoach(s,role,person.id)); }}>Confirm extension</Button>
+                <Button size="sm" variant="ghost" onClick={() => setRenew(false)}>Cancel</Button>
+              </> : <Button writes size="sm" onClick={() => setRenew(true)}>Extend coach</Button>)}
             </p>
           )}
           <div className={fields.dials.length > 4 ? "grid grid-cols-3 gap-2 text-center sm:grid-cols-6" : "grid grid-cols-2 gap-2 text-center sm:grid-cols-4"}>

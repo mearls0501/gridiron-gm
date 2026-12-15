@@ -294,7 +294,12 @@ export function mergeSaveList(live: GameState | null, disk: SaveSummary[]): Save
   for (const row of disk) {
     if (row?.id) byId.set(row.id, row);
   }
-  if (live?.id) byId.set(live.id, buildSaveSummary(live, byId.get(live.id)?.sizeBytes ?? null));
+  if (live?.id) {
+    const stored = byId.get(live.id);
+    const summary = buildSaveSummary(live, stored?.sizeBytes ?? null);
+    summary.updatedAt = Math.max(summary.updatedAt, stored?.updatedAt ?? 0);
+    byId.set(live.id, summary);
+  }
   return [...byId.values()].sort(bySavedDesc);
 }
 

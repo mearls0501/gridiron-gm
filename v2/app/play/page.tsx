@@ -219,6 +219,9 @@ export default function PlayPage() {
           box={view.done ? view.result.box : undefined}
           links={<><DeskLink href="/week">Week</DeskLink><DeskLink href="/depth-chart">Depth Chart</DeskLink></>} />
       )}
+      {view?.done && !committed && <p role="status" className="text-sm text-[var(--color-warn)]">
+        Final score pending. Record this result below to update the standings and advance the {state.phase === "playoffs" ? "round" : "week"}.
+      </p>}
       {restarted && (
           <p className="text-xs text-[var(--color-warn)] mt-1" data-testid="play-restarted">
             Your depth chart or roster changed after kickoff. The game restarted.
@@ -345,8 +348,8 @@ export default function PlayPage() {
           <GameRead box={view.result.box} home={userIsHome ? us : opp} away={userIsHome ? opp : us} focus={us.id} />
           {!committed ? (
             <div className="flex flex-wrap gap-2">
-              <Button writes variant="primary" onClick={playWeek}>Play Week with these calls</Button>
-              <Link href="/week"><Button size="sm">Back to the desk</Button></Link>
+              <Button writes variant="primary" onClick={playWeek}>{state.phase === "playoffs" ? "Record result and finish round" : "Play Week with these calls · Record result"}</Button>
+              <Link href="/week"><Button size="sm">Return without recording</Button></Link>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">

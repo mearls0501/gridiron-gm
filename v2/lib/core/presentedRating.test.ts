@@ -71,6 +71,13 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
     if (knowsOwn(st, p)) continue;
     const ovr = visibleOvr(st, p);
     const pot = visiblePot(st, p);
+    if (!p.prospect) {
+      const [lo, hi = lo] = ovr.split("-").map(Number);
+      const [floor, ceiling = floor] = pot.split("-").map(Number);
+      const rating = presentedOvr(p.pos, p.ovr);
+      const potential = presentedPot(p.pos, p.ovr, p.pot);
+      assert.ok(lo <= rating && rating <= hi && floor <= potential && potential <= ceiling);
+    }
     assert.doesNotMatch(ovr, /\./);
     assert.doesNotMatch(pot, /\./);
     if (p.pos === "K" || p.pos === "P") assert.notEqual(ovr, String(p.ovr));

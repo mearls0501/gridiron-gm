@@ -109,7 +109,7 @@ export default function SchedulePage() {
         <div>
 
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
-            {state.season} season · {team.city} {team.name}
+            {state.phase === "offseason-final" ? state.season + 1 : state.season} season · {team.city} {team.name}
           </p>
         </div>
         <Tabs<Tab>
@@ -151,7 +151,11 @@ export default function SchedulePage() {
         );
       })()}
 
-      {tab === "team" ? (
+      {!weeks.length || state.phase === "offseason-final" ? (
+        <Card title="Schedule pending" subtitle="Start the season to generate opponents, dates and your bye week.">
+          <DeskLink href="/depth-chart">Review starters →</DeskLink>
+        </Card>
+      ) : tab === "team" ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Stat label="Record" value={recordString(rec)} />

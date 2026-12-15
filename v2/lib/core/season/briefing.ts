@@ -18,7 +18,7 @@ import {
   isHoldoutInactive, psychologyView, tradeRequestDetail,
 } from "../psychology";
 import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
-import { staffChairFlags, staffVacancyItem } from "../coaches";
+import { COACH_ROLES, staffSlot, roleLabel, staffChairFlags, staffVacancyItem } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
 import { userGameOutlook } from "../franchiseContext";
 import { expiringPlayers, isFranchiseTagged, projectedRoomAfterRookies } from "../offseason/contracts";
@@ -314,11 +314,18 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     });
   }
   if (psych.contractYear.length > 0) {
-    const names = psych.contractYear.slice(0, 4).map((p) => `${p.firstName} ${p.lastName} (${p.pos}, ${p.ovr})`);
+    const names = psych.contractYear.slice(0, 4).map((p) => `${p.firstName} ${p.lastName} (${p.pos}, ${presentedOvr(p.pos, p.ovr)})`);
     review.push(
       `${psych.contractYear.length} contract-year player${psych.contractYear.length > 1 ? "s" : ""}: ${names.join(", ")}.`
     );
   }
+
+  const expiringStaff = COACH_ROLES.filter(role => staffSlot(team, role)?.yearsRemaining === 1);
+  if (expiringStaff.length) action.push({
+    label: `Coach contracts ending · ${expiringStaff.map(roleLabel).join(", ")}`,
+    detail: "Extend coaches on Staff before leaving Season Review. Expired contracts leave vacancies.",
+    href: "/staff", urgent: state.phase === "offseason-recap", category: "staff",
+  });
 
   // Empty chairs are one urgent decision, not a list of quiet notes.
   const vacancy = staffVacancyItem(staffChairFlags(team));
@@ -398,6 +405,10 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
   }
 
   for (const issue of rosterIssues(state, state.userTeamId)) {
+    if (issue.kind === "underLimit" && state.phase.startsWith("offseason")) {
+      review.push(`${issue.message}. ${issue.detail}`);
+      continue;
+    }
     action.push({
       label: issue.message,
       detail: issue.detail ?? "Fix before the next game.",

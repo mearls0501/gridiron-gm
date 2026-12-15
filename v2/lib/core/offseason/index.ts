@@ -82,6 +82,16 @@ export interface OffseasonState {
   faRound: number;
 }
 
+// Revisit a full roster when expired deals clear and again when camp expands.
+// The normal activation writer keeps injured players and slot limits intact.
+export function returnHealthyReserves(state: GameState): void {
+  if (!state.phase.startsWith("offseason")) return;
+  for (const p of state.players) {
+    if (p.status === "ir" && p.teamId === state.userTeamId && p.injuryWeeks <= 0)
+      activateFromIr(state, p.id);
+  }
+}
+
 /** Season review: history, awards, aging, development, retirement. */
 export function runRecap(state: GameState): OffseasonReport {
   ensureOwners(state);
@@ -126,6 +136,7 @@ export function runRecap(state: GameState): OffseasonReport {
 
   state.rngState = rng.state;
   state.phase = "offseason-tag";
+  returnHealthyReserves(state);
   return report;
 }
 
@@ -165,6 +176,7 @@ export function runFreeAgencyOpen(state: GameState): void {
 
   state.rngState = rng.state;
   state.phase = "offseason-fa";
+  returnHealthyReserves(state);
 }
 
 /** CPU clubs place the opening wave of bids. User club is not auto-bid for. */
@@ -229,6 +241,7 @@ export function enterDraft(state: GameState): void {
   runDraftUntilUser(state, rng);
   state.rngState = rng.state;
   state.phase = "offseason-draft";
+  returnHealthyReserves(state);
 }
 
 export function simToUserPick(state: GameState): void {
@@ -257,6 +270,7 @@ export function enterCampAfterDraft(state: GameState, rng: Rng): number {
   fillCampRosters(state, rng);
   if (TIME) console.timeEnd("fillCampRosters");
   state.phase = "offseason-final";
+  returnHealthyReserves(state);
   runCpuFifthYearOptions(state);
   runCpuTagExtensions(state, rng);
   runPsychology(state);

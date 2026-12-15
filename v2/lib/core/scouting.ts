@@ -340,12 +340,15 @@ export function veteranIntel(state: GameState, p: Player): {
   const view = userVeteranView(state, p);
   const q = staffError(state, state.userTeamId) * veteranError(state, state.userTeamId);
   if (!q) return { ovrLow: p.ovr, ovrHigh: p.ovr, potLow: p.pot, potHigh: p.pot };
-  const ovrW = Math.max(2, Math.round(4 * q));
-  const potW = Math.max(3, Math.round(6 * q));
-  const ovrLow = clamp(Math.round(view.ovr - ovrW / 2), 30, 99);
-  const ovrHigh = clamp(Math.round(view.ovr + ovrW / 2), ovrLow, 99);
-  const potLow = clamp(Math.round(view.pot - potW / 2), 30, 99);
-  const potHigh = clamp(Math.round(view.pot + potW / 2), potLow, 99);
+  // Keep uncertainty at the difficulty-specific width. Slide the whole
+  // interval when a noisy point estimate would leave the rating outside.
+  const band = (estimate: number, actual: number, width: number) => {
+    const low = clamp(Math.round(estimate - width / 2),
+      Math.max(1, actual - width), Math.min(actual, 99 - width));
+    return [low, low + width];
+  };
+  const [ovrLow, ovrHigh] = band(view.ovr, p.ovr, Math.max(3, Math.round(4 * q)));
+  const [potLow, potHigh] = band(view.pot, p.pot, Math.max(3, Math.round(6 * q)));
   return { ovrLow, ovrHigh, potLow, potHigh };
 }
 
@@ -372,9 +375,10 @@ export function visiblePot(state: GameState, p: Player): string {
     return presentPotText(p.pos, anchor, formatBand(i.potLow, i.potHigh));
   }
   if (knowsTrueRatings(state, p)) return String(presentedPot(p.pos, p.ovr, p.pot));
-  const view = userVeteranView(state, p);
   const i = veteranIntel(state, p);
-  return presentPotText(p.pos, view.ovr, formatBand(i.potLow, i.potHigh));
+  const low = presentedPot(p.pos, i.ovrLow, i.potLow);
+  const high = presentedPot(p.pos, i.ovrHigh, i.potHigh);
+  return low === high ? String(low) : `${low}-${high}`;
 }
 
 /**

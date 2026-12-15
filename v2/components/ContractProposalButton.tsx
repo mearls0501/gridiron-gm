@@ -87,8 +87,9 @@ export function ContractProposalButton({
           ref={dialog}
           onCancel={() => setProposal(null)}
           aria-labelledby={titleId}
-          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h overflow-y-auto space-y-4 text-left whitespace-normal"
+          className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h contract-review text-left whitespace-normal"
         >
+          <div className="space-y-4 overflow-y-auto min-h-0 px-5 py-4">
           <h2 id={titleId} className="font-semibold">Review {action.toLowerCase()} · {proposal.plan.name}</h2>
           {subject && <ReviewIdentity state={state} player={subject} />}
           <p className="text-sm text-[var(--color-muted)]">
@@ -154,6 +155,7 @@ export function ContractProposalButton({
           {stale && (
             <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
           )}
+          </div>
           <div className="dialog-footer flex justify-end gap-2">
             <Button onClick={close}>Cancel</Button>
             <Button writes
