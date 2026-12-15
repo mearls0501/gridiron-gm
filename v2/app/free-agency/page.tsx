@@ -677,6 +677,7 @@ export default function FreeAgencyPage() {
                       <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap w-72 max-sm:w-56">
                         {guide && (
                           <div data-bid-guide className="w-full rounded-lg border border-sky-300/30 bg-sky-400/5 p-2.5 text-left text-xs whitespace-normal space-y-2">
+                            <strong className="block break-words sm:hidden">{playerName(p)} · {p.pos}</strong>
                             <strong className="block text-sky-200">Competitive range · per year</strong>
                             <div className="flex gap-2">
                               {[...new Set([guide.low, guide.high])].map(price => (
@@ -686,7 +687,7 @@ export default function FreeAgencyPage() {
                                 </Button>
                               ))}
                             </div>
-                            <p>{guide.rivals ? `${guide.rivals} rival bid${guide.rivals === 1 ? "" : "s"}. The low end beats the bids on file.` : "No rival bids yet."} {guide.opening ? "Top targets often draw late counters." : "Other clubs can still enter."}</p>
+                            <p>{guide.rivals ? `${guide.rivals} rival bid${guide.rivals === 1 ? "" : "s"}. The lower offer leads for now.` : "No rival bids yet."} {guide.opening ? "Top targets often draw late counters." : "Other clubs can still enter."}</p>
                             <p className="text-[var(--color-muted)]">Estimate only · {formatMoney(guide.room)} left after rookies and other bids.</p>
                             {Number(offer.apyM) > 0 && !guide.fits(Number(offer.apyM) * 1e6) &&
                               <p className="text-[var(--color-warning)]">This offer would eat into your rookie budget or exceed available room.</p>}
