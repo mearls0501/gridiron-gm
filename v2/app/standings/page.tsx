@@ -131,6 +131,7 @@ function StandingsBody() {
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
             {archived
               ? `${viewingSeason} season · final`
+              : state.phase === "regular" ? standingsCaption({ ...state, week: Math.max(0, state.week - 1) }).replace("through week 0", "before Week 1")
               : standingsCaption(state)}
           </p>
         </div>

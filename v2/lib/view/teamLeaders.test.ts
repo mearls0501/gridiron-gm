@@ -82,3 +82,13 @@ function plantLine(
 }
 
 console.log("ok    Team Leaders receiving names WR/TE/RB, never a defender");
+
+{
+  const st = newGame({ seed: 42 });
+  const wr = plantLine(st, "WR", 650);
+  const originalClub = st.userTeamId;
+  const destination = st.teams.find(t => t.id !== originalClub)!.id;
+  wr.teamId = destination;
+  assert.equal(receivingLeaders(st, { teamId: destination }).length, 0);
+  assert.equal(receivingLeaders(st, { teamId: originalClub })[0].value, 650);
+}

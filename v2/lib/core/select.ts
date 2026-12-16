@@ -134,6 +134,11 @@ function holderShare(c: Contract): number {
   return (REGULAR_SEASON_WEEKS - before) / REGULAR_SEASON_WEEKS;
 }
 
+export function chargedBase(c: Contract | null): number {
+  if (!c || c.yearsRemaining <= 0 || c.startsNextLeagueYear) return 0;
+  return Math.round((c.baseSalary[0] ?? 0) * holderShare(c));
+}
+
 /**
  * This season's cap charge for a contract: the holder's share of base salary
  * (pro rata by regular-season week) + bonus proration. A deal signed in the
@@ -470,7 +475,10 @@ export function rosterIssues(state: GameState, teamId: number): RosterIssue[] {
     const need = `${ROSTER_LIMIT - n} more player${ROSTER_LIMIT - n === 1 ? "" : "s"}`;
     // Camp holds up to 90 but the season needs 53: name both limits rather
     // than "45/90 · Sign 8 more", which read as eight short of ninety.
-    issues.push(hold === ROSTER_LIMIT
+    issues.push(state.phase.startsWith("offseason") && hold === ROSTER_LIMIT
+      ? { kind: "underLimit", message: `Opening-day planning · ${n}/${hold} active`,
+          detail: `Fill ${ROSTER_LIMIT - n} spots by kickoff. Free agency, the draft and camp can all change this count.` }
+      : hold === ROSTER_LIMIT
       ? {
         kind: "underLimit",
         message: `Roster under the limit: ${n}/${hold}`,

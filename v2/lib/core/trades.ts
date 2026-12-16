@@ -10,7 +10,7 @@ import {
   prorationYearsUncharged, remainingBonusProration, rosterCount, settlePaidWeeks, teamCap, teamRoster,
 } from "./select";
 import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./frontOffice";
-import { askingPrice } from "./offseason/contracts";
+import { askingPrice, transactionContract, tagWindowCap } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
 import { playerById, rosterMoved, teamPool } from "./rosterIndex";
 import { assignJerseyOnJoin } from "./jersey";
@@ -379,6 +379,9 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
         if (p.teamId !== teamId) {
           return { ok: false, reason: `${p.lastName} is not on that roster.` };
         }
+        if (state.phase === "offseason-tag" && !transactionContract(state,p)) {
+          return { ok: false, reason: p.lastName + " has no contract for the coming league year." };
+        }
         if (p.retired || p.prospect) {
           return { ok: false, reason: `${p.lastName} cannot be traded.` };
         }
@@ -448,15 +451,16 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
     for (const a of out) {
       if (a.kind !== "player") continue;
       const p = playerById(state, a.playerId)!;
-      change += Math.round(remainingBonusProration(p.contract)) + departingPaidOut(state, p.contract)
-        - capHit(p.contract);
+      const c = transactionContract(state,p);
+      change += Math.round(remainingBonusProration(c)) + departingPaidOut(state, c) - capHit(c);
     }
     for (const a of incoming) {
       if (a.kind !== "player") continue;
       const p = playerById(state, a.playerId)!;
-      change += arrivingCapHit(state, p.contract);
+      change += arrivingCapHit(state, transactionContract(state,p));
     }
-    if (teamCap(state, teamId).space - change < 0) {
+    const cap = state.phase === "offseason-tag" ? tagWindowCap(state,teamId) : teamCap(state,teamId);
+    if (cap.space - change < 0) {
       return { ok: false, reason: `${state.teams[teamId].abbr} cannot fit the contracts.` };
     }
   }
@@ -481,9 +485,16 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
   // The club that paid the signing bonus keeps what is left of it, and the
   // weeks of base it already paid.
   const from = p.teamId;
-  settlePaidWeeks(state, p, from);
-  const proration = Math.round(remainingBonusProration(p.contract));
-  if (proration > 0) addDeadCap(state, from, proration);
+  const proration = Math.round(remainingBonusProration(transactionContract(state,p)));
+  if (state.phase === "offseason-tag") {
+    // FA opening wipes the closing year's dead cap, then posts the pending
+    // ledger once. The outgoing club keeps only uncharged bonus dollars.
+    const sender = state.teams[from];
+    if (proration > 0) sender.rolloverDeadPending = (sender.rolloverDeadPending ?? 0) + proration;
+  } else {
+    settlePaidWeeks(state, p, from);
+    if (proration > 0) addDeadCap(state, from, proration);
+  }
 
   // The receiving club inherits base salary and whatever of it is guaranteed
   // (docs/nfl-reference.md, "Trade cap accounting"); the bonus stays behind.

@@ -493,6 +493,29 @@ export function fireCoach(
   return releaseCoach(state, teamId, role, "fired");
 }
 
+/** Shorter commitments trade security for annual pay within the role's
+ * existing pay band. The standard multi-year term keeps current pay. */
+export function renewalAsk(coach: CoachPerson, role: CoachRole, term: number): number {
+  const band = COACH_CONTRACT[role];
+  const premium = Math.max(0, band.salaryHi - coach.salary) * (band.yearsLo - term) / band.yearsLo;
+  return Math.round(coach.salary + Math.max(0, premium));
+}
+
+export function renewCoach(state: GameState, role: CoachRole, id: number, term: number, salary: number): string {
+  const team = state.teams[state.userTeamId];
+  const coach = staffSlot(team, role);
+  if (!coach || coach.id !== id || coach.yearsRemaining !== 1) return "This coach is no longer up for renewal.";
+  if (!Number.isInteger(term) || term < 1 || term > COACH_CONTRACT[role].yearsHi ||
+      !Number.isSafeInteger(salary) || salary < renewalAsk(coach, role, term) || salary > Math.max(coach.salary, COACH_CONTRACT[role].salaryHi))
+    return "The coach declined these terms. Review the counteroffer.";
+  coach.salary = salary;
+  coach.years += term;
+  coach.yearsRemaining += term;
+  const text = `${team.abbr} extended ${coach.name} for ${term} more year${term === 1 ? "" : "s"} at $${salary.toLocaleString("en-US")} per year.`;
+  pushLog(state, { season: state.season, week: state.week, kind: "transaction", text });
+  return text;
+}
+
 export function hireCoach(
   state: GameState, teamId: number, coachId: number, role: CoachRole,
 ): { ok: boolean; reason?: string } {

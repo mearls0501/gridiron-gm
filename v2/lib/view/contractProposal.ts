@@ -16,7 +16,7 @@ import { Contract, GameState, Player } from "../core/types";
 import { Rng } from "../core/rng";
 import { leagueYear } from "./leagueYear";
 import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
-import { capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
+import { chargedBase, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
   addVoidYearsPreview,
   applyFranchiseTag,
@@ -30,7 +30,7 @@ import {
   submitOfficeOffer,
 } from "../core/offseason/contracts";
 import { placeUserBid } from "../core/offseason/freeAgency";
-import { screenCap } from "./resignStep";
+import { screenCap, screenContract } from "./resignStep";
 import { rookieBillSigningWarning } from "./rookieBill";
 
 export type ContractProposalKind = "offer" | "meet-asking" | "restructure" | "void" | "tag" | "tag-extension";
@@ -62,7 +62,7 @@ export function runContractWriter(
     const preview = restructurePreview(s, teamId, p);
     const r = applyRestructure(s, teamId, playerId);
     if (!r.ok) return { ok: false, message: r.reason ?? "That deal could not be restructured." };
-    return { ok: true, message: `Restructured ${name} — saved ${formatMoney(preview.savings)} this season` };
+    return { ok: true, message: `Restructured ${name} — saved ${formatMoney(preview.savings)} ${s.phase === "offseason-tag" ? "next season" : "this season"}` };
   }
   if (kind === "void") {
     const preview = addVoidYearsPreview(s, teamId, p);
@@ -70,7 +70,7 @@ export function runContractWriter(
     if (!r.ok) return { ok: false, message: r.reason ?? "Void years could not be added." };
     return {
       ok: true,
-      message: `Added ${preview.add} void year${preview.add === 1 ? "" : "s"} to ${name} — saved ${formatMoney(preview.savings)} this season`,
+      message: `Added ${preview.add} void year${preview.add === 1 ? "" : "s"} to ${name} — saved ${formatMoney(preview.savings)} ${s.phase === "offseason-tag" ? "next season" : "this season"}`,
     };
   }
   if (kind === "tag") {
@@ -161,7 +161,7 @@ export function chargeSchedule(c: Contract | null, state: Pick<GameState, "seaso
   while (k.yearsRemaining > 0 && k.baseSalary.length > 0) {
     rows.push({
       season,
-      base: k.baseSalary[0] ?? 0,
+      base: chargedBase(k),
       cap: capHit(k),
       dead: deadMoney(k),
       guaranteed: k.guaranteedYears > 0,
@@ -231,7 +231,7 @@ export function restructureSummary(before: Contract | null, after: Contract | nu
   const same = Math.abs(drift) < 1000;
   return `${formatMoney(moved)} of base salary becomes bonus. `
     + (same
-      ? `The value left on his deal stays ${formatMoney(b.totalCash)}; the bonus is charged evenly over the years left, which frees room this season.`
+      ? `The value left on his deal stays ${formatMoney(b.totalCash)}; the bonus is charged evenly over the years left, which frees room ${after?.startsNextLeagueYear ? "next season" : "this season"}.`
       : `The value left on his deal goes ${formatMoney(a.totalCash)} → ${formatMoney(b.totalCash)}.`);
 }
 
@@ -339,7 +339,9 @@ export function planContractProposal(
     ok: result.ok,
     message: result.message,
     state: result.ok ? copy : null,
-    before: live?.contract ? structuredClone(live.contract) : null,
+    before: state.phase === "offseason-tag" && (kind === "restructure" || kind === "void") && live && screenContract(state,live)
+      ? { ...structuredClone(screenContract(state,live)!), startsNextLeagueYear: true }
+      : live?.contract ? structuredClone(live.contract) : null,
     after: result.ok ? planned?.contract ?? null : null,
     roomBefore,
     roomAfter,

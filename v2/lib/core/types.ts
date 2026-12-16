@@ -864,6 +864,7 @@ export type Phase =
  * whether they happen.
  */
 export interface GameSettings {
+  balanceTravel?: boolean;
   difficulty?: import("./difficulty").Difficulty;
   /** The owner can fire you. Heat is always computed; this flag is the bite. */
   firingEnabled: boolean;
@@ -1135,6 +1136,7 @@ export interface BoardNote {
  * opinion at zero save cost.
  */
 export interface ScoutingState {
+  manualFilm?: { period: string; used: number };
   season: number;
   intel: Record<number, UserIntel>;
   board: Record<number, BoardNote>;
@@ -1209,7 +1211,25 @@ export interface FaBid {
   signingBonus: number;
 }
 
+export interface FaResultRow {
+  key: number;
+  name: string;
+  pos: Position;
+  ovr: string;
+  team: string;
+  years: number;
+  apy: number;
+}
+
+export interface FaWaveResult {
+  round: number;
+  signings: FaResultRow[];
+  won: FaResultRow[];
+  lost: (FaResultRow & { bid?: Pick<import("./offseason/freeAgency").LostBid, "apy" | "userBid" | "userAppeal" | "winnerAppeal"> })[];
+}
+
 export interface FaState {
+  results?: FaWaveResult[];
   round: number;         // bidding rounds within free agency
   maxRounds: number;
   bids: FaBid[];

@@ -21,12 +21,21 @@ export interface PhaseActionPlan {
   simMenu: boolean;
 }
 
+export function pendingFinal(state: GameState): string | null {
+  const seal = state.sealedLive;
+  if (!seal || (state.phase !== "regular" && state.phase !== "playoffs")) return null;
+  const game = state.games.find(g => g.id === seal.gameId && !g.played && g.season === state.season && g.week === state.week);
+  if (!game || (game.homeId !== state.userTeamId && game.awayId !== state.userTeamId)) return null;
+  return state.teams[game.awayId].abbr + " " + seal.awayScore + " · " + state.teams[game.homeId].abbr + " " + seal.homeScore;
+}
+
 export function phaseActionPlan(state: GameState): PhaseActionPlan {
   const phase = state.phase;
   const camp = preseasonView(state);
   const step = OFFSEASON_STEPS[phase];
   const isOffseason = phase.startsWith("offseason");
   const label = (() => {
+    if (pendingFinal(state)) return phase === "playoffs" ? "Record result and finish round" : "Record result and advance week";
     if (phase === "preseason") return "Start the Season";
     if (phase === "offseason-final" && camp?.nextWeek) return `Play Preseason Week ${camp.nextWeek}`;
     if (phase === "offseason-draft" && state.draft?.complete) return "Enter Training Camp";
@@ -48,7 +57,7 @@ export function phaseActionPlan(state: GameState): PhaseActionPlan {
     label,
     confirm: isOffseason || phase === "preseason",
     startsSeason: phase === "offseason-final" && !camp?.nextWeek,
-    simMenu: phase === "regular" || phase === "playoffs",
+    simMenu: !pendingFinal(state) && (phase === "regular" || phase === "playoffs"),
   };
 }
 

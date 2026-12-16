@@ -8,7 +8,7 @@ import { divisionStandings, seasonHasResults } from "./standings";
 import { divisionName } from "../names";
 import { passerRating } from "./stats";
 import { POSITION_VALUE, playerName, presentedOvr } from "../ratings";
-import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "../scouting";
+import { PRIVATE_VISIT_CAP, manualFilmLeft, MANUAL_FILM_LIMIT, calendarView, userVeteranView, visibleOvr } from "../scouting";
 import { gamedayInactiveView, isSat } from "../inactives";
 import { healthyIndex, positionOrders } from "../depthChart";
 import { depthList } from "../generate";
@@ -18,7 +18,7 @@ import {
   isHoldoutInactive, psychologyView, tradeRequestDetail,
 } from "../psychology";
 import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
-import { staffChairFlags, staffVacancyItem } from "../coaches";
+import { COACH_ROLES, staffSlot, roleLabel, staffChairFlags, staffVacancyItem } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
 import { userGameOutlook } from "../franchiseContext";
 import { expiringPlayers, isFranchiseTagged, projectedRoomAfterRookies } from "../offseason/contracts";
@@ -314,16 +314,22 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     });
   }
   if (psych.contractYear.length > 0) {
-    const names = psych.contractYear.slice(0, 4).map((p) => `${p.firstName} ${p.lastName} (${p.pos}, ${p.ovr})`);
+    const names = psych.contractYear.slice(0, 4).map((p) => `${p.firstName} ${p.lastName} (${p.pos}, ${presentedOvr(p.pos, p.ovr)})`);
     review.push(
       `${psych.contractYear.length} contract-year player${psych.contractYear.length > 1 ? "s" : ""}: ${names.join(", ")}.`
     );
   }
 
-  // Empty chairs are one urgent decision, not a list of quiet notes.
+  const expiringStaff = COACH_ROLES.filter(role => staffSlot(team, role)?.yearsRemaining === 1);
   const vacancy = staffVacancyItem(staffChairFlags(team));
-  if (vacancy) {
-    action.push({ label: vacancy.label, detail: vacancy.detail, href: "/staff", urgent: true, category: "staff" });
+  if (vacancy || expiringStaff.length) {
+    const roles = expiringStaff.map(roleLabel).join(", ");
+    const renewal = expiringStaff.length ? "Extend " + roles + " on Staff before leaving Season Review to avoid vacancies." : "";
+    action.push({
+      label: vacancy?.label ?? "Coach contracts ending · " + roles,
+      detail: [vacancy?.detail, renewal].filter(Boolean).join(" "),
+      href: "/staff", urgent: !!vacancy || state.phase === "offseason-recap", category: "staff",
+    });
   }
 
   const offers = incomingOffersOnTheTable(state);
@@ -398,6 +404,10 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
   }
 
   for (const issue of rosterIssues(state, state.userTeamId)) {
+    if (issue.kind === "underLimit" && state.phase.startsWith("offseason")) {
+      review.push(`${issue.message}. ${issue.detail}`);
+      continue;
+    }
     action.push({
       label: issue.message,
       detail: issue.detail ?? "Fix before the next game.",
@@ -460,18 +470,29 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     }
   }
 
+  const waves = state.fa?.results;
+  if (waves?.length && state.phase.startsWith("offseason")) {
+    const won = waves.reduce((n,w) => n + w.won.length, 0);
+    const lost = waves.reduce((n,w) => n + w.lost.length, 0);
+    action.push({ label: "Free agency results · Wave " + waves[waves.length-1].round,
+      detail: won + " won · " + lost + " lost across all waves. Review contracts and bidding decisions.",
+      href: "/free-agency#results", urgent: false, category: "roster" });
+  }
+
   if (state.phase !== "offseason-final") {
     const cal = calendarView(state);
     const detail = {
-      filmFocus: "Two film studies per player, including automatic focus work. Interviews open at season review.",
+      filmFocus: `${manualFilmLeft(state)} of ${MANUAL_FILM_LIMIT} manual film studies left. Two studies per player including staff work. Interviews open at season review.`,
       allStar: "Interview each player once before free agency opens.",
       combine: "Review public drills and request medicals before closing the combine.",
       proDays: "Check campus results and use individual looks before advancing to visits.",
       privateVisits: `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} workouts left. Visits close after the last pick.`,
-      udfaPrep: "Finish unused film and interview looks before signing priority rookies."
+      udfaPrep: `${manualFilmLeft(state)} manual film studies left. Finish interviews before signing priority rookies.`
     }[cal.window];
     review.push(`${cal.label} · ${detail}`);
-    action.push({ label: cal.label, detail, href: "/draft", urgent: false, category: "scouting" });
+    if (cal.window !== "filmFocus" || manualFilmLeft(state) > 0) {
+      action.push({ label: cal.label, detail, href: "/draft", urgent: false, category: "scouting" });
+    }
   }
 
   if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK && TRADE_DEADLINE_WEEK - state.week <= 1) {

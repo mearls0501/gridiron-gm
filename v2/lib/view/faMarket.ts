@@ -30,6 +30,9 @@ const pct = (x: number) => `${(Math.abs(x - 1) * 100).toFixed(1)}%`;
  */
 export function lostBidReason(lost: Pick<LostBid, "apy" | "userBid" | "userAppeal" | "winnerAppeal">, abbr: string): string {
   const diff = lost.userBid.apy - lost.apy;
+  if (diff < 0 && formatMoney(lost.apy) === formatMoney(lost.userBid.apy)) {
+    return `outbid: ${abbr} offered $${Math.abs(diff).toLocaleString("en-US")} more per year`;
+  }
   if (diff < 0) {
     return `outbid: ${abbr} offered ${formatMoney(lost.apy)}/yr to your ${formatMoney(lost.userBid.apy)}/yr`;
   }

@@ -23,7 +23,7 @@ import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
 import { rosterMoved } from "../rosterIndex";
-import { assignJerseyOnJoin } from "../jersey";
+import { assignJerseyOnJoin, hasFreeJersey } from "../jersey";
 import { pushLog } from "../news";
 
 /** Next-season committed + add must stay at or under this share of the cap. */
@@ -272,6 +272,32 @@ function upcomingSeasonCommitted(state: GameState, teamId: number): number {
     return sum;
   }
   return teamCap(state, teamId).committed;
+}
+
+/** The contract in force on the cap ledger used for this transaction. */
+export function transactionContract(state: GameState, p: Player): Contract | null {
+  const c = p.contract;
+  if (!c || state.phase !== "offseason-tag") return c;
+  if (isFranchiseTagged(state, p.id) || c.startsNextLeagueYear)
+    return { ...c, startsNextLeagueYear: false, weeksBefore: 0 };
+  return rolledContract(c);
+}
+
+export function rolledContract(c: Contract): Contract | null {
+  if (c.yearsRemaining <= 1) return null;
+  return { ...c, yearsRemaining: c.yearsRemaining - 1, baseSalary: c.baseSalary.slice(1),
+    guaranteedYears: Math.max(0, c.guaranteedYears - 1), weeksBefore: 0 };
+}
+
+/** Tag-stage amendments already describe the coming year. Expiry must
+ * neither charge another year nor consume another guarantee on these. */
+function amendedDeal(state: GameState, p: Player): Contract {
+  if (state.phase !== "offseason-tag") return stampApy(p.contract!);
+  const projected = transactionContract(state, p)!;
+  const deal = stampApy({ ...projected, baseSalary: [...projected.baseSalary] });
+  deal.startsNextLeagueYear = true;
+  p.contract = deal;
+  return deal;
 }
 
 /**
@@ -907,6 +933,36 @@ export function signPlayer(
   return { ok: true };
 }
 
+/** Only unsigned minimum-market players will take a reserve deal. */
+export function practiceMarketOpen(state: GameState): boolean {
+  return state.phase === "preseason" || state.phase === "regular" || state.phase === "playoffs";
+}
+
+export function practiceCandidate(state: GameState, p: Player): boolean {
+  return practiceMarketOpen(state) && p.teamId === null && !p.retired && !p.prospect
+    && !isOnWaivers(state, p.id) && askingPrice(state, p) <= LEAGUE_MINIMUM
+    && practiceSquadEligible(state, p, state.userTeamId);
+}
+
+export function signPracticeFreeAgent(state: GameState, playerId: number): SignResult {
+  const p = state.players.find(x => x.id === playerId);
+  const id = state.userTeamId;
+  if (!p || !practiceCandidate(state, p)) return { ok: false, reason: "Unavailable for a practice-squad deal." };
+  if (practiceSquadCount(state, id) >= PRACTICE_SQUAD_LIMIT) return { ok: false, reason: "Practice squad full." };
+  const contract = practiceSquadContract(state, p);
+  if (capHit(contract) > teamCap(state, id).space) return { ok: false, reason: "Not enough cap space for the practice-squad deal." };
+  if (!hasFreeJersey(state, id, p)) return { ok: false, reason: "No available jersey number." };
+  clearRosterSlot(p);
+  p.teamId = id;
+  p.contract = contract;
+  p.status = "ps";
+  rosterMoved(state);
+  assignJerseyOnJoin(state, p);
+  pushLog(state, { season: state.season, week: state.week, kind: "transaction",
+    text: state.teams[id].abbr + " signed " + p.firstName + " " + p.lastName + " to the practice squad." });
+  return { ok: true };
+}
+
 /** Share of his asking price below which a free agent will not listen. */
 export const FA_ASKING_FLOOR = 0.92;
 
@@ -1214,7 +1270,8 @@ export function restructurePreview(
   if (isTagExtensionEligible(state, p)) {
     return { ok: false, reason: "A tagged tender is extended on the Hub, not restructured here.", ...empty };
   }
-  const c = p.contract;
+  const c = transactionContract(state,p);
+  if (!c) return { ok: false, reason: "No playing years remain after rollover.", ...empty };
   if (c.yearsRemaining < 2) {
     return { ok: false, reason: "Need at least two years left to restructure.", ...empty };
   }
@@ -1226,10 +1283,11 @@ export function restructurePreview(
   const leftover = remainingBonus(c);
   const voids = c.voidYears ?? 0;
   const spread = Math.min(c.yearsRemaining, 5) + voids;
-  const newHit = Math.round(
-    capHit({ ...c, baseSalary: [newBase, ...c.baseSalary.slice(1)], signingBonus: 0 })
-    + (leftover + convert) / spread,
-  );
+  const years = Math.max(0, c.years - c.yearsRemaining) + spread;
+  const newHit = capHit({ ...c, baseSalary: [newBase, ...c.baseSalary.slice(1)],
+    signingBonus: Math.round((leftover + convert) * years / spread), bonusProrationYears: years });
+  if (state.phase === "offseason-tag" && oldHit <= newHit)
+    return { ok: false, reason: "No coming-year savings from this conversion.", ...empty };
   return { ok: true, convert, savings: oldHit - newHit, oldHit, newHit };
 }
 
@@ -1243,7 +1301,7 @@ export function applyRestructure(
     return { ok: false, reason: preview.reason ?? "That deal cannot be restructured." };
   }
 
-  const c = stampApy(p.contract);
+  const c = amendedDeal(state,p);
   const leftover = remainingBonus(c);
   const elapsed = Math.max(0, c.years - c.yearsRemaining);
   const voids = c.voidYears ?? 0;
@@ -1252,7 +1310,8 @@ export function applyRestructure(
   const newBonusPool = leftover + convert;
   const newProrationYears = elapsed + spread;
 
-  c.baseSalary[0] = restructureConversion(state, c).newBase;
+  const basis = state.phase === "offseason-tag" ? { ...c, startsNextLeagueYear: false } : c;
+  c.baseSalary[0] = restructureConversion(state, basis).newBase;
   c.signingBonus = Math.round(newBonusPool * newProrationYears / spread);
   c.bonusProrationYears = newProrationYears;
 
@@ -1260,7 +1319,7 @@ export function applyRestructure(
     season: state.season,
     week: state.week,
     kind: "transaction",
-    text: `${state.teams[teamId].abbr} restructured ${p.firstName} ${p.lastName} (${p.pos}) — converted $${(convert / 1e6).toFixed(1)}M of this year's base, saved $${(preview.savings / 1e6).toFixed(1)}M this season`,
+    text: `${state.teams[teamId].abbr} restructured ${p.firstName} ${p.lastName} (${p.pos}) — converted $${(convert / 1e6).toFixed(1)}M of base salary, saved $${(preview.savings / 1e6).toFixed(1)}M ${state.phase === "offseason-tag" ? "next season" : "this season"}`,
   });
   return { ok: true };
 }
@@ -1279,7 +1338,8 @@ export function addVoidYearsPreview(
   if (isTagExtensionEligible(state, p)) {
     return { ok: false, reason: "A tagged tender is extended on the Hub, not restructured here.", ...empty };
   }
-  const c = p.contract;
+  const c = transactionContract(state,p);
+  if (!c) return { ok: false, reason: "No playing years remain after rollover.", ...empty };
   if (c.yearsRemaining < 1) {
     return { ok: false, reason: "This deal has already expired.", ...empty };
   }
@@ -1294,7 +1354,10 @@ export function addVoidYearsPreview(
   }
   const oldHit = capHit(c);
   const newUncharged = c.yearsRemaining + have + add;
-  const newHit = Math.round((c.baseSalary[0] ?? 0) + leftover / newUncharged);
+  const years = Math.max(0, c.years - c.yearsRemaining) + newUncharged;
+  const newHit = capHit({ ...c, bonusProrationYears: years, signingBonus: Math.round(leftover * years / newUncharged) });
+  if (state.phase === "offseason-tag" && oldHit <= newHit)
+    return { ok: false, reason: "No coming-year savings from additional void years.", ...empty };
   return { ok: true, add, savings: oldHit - newHit, oldHit, newHit };
 }
 
@@ -1308,7 +1371,7 @@ export function applyVoidYears(
     return { ok: false, reason: preview.reason ?? "Void years cannot be added to that deal." };
   }
 
-  const c = stampApy(p.contract);
+  const c = amendedDeal(state,p);
   const leftover = remainingBonus(c);
   const elapsed = Math.max(0, c.years - c.yearsRemaining);
   const have = c.voidYears ?? 0;
@@ -1325,7 +1388,7 @@ export function applyVoidYears(
     season: state.season,
     week: state.week,
     kind: "transaction",
-    text: `${state.teams[teamId].abbr} added ${add} void year${add === 1 ? "" : "s"} to ${p.firstName} ${p.lastName} (${p.pos}) — saved $${(preview.savings / 1e6).toFixed(1)}M this season`,
+    text: `${state.teams[teamId].abbr} added ${add} void year${add === 1 ? "" : "s"} to ${p.firstName} ${p.lastName} (${p.pos}) — saved $${(preview.savings / 1e6).toFixed(1)}M ${state.phase === "offseason-tag" ? "next season" : "this season"}`,
   });
   return { ok: true };
 }

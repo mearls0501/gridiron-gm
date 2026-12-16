@@ -26,7 +26,7 @@ import { adoptPlannedState } from "./rosterRepair";
 import {
   chargeSchedule, contractTotals, planContractProposal, planFreeAgentOffer, restructureSummary,
 } from "./contractProposal";
-import { screenCap } from "./resignStep";
+import { screenCap, screenContract, screenCapHit } from "./resignStep";
 
 function ok(label: string) { console.log("ok   ", label); }
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -260,3 +260,22 @@ const rngBefore = st.rngState;
 assert.equal(JSON.stringify(st), before, "no preview wrote to the live franchise");
 assert.equal(st.rngState, rngBefore, "no preview moved the live RNG");
 console.log("CONTRACT PROPOSALS PASSED: preview = outcome for Offer, Meet asking, Restructure, Void, Tag extension and FA; live state and RNG untouched");
+
+{
+  const st = newGame({ seed: 42 });
+  const player = own(st).find(p => p.contract!.yearsRemaining > 1)!;
+  const c = player.contract!;
+  c.weeksBefore = 9;
+  st.phase = "regular";
+  const [current] = chargeSchedule(c, st);
+  assert.equal(current.base, Math.round(c.baseSalary[0] / 2));
+  assert.equal(current.cap, capHit(c));
+  st.phase = "offseason-tag";
+  const projected = screenContract(st, player)!;
+  assert.equal(projected.yearsRemaining, c.yearsRemaining - 1);
+  assert.equal(projected.baseSalary[0], c.baseSalary[1]);
+  assert.equal(projected.guaranteedYears, Math.max(0, c.guaranteedYears - 1));
+  assert.equal(capHit(projected), screenCapHit(st, player));
+  assert.equal(chargeSchedule(c, st)[0].cap, capHit(projected));
+  assert.equal(c.weeksBefore, 9);
+}

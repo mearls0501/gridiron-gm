@@ -12,7 +12,7 @@ export function OffseasonPlan({ state, compact = false }: { state: GameState; co
   const draft = state.phase === "offseason-draft";
   if (state.phase === "offseason-final" && compact && preseasonWeeksLeft(state) > 0)
     return <div className="advance-risk">This plays one exhibition. Injuries carry over. <Link href="/#preseason">Review starter workloads →</Link></div>;
-  if (state.phase === "offseason-recap" && compact) return <div className="advance-risk">Next up are tags and extensions. <Link href="/draft">Interview prospects through the tag window →</Link></div>;
+  if (state.phase === "offseason-recap" && compact) return <div className="advance-risk">Next up are tags and extensions. <Link href="/staff">Renew final-year coaches before continuing →</Link> <Link href="/draft">Interview prospects through the tag window →</Link></div>;
   if (!tag && !market && !draft && state.phase !== "offseason-final") return null;
   const { atRisk, recommendations, budget, walk, gaps, rookie, room, bids, bidCost } = offseasonPlan(state);
   const needs = gaps.map(g => g.pos + " × " + g.need).join(" · ");

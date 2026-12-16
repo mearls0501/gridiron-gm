@@ -16,10 +16,11 @@ import { markGuideStep } from "@/lib/view/guideProgress";
  * of heap. A save is read in full only to load or export it.
  */
 export default function SavesPage() {
-  const { state, saves, load, remove, setError } = useGame();
+  const { state, saves, load, remove, setError, savePending } = useGame();
   const [disk, setDisk] = useState<SaveSummary[] | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const requestedSave = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -32,7 +33,8 @@ export default function SavesPage() {
         if (dead) return;
         setDisk(rows);
         const live = useGame.getState().state;
-        if (live && !rows.some((row) => row.id === live.id)) {
+        if (live && !savePending && requestedSave.current !== live.id && !rows.some((row) => row.id === live.id)) {
+          requestedSave.current = live.id;
           // Through the save queue: tracked as pending, failures reported there.
           void useGame.getState().saveNow();
         }
@@ -45,7 +47,7 @@ export default function SavesPage() {
     return () => {
       dead = true;
     };
-  }, [saves, state?.id, setError]);
+  }, [saves, state?.id, setError, savePending]);
 
   const list = mergeSaveList(state, disk ?? []);
   const showEmpty = disk !== null && list.length === 0;
@@ -117,8 +119,7 @@ export default function SavesPage() {
                         <>
                           {team.city} {team.name} · {phaseHeading(s.season, s.phase)}
                           {s.record ? ` · ${s.record}` : ""}
-                          {" · saved "}
-                          {new Date(s.updatedAt).toLocaleString()}
+                          {active && savePending ? " · Saving…" : ` · saved ${new Date(s.updatedAt).toLocaleString()}`}
                         </>
                       ) : (
                         "Older save: reading its details once…"

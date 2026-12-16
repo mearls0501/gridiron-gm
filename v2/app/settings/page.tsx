@@ -127,6 +127,14 @@ export default function SettingsPage() {
       >
         <div className="space-y-3">
           <label className="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" checked={!!settings.balanceTravel} disabled={readOnly}
+              onChange={e => {
+                const balanceTravel = e.target.checked;
+                apply(s => { s.settings = { ...(s.settings ?? defaultSettings()), balanceTravel }; });
+              }} />
+            <span className="text-sm">Reduce long stretches at home or on the road when the next schedule is generated</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
               checked={!commissioner(state) && settings.firingEnabled}

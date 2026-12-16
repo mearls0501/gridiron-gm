@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { deskCopy } from "@/lib/view/deskCopy";
 import type { ReactNode } from "react";
 import type { ActionItem } from "@/lib/core/season/briefing";
 import type { GameState } from "@/lib/core/types";
@@ -48,7 +49,7 @@ export function DecisionInbox({
   return (
     <Card
       title="Needs Your Decision"
-      subtitle={clear ? undefined : subtitle ?? "Handle these before you play the week."}
+      subtitle={clear ? undefined : choices.some(item => item.urgent) || demands.length ? subtitle ?? "Handle these before you play the week." : "Optional updates and reminders"}
       actions={actions}
       padded={false}
     >
@@ -159,7 +160,7 @@ function ActionRows({ items, quiet = false }: { items: ActionItem[]; quiet?: boo
           />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium">{a.label}</span>
-            <span className="block text-xs text-[var(--color-muted)]">{a.detail}</span>
+            <span className="block text-xs text-[var(--color-muted)]">{deskCopy(a.detail)}</span>
           </span>
           <span className="text-xs text-[var(--color-faint)] shrink-0" aria-hidden>→</span>
         </Link>

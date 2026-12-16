@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import {
-  enterDraft, enterCampAfterDraft, finalizeOffseason, simEntireDraft,
+  returnHealthyReserves, enterDraft, enterCampAfterDraft, finalizeOffseason, simEntireDraft,
 } from "./offseason";
 import { askingPrice, fillRoster, freeActiveSlot, QB_53_MAX, reconcileRoster, signPlayer } from "./offseason/contracts";
 import { fillCpuIrReplacements } from "./irFill";
@@ -597,4 +597,16 @@ console.log("irps: ok");
   assert.equal(designateIr(st, q.id).ok, true);
   assert.equal(q.irSeason, st.season);
   console.log("ok    IR — prior-year stint returns in the offseason without a designation");
+}
+
+{
+  const state = newGame({ seed: 42 });
+  const [healthy, injured] = state.players.filter(p => p.teamId === state.userTeamId && p.contract);
+  healthy.status = injured.status = "ir";
+  healthy.injuryWeeks = 0;
+  injured.injuryWeeks = 4;
+  state.phase = "offseason-tag";
+  returnHealthyReserves(state);
+  assert.equal(healthy.status, undefined);
+  assert.equal(injured.status, "ir");
 }

@@ -971,7 +971,7 @@ export function draftBoard(state: GameState, sortBy: "board" | "pos" = "board"):
 
 export function positionsOfNeed(state: GameState, teamId: number): Position[] {
   return (Object.keys(POSITION_TARGET) as Position[])
-    .filter((pos) => positionCount(state, teamId, pos) < POSITION_TARGET[pos])
+    .filter((pos) => positionCount(state, teamId, pos) < (pos === "P" || pos === "K" ? 1 : POSITION_TARGET[pos]))
     .sort((a, b) => POSITION_VALUE[b] - POSITION_VALUE[a]);
 }
 

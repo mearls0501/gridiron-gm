@@ -44,3 +44,13 @@ import { buildSaveSummary, mergeSaveList } from "./save";
 }
 
 console.log("ok    saveList — live franchise shows when the disk list does not");
+
+{
+  const live = newGame({ seed: 42 });
+  live.updatedAt = 50;
+  const disk = { ...buildSaveSummary(live, 100), updatedAt: 98, week: 1 };
+  live.week = 3;
+  const [card] = mergeSaveList(live, [disk]);
+  assert.equal(card.updatedAt, 98);
+  assert.equal(card.week, 3);
+}

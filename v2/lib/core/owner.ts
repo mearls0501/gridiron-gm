@@ -361,10 +361,18 @@ export function stampSeasonExpectedWins(state: GameState): void {
   }
 }
 
+/** The live season target and the latest season judged can differ at 0-0. */
+export function ownerSeasonGoal(state: GameState, teamId: number) {
+  const team = state.teams[teamId];
+  const forced = team.forcedRebuildUntil != null && state.season <= team.forcedRebuildUntil;
+  const expectedWins = forced ? OWNER_WIN_TARGET.rebuild
+    : team.seasonExpectedWins ?? OWNER_WIN_TARGET[teamOutlook(state,teamId).posture];
+  return { expectedWins, posture: postureOf(expectedWins) };
+}
+
 export function ownerJobView(state: GameState, teamId: number): OwnerJobView | null {
   const team = state.teams[teamId];
   if (!team?.owner) return null;
-  const outlook = teamOutlook(state, teamId);
   const rows = viewRows(state, teamId, gmHiredSeasonOf(state, teamId));
   const user = teamId === state.userTeamId;
   const firingEnabled = (state.settings?.firingEnabled ?? true) && !(user && commissioner(state));
@@ -377,8 +385,8 @@ export function ownerJobView(state: GameState, teamId: number): OwnerJobView | n
   );
   const expectedWins = rows.length
     ? rows[rows.length - 1].expectedWins
-    : OWNER_WIN_TARGET[outlook.posture];
-  const posture = rows.length ? postureOf(expectedWins) : outlook.posture;
+    : ownerSeasonGoal(state, teamId).expectedWins;
+  const posture = postureOf(expectedWins);
   const recentWins = rows.length ? rows[rows.length - 1].wins : null;
 
   const word = patienceWord(patience);

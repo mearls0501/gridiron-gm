@@ -15,6 +15,8 @@ export function screenCap(state: GameState, teamId = state.userTeamId): CapSumma
   return state.phase === "offseason-tag" ? tagWindowCap(state, teamId) : teamCap(state, teamId);
 }
 
+export { transactionContract as screenContract, rolledContract } from "../core/offseason/contracts";
+
 /** One player's cap-hit cell, on the same year as `screenCap`. */
 export function screenCapHit(state: GameState, p: Player): number {
   return state.phase === "offseason-tag" ? comingYearCapHit(state, p) : capHit(p.contract);

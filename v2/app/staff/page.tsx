@@ -11,14 +11,14 @@ import {
 } from "@/lib/core/types";
 import {
   COACH_ROLES,
-  coachInFinalYear,
+  coachInFinalYear, renewCoach, renewalAsk, COACH_CONTRACT,
   ensureCoaches,
   staffSlot,
 } from "@/lib/core/coaches";
 import { coachCandidates, planCoachChange, type CoachChangePlan } from "@/lib/view/coachComparison";
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
 import { CoachComparison } from "@/components/CoachComparison";
-import { ensureOwners, isPendingForcedMove, ownerJobView, patienceScaleLabel } from "@/lib/core/owner";
+import { ensureOwners, isPendingForcedMove, ownerJobView, ownerSeasonGoal, patienceScaleLabel } from "@/lib/core/owner";
 import { archivedPriorWins, ownerCardPace, ownerCardVerdict, ownerMarginSub } from "@/lib/view/ownerPace";
 import { schemeById } from "@/lib/core/staff";
 import { coachTermLabel, staffCardFields } from "@/lib/view/staffDesk";
@@ -75,6 +75,9 @@ function CoachCard({
   onFire: () => void;
   onHire: () => void;
 }) {
+  const apply = useGame(s => s.apply);
+  const [renew, setRenew] = useState<{id: number; years: number; pay: number} | null>(null);
+  const ask = person && renew ? renewalAsk(person,role,renew.years) : 0;
   const fields = staffCardFields(role);
   const term = person ? coachTermLabel(person, season) : null;
   const dials = person
@@ -122,8 +125,28 @@ function CoachCard({
           </div>
           {own && coachInFinalYear(person) && (
             <p className="text-xs text-[var(--color-warn)]" data-final-year={role}>
-              His contract ends at Season Review and coaches are not re-signed. Hire a replacement
-              then, or the chair stays empty.
+              Renew before leaving Season Review or this chair will open.{" "}
+              {canEdit && (renew && renew.id === person.id ? <>
+                <span className="block my-2">Annual pay changes immediately. Coaching pay is outside the player cap.</span>
+                <label>Extra years{" "}
+                  <select className="rounded border border-[var(--color-line)] bg-[var(--color-surface)] p-2 text-[var(--color-text)]" value={renew.years} onChange={e => setRenew({...renew, years: Number(e.target.value)})}>
+                    {Array.from({length: COACH_CONTRACT[role].yearsHi}, (_,i) => <option key={i} value={i+1}>{i+1}</option>)}
+                  </select>
+                </label>{" "}
+                <label className="block my-2">Annual offer ($){" "}
+                  <input type="number" className="w-32 rounded border border-[var(--color-line)] bg-[var(--color-surface)] p-2 text-[var(--color-text)]" min={0} max={Math.max(person.salary,COACH_CONTRACT[role].salaryHi)}
+                    value={renew.pay || ""} onChange={e => setRenew({...renew, pay: Number(e.target.value)})} />
+                </label>
+                {renew.pay < ask ? <span className="block my-2">
+                  {person.name} counters at ${ask.toLocaleString("en-US")} per year. A shorter commitment can cost more.{" "}
+                  <Button size="sm" onClick={() => setRenew({...renew,pay:ask})}>Match counter</Button>
+                </span> : renew.pay > Math.max(person.salary,COACH_CONTRACT[role].salaryHi) || !Number.isSafeInteger(renew.pay) ?
+                  <span className="block">Use whole dollars up to ${Math.max(person.salary,COACH_CONTRACT[role].salaryHi).toLocaleString("en-US")}.</span>
+                  : <span className="block my-2">Terms accepted · {renew.years + 1} years including this season · {formatMoney(renew.pay * renew.years)} in added years.{" "}
+                    <Button writes size="sm" onClick={() => { setRenew(null); apply(s => renewCoach(s,role,person.id,renew.years,renew.pay)); }}>Confirm extension</Button>
+                  </span>}
+                <Button size="sm" variant="ghost" onClick={() => setRenew(null)}>Cancel</Button>
+              </> : <Button writes size="sm" onClick={() => setRenew({id: person.id, years: COACH_CONTRACT[role].yearsLo, pay: person.salary})}>Extend coach</Button>)}
             </p>
           )}
           <div className={fields.dials.length > 4 ? "grid grid-cols-3 gap-2 text-center sm:grid-cols-6" : "grid grid-cols-2 gap-2 text-center sm:grid-cols-4"}>
@@ -170,6 +193,7 @@ export default function StaffPage() {
   const team: Team | undefined = state?.teams[teamId];
   const mine = teamId === state?.userTeamId;
   const job = state ? ownerJobView(state, teamId) : null;
+  const goal = state && job && !state.phase.startsWith("offseason") ? ownerSeasonGoal(state,teamId) : job;
   const pace = state && job ? ownerCardPace(state, teamId, job) : null;
   const verdict = state && job ? ownerCardVerdict(state, teamId, job) : null;
 
@@ -270,7 +294,9 @@ export default function StaffPage() {
       {job && pace && (
         <Card
           title={`Owner · ${job.owner.name}`}
-          subtitle={`${job.posture} club · expects about ${job.expectedWins} wins`}
+          subtitle={goal && (state.phase.startsWith("offseason")
+            ? `${state.season} target was ${goal.expectedWins} wins · next target set when preseason opens`
+            : `${goal.posture} club · expects about ${goal.expectedWins} wins`) || undefined}
           actions={<Pill tone={seatTone}>{job.firingEnabled ? cardSeat : "firing off"}</Pill>}
         >
           <div className="grid gap-2 sm:grid-cols-4 mb-3">

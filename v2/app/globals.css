@@ -310,3 +310,6 @@ details.help > summary:hover { color: var(--color-text); }
     transition-duration: 0.001ms !important;
   }
 }
+
+dialog.contract-review[open] { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.contract-review > .dialog-footer { position: static; flex: none; margin: 0; }

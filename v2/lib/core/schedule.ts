@@ -419,6 +419,45 @@ export function assignWeeks(
   return null;
 }
 
+/** Reorder whole slates, keeping the two full boundary weeks and every
+ * matchup intact. Score consecutive games across byes before assigning rest. */
+export function balanceTravel(games: (Pairing & { week: number })[]): void {
+  const order = Array.from({length: REGULAR_SEASON_WEEKS}, (_,i) => i+1);
+  const venues = new Map<number, Int8Array>();
+  for (const g of games) for (const id of [g.homeId, g.awayId]) {
+    if (!venues.has(id)) venues.set(id, new Int8Array(order.length+1));
+    venues.get(id)![g.week] = id === g.homeId ? 1 : -1;
+  }
+  const score = () => {
+    let total = 0;
+    for (const club of venues.values()) {
+      let last = 0, run = 0;
+      for (const week of order) {
+        const side = club[week];
+        if (!side) continue;
+        run = last === side ? run + 1 : 1;
+        last = side;
+        if (run >= 4) total += run === 4 ? 1 : run === 5 ? 1000 : 1000000;
+      }
+    }
+    return total;
+  };
+  const swap = (a:number,b:number) => { [order[a], order[b]] = [order[b], order[a]]; };
+  let best = score();
+  for (let step=0; step<24 && best; step++) {
+    let a = -1, b = -1;
+    for (let i=1;i<order.length-2;i++) for (let j=i+1;j<order.length-1;j++) {
+      swap(i,j);
+      const trial = score();
+      swap(i,j);
+      if (trial < best) { best = trial; a = i; b = j; }
+    }
+    if (a < 0) break;
+    swap(a,b);
+  }
+  for (const game of games) game.week = order.indexOf(game.week)+1;
+}
+
 export function generateSchedule(state: GameState, rng: Rng): Game[] {
   // Two independent sources of randomness to retry against: the opponent set
   // and the week assignment. A franchise must never fail to get a schedule.
@@ -430,6 +469,8 @@ export function generateSchedule(state: GameState, rng: Rng): Game[] {
   if (!assigned) {
     throw new Error("Schedule generation failed after all retries");
   }
+
+  if (state.settings?.balanceTravel) balanceTravel(assigned);
 
   // Rest days: everyone plays weekly, so the only real variation is a bye.
   const lastPlayed = new Map<number, number>();
