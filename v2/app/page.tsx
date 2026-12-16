@@ -53,7 +53,7 @@ import { PRESEASON_PLAN_LABEL, preseasonView } from "@/lib/view/preseasonView";
 import { campQuarterbacks, chooseReserve, preseasonFor, setUserPreseasonPlan } from "@/lib/core/preseason";
 import { PreseasonPlan } from "@/lib/core/types";
 import { divisionName } from "@/lib/core/names";
-import { hubResignWalkWarning, resignPot, resignStepRows, screenCap } from "@/lib/view/resignStep";
+import { hubResignWalkWarning, resignPot, resignStepRows, screenCap, screenCapHit } from "@/lib/view/resignStep";
 import { userDeparture, coachingCarouselMoves, splitCoachingCarousel } from "@/lib/view/coachingCarousel";
 import { teamLeaders } from "@/lib/view/teamLeaders";
 import { presentedOvr } from "@/lib/core/ratings";
@@ -963,7 +963,7 @@ export default function Hub() {
                   <Cell><PosBadge pos={p.pos} /></Cell>
                   <Cell>{p.age}</Cell>
                   <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
-                  <Cell>{formatMoney(p.contract ? (p.contract.baseSalary[0] ?? 0) + (p.contract.bonusProrationYears > 0 ? p.contract.signingBonus / p.contract.bonusProrationYears : 0) : 0)}</Cell>
+                  <Cell>{formatMoney(screenCapHit(state, p))}</Cell>
                 </Row>
               ))}
           </Table>
