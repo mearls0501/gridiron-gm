@@ -1,6 +1,7 @@
+import { isSat } from "./inactives";
 import { Rng } from "./rng";
 import { simulateGame } from "./sim/game";
-import { refreshDepthCharts } from "./generate";
+import { depthList, refreshDepthCharts } from "./generate";
 import { healWeek } from "./season/injuries";
 import {
   CampLine, Game, GameState, PRESEASON_WEEKS, PreseasonGame, PreseasonPlan, PreseasonState,
@@ -46,6 +47,7 @@ function ensurePreseason(state: GameState): PreseasonState {
   if (!state.preseason || state.preseason.season !== season) {
     state.preseason = {
       season, week: 0, games: [], camp: {},
+      rotateQbs: state.preseason?.rotateQbs,
       userPlan: state.preseason?.userPlan ?? CPU_PRESEASON_PLAN,
     };
   }
@@ -61,6 +63,21 @@ export function preseasonWeeksLeft(state: GameState): number {
 
 export function setUserPreseasonPlan(state: GameState, plan: PreseasonPlan): void {
   ensurePreseason(state).userPlan = plan;
+  ensurePreseason(state).rotateQbs = true;
+}
+
+export function campQuarterbacks(state: GameState) {
+  const t = state.teams[state.userTeamId];
+  return depthList(state,t,"QB").filter(p => p.injuryWeeks <= 0 &&
+    p.status !== "ir" && p.status !== "ps" && !isSat(t,p.id));
+}
+
+export function chooseReserve(state: GameState, id?: number) {
+  if (state.phase !== "offseason-final" || !preseasonWeeksLeft(state)) return "Camp is closed.";
+  if (id != null && !campQuarterbacks(state).slice(1).some(q => q.id === id)) return "Reserve unavailable.";
+  ensurePreseason(state).firstReserveId = id;
+  ensurePreseason(state).rotateQbs = true;
+  return "Preseason quarterback rotation updated";
 }
 
 /** Pair every club once, avoiding a rematch from an earlier preseason week when possible. */
@@ -132,7 +149,7 @@ export function playPreseasonWeek(state: GameState): string {
       [awayId]: awayId === state.userTeamId ? ps.userPlan : CPU_PRESEASON_PLAN,
     };
     const res = simulateGame(state, game, preseasonRng(state.seed, ps.season, week, i + 1), {
-      exhibition: { plans },
+      exhibition: { plans, firstReserveId: ps.firstReserveId },
     });
     game.boxScore = res.box;
     foldCampLines(ps, game);
@@ -143,6 +160,7 @@ export function playPreseasonWeek(state: GameState): string {
   });
   healWeek(state);
   ps.week = week;
+  delete ps.firstReserveId;
 
   const mine = ps.games.find((g) => g.week === week && (g.homeId === state.userTeamId || g.awayId === state.userTeamId));
   if (!mine) return `Preseason week ${week} played`;

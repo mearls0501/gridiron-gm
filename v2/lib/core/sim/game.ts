@@ -1057,8 +1057,24 @@ function* runGameSim(
    * chart up, so the deepest men play and a starter comes back in only when
    * nobody else is left.
    */
+  // ROTATION.QB includes the backup for injury coverage. Only one QB
+  // plays at a time. Freeze the order so an injury cannot skip a reserve.
+  const qbOrder = new Map<Ctx, Player[]>();
+  if (exhibition && (state.settings?.difficulty || state.preseason?.rotateQbs)) for (const ctx of [ctxHome, ctxAway]) {
+    const pool = depthPool(ctx, "QB");
+    const index = pool.findIndex(p => p.id === exhibition.firstReserveId);
+    if (ctx.team.id === state.userTeamId && index > 1) pool.splice(1, 0, ...pool.splice(index, 1));
+    qbOrder.set(ctx, pool);
+  }
   const stringFor = (ctx: Ctx, pos: Position, n: number): Player[] => {
     const need = ROTATION[pos];
+    if (pos === "QB" && qbOrder.has(ctx)) {
+      const order = qbOrder.get(ctx)!;
+      const available = depthPool(ctx, pos);
+      const first = n;
+      const qb = [...order.slice(first), ...order.slice(0, first).reverse()].find(q => available.includes(q));
+      return qb ? [qb] : available.slice(0, 1);
+    }
     const pool = depthPool(ctx, pos);
     const unit = pool.slice(n * need, n * need + need);
     for (let i = pool.length - 1; i >= 0 && unit.length < need; i--) {

@@ -82,6 +82,13 @@ export function splitCoachingCarousel(moves: CoachingCarouselMove[]): {
   };
 }
 
+export function userDeparture(state: GameState) {
+  const team = state.teams[state.userTeamId];
+  const move = state.log.filter(e => e.kind === "transaction" && e.season === state.season)
+    .map(e => parseMove(e.text)).find(m => m?.fromClub === team.city + " " + team.name);
+  return move ? move.coach + " left to coach the " + move.club + ". " : "";
+}
+
 export function coachingCarouselMoves(state: GameState): CoachingCarouselMove[] | null {
   if (state.phase !== "offseason-tag") return null;
   const moves: CoachingCarouselMove[] = [];

@@ -222,7 +222,7 @@ function rankMap(pool: Player[], value: (p: Player) => number): Map<number, numb
 /**
  * Build once per screen. Consensus ranks the public blends against each
  * other. Your board ranks the department's blends against each other.
- * Both use the CPU's positional weight; consensus also prices QB demand
+ * Both use the CPU's positional weight; both price QB demand
  * from one starter list per class, built here and held for the context.
  * Ties break on player id so every
  * prospect has a slot to hang a judgment on — a shared shade is not a rank.
@@ -234,7 +234,8 @@ export function gradeContext(state: GameState, pool: Player[]): GradeContext {
   return {
     qbIncumbents,
     market: rankMap(pool, (q) => market.get(q.id) ?? 0),
-    department: rankMap(pool, (q) => positionWeighted(getIntel(state, q), q.pos)),
+    department: rankMap(pool, (q) => positionWeighted(getIntel(state, q), q.pos) *
+      (q.pos === "QB" ? qbDemandFactor(state, q, incumbentsFor(state, q, qbIncumbents)) : 1)),
   };
 }
 

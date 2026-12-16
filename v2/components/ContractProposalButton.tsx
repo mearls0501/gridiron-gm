@@ -12,7 +12,7 @@ import {
   type ContractProposalKind,
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
-import { counterApy, extensionResponse, extensionStructure, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
+import { securityTerms, counterApy, extensionResponse, extensionStructure, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
 import { deadMoney } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import { ContractFinancials } from "./ContractFinancials";
@@ -21,6 +21,7 @@ import { TagReview } from "./TagReview";
 import { Button } from "./ui";
 
 const EXPLAIN: Record<ContractProposalKind, string> = {
+  security: "Keep the club rate by guaranteeing more base salary than his counter. Check the release costs below.",
   counter: "His counter uses the club’s salary structure at a higher annual price.",
   offer: "Club price with escalating salaries. Unpaid guarantees and remaining bonus charges follow you if you release him.",
   "meet-asking": "Flat salary at his asking price. Only the first year is guaranteed. No signing bonus, so you can release him after year one without dead money unless you restructure.",
@@ -102,15 +103,20 @@ export function ContractProposalButton({
               </>
             )}
           </p>
-          {subject && (kind === "offer" || kind === "counter" || kind === "meet-asking") && (() => {
+          {subject && (kind === "offer" || kind === "security" || kind === "counter" || kind === "meet-asking") && (() => {
             const { years, apy } = officeExtensionTerms(state, state.userTeamId, subject);
             const ask = Math.max(apy, extensionAskingApy(state, state.userTeamId, subject));
             const counter = counterApy(state, state.userTeamId, subject);
+            const secured = securityTerms(state, state.userTeamId, subject);
             const hasCounter = extensionResponse(state, state.userTeamId, subject) === "counter" && counter > apy;
             return (<>
               {hasCounter && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "counter"}
                 disabled={busy || stale} onClick={() => open("counter")}>
                 <b>{kind === "counter" ? "Counteroffer selected ✓" : "Review counteroffer"}</b> · {formatMoney(counter)} / yr · {years} years · club structure
+              </button>}
+              {secured && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "security"}
+                disabled={busy || stale} onClick={() => open("security")}>
+                <b>{kind === "security" ? "Guarantee offer selected ✓" : "Trade salary for guarantees"}</b> · {formatMoney(apy)} / yr · {secured.guaranteedYears} of {years} base years guaranteed
               </button>}
               <div className="deal-choice">
                 {[false, true].map((flat) => {

@@ -1018,6 +1018,8 @@ export interface PreseasonState {
   camp: Record<number, CampLine>;
   /** How long the user's starters play in the next preseason game. */
   userPlan: PreseasonPlan;
+  firstReserveId?: number;
+  rotateQbs?: boolean;
 }
 
 export interface DraftState {

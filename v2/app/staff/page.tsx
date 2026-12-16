@@ -21,6 +21,8 @@ import { CoachComparison } from "@/components/CoachComparison";
 import { ensureOwners, isPendingForcedMove, ownerJobView, ownerSeasonGoal, patienceScaleLabel } from "@/lib/core/owner";
 import { archivedPriorWins, ownerCardPace, ownerCardVerdict, ownerMarginSub } from "@/lib/view/ownerPace";
 import { schemeById } from "@/lib/core/staff";
+import { staffReviewYear } from "@/lib/core/coaches";
+import { userDeparture } from "@/lib/view/coachingCarousel";
 import { coachTermLabel, staffCardFields } from "@/lib/view/staffDesk";
 import {
   leanWord,
@@ -57,7 +59,7 @@ function schemeName(id: string | undefined): string {
 function CoachCard({
   person,
   role,
-  season,
+  season, reviewYear,
   canEdit,
   own,
   primaryHire,
@@ -67,6 +69,7 @@ function CoachCard({
   person: CoachPerson | undefined;
   role: CoachRole;
   season: number;
+  reviewYear: number;
   canEdit: boolean;
   /** The user's own club: its chairs are never refilled for him. */
   own: boolean;
@@ -125,7 +128,7 @@ function CoachCard({
           </div>
           {own && coachInFinalYear(person) && (
             <p className="text-xs text-[var(--color-warn)]" data-final-year={role}>
-              Renew before leaving Season Review or this chair will open.{" "}
+              Renew before leaving the {reviewYear} Season Review or this chair will open.{" "}
               {canEdit && (renew && renew.id === person.id ? <>
                 <span className="block my-2">Annual pay changes immediately. Coaching pay is outside the player cap.</span>
                 <label>Extra years{" "}
@@ -332,7 +335,8 @@ export default function StaffPage() {
           {vacant.length === 1
             ? `The ${ROLE_TITLE[vacant[0]]} chair is empty.`
             : `${vacant.length} coaching chairs are empty.`}{" "}
-          Your club&apos;s chairs are not refilled for you. Hire from the market below.
+          {vacant.includes("oc") && userDeparture(state)}
+          <Button size="sm" onClick={() => setHiring(vacant.includes("oc") && userDeparture(state) ? "oc" : vacant[0])}>Find a replacement</Button>
         </p>
       )}
 
@@ -341,7 +345,7 @@ export default function StaffPage() {
           <CoachCard
             key={role}
             role={role}
-            season={state.season}
+            season={state.season} reviewYear={staffReviewYear(state)}
             person={staffSlot(team, role)}
             canEdit={mine && !busy}
             own={mine}

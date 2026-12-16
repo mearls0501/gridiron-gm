@@ -3,6 +3,7 @@
 import { StadiumTour } from "@/components/StadiumTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
+import { CapOutlook } from "@/components/CapOutlook";
 import { roundLabel } from "@/lib/core/season/playoffs";
 import { deskCopy } from "@/lib/view/deskCopy";
 import { franchiseCalendar } from "@/lib/view/franchiseCalendar";
@@ -49,11 +50,11 @@ import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "@/lib/view/
 import { rookieBillSigningWarning } from "@/lib/view/rookieBill";
 import { seasonReviewFiringWarning } from "@/lib/view/jobSecurity";
 import { PRESEASON_PLAN_LABEL, preseasonView } from "@/lib/view/preseasonView";
-import { setUserPreseasonPlan } from "@/lib/core/preseason";
+import { campQuarterbacks, chooseReserve, preseasonFor, setUserPreseasonPlan } from "@/lib/core/preseason";
 import { PreseasonPlan } from "@/lib/core/types";
 import { divisionName } from "@/lib/core/names";
 import { hubResignWalkWarning, resignPot, resignStepRows, screenCap } from "@/lib/view/resignStep";
-import { coachingCarouselMoves, splitCoachingCarousel } from "@/lib/view/coachingCarousel";
+import { userDeparture, coachingCarouselMoves, splitCoachingCarousel } from "@/lib/view/coachingCarousel";
 import { teamLeaders } from "@/lib/view/teamLeaders";
 import { presentedOvr } from "@/lib/core/ratings";
 import { presentNewsText } from "@/lib/view/draftYear";
@@ -124,6 +125,7 @@ export default function Hub() {
   const isOffseason = state.phase.startsWith("offseason");
   const step = OFFSEASON_STEPS[state.phase];
   const phaseCopy = step ? offseasonPhaseCopy(state, step.description) : null;
+  const departure = team.coaches && !team.coaches.oc ? userDeparture(state) : "";
   const isRecap = state.phase === "offseason-recap";
   const recap = isRecap || state.phase.startsWith("offseason")
     ? presentSeasonReview(state)
@@ -239,7 +241,8 @@ export default function Hub() {
           {!isOffseason && <ClubLineup state={state} roster={roster} />}
           <div id="inbox" className="scroll-mt-28">
             <DecisionInbox
-              items={buildActionItems(state).action}
+              items={buildActionItems(state).action.map(item => departure && item.category === "staff" ?
+                {...item, detail: departure + "Open Staff to hire a replacement. " + item.detail} : item)}
               state={state}
               subtitle="Roster, staff, contract and gameday decisions — urgent first."
               actions={
@@ -406,6 +409,23 @@ export default function Hub() {
                 ))}
               </div>
             )}
+            {camp.weeksLeft > 0 && (() => {
+              const reserves = campQuarterbacks(state).slice(1);
+              const choice = reserves.find(q => q.id === preseasonFor(state)?.firstReserveId);
+              const first = choice ?? reserves[0];
+              const second = reserves.find(q => q !== first);
+              return <div className="text-sm space-y-2">
+                {!state.settings?.difficulty && !state.preseason?.rotateQbs ?
+                  <p>Legacy rotation skips QB2 in a deep room. Choose a playing time or reserve to switch to individual QB substitutions.</p> :
+                <p>{first ? <>{first.lastName} takes over when the starters finish.
+                  {(second ? " " + second.lastName + " takes the second half." : " He stays in after halftime.")}</> :
+                  "No healthy reserve quarterback. Your starter may have to play the whole game."} Injuries can change the order.</p>}
+                {reserves.length > 1 && <div className="flex flex-wrap items-center gap-2">First reserve this game
+                  {reserves.map(q => <Button key={q.id} writes size="sm" pressed={q === first}
+                    onClick={() => apply(s => chooseReserve(s, q.id))}>{q.firstName} {q.lastName}</Button>)}
+                </div>}
+              </div>;
+            })()}
             {camp.results.length > 0 && (
               <ul className="text-sm space-y-1">
                 {camp.results.map((r) => (
@@ -758,6 +778,7 @@ export default function Hub() {
                 })}
               </Table>
             )}
+            {(names.length > 0 || picked.length > 0) && <CapOutlook state={state} compact />}
           </Card>
         );
       })()}

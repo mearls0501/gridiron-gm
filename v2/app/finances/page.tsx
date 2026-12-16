@@ -2,6 +2,7 @@
 
 import { capCredit } from "@/lib/core/difficulty";
 import Link from "next/link";
+import { CapOutlook } from "@/components/CapOutlook";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -98,6 +99,7 @@ export default function FinancesPage() {
       title="Contracts"
       links={<>
         <a href="#contracts">Contracts</a>
+        <a href="#future">Outlook</a>
         <a href="#allocation">Cap allocation</a>
         <Link href="/free-agency">Free agency</Link>
       </>}
@@ -170,6 +172,9 @@ export default function FinancesPage() {
         </Card>
       )}
 
+      <Card id="future" title="Two-year cap outlook">
+        <CapOutlook state={state} />
+      </Card>
       <Card
         id="allocation"
         title="Cap allocation by position group"

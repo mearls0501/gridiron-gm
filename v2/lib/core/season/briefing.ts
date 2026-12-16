@@ -18,7 +18,7 @@ import {
   isHoldoutInactive, psychologyView, tradeRequestDetail,
 } from "../psychology";
 import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
-import { COACH_ROLES, staffSlot, roleLabel, staffChairFlags, staffVacancyItem } from "../coaches";
+import { staffReviewYear, COACH_ROLES, staffSlot, roleLabel, staffChairFlags, staffVacancyItem } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
 import { userGameOutlook } from "../franchiseContext";
 import { expiringPlayers, isFranchiseTagged, projectedRoomAfterRookies } from "../offseason/contracts";
@@ -324,7 +324,7 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
   const vacancy = staffVacancyItem(staffChairFlags(team));
   if (vacancy || expiringStaff.length) {
     const roles = expiringStaff.map(roleLabel).join(", ");
-    const renewal = expiringStaff.length ? "Extend " + roles + " on Staff before leaving Season Review to avoid vacancies." : "";
+    const renewal = expiringStaff.length ? "Extend " + roles + " on Staff before leaving the " + staffReviewYear(state) + " Season Review to avoid vacancies." : "";
     action.push({
       label: vacancy?.label ?? "Coach contracts ending · " + roles,
       detail: [vacancy?.detail, renewal].filter(Boolean).join(" "),

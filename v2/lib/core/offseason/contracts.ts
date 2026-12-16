@@ -1193,8 +1193,21 @@ export function extensionStructure(state: GameState, years: number, apy: number,
   return deal;
 }
 
+/** An agent who counters can exchange the raise for more guaranteed base.
+ * Require strictly more guaranteed cash than the higher-priced deal. */
+export function securityTerms(state: GameState, teamId: number, p: Player) {
+  if (extensionResponse(state, teamId, p) !== "counter") return null;
+  const { years, apy } = officeExtensionTerms(state, teamId, p);
+  const counter = extensionStructure(state, years, counterApy(state, teamId, p), false);
+  const deal = extensionStructure(state, years, apy, false);
+  if (counter.guaranteedYears >= years) return null;
+  deal.guaranteedYears = Math.max(2, counter.guaranteedYears + 1);
+  const cash = (c: Contract) => c.signingBonus + c.baseSalary.slice(0,c.guaranteedYears).reduce((a,b) => a+b, 0);
+  return cash(deal) > cash(counter) ? deal : null;
+}
+
 export function applyOfficeExtension(
-  state: GameState, teamId: number, playerId: number, offeredApy?: number, flexible = false
+  state: GameState, teamId: number, playerId: number, offeredApy?: number, flexible = false, security = false
 ): SignResult {
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
@@ -1214,7 +1227,9 @@ export function applyOfficeExtension(
   if (response === "market") {
     return { ok: false, reason: p.lastName + " wants to test free agency and will not extend this season. You can still use an available franchise tag in the tag window." };
   }
-  if (response === "counter" && apy < counterApy(state, teamId, p)) {
+  const secured = security && !flexible && apy === clubOffer ? securityTerms(state, teamId, p) : null;
+  if (security && !secured) return { ok:false, reason:"The agent will not exchange salary for guarantees." };
+  if (!secured && response === "counter" && apy < counterApy(state, teamId, p)) {
     return { ok: false, reason: p.lastName + " counters at " + formatMoney(counterApy(state, teamId, p)) + " per year. Review the counter or meet his flat salary request." };
   }
   if (apy < clubOffer) {
@@ -1230,7 +1245,7 @@ export function applyOfficeExtension(
   // its rate and the new deal pays the weeks left.
   const tagWindow = state.phase === "offseason-tag";
   const paidOld = tagWindow ? 0 : departingPaidOut(state, p.contract);
-  const contract = startContractNow(state, extensionStructure(state, yrs, apy, flexible));
+  const contract = startContractNow(state, secured ?? extensionStructure(state, yrs, apy, flexible));
   if (tagWindow) contract.startsNextLeagueYear = true;
   if (state.settings?.difficulty) contract.extensionWindow = { season: state.season, week: state.week, offseason: state.phase.startsWith("offseason") };
   const hit = tagWindow ? annualCapHit(contract) : capHit(contract);
@@ -1263,14 +1278,14 @@ export function applyOfficeExtension(
  * under that number. Under the club number is a refusal. Not a second desk.
  */
 export function submitOfficeOffer(
-  state: GameState, teamId: number, playerId: number, meetAsk: boolean, counter = false,
+  state: GameState, teamId: number, playerId: number, meetAsk: boolean, counter = false, security = false,
 ): { ok: boolean; message: string } {
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, message: "No such player" };
   const terms = officeExtensionTerms(state, teamId, p);
   const ask = extensionAskingApy(state, teamId, p);
   const apy = meetAsk ? Math.max(ask, terms.apy) : counter ? counterApy(state, teamId, p) : terms.apy;
-  const r = applyOfficeExtension(state, teamId, p.id, apy, meetAsk);
+  const r = applyOfficeExtension(state, teamId, p.id, apy, meetAsk, security);
   if (!r.ok) return { ok: false, message: r.reason ?? "That extension was turned down." };
   return {
     ok: true,
