@@ -2,6 +2,7 @@
 
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
+import { fifthYearOptionPlayers } from "@/lib/core/offseason/contracts";
 import { deskCopy } from "@/lib/view/deskCopy";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -147,6 +148,12 @@ export function PhaseAction({ state }: { state: GameState }) {
   // the confirm.
   const onPrimary = () => {
     if (plan.startsSeason) {
+      const pending = fifthYearOptionPlayers(state, state.userTeamId);
+      if (pending.length && !window.confirm(
+        "Start the season without exercising fifth-year options for " +
+        pending.map(p => p.firstName + " " + p.lastName).join(", ") +
+        "? Their options will expire. Cancel to review them on the Hub."
+      )) return;
       try {
         const repair = planRosterRepair(state, "cutdown");
         if (repair.changes.length > 0 || !repair.compliant) {

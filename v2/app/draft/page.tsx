@@ -186,6 +186,12 @@ export default function DraftPage() {
   const [futureOpen, setFutureOpen] = useState(false);
   const [showFutureAll, setShowFutureAll] = useState(false);
   const [pace, setPace] = useState<DraftPace>("fast");
+  const [pendingPick, setPendingPick] = useState<{player: Player; pick: number; revision: number} | null>(null);
+  const pickReview = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (pendingPick) pickReview.current?.showModal();
+    else pickReview.current?.close();
+  }, [pendingPick]);
   const [confirmSimAll, setConfirmSimAll] = useState(false);
 
   // Board source: the live draft pool when a draft exists, otherwise the class
@@ -472,13 +478,15 @@ export default function DraftPage() {
     });
   }
 
-  function draftProspect(p: Player) {
+  function draftProspect(p: Player, pick: number) {
+    setPendingPick(null);
     const name = playerName(p);
     const position = p.pos;
     apply((s) => {
       if (!isUserOnClock(s)) return "You are not on the clock.";
       const slot = s.draft ? s.draft.picks[s.draft.onClock] ?? null : null;
       const rng = new Rng(s.rngState);
+      if (slot?.pick !== pick || s.season !== p.draftClassSeason) return "The pick has changed.";
       const ok = makePick(s, p.id, rng);
       s.rngState = rng.state;
       if (!ok) return `${name} is no longer available.`;
@@ -583,6 +591,9 @@ export default function DraftPage() {
     udfaPrep: "Use any remaining film and interview looks. Sign priority rookies from the board before entering camp."
   }[cal.window];
   const seen = pool.filter(p => windowMethods.some(m => (state.scouting?.intel[p.id]?.methods[m] ?? 0) > 0)).length;
+  const studied = pool.filter(p => Object.values(state.scouting?.intel[p.id]?.methods ?? {}).some(n => n > 0)).length;
+  const work = {filmFocus:"studied on film", allStar:"interviewed", combine:"medically reviewed",
+    proDays:"evaluated at pro days", privateVisits:"visited", udfaPrep:"studied on film or interviewed"}[cal.window];
   const invitees = pool.filter(p => athletics.invite.has(p.id)).length;
   return (
     <TeamScreen
@@ -594,6 +605,27 @@ export default function DraftPage() {
         <Link href="/roster">Roster</Link>
       </>}
     >
+      <dialog ref={pickReview} onCancel={() => setPendingPick(null)} aria-labelledby="pick-title"
+        className="m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-md">
+        {pendingPick && (() => {
+          const p = pendingPick.player;
+          const stale = !myTurn || rev !== pendingPick.revision || pendingPick.pick !== onClock?.pick;
+          const market = consensusGrade(state, p, ctx).slot;
+          const later = myUpcoming[1]?.pick;
+          return <div className="space-y-3 text-sm">
+            <h2 id="pick-title" className="text-lg font-semibold">Review pick #{pendingPick.pick} · {p.pos} {playerName(p)}</h2>
+            {stale ? <p>This pick has changed. Reopen the board to review it.</p> : <>
+              <p>Staff #{boardGrade(state,p,ctx).slot} · Consensus #{market} · {state.players.filter(x => x.teamId === teamId && !x.retired && x.pos === p.pos).length} {p.pos} on roster</p>
+              {later && <p>Your next pick is #{later}. {market < later ? "Consensus puts him earlier. He may be gone by then." : "Consensus suggests he could still be available then."}</p>}
+              <p>First-year cap hit {formatMoney(rookieCost ?? 0)}. Confirming signs him and ends this pick.</p>
+            </>}
+            <div className="flex gap-2 justify-end">
+              <Button onClick={() => setPendingPick(null)}>Cancel</Button>
+              <Button writes variant="primary" disabled={stale} onClick={() => draftProspect(p, pendingPick.pick)}>Confirm pick</Button>
+            </div>
+          </div>;
+        })()}
+      </dialog>
       {d && d.complete && !d.udfaDone && (
         <Card
           title={`Priority free agency — ${udfaTaken}/${UDFA_SIGNINGS_MAX}`}
@@ -612,7 +644,8 @@ export default function DraftPage() {
       )}
 
       <section className="season-plan" aria-label="Scouting department">
-        <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} of {pool.length} evaluated</h2>
+        <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} {work}{cal.window === "udfaPrep" ? " this cycle" : " this stage"}</h2>
+          <p>{studied} of {pool.length} available prospects scouted across all stages</p>
           <p>{event}</p></div><a href="#big-board">Open board →</a></div>
         <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff#college-scouting">Scouting staff →</Link></p>
         {canCloseWindow && <div className="flex flex-wrap items-center gap-3 mt-2">
@@ -1739,7 +1772,7 @@ export default function DraftPage() {
                       {d && !d.complete && (
                         <Button writes
                           size="sm"
-                          onClick={() => draftProspect(p)}
+                          onClick={() => onClock && setPendingPick({player:p, pick:onClock.pick, revision:rev})}
                           disabled={!myTurn}
                           title={
                             myTurn

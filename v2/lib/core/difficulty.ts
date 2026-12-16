@@ -37,18 +37,22 @@ export function commissioner(s: League) {
 
 // Gameplay preferences, independent of the league calibration and staff budget.
 export const factors = {
-  trade: [0.80, 0.93, 1.03, 1.13, 1.25],
+  trade: [0.80, 0.93, 1.08, 1.15, 1.25],
   contract: [0.88, 0.95, 1, 1.06, 1.12],
   market: [0.86, 0.94, 1, 1.06, 1.12],
   scouting: [0.45, 0.75, 1, 1.25, 1.55],
   cpu: [1.6, 1.3, 1, 0.8, 0.6],
-  owner: [0.35, 0.18, 0, -0.15, -0.30],
+  owner: [0.35, 0.18, -0.08, -0.19, -0.30],
   injuries: [0, 0.5, 1, 1.25, 1.5],
   cap: [25_000_000, 12_000_000, 0],
   fog: [0, 0.6, 1, 1.4, 1.8],
 } as const;
 
 export function factor(s: League, key: Axis): number {
+  // Before difficulty was introduced, franchises used the original desk.
+  // Keep those contracts and market rules until the GM applies a preset.
+  if (!s.settings?.difficulty && key === "trade") return 1.03;
+  if (!s.settings?.difficulty && key === "owner") return 0;
   const i = s.settings?.difficulty?.[key] ?? 2;
   const row = factors[key];
   return Number.isInteger(i) ? row[i] ?? row[2] : row[2];

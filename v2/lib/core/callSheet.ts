@@ -50,7 +50,7 @@ export interface SimOpts {
    * overtime since 2021). Absent for every regular-season and playoff game,
    * where the engine takes no new branch and no new draw.
    */
-  exhibition?: { plans: Record<number, PreseasonPlan> };
+  exhibition?: { plans: Record<number, PreseasonPlan>; firstReserveId?: number };
 }
 
 export function effectiveCoach(team: Team): Coach {

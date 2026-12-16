@@ -452,12 +452,16 @@ function takeFromMarket(state: GameState, id: number): CoachPerson | null {
 }
 
 /** First season this person will actually coach. Recap hires start next year. */
+export function staffReviewYear(state: GameState) {
+  return state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
+}
+
 export function firstSeasonCoaching(state: GameState): number {
   if (
     state.phase === "offseason-recap" ||
     state.phase === "offseason-tag" ||
     state.phase === "offseason-fa" ||
-    state.phase === "offseason-draft"
+    state.phase === "offseason-draft" || state.phase === "offseason-final"
   ) {
     return state.season + 1;
   }
@@ -690,11 +694,15 @@ export function runCoachCarousel(state: GameState): CarouselEvent[] {
   const rng = coachesChildRng(state);
   ensureCoaches(state);
   const events: CarouselEvent[] = [];
+  // One finalist interview per carousel. More vacancies change the
+  // destination without multiplying the chance of losing the coordinator.
+  const openings = state.teams.filter(t => t.id !== state.userTeamId && !t.coaches?.hc);
+  const interview = state.settings?.difficulty && openings.length ? rng.pick(openings) : null;
 
   for (const team of state.teams) {
     if (team.id === state.userTeamId) continue;
     if (team.coaches?.hc) continue;
-    const poached = poachUserOc(state, team, rng);
+    const poached = !state.settings?.difficulty || team === interview ? poachUserOc(state, team, rng) : null;
     if (poached) {
       events.push(poached);
       continue;
@@ -751,7 +759,10 @@ function poachUserOc(state: GameState, hiring: Team, rng: Rng): CarouselEvent | 
   const oc = user?.coaches?.oc;
   if (!oc) return null;
   if (oc.offense < 58) return null;
-  if (!rng.chance(0.55 + (oc.offense - 60) / 120)) return null;
+  const chance = 0.55 + (oc.offense - 60) / 120;
+  // A first-year coordinator has only one season of work here.
+  const newHire = oc.hiredSeason === state.season;
+  if (!rng.chance(state.settings?.difficulty && newHire ? chance / 2 : chance)) return null;
 
   delete user.coaches!.oc;
   oc.role = "hc";

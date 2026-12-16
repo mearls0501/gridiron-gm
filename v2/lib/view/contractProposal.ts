@@ -33,11 +33,13 @@ import { placeUserBid } from "../core/offseason/freeAgency";
 import { screenCap, screenContract } from "./resignStep";
 import { rookieBillSigningWarning } from "./rookieBill";
 
-export type ContractProposalKind = "offer" | "meet-asking" | "restructure" | "void" | "tag" | "tag-extension";
+export type ContractProposalKind = "offer" | "security" | "counter" | "meet-asking" | "restructure" | "void" | "tag" | "tag-extension";
 
 export const CONTRACT_PROPOSAL_ACTION: Record<ContractProposalKind, string> = {
   offer: "Offer",
   "meet-asking": "Meet asking",
+  security: "Guarantee offer",
+  counter: "Counteroffer",
   restructure: "Restructure",
   void: "Add void years",
   tag: "Franchise tag",
@@ -55,8 +57,8 @@ export function runContractWriter(
   const p = s.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, message: "No such player" };
   const name = `${p.firstName} ${p.lastName}`;
-  if (kind === "offer" || kind === "meet-asking") {
-    return submitOfficeOffer(s, teamId, playerId, kind === "meet-asking");
+  if (kind === "offer" || kind === "security" || kind === "counter" || kind === "meet-asking") {
+    return submitOfficeOffer(s, teamId, playerId, kind === "meet-asking", kind === "counter", kind === "security");
   }
   if (kind === "restructure") {
     const preview = restructurePreview(s, teamId, p);
