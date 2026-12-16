@@ -334,7 +334,7 @@ export function capCarryoverBank(unused: number, cap: number): number {
 
 /**
  * Unused room this league year, floored at 0. Includes unused prior carryover.
- * Every hit counts: carryover is captured at the cutdown, while the top-51
+ * Every hit counts: even when forecasting carryover while the top-51
  * meter is still on, and must not bank room the 53 will need.
  */
 export function unusedCapSpace(state: GameState, teamId: number): number {

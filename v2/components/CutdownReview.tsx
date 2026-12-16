@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ROSTER_LIMIT } from "@/lib/core/types";
 import { useEffect, useRef } from "react";
 import { useGame } from "@/lib/store/game";
 import { formatMoney } from "@/lib/view/format";
@@ -68,6 +69,7 @@ export function CutdownReview({
   const hasCuts = plan.changes.length > 0;
   const blocked = !plan.compliant;
   const door = plan.seasonStart;
+  const short = door ? Math.max(0,ROSTER_LIMIT - door.roster) : 0;
   return (
     <dialog
       ref={dialog}
@@ -79,7 +81,9 @@ export function CutdownReview({
       <h2 id="cutdown-review-title" className="font-semibold">
         {hasCuts ? "Review the cutdown to 53" : "The season cannot start yet"}
       </h2>
-      {hasCuts ? (
+      {short > 0 ? (
+        <p className="text-sm">You still need {short} more active {short === 1 ? "player" : "players"} for opening day. Every contract counts at kickoff.</p>
+      ) : hasCuts ? (
         <p className="text-sm">
           Your roster is not a legal 53 yet. Nothing below has happened. Apply this plan and start the season,
           or set the 53 yourself on the roster page.
@@ -107,9 +111,12 @@ export function CutdownReview({
           <p>{door?.block ?? "This plan does not reach a legal roster under the cap."}</p>
           <p>
             {hasCuts ? "This plan is not enough on its own. " : ""}
+            {short > 0 ? <>Check position needs on <Link href="/roster" onClick={close} className="underline">Roster</Link> and
+              add players in <Link href="/free-agency" onClick={close} className="underline">Free Agency</Link>.
+              If you need room, review restructures in <Link href="/finances" onClick={close} className="underline">Finances</Link>.</> : <>
             Restructure a contract on <Link href="/finances" onClick={close} className="underline">Finances</Link>, or
             release more players on <Link href="/roster" onClick={close} className="underline">Roster</Link>, then press
-            Start the Season again.
+            Start the Season again.</>}
           </p>
         </div>
       )}
