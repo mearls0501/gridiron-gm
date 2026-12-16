@@ -202,6 +202,8 @@ function ok(label: string) { console.log("ok   ", label); }
 // The step is not a second desk.
 {
   const hub = readFileSync(new URL("../../app/page.tsx", import.meta.url), "utf8");
+  const snapshot = hub.slice(hub.indexOf('title="Roster Snapshot"')).split("</Card>")[0];
+  assert.match(snapshot, /formatMoney\(screenCapHit\(state, p\)\)/, "Hub snapshot must use the same year and holder charge as Contracts");
   const finances = readFileSync(new URL("../../app/finances/page.tsx", import.meta.url), "utf8");
   const proposal = readFileSync(new URL("./contractProposal.ts", import.meta.url), "utf8");
   assert.match(hub, /resignStepRows/);

@@ -187,6 +187,7 @@ export default function DraftPage() {
   const [showFutureAll, setShowFutureAll] = useState(false);
   const [pace, setPace] = useState<DraftPace>("fast");
   const [pendingPick, setPendingPick] = useState<{player: Player; pick: number; revision: number} | null>(null);
+  const calls = useRef<HTMLDialogElement>(null);
   const pickReview = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (pendingPick) pickReview.current?.showModal();
@@ -405,6 +406,7 @@ export default function DraftPage() {
   }
 
   function acceptOffer(offerId: number) {
+    calls.current?.close();
     setReviewOfferId(null);
     apply((s) => {
       const rng = new Rng(s.rngState);
@@ -420,6 +422,7 @@ export default function DraftPage() {
   }
 
   function declineOffers() {
+    calls.current?.close();
     setReviewOfferId(null);
     apply((s) => {
       if (s.draft) s.draft.clockOffers = [];
@@ -495,7 +498,9 @@ export default function DraftPage() {
   }
 
   function simToMe() {
-    void simDraft("until", pace);
+    void simDraft("until", pace).then(() => {
+      requestAnimationFrame(() => document.querySelector("[data-on-the-clock]")?.scrollIntoView({block: "center"}));
+    });
   }
 
   // Sim entire draft signs the user's remaining picks too. With a pick
@@ -595,54 +600,8 @@ export default function DraftPage() {
   const work = {filmFocus:"studied on film", allStar:"interviewed", combine:"medically reviewed",
     proDays:"evaluated at pro days", privateVisits:"visited", udfaPrep:"studied on film or interviewed"}[cal.window];
   const invitees = pool.filter(p => athletics.invite.has(p.id)).length;
-  return (
-    <TeamScreen
-      team={state.teams[teamId]}
-      title={d?.complete ? "Priority signings" : d ? "Draft Room" : "Scouting"}
-      links={<>
-        <a href="#big-board">Draft board</a>
-        <a href="#focus-list">Focus list</a>
-        <Link href="/roster">Roster</Link>
-      </>}
-    >
-      <dialog ref={pickReview} onCancel={() => setPendingPick(null)} aria-labelledby="pick-title"
-        className="m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-md">
-        {pendingPick && (() => {
-          const p = pendingPick.player;
-          const stale = !myTurn || rev !== pendingPick.revision || pendingPick.pick !== onClock?.pick;
-          const market = consensusGrade(state, p, ctx).slot;
-          const later = myUpcoming[1]?.pick;
-          return <div className="space-y-3 text-sm">
-            <h2 id="pick-title" className="text-lg font-semibold">Review pick #{pendingPick.pick} · {p.pos} {playerName(p)}</h2>
-            {stale ? <p>This pick has changed. Reopen the board to review it.</p> : <>
-              <p>Staff #{boardGrade(state,p,ctx).slot} · Consensus #{market} · {state.players.filter(x => x.teamId === teamId && !x.retired && x.pos === p.pos).length} {p.pos} on roster</p>
-              {later && <p>Your next pick is #{later}. {market < later ? "Consensus puts him earlier. He may be gone by then." : "Consensus suggests he could still be available then."}</p>}
-              <p>First-year cap hit {formatMoney(rookieCost ?? 0)}. Confirming signs him and ends this pick.</p>
-            </>}
-            <div className="flex gap-2 justify-end">
-              <Button onClick={() => setPendingPick(null)}>Cancel</Button>
-              <Button writes variant="primary" disabled={stale} onClick={() => draftProspect(p, pendingPick.pick)}>Confirm pick</Button>
-            </div>
-          </div>;
-        })()}
-      </dialog>
-      {d && d.complete && !d.udfaDone && (
-        <Card
-          title={`Priority free agency — ${udfaTaken}/${UDFA_SIGNINGS_MAX}`}
-          subtitle={`The draft is over. ${remaining} undrafted men are taking calls — sign up to ${UDFA_SIGNINGS_MAX} before the league picks the pool clean.`}
-          actions={
-            endPriority ? <div className="flex gap-2">
-              <Button writes size="sm" onClick={finishUdfa}>Confirm entry to camp</Button>
-              <Button size="sm" onClick={() => setEndPriority(false)}>Cancel</Button>
-            </div> : <Button writes size="sm" variant="primary" onClick={() => setEndPriority(true)}>Enter Training Camp</Button>
-          }
-        >
-          <p className="text-xs text-[var(--color-faint)] mb-1">
-            Three-year league-minimum deals. Entering camp ends priority access and lets other teams sign the rest. <a className="text-link" href="#big-board">Review available rookies →</a>
-          </p>
-        </Card>
-      )}
-
+  const draftDetails = (
+    <>
       <section className="season-plan" aria-label="Scouting department">
         <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} {work}{cal.window === "udfaPrep" ? " this cycle" : " this stage"}</h2>
           <p>{studied} of {pool.length} available prospects scouted across all stages</p>
@@ -793,6 +752,7 @@ export default function DraftPage() {
 
       {d && !d.complete && (
         <Card
+          id="draft-controls"
           className={myTurn && !d.complete ? "border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]" : undefined}
           title={
             d.complete
@@ -842,26 +802,6 @@ export default function DraftPage() {
             </div>
           }
         >
-          {!d.complete && myTurn && onClock && (
-            <div
-              className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-dim)]/40 px-3 py-2.5"
-              data-on-the-clock
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold tnum">Pick #{onClock.pick} is yours · Round {onClock.round}</div>
-                <div className="text-xs text-[var(--color-muted)]">
-                  Choose a prospect with Draft on the big board
-                  {(d.clockOffers?.length ?? 0) > 0 ? ", or review a trade-down call below" : ""}.
-                </div>
-              </div>
-              <Button
-                variant="primary"
-                onClick={() => document.getElementById("big-board")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              >
-                Make your pick ↓
-              </Button>
-            </div>
-          )}
           {!d.complete && confirmSimAll && finishCap && (
             <div
               role="group"
@@ -1058,50 +998,6 @@ export default function DraftPage() {
               <Pill key={n} tone="warn">
                 {n}
               </Pill>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {d && !d.complete && myTurn && (d.clockOffers?.length ?? 0) > 0 && (
-        <Card
-          title="The phones are ringing"
-          subtitle="Clubs below you want this pick. Accepting moves you down and hands them the slot."
-          actions={
-            <Button writes size="sm" variant="ghost" onClick={declineOffers}>
-              Decline all
-            </Button>
-          }
-        >
-          <div className="space-y-2">
-            {(d.clockOffers ?? []).map((o) => (
-              <div key={o.id} className="rounded-lg border border-[var(--color-line-soft)] px-3 py-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium flex items-center gap-2">
-                      <TeamMark team={state.teams[o.fromTeamId]} size={20} />
-                      {state.teams[o.fromTeamId].city} {state.teams[o.fromTeamId].name}
-                    </div>
-                    <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                      They send: {o.give.map((a) => tradeBoardAssetLabel(state, a)).join(" + ")} · for
-                      your pick #{onClock?.pick}
-                    </div>
-                    <div className="text-[11px] text-[var(--color-faint)] mt-0.5">{o.rationale}</div>
-                  </div>
-                  {reviewOfferId !== o.id && (
-                    <Button writes size="sm" onClick={() => setReviewOfferId(o.id)}>
-                      Review
-                    </Button>
-                  )}
-                </div>
-                {reviewOfferId === o.id && (
-                  <ClockOfferPanel
-                    offer={o}
-                    onConfirm={() => acceptOffer(o.id)}
-                    onBack={() => setReviewOfferId(null)}
-                  />
-                )}
-              </div>
             ))}
           </div>
         </Card>
@@ -1516,8 +1412,11 @@ export default function DraftPage() {
           </>)}
         </Card>
       )}
+    </>
+  );
 
-      <div id="big-board" className="scroll-mt-28 min-w-0">
+  const board = (
+    <div id="big-board" className="scroll-mt-28 min-w-0">
       <Card
         title={d ? "Big board" : draftYearLabel(state.season)}
         subtitle={`${rows.length} of ${pool.length} prospects · grades are your department's opinion, not the truth`}
@@ -1527,10 +1426,13 @@ export default function DraftPage() {
           <div className="flex flex-wrap gap-2 items-center w-full">
             <Button size="sm" pressed={!personal && group === "all"} onClick={() => { setPersonal(false); setGroup("all"); }}>All prospects</Button>
             <Button size="sm" pressed={personal} onClick={() => { setPersonal(true); setGroup("all"); setPos("ALL"); setQuery(""); }}>My board ({ranks.size})</Button>
-            <span className="text-xs text-[var(--color-muted)]">{personal
+            {(!myTurn || personal) && <span className="text-xs text-[var(--color-muted)]">{personal
               ? "Choose a rank to move a player. Drafted players leave this list."
-              : "Add prospects to rank them separately from staff grades."}</span>
+              : "Add prospects to rank them separately from staff grades."}</span>}
           </div>
+          <details className="decision-filters" key={myTurn ? "pick" : "scout"} open={!myTurn}>
+            <summary>Filters &amp; sorting · {pos === "ALL" ? "All positions" : pos}{group !== "all" && ` · ${group}`}{!personal && ` · ${SORTS.find(o => o.value === sortKey)?.label}`}</summary>
+            <div className="flex flex-wrap gap-2 items-center pt-2">
           <p className="text-xs text-[var(--color-muted)] w-full">
             {defaultMethod === "film" && <><strong>{filmStatus}.</strong> Staff focus work is separate. Both count toward the two studies per player.{" "}</>}
             {testingOpen ? "Combine results appear first. Other prospects test at pro days. A dash means no result."
@@ -1544,6 +1446,8 @@ export default function DraftPage() {
           <Tabs value={pos} onChange={value => { setPos(value); setHeldOrder(null); }} options={POS_OPTIONS} />
           {!personal && <Tabs value={sortKey} onChange={value => { setSortKey(value); setHeldOrder(null); }} options={SORTS} />}
           {!personal && <Button size="sm" variant="ghost" disabled={!heldOrder} onClick={() => setHeldOrder(null)}>Refresh order</Button>}
+            </div>
+          </details>
           <input
             value={query}
             onChange={(e) => { setQuery(e.target.value); setHeldOrder(null); }}
@@ -1608,7 +1512,9 @@ export default function DraftPage() {
                       if (!(e.target as Element).closest("a")) return;
                       returnBoard = {save: state.id, season: state.season, pos, sortKey, query, personal, showAll, heldOrder, group, scroll: window.scrollY};
                     }}>
-                      <PlayerIdentity player={p} />
+                      <PlayerIdentity player={p}>
+                        {myTurn && <small className="sm:hidden">{p.scouted}% scouted</small>}
+                      </PlayerIdentity>
                       {note.tier && <Pill tone="accent">T{note.tier}</Pill>}
                       {note.watch && <span title="Watchlist">★</span>}
                       {note.avoid && (
@@ -1820,7 +1726,126 @@ export default function DraftPage() {
           </div>
         )}
       </Card>
-      </div>
+    </div>
+  );
+
+  return (
+    <TeamScreen
+      team={state.teams[teamId]}
+      compact={myTurn}
+      title={d?.complete ? "Priority signings" : d ? "Draft Room" : "Scouting"}
+      links={<>
+        <a href="#big-board">Draft board</a>
+        <a href="#focus-list">Focus list</a>
+        <Link href="/roster">Roster</Link>
+      </>}
+    >
+      <dialog ref={pickReview} onCancel={() => setPendingPick(null)} aria-labelledby="pick-title"
+        className="m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-md">
+        {pendingPick && (() => {
+          const p = pendingPick.player;
+          const stale = !myTurn || rev !== pendingPick.revision || pendingPick.pick !== onClock?.pick;
+          const market = consensusGrade(state, p, ctx).slot;
+          const later = myUpcoming[1]?.pick;
+          return <div className="space-y-3 text-sm">
+            <h2 id="pick-title" className="text-lg font-semibold">Review pick #{pendingPick.pick} · {p.pos} {playerName(p)}</h2>
+            {stale ? <p>This pick has changed. Reopen the board to review it.</p> : <>
+              <p>Staff #{boardGrade(state,p,ctx).slot} · Consensus #{market} · {state.players.filter(x => x.teamId === teamId && !x.retired && x.pos === p.pos).length} {p.pos} on roster</p>
+              {later && <p>Your next pick is #{later}. {market < later ? "Consensus puts him earlier. He may be gone by then." : "Consensus suggests he could still be available then."}</p>}
+              <p>First-year cap hit {formatMoney(rookieCost ?? 0)}. Confirming signs him and ends this pick.</p>
+            </>}
+            <div className="flex gap-2 justify-end">
+              <Button onClick={() => setPendingPick(null)}>Cancel</Button>
+              <Button writes variant="primary" disabled={stale} onClick={() => draftProspect(p, pendingPick.pick)}>Confirm pick</Button>
+            </div>
+          </div>;
+        })()}
+      </dialog>
+      {d && d.complete && !d.udfaDone && (
+        <Card
+          title={`Priority free agency — ${udfaTaken}/${UDFA_SIGNINGS_MAX}`}
+          subtitle={`The draft is over. ${remaining} undrafted men are taking calls — sign up to ${UDFA_SIGNINGS_MAX} before the league picks the pool clean.`}
+          actions={
+            endPriority ? <div className="flex gap-2">
+              <Button writes size="sm" onClick={finishUdfa}>Confirm entry to camp</Button>
+              <Button size="sm" onClick={() => setEndPriority(false)}>Cancel</Button>
+            </div> : <Button writes size="sm" variant="primary" onClick={() => setEndPriority(true)}>Enter Training Camp</Button>
+          }
+        >
+          <p className="text-xs text-[var(--color-faint)] mb-1">
+            Three-year league-minimum deals. Entering camp ends priority access and lets other teams sign the rest. <a className="text-link" href="#big-board">Review available rookies →</a>
+          </p>
+        </Card>
+      )}
+
+      {myTurn && d && onClock && <>
+        <section data-on-the-clock className="decision-strip" aria-label="On the clock">
+          <div>
+            <h2>Round {onClock.round} · Pick #{onClock.pick} is yours</h2>
+            <p>{formatMoney(rookieCost ?? 0)} rookie cap hit · {cal.visitsRemaining} visits left{myUpcoming[1] && ` · Next #${myUpcoming[1].pick}`}</p>
+          </div>
+          <div className="hidden lg:flex gap-3 text-xs tnum" aria-label="Upcoming picks">
+            {d.picks.slice(d.onClock + 1, d.onClock + 5).map(slot => (
+              <span key={slot.pick}>#{slot.pick} {state.teams[slot.teamId].abbr}</span>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="sm" variant="primary" disabled={!d.clockOffers?.length} onClick={() => calls.current?.showModal()}>
+              Trade down ({d.clockOffers?.length ?? 0})
+            </Button>
+            <a href="#draft-controls" className="text-link text-sm">Picks &amp; simulation ↓</a>
+          </div>
+        </section>
+        <dialog ref={calls} onClose={() => setReviewOfferId(null)} aria-label="Trade-down offers"
+          className="fixed inset-0 m-auto p-3 bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl w-[calc(100%-1rem)] max-w-2xl max-h-[90dvh] overflow-y-auto">
+          <Button size="sm" className="mb-2" onClick={() => calls.current?.close()}>← Back to board</Button>
+        <Card
+          title="The phones are ringing"
+          subtitle="Clubs below you want this pick. Accepting moves you down and hands them the slot."
+          actions={
+            <Button writes size="sm" variant="ghost" onClick={declineOffers}>
+              Decline all
+            </Button>
+          }
+        >
+          <div className="space-y-2">
+            {(d.clockOffers ?? []).map((o) => (
+              <div key={o.id} className="rounded-lg border border-[var(--color-line-soft)] px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium flex items-center gap-2">
+                      <TeamMark team={state.teams[o.fromTeamId]} size={20} />
+                      {state.teams[o.fromTeamId].city} {state.teams[o.fromTeamId].name}
+                    </div>
+                    <div className="text-xs text-[var(--color-muted)] mt-0.5">
+                      They send: {o.give.map((a) => tradeBoardAssetLabel(state, a)).join(" + ")} · for
+                      your pick #{onClock?.pick}
+                    </div>
+                    <div className="text-[11px] text-[var(--color-faint)] mt-0.5">{o.rationale}</div>
+                  </div>
+                  {reviewOfferId !== o.id && (
+                    <Button writes size="sm" onClick={() => setReviewOfferId(o.id)}>
+                      Review
+                    </Button>
+                  )}
+                </div>
+                {reviewOfferId === o.id && (
+                  <ClockOfferPanel
+                    offer={o}
+                    onConfirm={() => acceptOffer(o.id)}
+                    onBack={() => setReviewOfferId(null)}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+        </dialog>
+        {board}
+      </>}
+
+      {draftDetails}
+      {!myTurn && board}
 
       {d && (
         <Card

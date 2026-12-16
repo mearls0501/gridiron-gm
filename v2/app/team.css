@@ -277,3 +277,39 @@
   .read-grid > div:last-child:nth-child(odd) { grid-column:1/-1; }
   .read-grid b { font-size:15px; }
 }
+
+.decision-strip,.trade-tools,.gm-desk a {
+  display:flex; align-items:center; gap:12px; padding:14px 18px;
+  background:linear-gradient(110deg,color-mix(in srgb,var(--club) 20%,#142031),#121c2b);
+  border:1px solid #354960; border-radius:12px;
+}
+.decision-strip { flex-wrap:wrap; justify-content:space-between; }
+.decision-strip h2 { font-weight:700; }
+.decision-strip p,.decision-filters,.gm-desk a { font-size:13px; color:var(--color-muted); }
+.decision-filters summary { cursor:pointer; color:var(--kit); font-weight:600; }
+.trade-tools { position:sticky; top:70px; z-index:15; padding:10px 14px; box-shadow:0 5px 14px #050c194d; }
+.gm-desk { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.gm-desk a { flex-direction:column; align-items:start; gap:3px; overflow-wrap:anywhere; }
+.gm-desk a:is(:hover,:focus-visible) { border-color:var(--kit); }
+.gm-desk small { color:var(--kit); font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.gm-desk strong { font-size:19px; color:var(--color-text); }
+#draft-controls { scroll-margin-top:90px; }
+@media(max-width:700px) {
+  .decision-strip,.trade-tools,.gm-desk a { padding:10px 12px; gap:7px; }
+  .decision-strip h2 { font-size:15px; }
+  .gm-desk { grid-template-columns:1fr; gap:6px; }
+  .gm-desk a { display:grid; grid-template-columns:1fr auto; gap:0 6px; font-size:12px; }
+  .gm-desk strong { font-size:15px; grid-column:2; grid-row:1 / 3; align-self:center; }
+  .trade-tools { top:60px; flex-wrap:wrap; }
+  .trade-tools > div:nth-child(2) { order:3; flex-basis:100%; }
+  .trade-tools a { margin-left:auto; }
+}
+@media(min-width:640px) and (max-width:1023px) {
+  .trade-tools { top:96px; }
+  #trade-sides { scroll-margin-top:195px; }
+}
+@media(max-width:639px) {
+  #development :is(td,th) { padding-inline:5px; font-size:12px; }
+  #development td:nth-child(3) { min-width:96px; }
+  #market > header > div:first-child { flex-basis:130px; }
+}

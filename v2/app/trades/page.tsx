@@ -21,7 +21,7 @@ import {
   tradeWindowOpen,
 } from "@/lib/core/trades";
 import { screenCap, screenCapHit } from "@/lib/view/resignStep";
-import { teamRoster } from "@/lib/core/select";
+import { isActiveRoster, teamRoster } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import {
   PickOwnership,
@@ -98,6 +98,7 @@ export default function TradesPage() {
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
 
+  const [side, setSide] = useState<"send" | "receive">("send");
   const [partner, setPartner] = useState<number | null>(null);
   const [give, setGive] = useState<TradeAsset[]>([]);
   const [get, setGet] = useState<TradeAsset[]>([]);
@@ -164,6 +165,15 @@ export default function TradesPage() {
   const other = partnerId === null ? null : state.teams[partnerId];
   const open = tradeWindowOpen(state);
   const offers: TradeOffer[] = incomingOffersOnTheTable(state);
+
+  const groups = new Map<string, TradeOffer[]>();
+  for (const offer of offers) {
+    const key = offer.get.map(assetKey).sort().join("|");
+    const group = groups.get(key) ?? [];
+    group.push(offer);
+    groups.set(key, group);
+  }
+  const activeRoster = teamRoster(state, userId).filter(isActiveRoster);
 
   const closedReason =
     state.phase === "playoffs"
@@ -249,6 +259,7 @@ export default function TradesPage() {
   return (
     <TeamScreen
       team={userTeam}
+      compact
       title="Trades"
       links={<>
         <a href="#propose-trade">Build a trade</a>
@@ -300,34 +311,21 @@ export default function TradesPage() {
       )}
 
       {/* ---- Offers on the table --------------------------------------------- */}
-      <Card
-        id="offers"
-        title="Offers on the table"
-        subtitle={
-          !open
-            ? "The window is closed"
-            : offers.length === 0
-              ? "Clubs come to you when they need what you have"
-              : `${offers.length} club${offers.length === 1 ? "" : "s"} want to do business`
-        }
-        padded={false}
-      >
-        {offers.length === 0 ? (
-          <Empty
-            title={open ? "No offers right now" : "No offers on the table"}
-            hint={
-              open
-                ? "Other clubs make offers as the season and the offseason move on. They come looking when they have a hole you can fill."
-                : "Calls from before the deadline are off the table. Nothing new arrives until the window reopens."
-            }
-          />
-        ) : (
-          <div className="divide-y divide-[var(--color-line-soft)]">
-            {offers.map((offer) => {
+      {offers.length === 0 ? (
+        <p id="offers" className="text-sm text-[var(--color-muted)]">No offers waiting.</p>
+      ) : <div id="offers" className="space-y-3 scroll-mt-24">
+        {Array.from(groups, ([key, group]) => (
+          <Card key={key} padded={false}
+            title={`Send ${group[0].get.map(a => tradeBoardAssetLabel(state, a)).join(" + ")}`}
+            subtitle={group.length > 1 ? `Compare ${group.length} offers. Accepting one closes the others.` : "Incoming offer"}>
+          <div className={cx("grid gap-px bg-[var(--color-line)]", group.length > 1 && "md:grid-cols-2")}>
+            {group.map((offer) => {
+              const preview = buildOfferReview(state, offer);
+              const positions = new Set(preview.outgoing.flatMap(a => a.kind === "player" ? [a.pos] : []));
               const from = state.teams[offer.fromTeamId];
               const err = offerError?.id === offer.id ? offerError.reason : null;
               return (
-                <div key={offer.id} className="p-4">
+                <div key={offer.id} className="min-w-0 p-4 bg-[var(--color-surface)]">
                   <div className="flex items-center gap-2.5 mb-3">
                     <TeamMark team={from} size={26} />
                     <div className="min-w-0">
@@ -338,7 +336,33 @@ export default function TradesPage() {
                         {tradeOfferWhen(offer.season, offer.week)}
                       </div>
                     </div>
-                    <div className="ml-auto flex items-center gap-2 shrink-0">
+                  </div>
+                  <AssetPanel label={`${userTeam.abbr} receive`} tone="good"
+                    items={offer.give.map(a => tradeBoardAssetLabel(state, a))} />
+                  <div className="mt-2 text-xs tnum space-y-1">
+                    {preview.incoming.map(a => a.kind === "player" && (
+                      <p key={a.playerId}>{a.name} · {a.yearsLeft} yr · {formatMoney(a.capAfter)} cap hit</p>
+                    ))}
+                    <p>Cap room {formatMoney(preview.cap.spaceBefore)} → {formatMoney(preview.cap.spaceAfter)}</p>
+                    {Array.from(positions, pos => {
+                      const before = activeRoster.filter(p => p.pos === pos).length;
+                      const count = (assets: TradeAsset[]) => assets.filter(asset => {
+                        if (asset.kind !== "player") return false;
+                        const player = state.players.find(p => p.id === asset.playerId);
+                        return player?.pos === pos && isActiveRoster(player);
+                      }).length;
+                      return <p key={pos}>Active {pos} depth {before} → {before - count(offer.get) + count(offer.give)}</p>;
+                    })}
+                    {!preview.check.ok && <p className="text-[var(--color-warn)]">{preview.check.reason}</p>}
+                  </div>
+
+                  {offerReason(state, offer) && (
+                    <p className="text-xs text-[var(--color-muted)] mt-3 italic">
+                      &ldquo;{offerReason(state, offer)}&rdquo; — {from.abbr} front office
+                    </p>
+                  )}
+
+                    <div className="flex items-center gap-2 mt-3">
                       <Button writes
                         size="sm"
                         variant={acceptBtn.variant}
@@ -362,27 +386,6 @@ export default function TradesPage() {
                         Reject
                       </Button>
                     </div>
-                  </div>
-
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <AssetPanel
-                      label={`${userTeam.abbr} receive`}
-                      tone="good"
-                      items={offer.give.map((a) => tradeBoardAssetLabel(state, a))}
-                    />
-                    <AssetPanel
-                      label={`${from.abbr} receive`}
-                      tone="bad"
-                      items={offer.get.map((a) => tradeBoardAssetLabel(state, a))}
-                    />
-                  </div>
-
-                  {offerReason(state, offer) && (
-                    <p className="text-xs text-[var(--color-muted)] mt-3 italic">
-                      &ldquo;{offerReason(state, offer)}&rdquo; — {from.abbr} front office
-                    </p>
-                  )}
-
                   {review && review.offerId === offer.id && (
                     <ReviewPanel
                       review={review}
@@ -402,8 +405,9 @@ export default function TradesPage() {
               );
             })}
           </div>
-        )}
-      </Card>
+          </Card>
+        ))}
+      </div>}
 
       {/* ---- Propose --------------------------------------------------------- */}
       <div id="propose-trade" className="team-anchor min-w-0">
@@ -442,7 +446,7 @@ export default function TradesPage() {
               ))}
             </div>
           )}
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div id="trade-package" className="grid sm:grid-cols-2 gap-3 scroll-mt-24">
             <AssetPanel
               label={`${userTeam.abbr} send`}
               tone="bad"
@@ -548,7 +552,26 @@ export default function TradesPage() {
       </div>
 
       {/* ---- The two sides --------------------------------------------------- */}
-      <div className="grid lg:grid-cols-2 gap-4">
+      <div className="trade-tools" role="group" aria-label="Trade package">
+        <div className="flex gap-2 lg:hidden">
+          {(["send", "receive"] as const).map(value =>
+            <Button key={value} size="sm" pressed={side === value} onClick={() => {
+              setSide(value);
+              document.getElementById("trade-sides")?.scrollIntoView({block:"start"});
+            }}>{value === "send" ? "Send" : "Receive"}</Button>
+          )}
+        </div>
+        <div className="min-w-0 flex-1 text-xs" aria-live="polite">
+          {[give, get].map((assets, index) => (
+            <div className="truncate" key={index}>
+              <b>{index ? "Receive" : "Send"} ({assets.length})</b> · {assets.map(a => tradeBoardAssetLabel(state,a)).join(" + ") || "None"}
+            </div>
+          ))}
+        </div>
+        <a className="text-link text-sm" href="#trade-package">Review ↑</a>
+      </div>
+      <div id="trade-sides" className="grid lg:grid-cols-2 gap-4 scroll-mt-40">
+        <div className={side === "send" ? "min-w-0" : "hidden lg:block min-w-0"}>
         <SidePanel
           teamId={userId}
           title={`${userTeam.city} ${userTeam.name} — you send`}
@@ -556,14 +579,17 @@ export default function TradesPage() {
           onToggle={(a) => setGive((l) => toggle(l, a))}
           disabled={!open}
         />
+        </div>
         {other && partnerId !== null && (
-          <SidePanel
+          <div className={side === "receive" ? "min-w-0" : "hidden lg:block min-w-0"}>
+          <SidePanel key={partnerId}
             teamId={partnerId}
             title={`${other.city} ${other.name} — you receive`}
             selected={get}
             onToggle={(a) => setGet((l) => toggle(l, a))}
             disabled={!open}
           />
+          </div>
         )}
       </div>
 
