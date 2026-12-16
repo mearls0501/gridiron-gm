@@ -1440,6 +1440,8 @@ export interface FranchiseTag {
    * Missing / 0 = pre-field save; treated as a first tag.
    */
   consecutiveTags?: number;
+  /** A tag cannot reopen talks after a refusal, even if camp changes his rating. */
+  testingMarket?: boolean;
 }
 
 /**

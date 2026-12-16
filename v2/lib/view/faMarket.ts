@@ -86,7 +86,9 @@ export function bidPullNote(state: GameState, playerId: number, years: number, a
   const uid = state.userTeamId;
   const yourWins = teamOutlook(state, uid).wins;
   const perWin = (CONTENDER_PULL_PER_WIN * 100).toFixed(1);
-  const head = `Money is not all he weighs. He also counts how much is up front and the bidding club's last-season record — each win is worth about ${perWin}% of salary to him (your club: ${wins(yourWins)}).`;
+  const head = state.settings?.difficulty
+    ? `He weighs salary, signing bonus and last season’s record. Losing teams need a larger offer to compete at equal guarantees. Your club had ${wins(yourWins)}.`
+    : `Money is not all he weighs. He also counts how much is up front and the bidding club's last-season record — each win is worth about ${perWin}% of salary to him (your club: ${wins(yourWins)}).`;
   const rivals = (state.fa?.bids ?? []).filter((b) => b.playerId === playerId && b.teamId !== uid);
   if (rivals.length === 0) return `${head} Rival clubs can still join when the market advances.`;
   const yours: OfferAppeal = offerAppeal(state, p, previewUserBid(state, p, years, apy));

@@ -298,7 +298,9 @@ export default function StaffPage() {
         <Card
           title={`Owner · ${job.owner.name}`}
           subtitle={goal && (state.phase.startsWith("offseason")
-            ? `${state.season} target was ${goal.expectedWins} wins · next target set when preseason opens`
+            ? state.phase !== "offseason-recap" && state.settings?.difficulty
+              ? `${state.season} target was ${job.expectedWins} wins · ${state.season+1} projected target ${ownerSeasonGoal(state,teamId).expectedWins} wins`
+              : `${state.season} target was ${goal.expectedWins} wins · next target set when preseason opens`
             : `${goal.posture} club · expects about ${goal.expectedWins} wins`) || undefined}
           actions={<Pill tone={seatTone}>{job.firingEnabled ? cardSeat : "firing off"}</Pill>}
         >

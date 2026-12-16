@@ -3,6 +3,7 @@
 import { StadiumTour } from "@/components/StadiumTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
+import { OptionReview } from "@/components/OptionReview";
 import { CapOutlook } from "@/components/CapOutlook";
 import { roundLabel } from "@/lib/core/season/playoffs";
 import { deskCopy } from "@/lib/view/deskCopy";
@@ -31,7 +32,7 @@ import { GUIDE_EVENT, markGuideStep, readGuideSeen } from "@/lib/view/guideProgr
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
   applyFifthYearOption, clubFranchiseTaggedPlayer,
-  declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom,
+  declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom, extensionResponse,
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
@@ -77,6 +78,8 @@ export default function Hub() {
   const apply = useGame((s) => s.apply);
   const simming = useGame((s) => s.simming);
   const simLabel = useGame((s) => s.simLabel);
+  const rev = useGame(s => s.rev);
+  const [review, setReview] = useState<{id:number; pick:boolean; rev:number} | null>(null);
   const [carouselAll, setCarouselAll] = useState(false);
   const [resignOvrDesc, setResignOvrDesc] = useState(true);
   const [startHidden, setStartHidden] = useState(false);
@@ -232,6 +235,8 @@ export default function Hub() {
         </div>
       )}
 
+      {isOffseason && state.phase !== "offseason-recap" && state.settings?.difficulty && derived.owner &&
+        <p className="text-sm">Owner outlook · {state.season+1} projected target <b>{derived.owner.expectedWins} wins</b> · Locks at preseason</p>}
       {isOffseason && !simming && <OffseasonPlan state={state} />}
 
       {/* ---- Weekly desk ---- */}
@@ -668,15 +673,16 @@ export default function Hub() {
               <Table head={["Player", "Pos", "Age", "Deal", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">
                 {tagged.map((p) => {
                   const terms = tagExtensionTerms(state, team.id, p);
+                  const testing = extensionResponse(state,team.id,p) === "market";
                   return (
                     <Row key={p.id}>
                       <Cell align="left"><PlayerLink p={p} /></Cell>
                       <Cell><PosBadge pos={p.pos} /></Cell>
                       <Cell>{p.age}</Cell>
-                      <Cell>{terms.years}yr / {formatMoney(terms.apy)}</Cell>
+                      <Cell>{testing ? "Testing free agency after the tag year" : <>{terms.years}yr / {formatMoney(terms.apy)}</>}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <ContractProposalButton kind="tag-extension" playerId={p.id} label="Extend" />
+                          {!testing && <ContractProposalButton kind="tag-extension" playerId={p.id} label="Extend" />}
                           <Button writes
                             size="sm"
                             variant="ghost"
@@ -707,6 +713,8 @@ export default function Hub() {
         const names = fifthYearOptionPlayers(state, team.id)
           .slice()
           .sort((a, b) => presentedOvr(b.pos, b.ovr) - presentedOvr(a.pos, a.ovr) || a.id - b.id);
+        const candidate = review?.rev === rev && names.find(p => p.id === review.id);
+        const price = candidate ? fifthYearOptionSalary(state,candidate) : 0;
         const picked = (state.fifthYearOptions ?? []).filter(
           (o) => o.season === state.season && o.teamId === team.id && o.pickedUp
         );
@@ -715,6 +723,23 @@ export default function Hub() {
             title={<Term k="fifthYearOption">Fifth-Year Option</Term>}
             subtitle={`Projected ${state.season + 2} room · ${formatMoney(room)} before options still pending. Year 5 is guaranteed. Decline to let him reach free agency after year 4.`}
           >
+            {candidate && review && <OptionReview
+              title={candidate.firstName + " " + candidate.lastName + " · Year 5"}
+              action={review.pick ? "Confirm pickup" : "Confirm decline"}
+              onCancel={() => setReview(null)}
+              onConfirm={() => {
+                setReview(null);
+                apply(s => {
+                  const decide = review.pick ? applyFifthYearOption : declineFifthYearOption;
+                  const result = decide(s,s.userTeamId,candidate.id);
+                  return result.ok ? candidate.lastName + (review.pick ? " · option picked up" : " · option declined") : result.reason;
+                });
+              }}>
+              <p>{review.pick ? "Guarantee " + formatMoney(price) + " for " + (state.season+2) + "." :
+                "Give up the option permanently. You can still negotiate an extension before his current deal expires."}</p>
+              <p>Projected {state.season+2} room · {formatMoney(room)} → {formatMoney(review.pick ? room-price : room)}</p>
+              <p>Year 4 charges stay the same. Future roster moves may change projected room.</p>
+            </OptionReview>}
             {picked.length > 0 && (
               <p className="text-sm mb-2">
                 {picked.length === 1 ? "Option picked up. " : `${picked.length} options picked up. `}
@@ -738,39 +763,17 @@ export default function Hub() {
                       <Cell><PosBadge pos={p.pos} /></Cell>
                       <Cell>{p.age}</Cell>
                       <Cell>{formatMoney(tender)}
+                        <small className="block">Extension offer · {formatMoney(officeExtensionTerms(state,team.id,p).apy)}/yr</small>
                         <small className="block" style={{ color: tender > room ? "var(--color-bad)" : "var(--color-muted)" }}>
                           {tender > room ? `Short ${formatMoney(tender - room)} in ${state.season + 2}` : `${formatMoney(room - tender)} left in ${state.season + 2}`}
                         </small>
                       </Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button writes disabled={tender > room}
-                            size="sm"
-                            onClick={() =>
-                              apply((s) => {
-                                const r = applyFifthYearOption(s, s.userTeamId, p.id);
-                                return r.ok
-                                  ? `${p.firstName} ${p.lastName} fifth-year option picked up`
-                                  : r.reason;
-                              })
-                            }
-                          >
-                            Pick up
-                          </Button>
-                          <Button writes
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              apply((s) => {
-                                const r = declineFifthYearOption(s, s.userTeamId, p.id);
-                                return r.ok
-                                  ? `${p.firstName} ${p.lastName} fifth-year option declined`
-                                  : r.reason;
-                              })
-                            }
-                          >
-                            Decline
-                          </Button>
+                          <Button writes disabled={tender > room} size="sm"
+                            onClick={() => setReview({id:p.id,pick:true,rev})}>Pick up</Button>
+                          <Button writes size="sm" variant="ghost"
+                            onClick={() => setReview({id:p.id,pick:false,rev})}>Decline</Button>
                         </div>
                       </Cell>
                     </Row>

@@ -37,7 +37,7 @@ export function capOutlook(state: GameState) {
       starters.push({p, cost:marketApy(p.ovr,p.pos,p.age, state.season + offset,first)});
     }
     starters.sort((a,b) => b.cost - a.cost);
-    return {season,cap,salaries,dead,starters,room:cap + credit - salaries - dead};
+    return {season,cap,salaries,dead,starters,room:cap + credit + (offset === 1 && state.settings?.difficulty ? carry : 0) - salaries - dead};
   });
   return {current,year,carry,credit,allCharges,projections};
 }

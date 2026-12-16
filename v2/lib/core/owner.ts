@@ -356,24 +356,31 @@ function postureOf(expected: number): Posture {
  */
 export function stampSeasonExpectedWins(state: GameState): void {
   for (const team of state.teams) {
-    const { posture } = teamOutlook(state, team.id);
-    team.seasonExpectedWins = OWNER_WIN_TARGET[posture];
-    const level = state.settings?.difficulty?.owner ?? 0;
-    if (team.id !== state.userTeamId || level < 2 || commissioner(state) ||
-        (team.forcedRebuildUntil != null && state.season <= team.forcedRebuildUntil)) continue;
-    const last = state.history.find(h => h.season === state.season - 1);
-    const record = last?.standings.find(r => r.teamId === team.id);
-    if (!last || !record) continue;
-    // Do not demand a repeat of a near-perfect year. A title sets a
-    // contender floor, and a winning season ends rebuild expectations.
-    const floor = last.championId === team.id || record.w >= 11 ? OWNER_WIN_TARGET.contend :
-      record.w >= 9 ? OWNER_WIN_TARGET.retool : 0;
-    team.seasonExpectedWins = Math.max(team.seasonExpectedWins, floor);
+    team.seasonExpectedWins = projectedTarget(state,team.id,state.season);
   }
+}
+
+function projectedTarget(state: GameState, id: number, season: number) {
+  const team = state.teams[id];
+  const base = OWNER_WIN_TARGET[teamOutlook(state,id).posture];
+  if (id !== state.userTeamId || (state.settings?.difficulty?.owner ?? 0) < 2 || commissioner(state)) return base;
+  if (team.forcedRebuildUntil != null && season <= team.forcedRebuildUntil) return OWNER_WIN_TARGET.rebuild;
+  const last = state.history.find(h => h.season === season - 1);
+  const record = last?.standings.find(r => r.teamId === id);
+  if (!last || !record) return base;
+  const sustained = record.w >= 12 && state.history.some(h =>
+    h.season >= season - 3 && h.season < season - 1 && h.standings.some(r => r.teamId === id && r.w >= 12));
+  const floor = sustained ? 11 : last.championId === id || record.w >= 11 ? OWNER_WIN_TARGET.contend :
+    record.w >= 9 ? OWNER_WIN_TARGET.retool : 0;
+  return Math.max(base,floor);
 }
 
 /** The live season target and the latest season judged can differ at 0-0. */
 export function ownerSeasonGoal(state: GameState, teamId: number) {
+  if (state.settings?.difficulty && state.phase.startsWith("offseason-") && state.phase !== "offseason-recap") {
+    const expectedWins = projectedTarget(state,teamId,state.season+1);
+    return {expectedWins,posture:postureOf(expectedWins)};
+  }
   const team = state.teams[teamId];
   const forced = team.forcedRebuildUntil != null && state.season <= team.forcedRebuildUntil;
   const expectedWins = forced ? OWNER_WIN_TARGET.rebuild
