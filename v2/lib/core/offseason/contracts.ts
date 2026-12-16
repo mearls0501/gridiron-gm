@@ -1132,7 +1132,7 @@ function remainingBonus(c: NonNullable<Player["contract"]>): number {
 export function isOfficeExtensionEligible(state: GameState, p: Player): boolean {
   if (p.retired || p.prospect || p.teamId === null || !p.contract) return false;
   if (isTagExtensionEligible(state, p)) return false;
-  return p.contract.yearsRemaining >= 1;
+  return p.contract.yearsRemaining >= 1 && (!keepsExistingDeal(state,p) || p.contract.yearsRemaining < 6);
 }
 
 /**
@@ -1145,11 +1145,20 @@ function extensionRate(state: GameState, teamId: number) {
   return teamId === state.userTeamId ? factor(state, "contract") : 1;
 }
 
+/** A tag-window free agent has finished his deal. Active players in
+ * preset leagues negotiate new money only, after the signed seasons. */
+export function keepsExistingDeal(state: GameState, p: Player): boolean {
+  return !!state.settings?.difficulty && !!p.contract &&
+    !(state.phase === "offseason-tag" && expiresAtRollover(p.contract) && !isFranchiseTagged(state,p.id));
+}
+
 export function officeExtensionTerms(
   state: GameState, teamId: number, p: Player
 ): { years: number; apy: number } {
   const left = p.contract?.yearsRemaining ?? 1;
-  const years = clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
+  const years = keepsExistingDeal(state,p)
+    ? Math.max(0, Math.min(suggestedYears(p), 6 - left))
+    : clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
   return { years, apy: beliefNegotiatedApy(state, teamId, p, extensionRate(state, teamId)) };
 }
 
@@ -1193,14 +1202,32 @@ export function extensionStructure(state: GameState, years: number, apy: number,
   return deal;
 }
 
+/** Preserve the old salary schedule, elapsed bonus years, paid weeks and
+ * guarantees. The club rate locks in the first new year. The higher flat
+ * rate buys flexibility. Existing void slots become real years first. */
+export function officeDeal(state: GameState, p: Player, years: number, apy: number, flexible: boolean): Contract {
+  if (!keepsExistingDeal(state,p)) return extensionStructure(state,years,apy,flexible);
+  const old = p.contract!;
+  const step = flexible ? 0 : Math.min(Math.round(apy * 0.02),
+    Math.floor((apy - LEAGUE_MINIMUM) / Math.max(1,years - 1)));
+  const added = Array.from({length:years}, (_,i) => apy + (2*i - years + 1)*step);
+  return {
+    ...old, years: old.years + years, yearsRemaining: old.yearsRemaining + years,
+    baseSalary: [...old.baseSalary, ...added], apy,
+    voidYears: Math.max(0,(old.voidYears ?? 0) - years),
+    guaranteedYears: flexible ? old.guaranteedYears : old.yearsRemaining + 1,
+  };
+}
+
 /** An agent who counters can exchange the raise for more guaranteed base.
  * Require strictly more guaranteed cash than the higher-priced deal. */
 export function securityTerms(state: GameState, teamId: number, p: Player) {
   if (extensionResponse(state, teamId, p) !== "counter") return null;
   const { years, apy } = officeExtensionTerms(state, teamId, p);
-  const counter = extensionStructure(state, years, counterApy(state, teamId, p), false);
-  const deal = extensionStructure(state, years, apy, false);
-  if (counter.guaranteedYears >= years) return null;
+  if (!years) return null;
+  const counter = officeDeal(state, p, years, counterApy(state, teamId, p), false);
+  const deal = officeDeal(state, p, years, apy, false);
+  if (counter.guaranteedYears >= deal.yearsRemaining) return null;
   deal.guaranteedYears = Math.max(2, counter.guaranteedYears + 1);
   const cash = (c: Contract) => c.signingBonus + c.baseSalary.slice(0,c.guaranteedYears).reduce((a,b) => a+b, 0);
   return cash(deal) > cash(counter) ? deal : null;
@@ -1213,11 +1240,12 @@ export function applyOfficeExtension(
   if (!p) return { ok: false, reason: "No such player" };
   if (p.retired) return { ok: false, reason: "Player has retired" };
   if (p.teamId !== teamId) return { ok: false, reason: "Player is not on this roster" };
+  if (keepsExistingDeal(state,p) && p.contract!.yearsRemaining >= 6)
+    return {ok:false, reason:"Already under contract for six seasons."};
   if (!isOfficeExtensionEligible(state, p) || !p.contract) {
     return { ok: false, reason: "Only a player on this club's own deal can be extended here. A tagged tender is extended on the Hub." };
   }
 
-  const currentHit = capHit(p.contract);
   const { years: yrs, apy: clubOffer } = officeExtensionTerms(state, teamId, p);
   const apy = offeredApy ?? clubOffer;
   if (flexible && apy < extensionAskingApy(state, teamId, p)) {
@@ -1239,13 +1267,29 @@ export function applyOfficeExtension(
     };
   }
 
-  // The tag window is the season that is over: the new deal starts next
-  // league year and is charged on the coming-year meter, where the expiring
-  // deal is already $0. Elsewhere the old deal's paid weeks stay booked at
-  // its rate and the new deal pays the weeks left.
   const tagWindow = state.phase === "offseason-tag";
+  const deal = secured ?? officeDeal(state, p, yrs, apy, flexible);
+  if (keepsExistingDeal(state,p)) {
+    const room = tagWindow ? tagWindowCap(state, teamId).space : teamCap(state, teamId).space;
+    if (room < 0) return { ok:false, reason:"Clear cap space before extending this contract." };
+    // Do not settle paid weeks or roll the deal early. This year's pay stays put.
+    deal.extensionWindow = {season:state.season, week:state.week, offseason:state.phase.startsWith("offseason")};
+    p.contract = deal;
+    if (p.psychology?.holdout) resolveDemand(state,p.id);
+    pushLog(state, {season:state.season,week:state.week,kind:"transaction",
+      text:state.teams[teamId].abbr + " extended " + p.firstName + " " + p.lastName + " (" + p.pos + ") for " + yrs + " additional years at " + formatMoney(apy) + " per year"});
+    return {ok:true};
+  }
+  const currentHit = capHit(p.contract);
   const paidOld = tagWindow ? 0 : departingPaidOut(state, p.contract);
-  const contract = startContractNow(state, secured ?? extensionStructure(state, yrs, apy, flexible));
+  const contract = startContractNow(state, deal);
+  // Legacy saves use replacement deals. Do not allow a replacement to
+  // erase an existing charge, including salary already paid this year.
+  if (!state.settings?.difficulty && (tagWindow
+    ? annualCapHit(contract) < comingYearCapHit(state,p)
+    : capHit(contract) + paidOld < currentHit)) {
+    return {ok:false,reason:"This offer would reduce an existing cap charge. Use Restructure for cap relief or negotiate at expiry."};
+  }
   if (tagWindow) contract.startsNextLeagueYear = true;
   if (state.settings?.difficulty) contract.extensionWindow = { season: state.season, week: state.week, offseason: state.phase.startsWith("offseason") };
   const hit = tagWindow ? annualCapHit(contract) : capHit(contract);
@@ -1285,11 +1329,12 @@ export function submitOfficeOffer(
   const terms = officeExtensionTerms(state, teamId, p);
   const ask = extensionAskingApy(state, teamId, p);
   const apy = meetAsk ? Math.max(ask, terms.apy) : counter ? counterApy(state, teamId, p) : terms.apy;
+  const adding = keepsExistingDeal(state,p);
   const r = applyOfficeExtension(state, teamId, p.id, apy, meetAsk, security);
   if (!r.ok) return { ok: false, message: r.reason ?? "That extension was turned down." };
   return {
     ok: true,
-    message: `Extended ${p.firstName} ${p.lastName} — ${terms.years}yr / ${formatMoney(apy)} per year`,
+    message: `Extended ${p.firstName} ${p.lastName} — ${adding ? "+" : ""}${terms.years}yr / ${formatMoney(apy)} per year`,
   };
 }
 

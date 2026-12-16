@@ -44,7 +44,7 @@ import { capSpaceTone } from "@/lib/view/tone";
  * Contract office.
  *
  * Cap hit = base salary + prorated signing bonus; cutting accelerates the
- * remaining proration into dead money. Extend replaces an own-roster deal.
+ * remaining proration into dead money. Extension terms depend on whether the original deal has expired.
  * Restructure converts this year's base into bonus and spreads it.
  * Add void years dummy-extends the proration term; unused room carries over.
  */
@@ -234,7 +234,7 @@ export default function FinancesPage() {
       <Card
         id="contracts"
         title={`${team.city} ${team.name} contracts`}
-        subtitle={`${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Meet asking gives you a clean exit after year one.`}
+        subtitle={`${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Check guaranteed salary and release costs before signing.`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" pressed={expiringOnly} onClick={() => setExpiringOnly((v) => !v)}>
@@ -308,6 +308,7 @@ export default function FinancesPage() {
                         title={
                           ext && ask
                             ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(Math.max(ask, ext.apy))}.`
+                            : (p.contract?.yearsRemaining ?? 0) >= 6 ? "Already under contract for six seasons."
                             : state.phase === "offseason-final"
                               ? "A tagged tender is extended on the Hub."
                               : "A tagged tender is extended on the July 15 desk in camp."

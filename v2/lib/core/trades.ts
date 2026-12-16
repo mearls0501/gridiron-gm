@@ -132,6 +132,7 @@ export function isSpentPick(
  */
 export function pruneStaleTradeInbox(state: GameState): void {
   if (!state.tradeOffers?.length) return;
+  dropSpentInboxOffers(state);
   if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK) return;
   if (state.phase === "regular" || state.phase === "playoffs") {
     state.tradeOffers = [];
@@ -366,7 +367,7 @@ export function tradeWindowOpen(state: GameState): boolean {
 export function incomingOffersOnTheTable(state: GameState): TradeOffer[] {
   const offers = state.tradeOffers ?? [];
   if ((state.phase === "regular" || state.phase === "playoffs") && !tradeWindowOpen(state)) return [];
-  return offers;
+  return offers.filter(o => !offerNamesUnavailableAsset(state, o));
 }
 
 /**
@@ -579,6 +580,7 @@ export function executeTrade(state: GameState, offer: TradeOffer): TradeCheck {
   for (const a of offer.give) moveAsset(state, a, offer.toTeamId);
   for (const a of offer.get) moveAsset(state, a, offer.fromTeamId);
   syncLiveDraftOwners(state);
+  dropSpentInboxOffers(state);
   state.nextTradeId = Math.max(state.nextTradeId ?? 1, offer.id + 1);
 
   const from = state.teams[offer.fromTeamId];
@@ -1261,19 +1263,22 @@ export function runCutdownTrades(state: GameState, rng: Rng, attempts = 120): nu
 }
 
 /**
- * A pick that has been used, or that this club no longer holds, is not an
- * asset. Drop inbox rows and on-the-clock offers that still name one.
+ * A spent pick or an asset the sender no longer owns cannot be traded. Drop inbox rows and on-the-clock offers that still name one.
  * Cap, roster, and a closed window are different refusals — those rows stay
  * so Reject still works.
  */
-function offerNamesUnavailablePick(state: GameState, offer: TradeOffer): boolean {
+function offerNamesUnavailableAsset(state: GameState, offer: TradeOffer): boolean {
   const sides: [number, TradeAsset[]][] = [
     [offer.fromTeamId, offer.give],
     [offer.toTeamId, offer.get],
   ];
   for (const [teamId, assets] of sides) {
     for (const a of assets) {
-      if (a.kind !== "pick") continue;
+      if (a.kind === "player") {
+        const player = playerById(state, a.playerId);
+        if (!player || player.retired || player.teamId !== teamId) return true;
+        continue;
+      }
       if (isSpentPick(state, a)) return true;
       const pick = findPick(state, a);
       if (!pick || pick.teamId !== teamId) return true;
@@ -1284,12 +1289,12 @@ function offerNamesUnavailablePick(state: GameState, offer: TradeOffer): boolean
 
 export function dropSpentInboxOffers(state: GameState): void {
   if (state.tradeOffers?.length) {
-    const next = state.tradeOffers.filter((o) => !offerNamesUnavailablePick(state, o));
+    const next = state.tradeOffers.filter((o) => !offerNamesUnavailableAsset(state, o));
     if (next.length !== state.tradeOffers.length) state.tradeOffers = next;
   }
   const clock = state.draft?.clockOffers;
   if (clock?.length && state.draft) {
-    const next = clock.filter((o) => !offerNamesUnavailablePick(state, o));
+    const next = clock.filter((o) => !offerNamesUnavailableAsset(state, o));
     if (next.length !== clock.length) state.draft.clockOffers = next;
   }
 }

@@ -592,7 +592,7 @@ export function tickCoachContracts(state: GameState): CoachPerson[] {
     if (!team.coaches) continue;
     for (const role of COACH_ROLES) {
       const person = team.coaches[role];
-      if (!person) continue;
+      if (!person || person.hiredSeason > state.season) continue;
       person.yearsRemaining -= 1;
       if (person.yearsRemaining > 0) continue;
       expired.push(person);
@@ -757,7 +757,7 @@ export function fillVacatedCpuChairs(state: GameState, teamId: number): Carousel
 function poachUserOc(state: GameState, hiring: Team, rng: Rng): CarouselEvent | null {
   const user = state.teams[state.userTeamId];
   const oc = user?.coaches?.oc;
-  if (!oc) return null;
+  if (!oc || oc.hiredSeason > state.season) return null;
   if (oc.offense < 58) return null;
   const chance = 0.55 + (oc.offense - 60) / 120;
   // A first-year coordinator has only one season of work here.
