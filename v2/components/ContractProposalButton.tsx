@@ -12,7 +12,7 @@ import {
   type ContractProposalKind,
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
-import { securityTerms, counterApy, extensionResponse, extensionStructure, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
+import { securityTerms, counterApy, extensionResponse, officeDeal, keepsExistingDeal, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
 import { deadMoney } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import { ContractFinancials } from "./ContractFinancials";
@@ -95,7 +95,9 @@ export function ContractProposalButton({
           <h2 id={titleId} className="font-semibold">Review {action.toLowerCase()} · {proposal.plan.name}</h2>
           {subject && <ReviewIdentity state={state} player={subject} />}
           <p className="text-sm text-[var(--color-muted)]">
-            {EXPLAIN[kind]}
+            {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
+              ? <>The current contract stays in place for {subject.contract!.yearsRemaining} more {subject.contract!.yearsRemaining === 1 ? "season" : "seasons"}. Prices below cover additional seasons. The club rate guarantees all remaining salaries through the first added year. Meeting the asking price keeps existing guarantees only. {kind === "security" && "This offer also guarantees the second added year."}</>
+              : EXPLAIN[kind]}
             {kind === "restructure" && proposal.plan.ok && (
               <>
                 {" "}{restructureSummary(proposal.plan.before, proposal.plan.after)}
@@ -112,17 +114,17 @@ export function ContractProposalButton({
             return (<>
               {hasCounter && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "counter"}
                 disabled={busy || stale} onClick={() => open("counter")}>
-                <b>{kind === "counter" ? "Counteroffer selected ✓" : "Review counteroffer"}</b> · {formatMoney(counter)} / yr · {years} years · club structure
+                <b>{kind === "counter" ? "Counteroffer selected ✓" : "Review counteroffer"}</b> · {formatMoney(counter)} / yr · {years} {years === 1 ? "year" : "years"} · club structure
               </button>}
               {secured && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "security"}
                 disabled={busy || stale} onClick={() => open("security")}>
-                <b>{kind === "security" ? "Guarantee offer selected ✓" : "Trade salary for guarantees"}</b> · {formatMoney(apy)} / yr · {secured.guaranteedYears} of {years} base years guaranteed
+                <b>{kind === "security" ? "Guarantee offer selected ✓" : "Trade salary for guarantees"}</b> · {formatMoney(apy)} / yr · {secured.guaranteedYears} of {secured.yearsRemaining} base years guaranteed
               </button>}
               <div className="deal-choice">
                 {[false, true].map((flat) => {
                   const price = flat ? ask : apy;
-                  const c = extensionStructure(state, years, price, flat);
-                  const exit = deadMoney({ ...c, yearsRemaining: years - 1, baseSalary: c.baseSalary.slice(1),
+                  const c = officeDeal(state, subject, years, price, flat);
+                  const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - 1, weeksBefore: 0, baseSalary: c.baseSalary.slice(1),
                     guaranteedYears: Math.max(0, c.guaranteedYears - 1) });
                   const chosen = kind === (flat ? "meet-asking" : "offer");
                   const choice = flat ? "meet-asking" : "offer";
@@ -130,7 +132,7 @@ export function ContractProposalButton({
                     disabled={stale || busy} onClick={() => { if (!chosen) open(choice); }}>
                     <b>{flat ? "Meet asking" : "Club offer"}{chosen ? " ✓" : ""}</b>
                     <strong>{formatMoney(price)} / yr</strong>
-                    <span>{years} years · {formatMoney(price * years)} total</span>
+                    <span>{years} {keepsExistingDeal(state,subject) ? "added" : ""} {years === 1 ? "year" : "years"} · {formatMoney(price * years)} total</span>
                     <span>Cut after year 1 · {formatMoney(exit)} dead</span>
                     {!flat && exit === 0 && <span>Already a clean exit</span>}
                   </button>;

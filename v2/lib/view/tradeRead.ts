@@ -1,3 +1,19 @@
+import { picksOwnedBy, proposeFromUser } from "../core/trades";
+import type { GameState, TradeOffer } from "../core/types";
+
+/** A high percentage margin on a late pick need not buy a whole round. */
+export function pickCeilingRead(state: GameState, offer: TradeOffer): string | null {
+  const [pick] = offer.get;
+  if (offer.give.length !== 1 || offer.give[0].kind !== "player" ||
+      offer.get.length !== 1 || pick.kind !== "pick") return null;
+  const better = picksOwnedBy(state, offer.toTeamId, pick.season).filter(p => p.round < pick.round);
+  const upgrade = better.find(p => proposeFromUser(state, offer.toTeamId, offer.give,
+    [{kind:"pick", season:p.season, originalTeamId:p.originalTeamId, round:p.round}]).verdict.accept);
+  if (upgrade) return "They would also accept a round " + upgrade.round + " pick from their holdings that year.";
+  return better.length ? "This is the best round they’ll give for him alone that year." :
+    "They hold no earlier round that year.";
+}
+
 /** Added when the other club's margin is at least 15% of the deal. */
 export const OVERPAYING_LINE = "You're overpaying — try a smaller sweetener.";
 

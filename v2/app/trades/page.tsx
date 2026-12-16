@@ -40,7 +40,7 @@ import {
   tradeBoardOvr,
   tradeBoardOvrSort,
 } from "@/lib/view/tradeBoard";
-import { overpayingLine, readOfMargin } from "@/lib/view/tradeRead";
+import { overpayingLine, pickCeilingRead, readOfMargin } from "@/lib/view/tradeRead";
 import { offerReason } from "@/lib/view/offerReason";
 import { Term } from "@/components/Term";
 import { buildOfferReview, OfferReview, ReviewLine } from "@/lib/view/tradeReview";
@@ -139,7 +139,9 @@ export default function TradesPage() {
     const { posture } = teamOutlook(state, partnerId);
     let scale = 0;
     for (const a of [...give, ...get]) scale += assetValue(state, partnerId, a, posture);
-    return readOfMargin(proposal.verdict.margin, scale);
+    const feedback = readOfMargin(proposal.verdict.margin, scale);
+    const ceiling = feedback.overpaying ? pickCeilingRead(state,proposal.offer) : null;
+    return ceiling ? { ...feedback, text:ceiling, overpaying:false } : feedback;
   }, [state, rev, partnerId, proposal, give, get]);
 
   // Rebuilt on every mutation so an injury, IR move or cap change shows up.
