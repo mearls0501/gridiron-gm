@@ -5,6 +5,9 @@ import DeskLink from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
+import { ownerSeasonGoal } from "@/lib/core/owner";
+import { capOutlook } from "@/lib/view/capOutlook";
+import { formatMoney } from "@/lib/view/format";
 import { teamRoster } from "@/lib/core/select";
 import {
   MAX_FOCUS,
@@ -179,6 +182,9 @@ export default function FrontOfficePage() {
   }
 
   const focus = developmentFocus(team);
+  const priorities = roster.filter(p => focus.includes(p.id));
+  const target = team.owner ? ownerSeasonGoal(state, team.id) : null;
+  const next = capOutlook(state).projections[0];
   const totalNow = STAFF_BUCKETS.reduce((a, k) => a + budget[k], 0);
 
   const setBucket = (bucket: StaffBucket, value: number) => {
@@ -252,15 +258,37 @@ export default function FrontOfficePage() {
   const worstFits = fitRows.slice(-5).reverse();
 
   return (
-    <TeamScreen team={state.teams[state.userTeamId]} title="Front Office"
+    <TeamScreen compact team={team} title="Front Office"
       links={<>
         <DeskLink href="/staff">Staff</DeskLink>
         <DeskLink href="/draft">Draft</DeskLink>
+        <DeskLink href="/trades">Trades</DeskLink>
+        <DeskLink href="/free-agency">Free agency</DeskLink>
       </>}>
 
+      <nav aria-label="GM desk" className="gm-desk">
+        <DeskLink href="/staff">
+          <small>{state.season} owner target</small>
+          <strong>{target ? `${target.expectedWins} wins` : "Staff outlook"}</strong>
+          {state.phase.startsWith("offseason") ? "Next target set at preseason" : "Review job security"} →
+        </DeskLink>
+        <a href="#development">
+          <small>Development focus</small>
+          <strong>{focus.length} of {MAX_FOCUS} selected</strong>
+          {focus.length ? priorities.map(p => p.lastName).join(" · ") : "Choose priorities"} →
+        </a>
+        <DeskLink href="/finances#future">
+          <small>{next.season} cap outlook</small>
+          <strong>{next.starters.length} expiring starter{next.starters.length === 1 ? "" : "s"}</strong>
+          {formatMoney(next.room)} projected room →
+        </DeskLink>
+      </nav>
+      <details className="decision-filters" open={state.phase.startsWith("offseason")}>
+        <summary className="py-2">Staff Budget · {dirty ? "Uncommitted changes" : "Committed"} · {offScheme?.name} / {defScheme?.name}</summary>
       <Card
+        id="budget"
         title={<Term k="staffBudget">Staff Budget</Term>}
-        subtitle={`${STAFF_POINTS} points a season. Every club gets the same hundred — what separates you from them is where they go.`}
+        subtitle={`Allocate ${STAFF_POINTS} points across four departments.`}
         actions={
           dirty ? (
             <>
@@ -273,7 +301,7 @@ export default function FrontOfficePage() {
         }
       >
         {busy && <p role="status" className="mb-3 text-xs text-[var(--color-muted)]">Simulation in progress. Budget edits stay on this page; commit them when it finishes.</p>}
-        <div className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {STAFF_BUCKETS.map((bucket) => {
             const points = budget[bucket];
             const share = totalNow > 0 ? points / totalNow : NEUTRAL_SHARE;
@@ -296,7 +324,6 @@ export default function FrontOfficePage() {
                   className="w-full accent-[var(--color-accent)]"
                   aria-label={BUCKET_LABEL[bucket]}
                 />
-                <p className="text-xs text-[var(--color-muted)] mt-1">{BUCKET_BLURB[bucket]}</p>
                 <p
                   className={cx(
                     "text-xs mt-1 font-medium",
@@ -312,6 +339,11 @@ export default function FrontOfficePage() {
           })}
         </div>
 
+        <details className="decision-filters mt-3">
+          <summary>Budget effects · {offScheme?.name} / {defScheme?.name}</summary>
+          <div className="grid gap-3 sm:grid-cols-2 mt-3 text-xs text-[var(--color-muted)]">
+            {STAFF_BUCKETS.map(bucket => <p key={bucket}><b>{BUCKET_LABEL[bucket]}</b> · {BUCKET_BLURB[bucket]}</p>)}
+          </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5">
           <Stat
             label="Private visits"
@@ -333,24 +365,27 @@ export default function FrontOfficePage() {
           <Stat label="Building around" value={`${focus.length} / ${MAX_FOCUS}`} sub="players" />
           <Stat label="Identity" value={offScheme?.name ?? "—"} sub={defScheme?.name ?? "—"} />
         </div>
+        </details>
       </Card>
+      </details>
 
       <Card
+        id="development"
+        className="scroll-mt-24"
         title="Development Focus"
-        subtitle={`Up to ${MAX_FOCUS} players. The staff, the reps and the game plan get built around them — and around nobody else.`}
+        subtitle={`${MAX_FOCUS - focus.length} open slots · Select a priority again to remove it.`}
       >
         {projects.length === 0 ? (
           <Empty title="Nobody left to develop" hint="Every player on this roster is at or past his peak." />
         ) : (
           <>
-            <p className="text-xs text-[var(--color-muted)] mb-3">
-              <strong className="text-[var(--color-text)]">Unrealised</strong> is how far short of his own
-              potential a player currently sits. <strong className="text-[var(--color-text)]">Locked</strong> is
-              the part of that his career was on track to never reach — and it is the part your coaches can buy
-              back. Nothing can take a player past his potential.
-            </p>
-            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}>
-              {projects.slice(0, 18).map(({ p, room, locked }) => {
+            <details className="decision-filters mb-3">
+              <summary>How development works</summary>
+              <p className="mt-2">Unrealised is the gap to a player’s potential. Locked is the part he would otherwise miss. Focused coaching can recover it, up to his potential.</p>
+            </details>
+            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}
+              cols={["key", "sm", "key", "sm", "key", "sm", "key"]}>
+              {projects.filter(({p}, index) => index < 18 || focus.includes(p.id)).map(({ p, room, locked }) => {
                 const on = focus.includes(p.id);
                 return (
                   <Row key={p.id} highlight={on}>
@@ -366,7 +401,7 @@ export default function FrontOfficePage() {
                       </Button>
                     </Cell>
                     <Cell align="left"><PosBadge pos={p.pos} /></Cell>
-                    <Cell align="left">{playerName(p)}</Cell>
+                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr · {room > 0 ? `+${room}` : "0"} unrealised</span></Cell>
                     <Cell>{p.age}</Cell>
                     <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
                     <Cell>{room > 0 ? `+${room}` : "—"}</Cell>

@@ -93,6 +93,7 @@ export default function FreeAgencyPage() {
   const setToast = useGame((s) => s.setToast);
   const busy = useGame((s) => s.busy || s.simming);
 
+  const [view, setView] = useState<"available" | "mine" | "rivals" | "results">("available");
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("ovr");
   const [query, setQuery] = useState("");
@@ -293,21 +294,32 @@ export default function FreeAgencyPage() {
       return `Wave ${round}: ${captured.length} free agent${captured.length === 1 ? "" : "s"} signed elsewhere`;
     });
     setSelectedRound(null);
+    setView("results");
     setOffer(null);
   }
+
+  const advanceButton = offer && !visible.some(p => p.id === offer.playerId) ? (
+    <Button size="sm" onClick={() => setOffer(null)}>Cancel hidden offer</Button>
+  ) : faPhase && !marketDone ? (
+    <Button writes size="sm" variant="primary" onClick={advanceMarket}
+      disabled={pool.length === 0 || !!offer}
+      title={offer ? "Finish or cancel the offer first" : "Resolve this wave, including rival bids"}>
+      Advance free agency
+    </Button>
+  ) : undefined;
 
   return (
     <TeamScreen
       team={team}
+      compact={faPhase}
       title="Free Agency"
       links={<>
-        <a href="#market">Available players</a>
+        {faPhase ? <Link href="/draft">Scouting</Link> : <a href="#market">Available players</a>}
         <Link href="/finances">Contracts</Link>
         <Link href="/roster">Roster</Link>
       </>}
     >
       {state.phase === "offseason-tag" && <p className="my-3 text-sm">Roster slots still include expiring deals. Cap room reflects next year after unsigned contracts expire. <Link href="/#retain" className="text-link">Retain players →</Link></p>}
-      {faPhase && <p className="my-3 text-sm">Bidding and scouting run together. Advancing a wave leaves scouting open. <Link className="text-link" href="/draft">Review scouting events →</Link></p>}
       {state.phase === "offseason-final" && <section className="season-plan">
         <div className="plan-head"><div><h2>Camp tryouts</h2>
         <p>{state.campTryoutYear === state.season + 1
@@ -316,7 +328,20 @@ export default function FreeAgencyPage() {
         {state.campTryoutYear !== state.season + 1 && <Button writes size="sm" onClick={() => apply(s => { inviteCampTryouts(s); })}>Invite tryout class</Button>}</div>
         <Link href="/roster#waivers">Review waiver claims →</Link>
       </section>}
-      <div className={faPhase ? "team-numbers" : "team-numbers three-stats"}>
+      {faPhase ? (
+        <section className="decision-strip" id="market-views" aria-label="Free agency market">
+          <div>
+            <h2><Term k="freeAgency">{marketDone ? "Bidding closed" : `Wave ${marketRound}/${marketMax}`}</Term> · {formatMoney(cap.space)} room · {count}/{limit} roster</h2>
+            <p>{marketDone ? "Sign remaining players directly." : "Advancing a wave leaves scouting open."}</p>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Market views">
+            <Button size="sm" pressed={view === "available"} onClick={() => setView("available")}>Available ({pool.length})</Button>
+            <Button size="sm" disabled={!!offer} pressed={view === "mine"} onClick={() => setView("mine")}>My bids ({myBids.length})</Button>
+            <Button size="sm" disabled={!!offer || !cpuBids.length} pressed={view === "rivals"} onClick={() => setView("rivals")}>Rivals ({cpuBids.length})</Button>
+            {waves.length > 0 && <Button size="sm" disabled={!!offer} pressed={view === "results"} onClick={() => setView("results")}>Results</Button>}
+          </div>
+        </section>
+      ) : <div className="team-numbers three-stats">
         <Stat
           label="Cap Space"
           value={formatMoney(cap.space)}
@@ -340,28 +365,16 @@ export default function FreeAgencyPage() {
           value={pool.length}
           sub={best ? `Best available: ${playerName(best)} (${best.pos})` : "Market is empty"}
         />
-        {faPhase && (
-          <Stat
-            label={<Term k="freeAgency">Market Wave</Term>}
-            value={marketDone ? `${marketMax} / ${marketMax}` : `${Math.min(marketRound, marketMax)} / ${marketMax}`}
-            sub={
-              marketDone
-                ? "Bargain bin — prices at their floor"
-                : cpuBids.length > 0
-                  ? `${cpuBids.length} CPU bid${cpuBids.length === 1 ? "" : "s"} on the board`
-                  : "Prices soften each wave"
-            }
-          />
-        )}
-      </div>
+      </div>}
 
-      {faPhase && (
+      {faPhase && view === "rivals" && (
         <OffseasonRail title={targets.length ? "Most active bidding" : "Top available"} action="Show in market"
           onSelect={(p) => {
+            setView("available");
             setQuery(playerName(p));
             setPos("ALL");
             setShowAll(false);
-            document.getElementById("market")?.scrollIntoView({ block: "start" });
+            document.getElementById("market-views")?.scrollIntoView({ block: "start" });
           }}
           entries={(targets.length ? targets : pool.slice(0, 3)).map((player) => {
             const bids = interest.get(player.id) ?? 0;
@@ -401,46 +414,52 @@ export default function FreeAgencyPage() {
         </Card>
       )}
 
-      {faPhase && myBids.length > 0 && (
+      {faPhase && view === "mine" && !myBids.length && (
+        <Empty title="No outstanding bids" hint="Choose a free agent to make an offer."
+          action={<Button onClick={() => setView("available")}>Browse players</Button>} />
+      )}
+      {faPhase && view === "mine" && myBids.length > 0 && (
         <Card
+          actions={advanceButton}
           title="Your outstanding bids"
           subtitle="Rival clubs answer these when you advance the market. Nothing is signed until then."
           padded={false}
         >
-          <Table head={["Player", "Pos", "OVR", "Years", "Per Year", "Guarantee", ""]} cols={["key", "sm", "key", "sm", "key", "sm", "key"]} sticky="last">
-            {myBids.map((b) => {
+          <ul className="divide-y divide-[var(--color-line)]">
+            {myBids.map(b => {
               const p = playerById.get(b.playerId);
               if (!p) return null;
               return (
-                <Row key={b.playerId}>
-                  <Cell align="left" className="font-medium">
+                <li key={p.id} className="flex flex-wrap items-center gap-3 p-4 text-sm">
+                  <div className="flex items-center gap-2">
                     <PlayerIdentity player={p} />
                     {myDupes.has(p.id) && <NameTag text={nameDisambiguator(state, p)} />}
-                  </Cell>
-                  <Cell>
                     <PosBadge pos={p.pos} />
-                  </Cell>
-                  <Cell>
-                    <OvrBadge ovr={visibleOvr(state, p)} size="sm" />
-                  </Cell>
-                  <Cell>{b.years}</Cell>
-                  <Cell>{formatMoney(b.apy)}</Cell>
-                  <Cell>{formatMoney(bidGuaranteed(b, state.season))}</Cell>
-                  <Cell align="right">
-                    <Button writes size="sm" onClick={() => cancelBid(b.playerId, playerName(p))}>
-                      Withdraw
-                    </Button>
-                  </Cell>
-                </Row>
+                    <OvrBadge ovr={visibleOvr(state,p)} size="sm" />
+                  </div>
+                  <div className="flex-1 basis-56 tnum">
+                    <b>{b.years} yr · {formatMoney(b.apy)}/yr</b> · {formatMoney(bidGuaranteed(b,state.season))} guaranteed
+                    <p className="text-xs text-[var(--color-muted)]">Leading offer · {leadingOfferCell(state,p.id)?.text ?? "—"}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button writes size="sm" onClick={() => {
+                      setQuery(playerName(p));
+                      setPos("ALL");
+                      setView("available");
+                      startOffer(p, askingPrice(state,p));
+                    }}>Revise</Button>
+                    <Button writes size="sm" onClick={() => cancelBid(b.playerId, playerName(p))}>Withdraw</Button>
+                  </div>
+                </li>
               );
             })}
-          </Table>
+          </ul>
         </Card>
       )}
 
-      {faPhase && cpuBids.length > 0 && (
+      {faPhase && view === "rivals" && cpuBids.length > 0 && (
         <Card
-          title="CPU bids on the board"
+          title="Rival bids"
           subtitle={`${cpuBids.length} outstanding — bid now to contest a player before the wave lands`}
           padded={false}
         >
@@ -470,6 +489,7 @@ export default function FreeAgencyPage() {
         </Card>
       )}
 
+      {(!faPhase || view === "results") && <>
       {waves.length > 0 && (
         <nav id="results" className="off-waves scroll-mt-24" aria-label="Free agency results">
           <small>{state.season + 1} free agency results</small>
@@ -569,34 +589,23 @@ export default function FreeAgencyPage() {
         </Card>
       )}
 
+      </>}
+      {(!faPhase || view === "available") && <>
       <Card
         id="market"
         title={`${practiceOnly ? "Practice squad candidates" : "Free agents"} — ${team.abbr}`}
         subtitle={`${rows.length} of ${pool.length} available${offer ? " · finish or cancel your offer to sign someone else" : ""}`}
-        actions={
-          faPhase ? (
-            <Button writes
-              size="sm"
-              variant="primary"
-              onClick={advanceMarket}
-              disabled={pool.length === 0 || marketDone}
-              title={
-                pool.length === 0
-                  ? "There is nobody left to sign"
-                  : marketDone
-                    ? "CPU bidding is over — remaining players are yours to sign"
-                    : "Resolve the bids on the board — players you want may come off it"
-              }
-            >
-              Advance free agency
-            </Button>
-          ) : undefined
-        }
+        actions={advanceButton}
         padded={false}
       >
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--color-line-soft)]">
-          <Tabs value={pos} onChange={setPos} options={POS_OPTIONS} />
-          <Tabs value={sortKey} onChange={setSortKey} options={SORTS} />
+          <details className="decision-filters" open={!faPhase}>
+            <summary>Filters &amp; sorting · {pos === "ALL" ? "All positions" : pos} · {SORTS.find(item => item.value === sortKey)?.label}</summary>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <Tabs value={pos} onChange={setPos} options={POS_OPTIONS} />
+              <Tabs value={sortKey} onChange={setSortKey} options={SORTS} />
+            </div>
+          </details>
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -605,7 +614,7 @@ export default function FreeAgencyPage() {
           />
           {faPhase && (
             <span className="text-xs text-[var(--color-faint)]">
-              Leading offer — the bid he would take now: money, how much is up front, and the club&apos;s record. Rivals may still counter.
+              Leading offer — based on pay, guarantees and team record. Rivals may still counter.
             </span>
           )}
           {(query || pos !== "ALL" || sortKey !== "ovr") && (
@@ -790,6 +799,7 @@ export default function FreeAgencyPage() {
           <Pill>Regular market</Pill>
         )}</>}
       </p>
+      </>}
       {review && (
         <dialog
           ref={reviewDialog}
@@ -841,6 +851,7 @@ export default function FreeAgencyPage() {
           </p>
           {review.plan.ok ? (
             <>
+              <p className="font-semibold tnum">{formatMoney(review.apy)} per year · {formatMoney(capHit(review.plan.contract))} first-year cap hit</p>
               <p className="text-sm">{pendingMessage(review.plan.message)}</p>
               {review.plan.bidding && (
                 <p className="text-sm text-[var(--color-muted)]" data-fa-pull-note>
