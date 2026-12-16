@@ -23,7 +23,7 @@ import { POSITION_VALUE } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
 import { rosterMoved } from "../rosterIndex";
-import { assignJerseyOnJoin } from "../jersey";
+import { assignJerseyOnJoin, hasFreeJersey } from "../jersey";
 import { pushLog } from "../news";
 
 /** Next-season committed + add must stay at or under this share of the cap. */
@@ -904,6 +904,36 @@ export function signPlayer(
     kind: "transaction",
     text: `${state.teams[teamId].abbr} signed ${p.firstName} ${p.lastName} (${p.pos}) — ${yrs}yr / $${(offer / 1e6).toFixed(1)}M per year`,
   });
+  return { ok: true };
+}
+
+/** Only unsigned minimum-market players will take a reserve deal. */
+export function practiceMarketOpen(state: GameState): boolean {
+  return state.phase === "preseason" || state.phase === "regular" || state.phase === "playoffs";
+}
+
+export function practiceCandidate(state: GameState, p: Player): boolean {
+  return practiceMarketOpen(state) && p.teamId === null && !p.retired && !p.prospect
+    && !isOnWaivers(state, p.id) && askingPrice(state, p) <= LEAGUE_MINIMUM
+    && practiceSquadEligible(state, p, state.userTeamId);
+}
+
+export function signPracticeFreeAgent(state: GameState, playerId: number): SignResult {
+  const p = state.players.find(x => x.id === playerId);
+  const id = state.userTeamId;
+  if (!p || !practiceCandidate(state, p)) return { ok: false, reason: "Unavailable for a practice-squad deal." };
+  if (practiceSquadCount(state, id) >= PRACTICE_SQUAD_LIMIT) return { ok: false, reason: "Practice squad full." };
+  const contract = practiceSquadContract(state, p);
+  if (capHit(contract) > teamCap(state, id).space) return { ok: false, reason: "Not enough cap space for the practice-squad deal." };
+  if (!hasFreeJersey(state, id, p)) return { ok: false, reason: "No available jersey number." };
+  clearRosterSlot(p);
+  p.teamId = id;
+  p.contract = contract;
+  p.status = "ps";
+  rosterMoved(state);
+  assignJerseyOnJoin(state, p);
+  pushLog(state, { season: state.season, week: state.week, kind: "transaction",
+    text: state.teams[id].abbr + " signed " + p.firstName + " " + p.lastName + " to the practice squad." });
   return { ok: true };
 }
 

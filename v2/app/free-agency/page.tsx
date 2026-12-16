@@ -1,6 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { PracticeReview } from "@/components/PracticeReview";
+import { practiceMarketOpen, practiceCandidate, signPracticeFreeAgent } from "@/lib/core/offseason/contracts";
+import { practiceSquadContract } from "@/lib/core/rosterStatus";
+import { practiceSquadCount, capHit } from "@/lib/core/select";
+import { PRACTICE_SQUAD_LIMIT } from "@/lib/core/types";
 import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +14,7 @@ import { playerName, presentedOvr } from "@/lib/core/ratings";
 import { askingPrice, deskSuggestedYears } from "@/lib/core/offseason/contracts";
 import { userVeteranView, visibleOvr } from "@/lib/core/scouting";
 import {
-  FA_ROUNDS, faPool, faPoolFor, liveBids, userBids, withdrawUserBid,
+  FA_ROUNDS, faPool, liveBids, userBids, withdrawUserBid,
 } from "@/lib/core/offseason/freeAgency";
 import { openFaBidding, runFaWave } from "@/lib/core/offseason";
 import { screenCap } from "@/lib/view/resignStep";
@@ -98,6 +103,10 @@ export default function FreeAgencyPage() {
   const [sortKey, setSortKey] = useState<SortKey>("ovr");
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [practice, setPractice] = useState(false);
+  const [psId, setPsId] = useState<number | null>(null);
+  useEffect(() => { setPractice(new URLSearchParams(window.location.search).get("market") === "practice"); }, []);
+  const practiceOnly = !!state && practiceMarketOpen(state) && practice;
   const [offer, setOffer] = useState<Offer | null>(null);
   const [review, setReview] = useState<
     { plan: FreeAgentPlan; rev: number; playerId: number; name: string; years: number; apy: number } | null
@@ -115,16 +124,16 @@ export default function FreeAgencyPage() {
   const lastWave = waves.find((wave) => wave.round === selectedRound) ?? waves.at(-1);
 
   const pool = useMemo<Player[]>(
-    () => (state ? faPool(state) : []),
+    () => (state ? faPool(state).filter(p => !practiceOnly || practiceCandidate(state,p)) : []),
     // rev changes on every mutation; the state object itself is mutated in place.
-    [state, rev]
+    [state, rev, practiceOnly]
   );
 
   const rows = useMemo<Player[]>(() => {
     if (!state) return [];
     const q = query.trim().toLowerCase();
-    const filtered = faPoolFor(state, pos).filter(
-      (p) => !q || playerName(p).toLowerCase().includes(q)
+    const filtered = pool.filter(
+      (p) => (pos === "ALL" || p.pos === pos) && (!q || playerName(p).toLowerCase().includes(q))
     );
     return filtered.sort((a, b) => {
       const va = presentedOvr(a.pos, userVeteranView(state, a).ovr);
@@ -133,12 +142,14 @@ export default function FreeAgencyPage() {
         case "ovr":
           return vb - va || a.id - b.id;
         case "price":
-          return askingPrice(state, b) - askingPrice(state, a) || vb - va;
+          return practiceOnly
+            ? practiceSquadContract(state,b).baseSalary[0] - practiceSquadContract(state,a).baseSalary[0] || vb - va
+            : askingPrice(state, b) - askingPrice(state, a) || vb - va;
         case "age":
           return a.age - b.age || vb - va;
       }
     });
-  }, [state, rev, pos, sortKey, query]);
+  }, [state, pool, pos, sortKey, query, practiceOnly]);
 
   const cpuBids = useMemo<FaBid[]>(
     () => (state ? liveBids(state).filter((b) => b.teamId !== state.userTeamId) : []),
@@ -343,13 +354,13 @@ export default function FreeAgencyPage() {
             count > limit
               ? `${count - limit} over the limit`
               : count === limit
-                ? "Full — release someone to sign"
+                ? "Full · active signings require a vacancy"
                 : `Room for ${limit - count} more`
           }
           tone={rosterRoomTone(count, limit)}
         />
         <Stat
-          label="Free Agents"
+          label={practiceOnly ? "Squad candidates" : "Free Agents"}
           value={pool.length}
           sub={best ? `Best available: ${playerName(best)} (${best.pos})` : "Market is empty"}
         />
@@ -385,7 +396,7 @@ export default function FreeAgencyPage() {
             };
           })} />
       )}
-      {!faPhase && state.phase !== "offseason-final" && (
+      {!practiceOnly && !faPhase && state.phase !== "offseason-final" && (
         <Card title="The market is thinner outside free agency">
           <p className="text-sm text-[var(--color-muted)]">
             It is not the offseason signing period, so most of the league is under contract
@@ -396,11 +407,20 @@ export default function FreeAgencyPage() {
         </Card>
       )}
 
-      {rosterFull && (
+      {practiceMarketOpen(state) && (
+        <Card title={"Practice squad · " + practiceSquadCount(state,teamId) + "/" + PRACTICE_SQUAD_LIMIT}>
+          <p className="text-sm mb-2">Minimum-salary free agents can sign directly without waivers or an active roster spot. Squad pay counts toward the cap. Up to six veterans can join.</p>
+          <Button size="sm" pressed={practiceOnly} onClick={() => {
+            window.history.replaceState(window.history.state, "", practiceOnly ? "/free-agency" : "/free-agency?market=practice");
+            setPractice(!practiceOnly); setPsId(null); setOffer(null); setQuery(""); setPos("ALL"); setShowAll(false);
+          }}>{practiceOnly ? "Show active roster market" : "Find practice squad players"}</Button>
+        </Card>
+      )}
+      {rosterFull && !practiceOnly && (
         <Card title="Your roster is full">
           <p className="text-sm text-[var(--color-muted)]">
-            You are at the {limit}-man limit. Any offer will be refused until you
-            release someone from the roster page.
+            You are at the {limit}-man limit. For an active roster signing, first
+            release someone from the roster page. {practiceMarketOpen(state) && "Practice squad signings use separate spots."}
           </p>
         </Card>
       )}
@@ -575,7 +595,7 @@ export default function FreeAgencyPage() {
 
       <Card
         id="market"
-        title={`Free agents — ${team.abbr}`}
+        title={`${practiceOnly ? "Practice squad candidates" : "Free agents"} — ${team.abbr}`}
         subtitle={`${rows.length} of ${pool.length} available${offer ? " · finish or cancel your offer to sign someone else" : ""}`}
         actions={
           faPhase ? (
@@ -648,7 +668,7 @@ export default function FreeAgencyPage() {
             }
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", <Term key="ask" k="askingPrice">Asking</Term>, <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "sm", "sm", "key"]} sticky="last">
+          <Table head={["Player", "Pos", "Age", "OVR", practiceOnly ? "PS rate" : <Term key="ask" k="askingPrice">Asking</Term>, <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "sm", "sm", "key"]} sticky="last">
             {visible.map((p) => {
               const asking = askingPrice(state, p);
               const lead = cpuBids.some((b) => b.playerId === p.id) || myBids.some((b) => b.playerId === p.id)
@@ -656,6 +676,7 @@ export default function FreeAgencyPage() {
                 : null;
               const mine = myBids.find((b) => b.playerId === p.id);
               const editing = offer?.playerId === p.id;
+              const psDeal = practiceOnly ? practiceSquadContract(state,p) : null;
               const total = editing
                 ? Math.round(Number(offer.apyM) * 1_000_000) * Math.round(Number(offer.years))
                 : 0;
@@ -674,8 +695,8 @@ export default function FreeAgencyPage() {
                   <Cell>
                     <OvrBadge ovr={visibleOvr(state, p)} size="sm" />
                   </Cell>
-                  <Cell className={cx(asking > cap.space && "text-[var(--color-bad)]")}>
-                    {formatMoney(asking)}
+                  <Cell className={cx((psDeal ? capHit(psDeal) : asking) > cap.space && "text-[var(--color-bad)]")}>
+                    {formatMoney(psDeal?.baseSalary[0] ?? asking)}
                     {lead && <div className="sm:hidden text-[var(--color-info)] text-[11px] whitespace-normal">Lead {lead.text}</div>}
                   </Cell>
                   <Cell
@@ -683,9 +704,22 @@ export default function FreeAgencyPage() {
                   >
                     {lead ? <span title={lead.title}>{lead.text}</span> : "—"}
                   </Cell>
-                  <Cell className="text-[var(--color-muted)]">{deskSuggestedYears(state, p)}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{psDeal ? 1 : deskSuggestedYears(state, p)}</Cell>
                   <Cell>
-                    {editing ? (
+                    {psDeal ? (psId === p.id ? (
+                      <PracticeReview title={"Sign " + playerName(p) + " to the practice squad?"}
+                        onCancel={() => setPsId(null)} onConfirm={() => {
+                          setPsId(null);
+                          apply(s => {
+                            const result = signPracticeFreeAgent(s,p.id);
+                            return result.ok ? "Signed " + playerName(p) + " to the practice squad" : result.reason;
+                          });
+                        }}>
+                        <p>One season · {formatMoney(psDeal.baseSalary[0])} annual rate · {formatMoney(capHit(psDeal))} cap hit</p>
+                        <p>He joins directly without waivers. Your active roster stays at {count} and your practice squad goes to {practiceSquadCount(state,teamId) + 1} of {PRACTICE_SQUAD_LIMIT}.</p>
+                      </PracticeReview>
+                    ) : <Button writes size="sm" disabled={practiceSquadCount(state,teamId) >= PRACTICE_SQUAD_LIMIT || capHit(psDeal) > cap.space}
+                      onClick={() => setPsId(p.id)}>{practiceSquadCount(state,teamId) >= PRACTICE_SQUAD_LIMIT ? "Squad full" : capHit(psDeal) > cap.space ? "Over cap" : "Sign to PS"}</Button>) : editing ? (
                       <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap w-72 max-sm:w-56">
                         {guide && (
                           <div data-bid-guide className="w-full rounded-lg border border-sky-300/30 bg-sky-400/5 p-2.5 text-left text-xs whitespace-normal space-y-2">
@@ -769,7 +803,7 @@ export default function FreeAgencyPage() {
       </Card>
 
       <p className="text-xs text-[var(--color-faint)] text-center">
-        Offers below about 92% of a player&apos;s asking price are refused, and no deal can
+        {practiceOnly ? "Squad pay is shown at the annual rate. Review the remaining cap charge before you sign." : <>Offers below about 92% of a player&apos;s asking price are refused, and no deal can
         put you over the cap or past {limit} players.{" "}
         {faPhase ? (
           <>
@@ -778,7 +812,7 @@ export default function FreeAgencyPage() {
           </>
         ) : (
           <Pill>Regular market</Pill>
-        )}
+        )}</>}
       </p>
       {review && (
         <dialog

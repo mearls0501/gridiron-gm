@@ -8,7 +8,7 @@ import { divisionStandings, seasonHasResults } from "./standings";
 import { divisionName } from "../names";
 import { passerRating } from "./stats";
 import { POSITION_VALUE, playerName, presentedOvr } from "../ratings";
-import { PRIVATE_VISIT_CAP, calendarView, userVeteranView, visibleOvr } from "../scouting";
+import { PRIVATE_VISIT_CAP, manualFilmLeft, MANUAL_FILM_LIMIT, calendarView, userVeteranView, visibleOvr } from "../scouting";
 import { gamedayInactiveView, isSat } from "../inactives";
 import { healthyIndex, positionOrders } from "../depthChart";
 import { depthList } from "../generate";
@@ -473,15 +473,17 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
   if (state.phase !== "offseason-final") {
     const cal = calendarView(state);
     const detail = {
-      filmFocus: "Two film studies per player, including automatic focus work. Interviews open at season review.",
+      filmFocus: `${manualFilmLeft(state)} of ${MANUAL_FILM_LIMIT} manual film studies left. Two studies per player including staff work. Interviews open at season review.`,
       allStar: "Interview each player once before free agency opens.",
       combine: "Review public drills and request medicals before closing the combine.",
       proDays: "Check campus results and use individual looks before advancing to visits.",
       privateVisits: `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} workouts left. Visits close after the last pick.`,
-      udfaPrep: "Finish unused film and interview looks before signing priority rookies."
+      udfaPrep: `${manualFilmLeft(state)} manual film studies left. Finish interviews before signing priority rookies.`
     }[cal.window];
     review.push(`${cal.label} · ${detail}`);
-    action.push({ label: cal.label, detail, href: "/draft", urgent: false, category: "scouting" });
+    if (cal.window !== "filmFocus" || manualFilmLeft(state) > 0) {
+      action.push({ label: cal.label, detail, href: "/draft", urgent: false, category: "scouting" });
+    }
   }
 
   if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK && TRADE_DEADLINE_WEEK - state.week <= 1) {

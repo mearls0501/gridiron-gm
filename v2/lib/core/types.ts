@@ -1136,6 +1136,7 @@ export interface BoardNote {
  * opinion at zero save cost.
  */
 export interface ScoutingState {
+  manualFilm?: { period: string; used: number };
   season: number;
   intel: Record<number, UserIntel>;
   board: Record<number, BoardNote>;

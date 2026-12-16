@@ -857,6 +857,29 @@ export function setBoardNote(state: GameState, playerId: number, patch: Partial<
   else s.board[playerId] = next;
 }
 
+/** Manual assignments and the staff focus queue have separate capacity.
+ * Both write the same two-look file. Camp and UDFA prep share a period. */
+export const MANUAL_FILM_LIMIT = FOCUS_FILM_PER_WEEK;
+
+function filmPeriod(state: GameState): string {
+  if (state.phase === "regular" || state.phase === "playoffs") return state.phase + "-" + state.week;
+  return state.phase === "preseason" ? "preseason" : "udfaPrep";
+}
+
+export function manualFilmLeft(state: GameState): number {
+  const work = state.scouting?.manualFilm;
+  const used = state.scouting?.season === state.season && work?.period === filmPeriod(state) ? work.used : 0;
+  return Math.max(0, MANUAL_FILM_LIMIT - used);
+}
+
+export function assignStudy(state: GameState, playerId: number, method: ScoutingMethod, rng: Rng): boolean {
+  const left = manualFilmLeft(state);
+  if (method === "film" && !left) return false;
+  if (!runScoutingMethod(state, playerId, method, rng)) return false;
+  if (method === "film") ensureScouting(state).manualFilm = { period: filmPeriod(state), used: MANUAL_FILM_LIMIT - left + 1 };
+  return true;
+}
+
 /**
  * Run one method on one prospect, gated by the calendar window, the
  * visit cap for a private workout, and the per-prospect method cap.

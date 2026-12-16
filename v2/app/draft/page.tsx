@@ -39,7 +39,7 @@ import {
   methodAtCap,
   methodCapReason,
   methodsForWindow,
-  runScoutingMethod,
+  assignStudy, manualFilmLeft, MANUAL_FILM_LIMIT,
   scoutingBlockReason,
   setBoardNote,
   setFocus,
@@ -293,6 +293,9 @@ export default function DraftPage() {
   const teamId = state.userTeamId;
   const clip = rosterCapView(state, teamId);
   const cal = calendarView(state);
+  const filmLeft = manualFilmLeft(state);
+  const filmReset = cal.window === "udfaPrep" ? "next draft class" : state.phase === "preseason" ? "Week 1" : "next week";
+  const filmStatus = filmLeft + "/" + MANUAL_FILM_LIMIT + " manual studies left · resets " + filmReset;
   const windowMethods = methodsForWindow(cal.window);
   const defaultMethod = windowMethods[0] ?? "film";
   const canCloseWindow = canAdvanceScoutingWindow(state);
@@ -356,14 +359,15 @@ export default function DraftPage() {
       const blocked = scoutingBlockReason(s, method, p.id);
       if (blocked) return blocked;
       const rng = new Rng(s.rngState);
-      const ok = runScoutingMethod(s, p.id, method, rng);
+      if (method === "film" && !manualFilmLeft(s)) return "No manual studies left until " + filmReset;
+      const ok = assignStudy(s, p.id, method, rng);
       s.rngState = rng.state;
       if (!ok) return `Could not run ${METHOD_LABEL[method].toLowerCase()}.`;
       const updated = s.players.find((x) => x.id === p.id);
       const ranked = liveDraftGradePool(s) ?? pool;
       const grade = updated ? boardGrade(s, updated, gradeContext(s, ranked)).label : "?";
       const cal = ensureScouting(s);
-      return `${METHOD_LABEL[method]}: ${name} — board grade ${grade} · ${WINDOW_LABEL[cal.window]}`;
+      return `${METHOD_LABEL[method]}: ${name} — board grade ${grade} · ${method === "film" ? manualFilmLeft(s) + " manual studies left" : WINDOW_LABEL[cal.window]}`;
     });
   }
 
@@ -652,7 +656,7 @@ export default function DraftPage() {
             <Stat
               label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
-              sub={cal.window === "privateVisits" ? `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left` : METHOD_LABEL[defaultMethod]}
+              sub={cal.window === "privateVisits" ? `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left` : defaultMethod === "film" ? filmStatus : METHOD_LABEL[defaultMethod]}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
             />
             <Stat
@@ -668,7 +672,7 @@ export default function DraftPage() {
             <Stat
               label={<Term k="scoutingCalendar">Scouting window</Term>}
               value={WINDOW_LABEL[cal.window]}
-              sub={cal.window === "privateVisits" ? `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left` : METHOD_LABEL[defaultMethod]}
+              sub={cal.window === "privateVisits" ? `${cal.visitsRemaining} of ${PRIVATE_VISIT_CAP} visits left` : defaultMethod === "film" ? filmStatus : METHOD_LABEL[defaultMethod]}
               tone={cal.visitsRemaining === 0 ? "warn" : undefined}
             />
             <Stat
@@ -1272,6 +1276,7 @@ export default function DraftPage() {
                       (m === "medical" && intel.medical !== null) ||
                       (m === "interview" && intel.character !== null);
                     const open = windowMethods.includes(m);
+                    const noFilm = m === "film" && filmLeft === 0;
                     const noVisits = m === "privateWorkout" && cal.visitsRemaining <= 0;
                     const atCap = methodAtCap(state, focus.id, m);
                     const capReason = atCap ? methodCapReason(m) : null;
@@ -1281,7 +1286,7 @@ export default function DraftPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => scout(focus, m)}
-                        disabled={!open || noVisits || revealed || atCap}
+                        disabled={!open || noVisits || noFilm || revealed || atCap}
                         title={
                           revealed
                             ? "Already on file"
@@ -1295,7 +1300,7 @@ export default function DraftPage() {
                         }
                       >
                         {METHOD_LABEL[m]}
-                        {!open ? " · closed" : noVisits ? " · no visits" : atCap ? " · done" : ""}
+                        {!open ? " · closed" : noFilm ? " · " + filmStatus : noVisits ? " · no visits" : atCap ? " · done" : ""}
                         {m === "film" ? ` (${done}/${METHOD_PER_PROSPECT.film})` : done > 0 && !revealed ? ` (×${done})` : ""}
                       </Button>
                     );
@@ -1494,7 +1499,7 @@ export default function DraftPage() {
               : "Add prospects to rank them separately from staff grades."}</span>
           </div>
           <p className="text-xs text-[var(--color-muted)] w-full">
-            {defaultMethod === "film" && `Up to ${METHOD_PER_PROSPECT.film} film studies per prospect, including work by your staff. `}
+            {defaultMethod === "film" && <><strong>{filmStatus}.</strong> Staff focus work is separate. Both count toward the two studies per player.{" "}</>}
             {testingOpen ? "Combine results appear first. Other prospects test at pro days. A dash means no result."
               : "Study film for speed, agility and strength estimates. Timed drills, bench reps and vertical jumps arrive at the combine and pro days."}
           </p>
@@ -1706,9 +1711,9 @@ export default function DraftPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => scout(p, defaultMethod)}
-                        disabled={!windowOpen || p.scouted >= 100 || atCap}
+                        disabled={!windowOpen || p.scouted >= 100 || atCap || (defaultMethod === "film" && !filmLeft)}
                         title={
-                          p.scouted >= 100
+                          defaultMethod === "film" && !filmLeft ? filmStatus : p.scouted >= 100
                             ? "Fully scouted"
                             : atCap
                               ? (methodCapReason(defaultMethod) ?? "Already used on this prospect")
@@ -1717,7 +1722,7 @@ export default function DraftPage() {
                                 : `${METHOD_LABEL[defaultMethod]} is not available during ${WINDOW_LABEL[cal.window]}`
                         }
                       >
-                        {defaultMethod === "film" ? (atCap ? "Film done" : "Scout") : METHOD_LABEL[defaultMethod]}
+                        {defaultMethod === "film" ? (atCap ? "Film done" : !filmLeft ? "No studies left" : "Scout") : METHOD_LABEL[defaultMethod]}
                       </Button>
                       {defaultMethod === "film" && (
                         <span className="text-[11px] tnum text-[var(--color-muted)]">Film {intel.methods.film ?? 0}/{METHOD_PER_PROSPECT.film}</span>

@@ -431,7 +431,7 @@ export default function PlayerPage() {
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <Stat
-                  label="Years Left"
+                  label={state.phase === "offseason-tag" ? "Years after rollover" : "Years left"}
                   value={deal.yearsRemaining}
                   sub={`of a ${deal.years}-year deal`}
                 />
@@ -471,12 +471,11 @@ export default function PlayerPage() {
                     {formatMoney(capHit(deal) - deadMoney(deal))}
                   </span>
                 </div>
-                {deal.guaranteedYears > 0 && (
-                  <div className="text-xs text-[var(--color-faint)] mt-1.5">
-                    {deal.guaranteedYears} guaranteed year
-                    {deal.guaranteedYears === 1 ? "" : "s"} remaining.
-                  </div>
-                )}
+                <div className="text-xs text-[var(--color-muted)] mt-1.5">
+                  Base salary guaranteed for {deal.guaranteedYears} of {deal.yearsRemaining} remaining {deal.yearsRemaining === 1 ? "season" : "seasons"}.
+                  {deal.guaranteedYears > 0 && <> Guaranteed base ends in {state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears - 1}.</>}
+                  {" "}Remaining bonus proration also counts as dead money.
+                </div>
               </div>
               {isUserPlayer && (
                 <Link href="/finances" className="text-xs text-[var(--color-info)] hover:underline">

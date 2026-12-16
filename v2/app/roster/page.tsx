@@ -3,6 +3,7 @@
 import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 
 import Link from "next/link";
+import { PracticeReview } from "@/components/PracticeReview";
 import { IR_MIN_GAMES } from "@/lib/core/types";
 import { visibleOvr } from "@/lib/core/scouting";
 import { CampBattles } from "@/components/CampBattles";
@@ -13,12 +14,12 @@ import { campLineText } from "@/lib/view/preseasonView";
 import { useGame } from "@/lib/store/game";
 import {
   capSavingsFromCut,
-  deadMoney,
+  deadMoney, regularWeeksPaid,
   rosterIssues,
   teamRoster,
 } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
-import { cutPlayer, cutRefusal } from "@/lib/core/offseason/contracts";
+import { cutPlayer, cutRefusal, practiceMarketOpen } from "@/lib/core/offseason/contracts";
 import {
   resolvePreseasonClaims, submitWaiverClaim, userHasClaim, waiveToPracticeSquad, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
 } from "@/lib/core/waivers";
@@ -35,7 +36,7 @@ import {
 } from "@/lib/core/types";
 import { isActiveRoster } from "@/lib/core/select";
 import {
-  activateFromIr, canDesignateIr, irActivationBlock, canElevateFromPs, canPlaceOnPs, practiceSquadEligible,
+  practiceSquadContract, activateFromIr, canDesignateIr, irActivationBlock, canElevateFromPs, canPlaceOnPs, practiceSquadEligible,
   designateIr, elevateFromPs,
 } from "@/lib/core/rosterStatus";
 import { rosterCapView } from "@/lib/view/rosterCap";
@@ -104,6 +105,7 @@ export default function RosterPage() {
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("ovr");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [psReview, setPsReview] = useState<number | null>(null);
   const [irReview, setIrReview] = useState<number | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [wireQuery, setWireQuery] = useState("");
@@ -376,6 +378,7 @@ export default function RosterPage() {
                 const dead = deadMoney(p.contract);
                 const savings = capSavingsFromCut(p.contract);
                 const confirming = confirmId === p.id;
+                const blockedWaiver = psReview === p.id && cutRefusal(state,p);
                 return (
                   <Row key={p.id} highlight={confirming}>
                     <Cell align="left">
@@ -424,7 +427,25 @@ export default function RosterPage() {
                       )}
                     </Cell>
                     <Cell>
-                      {irReview === p.id ? (
+                      {psReview === p.id ? (
+                        <PracticeReview title={"Waive " + playerName(p) + "?"} waiver blocked={!!blockedWaiver}
+                          onCancel={() => setPsReview(null)} onConfirm={() => {
+                            setPsReview(null);
+                            move(s => {
+                              const live = s.players.find(x => x.id === p.id);
+                              if (!live || live.teamId !== s.userTeamId || !canPlaceOnPs(s,live) || !practiceSquadEligible(s,live,s.userTeamId))
+                                return { ok: false, reason: "Practice squad placement unavailable." };
+                              const refused = cutRefusal(s,live);
+                              return refused ? { ok: false, reason: refused } : waiveToPracticeSquad(s,p.id);
+                            }, "Waived " + playerName(p) + " pending claims");
+                          }}>
+                          <p className="text-[var(--color-warn)]">Another club can claim him. If that happens, you lose him.</p>
+                          <p>If he clears waivers and you have room, he joins your practice squad at {formatMoney(practiceSquadContract(state,p).baseSalary[0])} per year.</p>
+                          <p>Dead money if unclaimed · {formatMoney(deadMoney(p.contract && !p.contract.startsNextLeagueYear
+                            ? { ...p.contract, weeksBefore: Math.max(p.contract.weeksBefore ?? 0,regularWeeksPaid(state)) } : p.contract))}</p>
+                          {blockedWaiver && <p className="text-[var(--color-bad)]">You need more cap space to cover his guarantees. This move is blocked.</p>}
+                        </PracticeReview>
+                      ) : irReview === p.id ? (
                         <div className="max-w-xs whitespace-normal text-sm text-left">
                           <p>Place {playerName(p)} on IR? This frees one active spot. His cap hit stays. In season he must miss {IR_MIN_GAMES} games, recover and have a return designation and an open spot.</p>
                           <Button writes size="sm" onClick={() => {
@@ -468,17 +489,7 @@ export default function RosterPage() {
                             </Button>
                           )}
                           {canPlaceOnPs(state, p) && practiceSquadEligible(state, p, p.teamId!) && (
-                            <Button writes
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => move((s) => {
-                                const live = s.players.find((x) => x.id === p.id);
-                                const refused = live ? cutRefusal(s, live) : null;
-                                if (refused) return { ok: false, reason: refused };
-                                const res = waiveToPracticeSquad(s, p.id);
-                                return res.ok ? { ok: true } : { ok: false, reason: res.reason };
-                              }, `Waived ${playerName(p)} — if unclaimed he joins your practice squad`)}
-                            >
+                            <Button writes size="sm" variant="ghost" onClick={() => setPsReview(p.id)}>
                               Place on PS
                             </Button>
                           )}
@@ -554,8 +565,9 @@ export default function RosterPage() {
           subtitle={`${psList.length} of 16 · does not count against ${clip.cap}`}
           padded={false}
         >
+          {practiceMarketOpen(state) && <Link className="block p-3 text-sm text-[var(--color-info)]" href="/free-agency?market=practice">Find practice squad free agents →</Link>}
           {psList.length === 0 ? (
-            <Empty title="Practice squad is empty" hint="Place extras here after cutdown, or during the season, instead of only releasing them." />
+            <Empty title="Practice squad is empty" hint="Roster players must clear waivers first. Eligible free agents can sign directly during preseason and the season." />
           ) : (
             <Table head={["Player", "Pos", "#", "OVR", <Term key="elev" k="elevation">Elevations</Term>, ""]} cols={["key", "key", "sm", "key", "sm", "key"]} sticky="last">
               {psList.map((p) => (

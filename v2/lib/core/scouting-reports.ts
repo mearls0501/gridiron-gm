@@ -584,18 +584,30 @@ export function prospectReports(
   const best = sorted.slice(0, 2);
   const worst = sorted[sorted.length - 1];
 
-  const strengths = p.pos === "QB" ? { ...STRENGTH, acc: ["accelerates quickly out of the pocket", "gets upfield quickly on scrambles"] } : STRENGTH;
-  const weaknesses = p.pos === "QB" ? { ...WEAKNESS, elu: ["struggles to evade pressure", "rarely escapes the first rusher"] } : WEAKNESS;
-  const s1 = pick(strengths[best[0].key] ?? ["does his job"], h);
-  const s2 = best[1] ? pick(strengths[best[1].key] ?? ["contributes"], h >>> 3) : null;
-  const w1 = pick(weaknesses[worst.key] ?? ["needs polish"], h >>> 6);
   const soft = !best[0].certain || (best[1] != null && !best[1].certain) || !worst.certain;
-  out.push({
-    source: src,
-    text: soft
-      ? `Early look, still soft: ${s1}${s2 ? `; ${s2}` : ""}. On the other side of the ledger: ${w1}.`
-      : `${cap(s1)}${s2 ? `; ${s2}` : ""}. On the other side of the ledger: ${w1}.`,
-  });
+  if (p.pos === "QB") {
+    // Rank distinct skills within this player's report. A relative weakness
+    // on an excellent prospect need not mean he is below league average.
+    const labels: Partial<Record<AttrKey, string>> = {
+      tha: "ball placement", thp: "throwing velocity", awr: "coverage recognition",
+      dec: "throw selection", acc: "acceleration on scrambles", spd: "open-field speed",
+      agi: "direction changes", elu: "evading tackles", car: "ball security",
+    };
+    const positives = best.filter(t => t.mid > worst.mid).map(t => labels[t.key] ?? ATTR_LABEL[t.key]);
+    out.push({ source: src, text: (soft ? "Early look, still soft. " : "") + (positives.length
+      ? "The clearest strength" + (positives.length > 1 ? "s are " : " is ") + positives.join(" and ") + ". Check " + (labels[worst.key] ?? ATTR_LABEL[worst.key]) + " on the next review."
+      : "No clear separation between traits yet. Review his passing and pocket movement again.") });
+  } else {
+    const s1 = pick(STRENGTH[best[0].key] ?? ["does his job"], h);
+    const s2 = best[1] ? pick(STRENGTH[best[1].key] ?? ["contributes"], h >>> 3) : null;
+    const w1 = pick(WEAKNESS[worst.key] ?? ["needs polish"], h >>> 6);
+    out.push({
+      source: src,
+      text: soft
+        ? `Early look, still soft: ${s1}${s2 ? `; ${s2}` : ""}. On the other side of the ledger: ${w1}.`
+        : `${cap(s1)}${s2 ? `; ${s2}` : ""}. On the other side of the ledger: ${w1}.`,
+    });
+  }
 
   if (intel.medical) {
     out.push({

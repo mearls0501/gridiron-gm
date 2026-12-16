@@ -13,7 +13,7 @@ import { hubAdvanceBlock } from "@/lib/view/seasonStartGate";
 import { offseasonContinueCapNote } from "@/lib/store/offseasonContinue";
 import { seasonReviewFiringWarning } from "@/lib/view/jobSecurity";
 import { planRosterRepair, type RosterRepairPlan } from "@/lib/view/rosterRepair";
-import { phaseActionPlan } from "@/lib/view/phaseAction";
+import { pendingFinal, phaseActionPlan } from "@/lib/view/phaseAction";
 import { CutdownReview } from "./CutdownReview";
 import { PHASE_LABEL } from "./Shell";
 import { Button } from "./ui";
@@ -123,6 +123,7 @@ export function PhaseAction({ state }: { state: GameState }) {
   }
 
   const plan = phaseActionPlan(state);
+  const final = pendingFinal(state);
   const issues = rosterIssues(state, state.userTeamId);
   const advanceBlock = hubAdvanceBlock(state.phase, issues);
   const canAdvance = advanceBlock === null;
@@ -163,6 +164,10 @@ export function PhaseAction({ state }: { state: GameState }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2" data-phase-action>
+      {final && <div role="status" className="basis-full text-sm text-[var(--color-warn)]">
+        <b>Final pending · {final}</b> · Standings update when you record the result.{" "}
+        <Link href="/play" className="underline">Review game</Link>
+      </div>}
       {cutdown && <CutdownReview plan={cutdown.plan} rev={cutdown.rev} onClose={() => setCutdown(null)} />}
       {!canAdvance && advanceBlock && (
         <span className="text-xs text-[var(--color-warn)] max-w-[260px]" data-cap-block>

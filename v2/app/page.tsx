@@ -61,7 +61,7 @@ import { presentNewsRatings } from "@/lib/view/newsRatings";
 import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
 import { Term } from "@/components/Term";
-import { ownerJobView } from "@/lib/core/owner";
+import { ownerSeasonGoal } from "@/lib/core/owner";
 import { capSpaceTone } from "@/lib/view/tone";
 
 /**
@@ -111,7 +111,7 @@ export default function Hub() {
     );
     const topPerformers = teamLeaders(state, team.id);
     const lastResults = weekGames(state, Math.max(1, state.week - 1)).filter((g) => g.played);
-    const owner = ownerJobView(state, team.id);
+    const owner = team.owner ? ownerSeasonGoal(state, team.id) : null;
     return { team, rec, recs, owner, cap, next, bye, injured, onIr, issues, clip, div, divRankLabel, roster, topPerformers, lastResults };
   }, [state]);
 
@@ -170,7 +170,7 @@ export default function Hub() {
       </div>
       <div className="club-stats">
         {derived.owner && !isOffseason ? (
-          <Stat label="Owner outlook" value={`${derived.owner.expectedWins} wins`} sub="Season expectation" />
+          <Stat label="Owner outlook" value={`${derived.owner.expectedWins} wins`} sub="Set at preseason · fixed for the season" />
         ) : (
           cal.window === "privateVisits" ? <Stat label="Scouting visits" value={`${cal.visitsRemaining}/${PRIVATE_VISIT_CAP}`} sub={cal.label} />
           : <Stat label={state.phase === "offseason-final" ? "Camp" : "Scouting"} value={state.phase === "offseason-final" ? (camp?.nextWeek ? "Preseason" : "Cutdown") : cal.label} sub={state.phase === "offseason-final" ? "Evaluate the roster" : "Open the draft board"} />

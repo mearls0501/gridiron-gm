@@ -171,7 +171,7 @@ export const GLOSSARY = {
     term: "Practice squad",
     group: "Roster",
     definition:
-      "Up to 16 extra players who practise with the club and count on the cap, not toward the 53: men with 2 or fewer accrued seasons, plus up to 6 veterans. Place on PS waives a player; if unclaimed, his old deal is released (any guarantee becomes dead money) and he signs a squad deal ($225K, veterans $302K). A released player is not stashed: unclaimed, he becomes a free agent.",
+      "Up to 16 extra players who practise with the club and count on the cap, not toward the 53: men with 2 or fewer accrued seasons, plus up to 6 veterans. Place on PS waives a player; if unclaimed, his old deal is released (any guarantee becomes dead money) and he signs a squad deal ($225K, veterans $302K). Unclaimed releases become free agents. During preseason and the season, use Free Agency to sign eligible minimum-salary players directly to the squad without waivers.",
     aliases: ["PS"],
   },
   elevation: {
@@ -289,7 +289,7 @@ export const GLOSSARY = {
     term: "Focus list",
     group: "Draft and scouting",
     definition:
-      "Up to 12 prospects your scouts keep an eye on. During the season they film three of them a week, and film counts toward each prospect's two-study limit.",
+      "Up to 12 prospects your scouts keep an eye on. During the season staff can study up to three each week. You can assign three more studies each week. Both count toward each prospect's two-study limit.",
     aliases: ["focus"],
   },
   draftConsensus: {
