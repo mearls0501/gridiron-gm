@@ -156,6 +156,8 @@ export interface Contract {
   signingBonus: number;   // total, prorated over min(years, 5)
   bonusProrationYears: number;
   signedSeason: number;
+  /** Newly extended players stay through this negotiation window. */
+  extensionWindow?: { season: number; week: number; offseason: boolean };
   guaranteedYears: number; // leading years that cannot be cut without full cost
   /**
    * Average per year as signed: new money over the real years of the deal,

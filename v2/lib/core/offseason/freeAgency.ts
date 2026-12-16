@@ -676,7 +676,10 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       // rival's number, but only within the ceiling `negotiatedApy` enforces.
       const eagerness = 1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.08 : -0.03);
       const plan = cpuQbPlan(state, id, p, cpuVeteranView(state, id, p).ovr);
-      const apy = Math.min(negotiatedApy(state, id, p, eagerness * 1.05 * factor(state, "market")), plan.ceiling);
+      const level = state.settings?.difficulty?.market ?? 0;
+      const premium = p.pos !== "K" && p.pos !== "P" && cpuVeteranView(state, id, p).ovr >= 88
+        ? [0, 0.01, 0.05, 0.08, 0.10][level] : 0;
+      const apy = Math.min(negotiatedApy(state, id, p, eagerness * (1.05 + premium) * factor(state, "market")), plan.ceiling);
       const years = contractYears(p, fo, posture);
       const rival = bidFor(id, p, years, apy);
       if (bidCapHit(state, rival) > teamCap(state, id).space - rookies(id)) continue;

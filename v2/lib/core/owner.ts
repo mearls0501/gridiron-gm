@@ -358,6 +358,17 @@ export function stampSeasonExpectedWins(state: GameState): void {
   for (const team of state.teams) {
     const { posture } = teamOutlook(state, team.id);
     team.seasonExpectedWins = OWNER_WIN_TARGET[posture];
+    const level = state.settings?.difficulty?.owner ?? 0;
+    if (team.id !== state.userTeamId || level < 2 || commissioner(state) ||
+        (team.forcedRebuildUntil != null && state.season <= team.forcedRebuildUntil)) continue;
+    const last = state.history.find(h => h.season === state.season - 1);
+    const record = last?.standings.find(r => r.teamId === team.id);
+    if (!last || !record) continue;
+    // Do not demand a repeat of a near-perfect year. A title sets a
+    // contender floor, and a winning season ends rebuild expectations.
+    const floor = last.championId === team.id || record.w >= 11 ? OWNER_WIN_TARGET.contend :
+      record.w >= 9 ? OWNER_WIN_TARGET.retool : 0;
+    team.seasonExpectedWins = Math.max(team.seasonExpectedWins, floor);
   }
 }
 

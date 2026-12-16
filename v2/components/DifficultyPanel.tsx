@@ -13,14 +13,14 @@ import styles from "./DifficultyPanel.module.css";
 const summary = [
   "Learn the front office with extra cap room, clear veteran ratings and patient ownership.",
   "Build a contender with some cap relief and lighter competition for talent.",
-  "The original league balance. Scout carefully, manage the cap and meet your owner’s expectations.",
+  "Rivals protect top players and price backups cautiously. Players may counter or test free agency. Winning raises the owner’s expectations.",
   "Rivals evaluate talent more accurately and bid harder. Owners give you less time to turn things around.",
   "Demanding trade partners, expensive extensions and uncertain reports leave little room for mistakes.",
 ];
 const axes: [Axis, string, string, string[]][] = [
   ["trade", "Trade difficulty", "Value rivals require for deals you propose.", ["Lenient", "Flexible", "Standard", "Strict", "Demanding"]],
-  ["contract", "Contract negotiations", "Your extension prices, subject to salary limits.", ["−12%", "−5%", "Standard", "+6%", "+12%"]],
-  ["market", "Free agency", "Rival bids and counteroffers within their budgets.", ["−14%", "−6%", "Standard", "+6%", "+12%"]],
+  ["contract", "Contract negotiations", "Extension prices and how often players push back.", ["−12%", "−5%", "Standard", "+6%", "+12%"]],
+  ["market", "Free agency", "Rival bids and how hard clubs try to keep stars.", ["−14%", "−6%", "Standard", "+6%", "+12%"]],
   ["scouting", "Scouting accuracy", "Precision of new prospect evaluations.", ["Excellent", "High", "Standard", "Low", "Very low"]],
   ["cpu", "AI roster management", "How accurately rivals judge prospects and veterans.", ["Novice", "Developing", "Standard", "Advanced", "Expert"]],
   ["owner", "Owner patience", "How much leeway you get at your job review.", ["Very patient", "Patient", "Standard", "Impatient", "Very impatient"]],
@@ -69,11 +69,12 @@ export function CareerDifficulty({ state }: { state: GameState }) {
   const current = normalizeDifficulty(state.settings?.difficulty);
   const [draft, setDraft] = useState<Difficulty | null>(null);
   const value = draft ?? current;
-  const changed = JSON.stringify(current) !== JSON.stringify(normalizeDifficulty(value));
+  const changed = (!state.settings?.difficulty && draft !== null) || JSON.stringify(current) !== JSON.stringify(normalizeDifficulty(value));
   const id = state.userTeamId;
   const space = (state.phase === "offseason-tag" ? tagWindowCap : teamCap)(state, id).space;
   const next = space - capCredit(state, id) + capCredit({ userTeamId: id, settings: { ...defaultSettings(), difficulty: value } }, id);
   return <Card title="Difficulty" subtitle="Changes apply to this franchise only. Existing deals, bids and played games stay on record.">
+    {!state.settings?.difficulty && <p className="mb-3 text-sm">This franchise uses the original market rules. Choose and apply a preset to switch to the new trade, negotiation and retention rules.</p>}
     <DifficultyPanel value={value} onChange={setDraft} disabled={readOnly} />
     {changed && <div className="mt-3 flex flex-wrap gap-2 items-center">
       {next !== space && <p className="w-full text-sm" role="status">Cap room after change · {formatMoney(next)}{next < 0 && " — you’ll need to clear room."}</p>}

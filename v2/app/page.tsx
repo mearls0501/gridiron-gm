@@ -30,7 +30,7 @@ import { GUIDE_EVENT, markGuideStep, readGuideSeen } from "@/lib/view/guideProgr
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
   applyFifthYearOption, clubFranchiseTaggedPlayer,
-  declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary,
+  declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom,
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
@@ -543,7 +543,7 @@ export default function Hub() {
           <Card
             id="re-sign"
             title={<Term k="reSign">Re-sign</Term>}
-            subtitle="Offer locks in the club price. Meet asking gives you a clean exit after year one. Unsigned players walk when you continue."
+            subtitle="Review the club offer and any counteroffer. Players can choose free agency. Unsigned players leave when you continue."
           >
             {rows.length === 0 ? (
               <p className="text-sm text-[var(--color-muted)]">
@@ -683,6 +683,7 @@ export default function Hub() {
       })()}
 
       {state.phase === "offseason-final" && (() => {
+        const room = optionRoom(state, team.id);
         const names = fifthYearOptionPlayers(state, team.id)
           .slice()
           .sort((a, b) => presentedOvr(b.pos, b.ovr) - presentedOvr(a.pos, a.ovr) || a.id - b.id);
@@ -692,7 +693,7 @@ export default function Hub() {
         return (
           <Card
             title={<Term k="fifthYearOption">Fifth-Year Option</Term>}
-            subtitle="First-rounders entering year 4 of the rookie deal. Pick up a guaranteed 5th year, or Decline and he hits FA after year 4."
+            subtitle={`Projected ${state.season + 2} room · ${formatMoney(room)} before options still pending. Year 5 is guaranteed. Decline to let him reach free agency after year 4.`}
           >
             {picked.length > 0 && (
               <p className="text-sm mb-2">
@@ -716,10 +717,14 @@ export default function Hub() {
                       <Cell align="left"><PlayerLink p={p} /></Cell>
                       <Cell><PosBadge pos={p.pos} /></Cell>
                       <Cell>{p.age}</Cell>
-                      <Cell>{formatMoney(tender)}</Cell>
+                      <Cell>{formatMoney(tender)}
+                        <small className="block" style={{ color: tender > room ? "var(--color-bad)" : "var(--color-muted)" }}>
+                          {tender > room ? `Short ${formatMoney(tender - room)} in ${state.season + 2}` : `${formatMoney(room - tender)} left in ${state.season + 2}`}
+                        </small>
+                      </Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
-                          <Button writes
+                          <Button writes disabled={tender > room}
                             size="sm"
                             onClick={() =>
                               apply((s) => {

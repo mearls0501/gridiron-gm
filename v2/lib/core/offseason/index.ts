@@ -6,7 +6,7 @@ import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -151,6 +151,10 @@ export function runFreeAgencyOpen(state: GameState): void {
   // opening-day snapshot), the same side of the wipe as void acceleration.
   // Not a June-1 split and not a carry of in-season cuts or trades.
   reapplyRetirementDead(state);
+  // Record rights before expiry clears the roster link. A midseason
+  // acquisition or an injured starter may have no stats with this club.
+  const incumbents = state.settings?.difficulty
+    ? new Map(state.players.map(p => [p.id, p.teamId])) : null;
   const expiring = watchUserClub(state, "expiry", () => expireContracts(state));
   closeExpiredDemands(state, expiring);
 
@@ -158,15 +162,16 @@ export function runFreeAgencyOpen(state: GameState): void {
   const byTeam = new Map<number, typeof expiring>();
   for (const p of expiring) {
     // A playoff replacement may have no regular-season line with his last club.
-    const last = p.postseasonUsage?.find((s) => s.season === state.season)?.teamId
+    const last = incumbents?.get(p.id) ?? p.postseasonUsage?.find((s) => s.season === state.season)?.teamId
       ?? p.stats[p.stats.length - 1]?.teamId ?? null;
     if (last === null || last === state.userTeamId) continue;
     const arr = byTeam.get(last) ?? [];
     arr.push(p);
     byTeam.set(last, arr);
   }
+  const reserves = incumbents ? rookieBillsByTeam(state) : null;
   for (const [teamId, players] of byTeam) {
-    cpuResign(state, teamId, players, rng);
+    cpuResign(state, teamId, players, rng, reserves?.get(teamId) ?? 0);
   }
 
   // The board is open: from here the user bids and clubs bid back.

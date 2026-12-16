@@ -271,8 +271,9 @@ export function playerTradeValue(
   // Price the deal: paying under market is an asset, over market is a burden.
   // A club acquiring him pays base salary only; the bonus stays with the
   // sender (docs/nfl-reference.md, "Trade cap accounting").
+  const deal = transactionContract(state, p);
   const market = askingPrice(state, p);
-  const hit = p.teamId === teamId ? annualCapHit(p.contract) : acquiredCapHit(p.contract);
+  const hit = p.teamId === teamId ? annualCapHit(deal) : acquiredCapHit(deal);
   const surplus = (market - hit) / Math.max(1, teamCap(state, teamId).cap);
   const contractAdj = clamp(surplus * 340, -70, 45);
 
@@ -283,14 +284,28 @@ export function playerTradeValue(
   // a club signs a free agent and ships him for seventh-round picks in the
   // same window. The acquiring club does not carry the bonus, so its number
   // does not move.
-  const accel = p.teamId === teamId ? acceleratedBonus(p.contract) : 0;
+  const accel = p.teamId === teamId ? acceleratedBonus(deal) : 0;
   const accelAdj = clamp(accel / Math.max(1, teamCap(state, teamId).cap) * ACCEL_PRICE, 0, 140);
 
   // Somebody who cannot stay on the field is worth less than his rating.
   const health = p.injuryWeeks > 0 ? 1 - clamp(p.injuryWeeks / 30, 0, 0.55) : 1;
   const durable = 0.85 + (p.durability / 100) * 0.3;
 
-  return Math.max(0, (raw + contractAdj) * health * durable) + accelAdj;
+  const value = Math.max(0, (raw + contractAdj) * health * durable) + accelAdj;
+  if (!state.settings?.difficulty || p.teamId !== state.userTeamId || teamId === state.userTeamId) return value;
+
+  // A rival negotiating with the GM prices the job it can offer. A cheap
+  // backup cannot earn a starting QB premium or unlimited upside credit.
+  const grade = cpuVeteranView(state, teamId, p).ovr;
+  const years = Math.max(1, deal?.yearsRemaining ?? 1);
+  const cost = (deal?.baseSalary.slice(0, years).reduce((n, x) => n + x, 0) ?? 0) / years;
+  const age = Math.max(0, p.age - (p.pos === "QB" ? 31 : 28));
+  const remainingValue = value / (1 + age * 0.18 + Math.max(0, cost / Math.max(market, 1) - 1));
+  // Design values in the same units as the pick chart. The ceiling opens
+  // up gradually as a depth player approaches starter quality.
+  const depthPrice = (2 + Math.max(0, grade - 62) * 0.65 + Math.max(0, grade - 70) ** 2 * 0.65)
+    * (p.age <= 24 ? 1.25 : p.age >= 30 ? 0.65 : 1);
+  return Math.min(remainingValue, depthPrice * health);
 }
 
 /** Bonus a trade would charge now that staying put would charge in later years. */
@@ -378,6 +393,13 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
         if (!p) return { ok: false, reason: "A player in this deal no longer exists." };
         if (p.teamId !== teamId) {
           return { ok: false, reason: `${p.lastName} is not on that roster.` };
+        }
+        const lock = p.contract?.extensionWindow;
+        if (lock && lock.season === state.season && !commissioner(state) &&
+            (lock.offseason ? state.phase.startsWith("offseason") :
+              !state.phase.startsWith("offseason") && state.week <= lock.week)) {
+          return { ok: false, reason: p.lastName + " just extended. Trade eligible " +
+            (lock.offseason ? "when the new season opens." : "after the next game week.") };
         }
         if (state.phase === "offseason-tag" && !transactionContract(state,p)) {
           return { ok: false, reason: p.lastName + " has no contract for the coming league year." };
@@ -1530,7 +1552,7 @@ function placeInquiries(
     const built = proposeTrade(state, from, state.userTeamId, rng, "inquiry");
     if (!built || !checkTrade(state, built).ok) continue;
     const offer = reshapeUserOffer(state, built, shapeRng, seen) ?? built;
-    if (!checkTrade(state, offer).ok) continue;
+    if (!checkTrade(state, offer).ok || !proposerStillWants(state, offer)) continue;
     offer.id = state.nextTradeId ?? 1;
     state.nextTradeId = (state.nextTradeId ?? 1) + 1;
     seen.add(giveShapeKey(offer.give));
@@ -1573,7 +1595,7 @@ export function generateUserOffers(state: GameState, rng: Rng, max = 2): TradeOf
     // refused. A legal call draws exactly as before.
     if (!checkTrade(state, built).ok) continue;
     const offer = reshapeUserOffer(state, built, shapeRng, seen) ?? built;
-    if (!checkTrade(state, offer).ok) continue;
+    if (!checkTrade(state, offer).ok || !proposerStillWants(state, offer)) continue;
     offer.id = state.nextTradeId ?? 1;
     state.nextTradeId = (state.nextTradeId ?? 1) + 1;
     seen.add(giveShapeKey(offer.give));
@@ -1590,11 +1612,12 @@ export function generateUserOffers(state: GameState, rng: Rng, max = 2): TradeOf
  * unchanged league keeps the offer and an injury since the call is priced in.
  */
 export function proposerStillWants(state: GameState, offer: TradeOffer): boolean {
+  // Quote and acceptance use the buyer's same threshold in either direction.
   const { posture } = teamOutlook(state, offer.fromTeamId);
-  return (
+  const floor = state.settings?.difficulty && offer.toTeamId === state.userTeamId ? factor(state, "trade") : 1;
+  return !takesPaidQbBehindStarter(state, offer.fromTeamId, offer.get) &&
     packageValue(state, offer.fromTeamId, offer.get, posture) >
-    packageValue(state, offer.fromTeamId, offer.give, posture)
-  );
+    packageValue(state, offer.fromTeamId, offer.give, posture) * floor;
 }
 
 export function acceptOffer(state: GameState, offerId: number): TradeCheck {

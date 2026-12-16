@@ -229,7 +229,7 @@ export default function FinancesPage() {
       <Card
         id="contracts"
         title={`${team.city} ${team.name} contracts`}
-        subtitle={`${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Offer for value or Meet asking for a clean exit after year one.`}
+        subtitle={`${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Meet asking gives you a clean exit after year one.`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" pressed={expiringOnly} onClick={() => setExpiringOnly((v) => !v)}>
