@@ -1,11 +1,11 @@
 import { capCredit } from "./difficulty";
 import { watchUserClub } from "./ledger";
-import { GameState, Player, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
+import { GameState, Player, ROSTER_LIMIT, PRESEASON_WEEKS, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
 import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
 import { assignJerseyOnJoin, hasFreeJersey } from "./jersey";
 import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "./rosterStatus";
 import { compareTeamsCore, leagueStandings } from "./season/standings";
-import { evaluate, teamOutlook, TeamOutlook } from "./frontOffice";
+import { evaluate, REPLACEMENT_OVR, teamOutlook, TeamOutlook } from "./frontOffice";
 import { POSITION_VALUE } from "./ratings";
 import { cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
 import { rosterMoved } from "./rosterIndex";
@@ -199,11 +199,22 @@ function cpuWants(state: GameState, idx: WaiverIdx, teamId: number, p: Player): 
   }
   const hold = rosterLimit(state.phase);
   const bag = idx.bags[teamId];
-  if (rosterN(bag) < hold) {
-    // A short club still does not add a fifth punter or a seventh quarterback.
-    // A full club may swap a worse body at the same position; that does not grow the count.
-    if (posN(bag, p.pos) >= POSITION_ACTIVE_MAX[p.pos]) return false;
-    if (posN(bag, p.pos) < POSITION_MIN[p.pos]) return true;
+  const active = rosterN(bag);
+  const count = posN(bag, p.pos);
+  // Once exhibitions end, a spare camp slot expires at the cut to 53.
+  // With minimum depth covered the player must improve that position.
+  const cutdown = state.phase === "offseason-final" && state.preseason?.season === state.season + 1
+    && state.preseason.week >= PRESEASON_WEEKS;
+  if (cutdown && active >= ROSTER_LIMIT && count >= POSITION_MIN[p.pos]) {
+    const grade = cpuVeteranView(state, teamId, p).ovr;
+    if (grade <= REPLACEMENT_OVR) return false;
+    const room = bag.members.filter(q => q.pos === p.pos && isActiveRoster(q))
+      .sort((a,b) => b.ovr - a.ovr);
+    if (grade <= room[POSITION_MIN[p.pos] - 1].ovr) return false;
+  }
+  if (active < hold) {
+    if (count >= POSITION_ACTIVE_MAX[p.pos]) return false;
+    if (count < POSITION_MIN[p.pos]) return true;
     return bodyWorth(state, teamId, p, bagOutlook(state, teamId, bag)) > 0;
   }
   return worseSurplus(state, idx, teamId, p) !== null;

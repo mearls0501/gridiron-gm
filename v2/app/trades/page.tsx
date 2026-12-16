@@ -21,7 +21,7 @@ import {
   tradeWindowOpen,
 } from "@/lib/core/trades";
 import { screenCap, screenCapHit } from "@/lib/view/resignStep";
-import { teamCap, teamRoster } from "@/lib/core/select";
+import { teamRoster } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import {
   PickOwnership,
@@ -434,7 +434,7 @@ export default function TradesPage() {
                   <TeamMark team={club} size={48} />
                   <div><small>{club.id === userId ? "Your club" : "Trade partner"}</small>
                     <strong>{club.city} {club.name}</strong>
-                    {formatMoney(screenCap(state, club.id).space)} cap room{state.phase === "offseason-tag" && ` next year · ${formatMoney(teamCap(state, club.id).space)} for current trades`} · {picksOwnedBy(state, club.id).length} picks
+                    {formatMoney(screenCap(state, club.id).space)} cap room{state.phase === "offseason-tag" && " next league year"} · {picksOwnedBy(state, club.id).length} picks
                   </div>
                 </div>
               ))}

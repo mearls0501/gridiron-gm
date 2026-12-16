@@ -5,7 +5,7 @@ import { defaultGuaranteedYears, makeContract, signingBonusFor } from "../genera
 import { assignJerseyOnJoin } from "../jersey";
 import { POSITION_VALUE } from "../ratings";
 import {
-  FaBid, FaState, GameState, LEAGUE_MINIMUM, Player, POSITION_TARGET, Position, ROSTER_LIMIT, STARTERS,
+  FaBid, FaState, FaWaveResult, GameState, LEAGUE_MINIMUM, Player, POSITION_TARGET, Position, ROSTER_LIMIT, STARTERS,
 } from "../types";
 import { capHit, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
 import {
@@ -14,7 +14,7 @@ import {
 import {
   FrontOffice, Posture, SPEND_FLOOR, evaluate, frontOffice, spendBudget, teamOutlook,
 } from "../frontOffice";
-import { cpuVeteranView, userVeteranView } from "../scouting";
+import { cpuVeteranView, userVeteranView, visibleOvr } from "../scouting";
 import { playerById, rosterMoved, teamPool } from "../rosterIndex";
 import { cpuQbPlan } from "../qbPlan";
 import { pushLog } from "../news";
@@ -636,7 +636,9 @@ export interface WaveOutcome {
  */
 export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOutcome {
   const out: WaveOutcome = { signings: [], won: [], lost: [] };
-  const fa = state.fa;
+  const fa = ensureFaState(state);
+  if (fa.complete) return out;
+  const current = clamp(fa.round || round, 1, fa.maxRounds);
 
   const pending = fa ? fa.bids.filter((b) => b.teamId === state.userTeamId) : [];
   const rookies = cpuRookieHold(state);
@@ -726,7 +728,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     });
   }
 
-  out.signings = runCpuFaRound(state, rng, round);
+  out.signings = runCpuFaRound(state, rng, current);
 
   if (fa) {
     for (const b of held) {
@@ -738,6 +740,24 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       }
     }
   }
+  // Keep the terms and scouting read as seen on signing day. Never embed
+  // live player objects (contracts, ratings and clubs change after the wave).
+  const row = (sg: FaSigning, key: number) => ({
+    key, name: sg.player.firstName + " " + sg.player.lastName, pos: sg.player.pos,
+    ovr: visibleOvr(state, sg.player), team: state.teams[sg.teamId].abbr,
+    years: sg.years, apy: sg.apy,
+  });
+  const result: FaWaveResult = {
+    round: current, signings: out.signings.map(row), won: out.won.map(row),
+    lost: out.lost.map((sg,key) => ({ ...row(sg,key), bid: {
+      apy: sg.apy, userBid: { ...sg.userBid }, userAppeal: sg.userAppeal, winnerAppeal: sg.winnerAppeal,
+    } })),
+  };
+  for (const sg of out.signings) {
+    if (sg.teamId !== state.userTeamId && held.some(b => b.playerId === sg.player.id)
+      && !out.lost.some(l => l.player.id === sg.player.id)) result.lost.push(row(sg,result.lost.length));
+  }
+  fa.results = [...(fa.results ?? []).filter(r => r.round < current), result];
   return out;
 }
 

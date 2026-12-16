@@ -294,7 +294,9 @@ export default function StaffPage() {
       {job && pace && (
         <Card
           title={`Owner · ${job.owner.name}`}
-          subtitle={goal ? `${goal.posture} club · expects about ${goal.expectedWins} wins` : undefined}
+          subtitle={goal && (state.phase.startsWith("offseason")
+            ? `${state.season} target was ${goal.expectedWins} wins · next target set when preseason opens`
+            : `${goal.posture} club · expects about ${goal.expectedWins} wins`) || undefined}
           actions={<Pill tone={seatTone}>{job.firingEnabled ? cardSeat : "firing off"}</Pill>}
         >
           <div className="grid gap-2 sm:grid-cols-4 mb-3">

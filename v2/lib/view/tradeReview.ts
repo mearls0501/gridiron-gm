@@ -1,8 +1,9 @@
 import { playerName } from "../core/ratings";
 import {
   arrivingCapHit, capHit, deadMoney, departingPaidOut, formatMoney, isActiveRoster,
-  remainingBonusProration, rosterCount, teamCap,
+  remainingBonusProration, rosterCount,
 } from "../core/select";
+import { screenContract, screenCap } from "./resignStep";
 import { checkTrade, TradeCheck } from "../core/trades";
 import { GameState, Player, ROSTER_LIMIT, TradeAsset, TradeOffer } from "../core/types";
 import { briefingQbs } from "../core/season/briefing";
@@ -85,7 +86,7 @@ function line(state: GameState, a: TradeAsset): ReviewLine {
   if (a.kind === "pick") return { kind: "pick", label: draftPickDeskLabel(state, a) };
   const p = state.players.find((x) => x.id === a.playerId);
   if (!p) return { kind: "missing", label: "A player who is no longer in the league" };
-  const c = p.contract;
+  const c = screenContract(state,p);
   return {
     kind: "player",
     playerId: p.id,
@@ -163,7 +164,7 @@ export function buildOfferReview(state: GameState, offer: TradeOffer): OfferRevi
   for (const l of incoming) {
     if (l.kind === "player") change += l.capAfter;
   }
-  const spaceBefore = teamCap(state, userId).space;
+  const spaceBefore = screenCap(state, userId).space;
 
   const before = rosterCount(state, userId);
   const after = before - activeCount(state, sends) + activeCount(state, gets);

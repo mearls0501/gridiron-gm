@@ -274,7 +274,9 @@ export default function RosterPage() {
         >
           <p className="text-sm text-[var(--color-muted)]">
             Training camp may hold up to {clip.cap}. Release or Place on PS below — both
-            go to waivers first. If nobody claims him, Place on PS keeps him on your
+            go to waivers first. Waiting until after the last preseason game can reduce claim risk.
+            Clubs with 53 players and enough depth then look for an upgrade at his position.
+            If nobody claims him, Place on PS keeps him on your
             16-man practice squad on a practice-squad deal ($225K a season; any guarantee
             left on his old contract is dead money). Place on PS is offered for players
             with 2 or fewer accrued seasons, plus up to 6 veterans ($302K). A released player becomes

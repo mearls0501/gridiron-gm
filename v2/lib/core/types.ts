@@ -1211,7 +1211,25 @@ export interface FaBid {
   signingBonus: number;
 }
 
+export interface FaResultRow {
+  key: number;
+  name: string;
+  pos: Position;
+  ovr: string;
+  team: string;
+  years: number;
+  apy: number;
+}
+
+export interface FaWaveResult {
+  round: number;
+  signings: FaResultRow[];
+  won: FaResultRow[];
+  lost: (FaResultRow & { bid?: Pick<import("./offseason/freeAgency").LostBid, "apy" | "userBid" | "userAppeal" | "winnerAppeal"> })[];
+}
+
 export interface FaState {
+  results?: FaWaveResult[];
   round: number;         // bidding rounds within free agency
   maxRounds: number;
   bids: FaBid[];

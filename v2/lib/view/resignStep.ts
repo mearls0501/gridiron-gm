@@ -4,7 +4,7 @@ import {
 } from "../core/offseason/contracts";
 import { presentedOvr, presentedPot } from "../core/ratings";
 import { capHit, teamCap, type CapSummary } from "../core/select";
-import { Contract, GameState, Player } from "../core/types";
+import { GameState, Player } from "../core/types";
 
 /**
  * The cap figure the header, Hub, /finances and /roster show. In the tag
@@ -15,20 +15,7 @@ export function screenCap(state: GameState, teamId = state.userTeamId): CapSumma
   return state.phase === "offseason-tag" ? tagWindowCap(state, teamId) : teamCap(state, teamId);
 }
 
-/** Display a copy on the same year as the tag-window cap meter. */
-export function screenContract(state: GameState, p: Player): Contract | null {
-  const c = p.contract;
-  if (!c || state.phase !== "offseason-tag") return c;
-  if (isFranchiseTagged(state, p.id) || c.startsNextLeagueYear)
-    return { ...c, startsNextLeagueYear: false, weeksBefore: 0 };
-  return rolledContract(c);
-}
-
-export function rolledContract(c: Contract): Contract | null {
-  if (c.yearsRemaining <= 1) return null;
-  return { ...c, yearsRemaining: c.yearsRemaining - 1, baseSalary: c.baseSalary.slice(1),
-    guaranteedYears: Math.max(0, c.guaranteedYears - 1), weeksBefore: 0 };
-}
+export { transactionContract as screenContract, rolledContract } from "../core/offseason/contracts";
 
 /** One player's cap-hit cell, on the same year as `screenCap`. */
 export function screenCapHit(state: GameState, p: Player): number {

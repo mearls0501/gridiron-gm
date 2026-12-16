@@ -470,6 +470,15 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
     }
   }
 
+  const waves = state.fa?.results;
+  if (waves?.length && state.phase.startsWith("offseason")) {
+    const won = waves.reduce((n,w) => n + w.won.length, 0);
+    const lost = waves.reduce((n,w) => n + w.lost.length, 0);
+    action.push({ label: "Free agency results · Wave " + waves[waves.length-1].round,
+      detail: won + " won · " + lost + " lost across all waves. Review contracts and bidding decisions.",
+      href: "/free-agency#results", urgent: false, category: "roster" });
+  }
+
   if (state.phase !== "offseason-final") {
     const cal = calendarView(state);
     const detail = {

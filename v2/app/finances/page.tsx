@@ -320,14 +320,14 @@ export default function FinancesPage() {
                         playerId={p.id}
                         label="Restructure"
                         disabled={!rest.ok}
-                        title={rest.ok ? `Save ${formatMoney(rest.savings)} this year` : rest.reason}
+                        title={rest.ok ? `Save ${formatMoney(rest.savings)} in ${leagueYear(state)}` : rest.reason}
                       />
                       <ContractProposalButton
                         kind="void"
                         playerId={p.id}
                         label="Add void years"
                         disabled={!voids.ok}
-                        title={voids.ok ? `Add ${voids.add} void year${voids.add === 1 ? "" : "s"} — save ${formatMoney(voids.savings)} this year` : voids.reason}
+                        title={voids.ok ? `Add ${voids.add} void year${voids.add === 1 ? "" : "s"} — save ${formatMoney(voids.savings)} in ${leagueYear(state)}` : voids.reason}
                       />
                     </div>
                   </Cell>
