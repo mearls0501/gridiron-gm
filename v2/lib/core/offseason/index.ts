@@ -97,6 +97,8 @@ export function runRecap(state: GameState): OffseasonReport {
   ensureOwners(state);
   const rng = new Rng(state.rngState);
 
+  // Close the full roster before retirement, expiry and new-year spending.
+  const bank = state.settings?.difficulty ? captureCapCarryover(state) : null;
   const history = recordSeasonHistory(state);
   state.history.push(history);
   // Two-season rule before the expiry tick. fireCpuHeadCoaches extends
@@ -135,6 +137,7 @@ export function runRecap(state: GameState): OffseasonReport {
   maybeRetireNumbersForHallOfFame(state);
 
   state.rngState = rng.state;
+  if (bank) applyCapCarryover(state, bank);
   state.phase = "offseason-tag";
   returnHealthyReserves(state);
   return report;
@@ -398,15 +401,13 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   // function returns, so the closed year lives on tradesExecutedLast.
   rolloverTradeCounter(state);
 
-  // Unused room carries into the next league year, banked at
-  // CAP_CARRYOVER_MAX_SHARE of the ceiling already on the meter.
-  // Capture before the calendar rolls so the new year's larger cap is not
-  // counted as leftover; write after so settleWaivers sees one copy.
-  const carryover = captureCapCarryover(state);
+  // Preset leagues already banked at Review. For an older mid-offseason
+  // save keep the posted balance, never manufacture room from camp cuts.
+  const carryover = state.settings?.difficulty ? null : captureCapCarryover(state);
 
   // Roll the calendar.
   state.season += 1;
-  applyCapCarryover(state, carryover);
+  if (carryover) applyCapCarryover(state, carryover);
   state.week = 0;
   state.phase = "preseason";
   resetSeasonRosterFlags(state);

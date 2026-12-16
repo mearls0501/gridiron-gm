@@ -2,7 +2,8 @@
 
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
-import { fifthYearOptionPlayers } from "@/lib/core/offseason/contracts";
+import { OptionReview } from "./OptionReview";
+import { fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom } from "@/lib/core/offseason/contracts";
 import { deskCopy } from "@/lib/view/deskCopy";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -60,6 +61,7 @@ export function PhaseAction({ state }: { state: GameState }) {
   const setError = useGame((s) => s.setError);
   const readOnly = useGame((s) => s.readOnly);
   const takeOver = useGame((s) => s.takeOver);
+  const [lapse, setLapse] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [cutdown, setCutdown] = useState<{ plan: RosterRepairPlan; rev: number } | null>(null);
   const [simMenu, setSimMenu] = useState(false);
@@ -146,14 +148,13 @@ export function PhaseAction({ state }: { state: GameState }) {
   // gets the cutdown plan to review (N1), and so does a legal one that
   // would not clear the season-start cap check (playtest 3 M1); otherwise
   // the confirm.
-  const onPrimary = () => {
+  const pending = plan.startsSeason ? fifthYearOptionPlayers(state,state.userTeamId) : [];
+  const onPrimary = (reviewed = false) => {
     if (plan.startsSeason) {
-      const pending = fifthYearOptionPlayers(state, state.userTeamId);
-      if (pending.length && !window.confirm(
-        "Start the season without exercising fifth-year options for " +
-        pending.map(p => p.firstName + " " + p.lastName).join(", ") +
-        "? Their options will expire. Cancel to review them on the Hub."
-      )) return;
+      if (pending.length && !reviewed) {
+        setLapse(rev);
+        return;
+      }
       try {
         const repair = planRosterRepair(state, "cutdown");
         if (repair.changes.length > 0 || !repair.compliant) {
@@ -175,6 +176,14 @@ export function PhaseAction({ state }: { state: GameState }) {
         <b>Final pending · {final}</b> · Standings update when you record the result.{" "}
         <Link href="/play" className="underline">Review game</Link>
       </div>}
+      {lapse === rev && pending.length > 0 && <OptionReview title="Unresolved fifth-year options"
+        action="Continue to next step" onCancel={() => setLapse(null)}
+        onConfirm={() => { setLapse(null); onPrimary(true); }}>
+        <p>Starting the season permanently closes the option window. Cancel to review these players on the Hub.</p>
+        {pending.map(p => <p key={p.id}>{p.firstName} {p.lastName} · {fifthYearOptionSalary(state,p) <= optionRoom(state,state.userTeamId)
+          ? "Pick up or decline" : "Decline or clear projected room to pick up"}</p>)}
+        <p>You can still negotiate an extension during year four.</p>
+      </OptionReview>}
       {cutdown && <CutdownReview plan={cutdown.plan} rev={cutdown.rev} onClose={() => setCutdown(null)} />}
       {!canAdvance && advanceBlock && (
         <span className="text-xs text-[var(--color-warn)] max-w-[260px]" data-cap-block>
@@ -248,7 +257,7 @@ export function PhaseAction({ state }: { state: GameState }) {
             variant="primary"
             size="lg"
             disabled={busy || simming || !canAdvance}
-            onClick={onPrimary}
+            onClick={() => onPrimary()}
           >
             {simming ? (simLabel ?? phaseSimLabel(state)) : plan.label}
           </Button>

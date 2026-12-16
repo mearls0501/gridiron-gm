@@ -3,7 +3,7 @@ import { kUsd, recordLedger } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, makeContract, signingBonusFor } from "../generate";
 import { assignJerseyOnJoin } from "../jersey";
-import { POSITION_VALUE } from "../ratings";
+import { POSITION_VALUE, presentedOvr } from "../ratings";
 import {
   FaBid, FaState, FaWaveResult, GameState, LEAGUE_MINIMUM, Player, POSITION_TARGET, Position, ROSTER_LIMIT, STARTERS,
 } from "../types";
@@ -180,6 +180,33 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
 
   const claimed = claimedIds(state);
   const rookies = cpuRookieHold(state);
+
+  // Price elite upgrades before clubs reserve their money for depth.
+  if (state.settings?.difficulty) for (const p of pool.slice().sort((a,b) => b.ovr - a.ovr)) {
+    if (presentedOvr(p.pos,p.ovr) < 85) continue;
+    const bidders = new Set(fa.bids.filter(b => b.playerId === p.id).map(b => b.teamId));
+    const candidates = teamOrder.filter(id => !bidders.has(id))
+      .map(id => ({id, value:interest(state,id,p,teamOutlook(state,id).posture,rng)}))
+      .filter(x => x.value > 0).sort((a,b) => b.value - a.value);
+    for (const {id} of candidates) {
+      if (bidders.size >= 3) break;
+      const load = pendingLoad(state,id,rng);
+      if (rosterCount(state,id) + load.spots >= ROSTER_LIMIT) continue;
+      const {posture} = teamOutlook(state,id);
+      const fo = frontOffice(state,id);
+      const cap = teamCap(state,id);
+      const plan = cpuQbPlan(state,id,p,cpuVeteranView(state,id,p).ovr);
+      const premium = (round === 1 ? 1.12 : 1.04) + 0.16 * fo.capAggression;
+      const apy = Math.min(plan.ceiling, negotiatedApy(state,id,p,premium * factor(state,"market")));
+      if (!meetsAskingFloor(state,p,apy)) continue;
+      const bid = bidFor(id,p,contractYears(p,fo,posture),apy);
+      const budget = spendBudget(state,id,posture) - cap.committed;
+      if (bidCapHit(state,bid) + load.hit > Math.min(budget,cap.space - rookies(id))) continue;
+      fa.bids.push(bid);
+      bidders.add(id);
+      claimed.add(p.id);
+    }
+  }
 
   for (const teamId of teamOrder) {
     const pending = pendingLoad(state, teamId, rng);
@@ -567,7 +594,8 @@ export function offerAppeal(state: GameState, p: Player, bid: Pick<FaBid, "teamI
   const { wins } = teamOutlook(state, bid.teamId);
   const winShare = clamp(wins / 17, 0, 1);
   const guarantee = 1 + guaranteeShare * GUARANTEE_PULL;
-  const contender = 1 + CONTENDER_PULL * (winShare - 0.5);
+  const contender = 1 + CONTENDER_PULL * (winShare - 0.5) *
+    (state.settings?.difficulty && wins < 8.5 ? 1.5 : 1);
   return { money, guarantee, contender, wins, appeal: money * guarantee * contender };
 }
 
@@ -653,7 +681,23 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     if (fa) {
       for (const b of fa.bids) {
         if (b.playerId !== p.id || b.teamId === state.userTeamId) continue;
-        rivals.push(b);
+        let offer = b;
+        // A returning bidder can improve a late offer, up to its own
+        // valuation. Keep the rest of its board and rookie class funded.
+        if (current > 1 && state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85 &&
+            offerAppeal(state,p,b).appeal < offerAppeal(state,p,userBid).appeal) {
+          const id = b.teamId;
+          const cap = teamCap(state,id);
+          const other = fa.bids.filter(x => x.teamId === id && x.playerId !== p.id)
+            .reduce((sum,x) => sum + bidCapHit(state,x),0);
+          const limit = Math.min(cap.space - rookies(id),spendBudget(state,id,teamOutlook(state,id).posture) - cap.committed);
+          const stretch = 1.1 + 0.16 * frontOffice(state,id).capAggression;
+          const apy = Math.min(cpuQbPlan(state,id,p,cpuVeteranView(state,id,p).ovr).ceiling,
+            negotiatedApy(state,id,p,stretch * factor(state,"market")));
+          const counter = bidFor(id,p,b.years,apy);
+          if (apy > b.apy && other + bidCapHit(state,counter) <= limit) offer = counter;
+        }
+        rivals.push(offer);
         already.add(b.teamId);
       }
     }
@@ -677,7 +721,8 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       const eagerness = 1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.08 : -0.03);
       const plan = cpuQbPlan(state, id, p, cpuVeteranView(state, id, p).ovr);
       const level = state.settings?.difficulty?.market ?? 0;
-      const premium = p.pos !== "K" && p.pos !== "P" && cpuVeteranView(state, id, p).ovr >= 88
+      const elite = state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85;
+      const premium = elite ? [0,0.05,0.12,0.15,0.17][level] : p.pos !== "K" && p.pos !== "P" && cpuVeteranView(state, id, p).ovr >= 88
         ? [0, 0.01, 0.05, 0.08, 0.10][level] : 0;
       const apy = Math.min(negotiatedApy(state, id, p, eagerness * (1.05 + premium) * factor(state, "market")), plan.ceiling);
       const years = contractYears(p, fo, posture);

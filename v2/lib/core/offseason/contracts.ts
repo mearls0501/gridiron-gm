@@ -12,7 +12,7 @@ import {
   addDeadCap, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
   isActiveRoster, isOnWaivers,
   positionCount, practiceSquadCount, regularWeeksPaid, remainingBonusProration, rosterCount,
-  settlePaidWeeks, startContractNow, startSeason, teamCap, type CapSummary,
+  settlePaidWeeks, startContractNow, startSeason, teamCap, capCarryoverBank, unusedCapSpace, type CapSummary,
 } from "../select";
 import { resolveDemand } from "../psychology";
 import { THIN_QB2_OVR } from "../qbRoom";
@@ -226,11 +226,12 @@ export function applyFranchiseTag(
     };
   }
 
+  const testingMarket = teamId === state.userTeamId && extensionResponse(state,teamId,p) === "market";
   if (comingYear) bookRolloverDead(state, teamId, p);
   p.contract = contract;
   if (!state.franchiseTags) state.franchiseTags = [];
   state.franchiseTags.push({
-    season: state.season, teamId, playerId: p.id, consecutiveTags: consecutive,
+    season: state.season, teamId, playerId: p.id, consecutiveTags: consecutive, ...(testingMarket ? {testingMarket:true} : {}),
   });
   pushLog(state, {
     season: state.season,
@@ -487,13 +488,18 @@ export function fifthYearOptionSalary(state: GameState, p: Player): number {
   const pick = p.draftedPick ?? 33;
   const slice = pick <= 10 ? hits.slice(0, 10) : hits.slice(2, 20);
   const avg = slice.length ? Math.round(slice.reduce((a, b) => a + b, 0) / slice.length) : lastYear;
-  return Math.max(LEAGUE_MINIMUM, avg);
+  const ceiling = state.settings?.difficulty && p.teamId !== null
+    ? officeExtensionTerms(state,p.teamId,p).apy : Infinity;
+  return Math.max(LEAGUE_MINIMUM, Math.min(avg,ceiling));
 }
 
-/** Camp deals already cover year four. Project the next ledger without
- * speculative carryover, year-four dead money or the camp top-51 discount. */
+/** Review already added this season to history, so startSeason has shifted
+ * by one year. One further growth step prices year five. */
 export function optionRoom(state: GameState, teamId: number): number {
   let room = salaryCap(state.season + 1, startSeason(state)) + capCredit(state, teamId);
+  if (state.settings?.difficulty) {
+    room += capCarryoverBank(unusedCapSpace(state,teamId),teamCap(state,teamId).cap);
+  }
   for (const p of state.players) {
     if (p.teamId !== teamId || p.retired || p.prospect) continue;
     room -= nextSeasonCapHit(p.contract);
@@ -656,6 +662,9 @@ export function applyTagExtension(
     return { ok: false, reason: "Only a tagged player on a 1-year tender can be extended." };
   }
 
+  if (extensionResponse(state,teamId,p) === "market") {
+    return {ok:false, reason:p.lastName + " still wants to test free agency. Keep him on the one-year tender."};
+  }
   const currentHit = capHit(p.contract);
   const { years: yrs, apy } = tagExtensionTerms(state, teamId, p);
   const contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
@@ -1174,13 +1183,15 @@ export function extensionAskingApy(state: GameState, teamId: number, p: Player):
 export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const level = state.settings?.difficulty?.contract ?? 0;
   if (!level || teamId !== state.userTeamId || commissioner(state)) return "accept";
+  if (state.franchiseTags?.some(t => t.season === state.season && t.teamId === teamId &&
+      t.playerId === p.id && t.testingMarket)) return "market";
   const seed = state.seed ^ Math.imul(p.id, 0x9e3779b9) ^ Math.imul(state.season, 0x85ebca6b) ^ Math.imul(teamId + 1, 0xc2b2ae35);
   const roll = new Rng(seed).next();
   const demand = clamp((presentedOvr(p.pos, p.ovr) - 68) / 22, 0, 1);
   const expiring = p.contract?.yearsRemaining === 1;
   const pressure = [0, 0.52, 1, 1.22, 1.42][level];
-  if (expiring && roll < pressure * (0.025 + demand * 0.20)) return "market";
-  if (roll < pressure * (0.15 + demand * 0.40 + (expiring ? 0.09 : 0)) &&
+  if (expiring && roll < pressure * (0.06 + demand * 0.31)) return "market";
+  if (roll < Math.min(0.94, pressure * (0.24 + demand * 0.55 + (expiring ? 0.10 : 0))) &&
       counterApy(state, teamId, p) > officeExtensionTerms(state, teamId, p).apy) return "counter";
   return "accept";
 }
