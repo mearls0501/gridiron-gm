@@ -35,7 +35,7 @@ import {
 import { formatMoney, fmtDec, fmtSigned } from "@/lib/view/format";
 import { Term } from "@/components/Term";
 import {
-  Button, Card, Cell, Empty, Pill, Row, Stat, Table, TeamMark,
+  Button, Card, Cell, Empty, Pill, Row, Stat, Table,
 } from "@/components/ui";
 
 /**
@@ -245,12 +245,6 @@ export default function StaffPage() {
   const cardSeat = verdict?.seat ?? job?.seat;
   const seatTone =
     cardSeat === "fired" ? "bad" : cardSeat === "hot" ? "warn" : cardSeat === "early" || cardSeat === "watched" ? "accent" : "good";
-  const seatStatTone =
-    !job?.firingEnabled ? "good" as const
-    : cardSeat === "safe" ? "good" as const
-    : cardSeat === "fired" ? "bad" as const
-    : cardSeat === "early" ? undefined
-    : "warn" as const;
 
   return (
     <TeamScreen team={team} title="Staff"
@@ -279,19 +273,6 @@ export default function StaffPage() {
             ))}
           </select>
         </label>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <TeamMark team={team} size={40} />
-        <div className="grid flex-1 gap-2 sm:grid-cols-3">
-          <Stat label="Head coach" value={staffSlot(team, "hc")?.name ?? "Vacant"} />
-          <Stat label="Owner" value={team.owner?.name ?? "—"} />
-          <Stat
-            label="Job security"
-            value={job ? (job.firingEnabled ? cardSeat : "guaranteed") : "—"}
-            tone={seatStatTone}
-          />
-        </div>
       </div>
 
       {mine && vacant.length > 0 && (

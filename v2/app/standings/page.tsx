@@ -165,6 +165,8 @@ function StandingsBody() {
         </div>
       </div>
 
+      {!showSeeds && viewingSeason === state.season &&
+        <p className="text-sm text-[var(--color-muted)]">Order is provisional until the first results come in.</p>}
       {tab === "division" && (
         <div className="grid gap-4 lg:grid-cols-2">
           {[...DIVISIONS].sort((a,b) => Number(b === state.teams[userId].division) - Number(a === state.teams[userId].division)).map((d) => (

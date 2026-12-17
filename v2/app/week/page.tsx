@@ -82,7 +82,7 @@ export default function WeekPage() {
         {preparingGame && <div className="text-sm">
           Play Week simulates with your saved plan. <Link className="text-link" href="/play">Call snaps →</Link>
           {scratches.length > 0 && <p className="text-xs text-[var(--color-muted)]">
-            Automatic scratches · {scratches.map(p => p.pos + " " + p.lastName).join(", ")}
+            <a className="underline" href="#inactives">Automatic scratches</a> · {scratches.map(p => p.pos + " " + p.lastName).join(", ")}
           </p>}
         </div>}
         {/* The same phase action as the hub, so This Week can move the franchise on. */}
@@ -103,12 +103,253 @@ export default function WeekPage() {
         </Card>
       )}
 
+      {(preparingGame || (b.opponent && !b.onBye)) && <div className="grid gap-3 lg:grid-cols-2 items-start">
+      {/* ---- This week's call sheet --------------------------------------- */}
+      {state && preparingGame && (() => {
+          const sheet = callSheetView(state.teams[state.userTeamId]);
+          const lean = sheet.passLean;
+          const agg = sheet.aggression;
+          return (
+            <Card
+              id="call-sheet"
+              title="This Week's Call Sheet"
+              subtitle={b.opponent ? `${b.opponent.home ? "Hosting" : "At"} ${b.opponent.name} · ${b.opponent.record}` : "Play Week and Auto use these settings."}
+            >
+              <div className="space-y-3">
+                {b.opponent?.edges.map((edge, i) => <p className="text-sm" key={i}>{edge}</p>)}
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
+                    Run / pass lean
+                    <span className="ml-2 normal-case tracking-normal">
+                      coach {fmtSigned(sheet.coachPassBias, 2)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button writes
+                      size="sm"
+                      pressed={lean === PASS_LEAN_RUN}
+                      onClick={() => apply((s) => {
+                        setCallSheet(s, { passLean: PASS_LEAN_RUN });
+                        return "Call sheet: run-heavy";
+                      })}
+                    >
+                      Run
+                    </Button>
+                    <Button writes
+                      size="sm"
+                      pressed={lean == null}
+                      onClick={() => apply((s) => {
+                        setCallSheet(s, { passLean: undefined });
+                        return "Call sheet: coach mix";
+                      })}
+                    >
+                      Coach
+                    </Button>
+                    <Button writes
+                      size="sm"
+                      pressed={lean === PASS_LEAN_PASS}
+                      onClick={() => apply((s) => {
+                        setCallSheet(s, { passLean: PASS_LEAN_PASS });
+                        return "Call sheet: pass-heavy";
+                      })}
+                    >
+                      Pass
+                    </Button>
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
+                    4th-down aggression
+                    <span className="ml-2 normal-case tracking-normal">coach {sheet.coachAggression}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button writes
+                      size="sm"
+                      pressed={agg === AGGRESSION_CONSERVATIVE}
+                      onClick={() => apply((s) => {
+                        setCallSheet(s, { aggression: AGGRESSION_CONSERVATIVE });
+                        return "Call sheet: conservative 4th downs";
+                      })}
+                    >
+                      Conservative
+                    </Button>
+                    <Button writes
+                      size="sm"
+                      pressed={agg == null}
+                      onClick={() => apply((s) => {
+                        setCallSheet(s, { aggression: undefined });
+                        return "Call sheet: coach 4th downs";
+                      })}
+                    >
+                      Coach
+                    </Button>
+                    <Button writes
+                      size="sm"
+                      pressed={agg === AGGRESSION_AGGRESSIVE}
+                      onClick={() => apply((s) => {
+                        setCallSheet(s, { aggression: AGGRESSION_AGGRESSIVE });
+                        return "Call sheet: aggressive 4th downs";
+                      })}
+                    >
+                      Aggressive
+                    </Button>
+                  </div>
+                </div>
+                <p className="pt-1 text-xs text-[var(--color-muted)]">
+                  Play Week and Auto use these settings.
+                </p>
+              </div>
+            </Card>
+          );
+        })()}
+
+
+      {b.opponent && !b.onBye && (
+        <Card
+          title={`Next Up: ${b.opponent.name}`}
+          subtitle={`${b.opponent.record} · ${b.opponent.standing} · ${b.opponent.form} in their last three · ${b.opponent.home ? "your building" : "on the road"}${b.opponent.weather ? ` · ${b.opponent.weather}` : ""}`}
+        >
+          <div className="space-y-2">
+            {!preparingGame && b.opponent.edges.map((e, i) => (
+              <p key={i} className="text-sm">{e}</p>
+            ))}
+            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-2">
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">Their best</div>
+                {b.opponent.stars.map((s) => (
+                  <div key={s.name} className="text-sm">
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.ovr} OVR</span>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">They're missing</div>
+                {b.opponent.out.length === 0 ? (
+                  <div className="text-sm text-[var(--color-muted)]">No unavailable players listed</div>
+                ) : (
+                  b.opponent.out.map((s) => (
+                    <div key={s.name} className="text-sm">
+                      <span className="font-medium">{s.name}</span>
+                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.reason}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+            <div className="pt-2 flex flex-wrap gap-2">
+              <Link href="/depth-chart"><Button size="sm">Set the Depth Chart</Button></Link>
+              <Link href="/play"><Button size="sm">Call snaps</Button></Link>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      </div>}
+      {preparingGame && b.opponent && <OpponentForm state={state} id={b.opponent.teamId} />}
       {/* ---- Needs your decision ------------------------------------------ */}
       <DecisionInbox
+        compactCalendar={preparingGame}
         items={b.actionItems}
         state={state}
         subtitle={preparingGame ? undefined : "Handle these before you continue."}
       />
+
+      {/* ---- Gameday inactives -------------------------------------------- */}
+      {state && preparingGame && (() => {
+          const gameday = gamedayInactiveView(state, state.userTeamId);
+          const team = state.teams[state.userTeamId];
+          const actives = teamRoster(state, state.userTeamId)
+            .filter(isActiveRoster)
+            .sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || b.ovr - a.ovr);
+          const suggested = new Set(
+            scratchCandidates(state, state.userTeamId).slice(0, gameday.stillNeed).map((p) => p.id)
+          );
+          const shortList = actives.filter(
+            (p) => isSat(team, p.id) || p.injuryWeeks > 0 || suggested.has(p.id)
+          );
+          const shown = showAllInactives ? actives : shortList;
+          return (
+            <Card
+              id="inactives"
+              title={<Term k="gamedayInactives">Gameday Inactives</Term>}
+              subtitle={`${gameday.cap} actives this week${gameday.eightOl ? ` · 8 OL (${gameday.ol})` : ` · ${gameday.ol} OL`} · sit at least ${gameday.need}. Injured on the 53 already count.`}
+              padded={false}
+              actions={
+                shortList.length < actives.length ? (
+                  <Button size="sm" variant="ghost" onClick={() => setShowAllInactives((v) => !v)}>
+                    {showAllInactives ? "Suggested only" : "Show all"}
+                  </Button>
+                ) : undefined
+              }
+            >
+              <div className="px-4 py-2.5 space-y-2 text-xs text-[var(--color-muted)] border-b border-[var(--color-line-soft)]">
+                <p>
+                  {gameday.injured} injured · {gameday.sat} sat · {gameday.credited} of {gameday.need} required
+                  {gameday.stillNeed > 0
+                    ? ` — declare ${gameday.stillNeed} more, or Play Week will scratch extras.`
+                    : " — cap met. Sitting more healthy scratches is allowed."}
+                </p>
+                {gameday.stillNeed > 0 && (
+                  <Button writes
+                    size="sm"
+                    disabled={busy}
+                    title="Sit the same players Play Week would scratch. Your own selections stay."
+                    onClick={() => apply((s) => {
+                      fillGamedayInactives(s, s.userTeamId);
+                      return "Remaining gameday scratches delegated for this week";
+                    })}
+                  >
+                    Delegate remaining scratches
+                  </Button>
+                )}
+              </div>
+              <div className="divide-y divide-[var(--color-line-soft)]">
+                {shown.map((p) => {
+                  const sat = isSat(team, p.id);
+                  return (
+                    <div key={p.id} className="flex items-center gap-2 px-4 py-2 text-sm">
+                      <PosBadge pos={p.pos} />
+                      <span className="font-medium min-w-0 truncate">{playerName(p)}</span>
+                      <span className="text-xs text-[var(--color-faint)] tnum">{presentedOvr(p.pos, p.ovr)}</span>
+                      {p.injuryWeeks > 0 && <Pill tone="warn">out</Pill>}
+                      {sat && <Pill tone="neutral">inactive</Pill>}
+                      {!sat && p.injuryWeeks <= 0 && suggested.has(p.id) && (
+                        <Pill tone="neutral">Suggested</Pill>
+                      )}
+                      <span className="ml-auto">
+                        {sat ? (
+                          <Button writes
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => apply((s) => {
+                              const res = activateFromInactive(s, p.id);
+                              return res.ok ? `Activated ${playerName(p)}` : (res.reason ?? "Could not activate");
+                            })}
+                          >
+                            Activate
+                          </Button>
+                        ) : (
+                          <Button writes
+                            size="sm"
+                            variant="ghost"
+                            disabled={!canSit(state, p) && p.injuryWeeks <= 0}
+                            onClick={() => apply((s) => {
+                              const res = sitPlayer(s, p.id);
+                              return res.ok ? `Sat ${playerName(p)}` : (res.reason ?? "Could not sit");
+                            })}
+                          >
+                            Sit
+                          </Button>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          );
+        })()}
 
       {/* ---- The week that was --------------------------------------------- */}
       {b.yourGame && (
@@ -192,242 +433,6 @@ export default function WeekPage() {
           </p>
         </Card>
       )}
-      {preparingGame && b.opponent && <OpponentForm state={state} id={b.opponent.teamId} />}
-      {b.opponent && !b.onBye && (
-        <Card
-          title={`Next Up: ${b.opponent.name}`}
-          subtitle={`${b.opponent.record} · ${b.opponent.standing} · ${b.opponent.form} in their last three · ${b.opponent.home ? "your building" : "on the road"}${b.opponent.weather ? ` · ${b.opponent.weather}` : ""}`}
-        >
-          <div className="space-y-2">
-            {!preparingGame && b.opponent.edges.map((e, i) => (
-              <p key={i} className="text-sm">{e}</p>
-            ))}
-            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-2">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">Their best</div>
-                {b.opponent.stars.map((s) => (
-                  <div key={s.name} className="text-sm">
-                    <span className="font-medium">{s.name}</span>
-                    <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.ovr} OVR</span>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">They're missing</div>
-                {b.opponent.out.length === 0 ? (
-                  <div className="text-sm text-[var(--color-muted)]">No unavailable players listed</div>
-                ) : (
-                  b.opponent.out.map((s) => (
-                    <div key={s.name} className="text-sm">
-                      <span className="font-medium">{s.name}</span>
-                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.reason}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-            <div className="pt-2 flex flex-wrap gap-2">
-              <Link href="/depth-chart"><Button size="sm">Set the Depth Chart</Button></Link>
-              <Link href="/play"><Button size="sm">Play the Game</Button></Link>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {/* ---- This week's call sheet --------------------------------------- */}
-      {state && preparingGame && (() => {
-          const sheet = callSheetView(state.teams[state.userTeamId]);
-          const lean = sheet.passLean;
-          const agg = sheet.aggression;
-          return (
-            <Card
-              id="call-sheet"
-              title="This Week's Call Sheet"
-              subtitle="Play Week and Auto use these settings."
-            >
-              <div className="space-y-3">
-                {b.opponent?.edges.map((edge, i) => <p className="text-sm" key={i}>{edge}</p>)}
-                <div>
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
-                    Run / pass lean
-                    <span className="ml-2 normal-case tracking-normal">
-                      coach {fmtSigned(sheet.coachPassBias, 2)}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button writes
-                      size="sm"
-                      pressed={lean === PASS_LEAN_RUN}
-                      onClick={() => apply((s) => {
-                        setCallSheet(s, { passLean: PASS_LEAN_RUN });
-                        return "Call sheet: run-heavy";
-                      })}
-                    >
-                      Run
-                    </Button>
-                    <Button writes
-                      size="sm"
-                      pressed={lean == null}
-                      onClick={() => apply((s) => {
-                        setCallSheet(s, { passLean: undefined });
-                        return "Call sheet: coach mix";
-                      })}
-                    >
-                      Coach
-                    </Button>
-                    <Button writes
-                      size="sm"
-                      pressed={lean === PASS_LEAN_PASS}
-                      onClick={() => apply((s) => {
-                        setCallSheet(s, { passLean: PASS_LEAN_PASS });
-                        return "Call sheet: pass-heavy";
-                      })}
-                    >
-                      Pass
-                    </Button>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
-                    4th-down aggression
-                    <span className="ml-2 normal-case tracking-normal">coach {sheet.coachAggression}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button writes
-                      size="sm"
-                      pressed={agg === AGGRESSION_CONSERVATIVE}
-                      onClick={() => apply((s) => {
-                        setCallSheet(s, { aggression: AGGRESSION_CONSERVATIVE });
-                        return "Call sheet: conservative 4th downs";
-                      })}
-                    >
-                      Conservative
-                    </Button>
-                    <Button writes
-                      size="sm"
-                      pressed={agg == null}
-                      onClick={() => apply((s) => {
-                        setCallSheet(s, { aggression: undefined });
-                        return "Call sheet: coach 4th downs";
-                      })}
-                    >
-                      Coach
-                    </Button>
-                    <Button writes
-                      size="sm"
-                      pressed={agg === AGGRESSION_AGGRESSIVE}
-                      onClick={() => apply((s) => {
-                        setCallSheet(s, { aggression: AGGRESSION_AGGRESSIVE });
-                        return "Call sheet: aggressive 4th downs";
-                      })}
-                    >
-                      Aggressive
-                    </Button>
-                  </div>
-                </div>
-                <p className="pt-1 text-xs text-[var(--color-muted)]">
-                  Play the week from the top of the page, or call it snap by snap with Play the Game in Next Up.
-                </p>
-              </div>
-            </Card>
-          );
-        })()}
-
-      {/* ---- Gameday inactives -------------------------------------------- */}
-      {state && preparingGame && (() => {
-          const gameday = gamedayInactiveView(state, state.userTeamId);
-          const team = state.teams[state.userTeamId];
-          const actives = teamRoster(state, state.userTeamId)
-            .filter(isActiveRoster)
-            .sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || b.ovr - a.ovr);
-          const suggested = new Set(
-            scratchCandidates(state, state.userTeamId).slice(0, gameday.stillNeed).map((p) => p.id)
-          );
-          const shortList = actives.filter(
-            (p) => isSat(team, p.id) || p.injuryWeeks > 0 || suggested.has(p.id)
-          );
-          const shown = showAllInactives ? actives : shortList;
-          return (
-            <Card
-              title={<Term k="gamedayInactives">Gameday Inactives</Term>}
-              subtitle={`${gameday.cap} actives this week${gameday.eightOl ? ` · 8 OL (${gameday.ol})` : ` · ${gameday.ol} OL`} · sit at least ${gameday.need}. Injured on the 53 already count.`}
-              padded={false}
-              actions={
-                shortList.length < actives.length ? (
-                  <Button size="sm" variant="ghost" onClick={() => setShowAllInactives((v) => !v)}>
-                    {showAllInactives ? "Suggested only" : "Show all"}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <div className="px-4 py-2.5 space-y-2 text-xs text-[var(--color-muted)] border-b border-[var(--color-line-soft)]">
-                <p>
-                  {gameday.injured} injured · {gameday.sat} sat · {gameday.credited} of {gameday.need} required
-                  {gameday.stillNeed > 0
-                    ? ` — declare ${gameday.stillNeed} more, or Play Week will scratch extras.`
-                    : " — cap met. Sitting more healthy scratches is allowed."}
-                </p>
-                {gameday.stillNeed > 0 && (
-                  <Button writes
-                    size="sm"
-                    disabled={busy}
-                    title="Sit the same players Play Week would scratch. Your own selections stay."
-                    onClick={() => apply((s) => {
-                      fillGamedayInactives(s, s.userTeamId);
-                      return "Remaining gameday scratches delegated for this week";
-                    })}
-                  >
-                    Delegate remaining scratches
-                  </Button>
-                )}
-              </div>
-              <div className="divide-y divide-[var(--color-line-soft)]">
-                {shown.map((p) => {
-                  const sat = isSat(team, p.id);
-                  return (
-                    <div key={p.id} className="flex items-center gap-2 px-4 py-2 text-sm">
-                      <PosBadge pos={p.pos} />
-                      <span className="font-medium min-w-0 truncate">{playerName(p)}</span>
-                      <span className="text-xs text-[var(--color-faint)] tnum">{presentedOvr(p.pos, p.ovr)}</span>
-                      {p.injuryWeeks > 0 && <Pill tone="warn">out</Pill>}
-                      {sat && <Pill tone="neutral">inactive</Pill>}
-                      {!sat && p.injuryWeeks <= 0 && suggested.has(p.id) && (
-                        <Pill tone="neutral">Suggested</Pill>
-                      )}
-                      <span className="ml-auto">
-                        {sat ? (
-                          <Button writes
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => apply((s) => {
-                              const res = activateFromInactive(s, p.id);
-                              return res.ok ? `Activated ${playerName(p)}` : (res.reason ?? "Could not activate");
-                            })}
-                          >
-                            Activate
-                          </Button>
-                        ) : (
-                          <Button writes
-                            size="sm"
-                            variant="ghost"
-                            disabled={!canSit(state, p) && p.injuryWeeks <= 0}
-                            onClick={() => apply((s) => {
-                              const res = sitPlayer(s, p.id);
-                              return res.ok ? `Sat ${playerName(p)}` : (res.reason ?? "Could not sit");
-                            })}
-                          >
-                            Sit
-                          </Button>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          );
-        })()}
-
       {/* ---- Your injury report -------------------------------------------- */}
       {b.injuries.length > 0 && (
         <Card title="Injury Report" subtitle="Your locker room." padded={false}>

@@ -318,6 +318,12 @@ export default function TradesPage() {
           <Card key={key} padded={false}
             title={`Send ${group[0].get.map(a => tradeBoardAssetLabel(state, a)).join(" + ")}`}
             subtitle={group.length > 1 ? `Compare ${group.length} offers. Accepting one closes the others.` : "Incoming offer"}>
+          {group.length > 1 && <div className="md:hidden divide-y divide-[var(--color-line)] px-4 py-2 text-xs">
+            {group.map(offer => <a key={offer.id} href={`#offer-${offer.id}`} className="block py-2">
+              <strong>{state.teams[offer.fromTeamId].abbr} · {offer.give.map(a => tradeBoardAssetLabel(state,a)).join(" + ")}</strong>
+              <span className="block text-link">{formatMoney(buildOfferReview(state,offer).cap.spaceAfter)} room after trade ↓</span>
+            </a>)}
+          </div>}
           <div className={cx("grid gap-px bg-[var(--color-line)]", group.length > 1 && "md:grid-cols-2")}>
             {group.map((offer) => {
               const preview = buildOfferReview(state, offer);
@@ -325,7 +331,7 @@ export default function TradesPage() {
               const from = state.teams[offer.fromTeamId];
               const err = offerError?.id === offer.id ? offerError.reason : null;
               return (
-                <div key={offer.id} className="min-w-0 p-4 bg-[var(--color-surface)]">
+                <div key={offer.id} id={`offer-${offer.id}`} className="scroll-mt-24 min-w-0 p-4 bg-[var(--color-surface)]">
                   <div className="flex items-center gap-2.5 mb-3">
                     <TeamMark team={from} size={26} />
                     <div className="min-w-0">
@@ -433,7 +439,7 @@ export default function TradesPage() {
         }
       >
         <div className="space-y-3">
-          {other && (
+          {other && (give.length > 0 || get.length > 0) && (
             <div className="off-partners">
               {[userTeam, other].map((club) => (
                 <div key={club.id}>
@@ -446,7 +452,7 @@ export default function TradesPage() {
               ))}
             </div>
           )}
-          <div id="trade-package" className="grid sm:grid-cols-2 gap-3 scroll-mt-24">
+          <div id="trade-package" className={give.length + get.length ? "grid sm:grid-cols-2 gap-3 scroll-mt-24" : "hidden"}>
             <AssetPanel
               label={`${userTeam.abbr} send`}
               tone="bad"
@@ -467,7 +473,7 @@ export default function TradesPage() {
                 </span>
               ) : !proposal ? (
                 <span className="text-sm text-[var(--color-muted)]">
-                  Pick players and picks from either side to put a deal together.
+                  Select assets below to start a trade.
                 </span>
               ) : !proposal.check.ok ? (
                 <span className="flex items-center gap-2 text-sm">
@@ -568,7 +574,7 @@ export default function TradesPage() {
             </div>
           ))}
         </div>
-        <a className="text-link text-sm" href="#trade-package">Review ↑</a>
+        {give.length + get.length > 0 && <a className="text-link text-sm" href="#trade-package">Review ↑</a>}
       </div>
       <div id="trade-sides" className="grid lg:grid-cols-2 gap-4 scroll-mt-40">
         <div className={side === "send" ? "min-w-0" : "hidden lg:block min-w-0"}>
