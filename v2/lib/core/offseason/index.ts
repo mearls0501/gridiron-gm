@@ -111,7 +111,11 @@ export function runRecap(state: GameState): OffseasonReport {
   const history = recordSeasonHistory(state);
   state.history.push(history);
   // Credit the coach who finished the year, before expirations and new hires.
-  const seasonDevelopment = state.teams.map(headCoachDevelopment);
+  // The store versions both new and reopened franchises. Preserve the
+  // original progression rules for offline replays of unversioned leagues.
+  const seasonDevelopment = state.teams.map(team =>
+    state.economyVersion ? headCoachDevelopment(team) : team.coach.development
+  );
   // Two-season rule before the expiry tick. fireCpuHeadCoaches extends
   // an expiring CPU HC who is clear of the bar, or counts one within a
   // win of it as a fire; tick must not empty that chair first.

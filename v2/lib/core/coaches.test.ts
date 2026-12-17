@@ -186,7 +186,7 @@ function stripPeople(st: GameState): GameState {
 }
 
 {
-  const st = newGame({ seed: 22 });
+  const st = newGame({ seed: 22, economyVersion: 2 });
   ensureCoachMarket(st);
   const team = st.teams[st.userTeamId];
   const roster = st.players.filter(p => p.teamId === team.id && !p.retired);
@@ -204,14 +204,16 @@ function stripPeople(st: GameState): GameState {
   assert.ok(hireCoach(st, team.id, hire.id, "hc").ok);
   const improved = changes();
   assert.ok(improved.some((n, i) => n > neutral[i]), "the replacement affects actual player growth");
-  const recap = (years: number) => {
+  const recap = (years: number, rating = 95) => {
     const copy = structuredClone(st);
     const club = copy.teams[team.id];
+    club.coaches!.hc!.development = rating;
     club.coaches!.hc!.yearsRemaining = years;
     runRecap(copy);
     assert.equal(!!club.coaches?.hc, years > 1);
     return copy.players.filter(p => p.teamId === club.id).map(p => p.ovr);
   };
+  assert.notDeepEqual(recap(1), recap(1, 25), "the live recap responds to the named coach");
   assert.deepEqual(recap(1), recap(2), "contract expiry preserves the final year's development");
   delete team.coaches;
   team.coach.development = 95;
