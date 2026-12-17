@@ -41,7 +41,7 @@ import {
   vacantStcPuntDelta,
 } from "./coaches";
 import { clamp, Rng } from "./rng";
-import { developPlayer } from "./offseason/progression";
+import { developPlayer, runRecap } from "./offseason";
 import { ensureOwners } from "./owner";
 import { dedupeOwnerAndCoachNames, uniquifyPersonName } from "./peopleNames";
 import { CoachRole, GameState } from "./types";
@@ -204,6 +204,15 @@ function stripPeople(st: GameState): GameState {
   assert.ok(hireCoach(st, team.id, hire.id, "hc").ok);
   const improved = changes();
   assert.ok(improved.some((n, i) => n > neutral[i]), "the replacement affects actual player growth");
+  const recap = (years: number) => {
+    const copy = structuredClone(st);
+    const club = copy.teams[team.id];
+    club.coaches!.hc!.yearsRemaining = years;
+    runRecap(copy);
+    assert.equal(!!club.coaches?.hc, years > 1);
+    return copy.players.filter(p => p.teamId === club.id).map(p => p.ovr);
+  };
+  assert.deepEqual(recap(1), recap(2), "contract expiry preserves the final year's development");
   delete team.coaches;
   team.coach.development = 95;
   assert.deepEqual(changes(), improved, "legacy saves use the equivalent original coach rating");
