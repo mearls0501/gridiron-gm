@@ -1,3 +1,4 @@
+import { gamedayInactiveView } from "@/lib/core/inactives";
 import Link from "next/link";
 import { deskCopy } from "@/lib/view/deskCopy";
 import type { ReactNode } from "react";
@@ -25,9 +26,10 @@ import { Term } from "@/components/Term";
  * game preparation Play Week does itself folds into a closed section.
  */
 export function DecisionInbox({
-  items, actions, subtitle, state,
+  items, actions, subtitle, state, compactCalendar,
 }: {
   items: ActionItem[];
+  compactCalendar?: boolean;
   /** Header controls, e.g. the hub's roster Auto-fix. */
   actions?: ReactNode;
   subtitle?: ReactNode;
@@ -43,20 +45,21 @@ export function DecisionInbox({
   const fresh = demands.filter((d) => d.kind === "tradeRequest" && d.fresh);
   const ongoing = demands.filter((d) => d.kind === "tradeRequest" && !d.fresh);
   const deadlineWeek = state?.phase === "regular" && state.week === TRADE_DEADLINE_WEEK;
+  const needsAction = choices.some(item => item.urgent) || demands.length > 0;
   const clear = choices.length === 0 && demands.length === 0 && automatic.length === 0 && returns.length === 0
     && endings.length === 0 && !pauseNote;
 
   return (
     <Card
-      title="Needs Your Decision"
-      subtitle={clear ? undefined : choices.some(item => item.urgent) || demands.length ? subtitle ?? "Handle these before you play the week." : "Optional updates and reminders"}
+      title={needsAction ? "Needs Your Decision" : "Week ahead"}
+      subtitle={clear ? undefined : needsAction ? subtitle ?? "Handle these before you play the week." : "Optional updates and reminders"}
       actions={actions}
       padded={false}
     >
       {clear ? (
         <>
           <Empty title="Nothing needs action" hint={state?.phase.startsWith("offseason") ? "Check the calendar for optional work before advancing." : "Play the week when you’re ready."} />
-          <CalendarRows items={calendar} />
+          <CalendarRows compact={compactCalendar} items={calendar} weekly={state?.phase === "regular" || state?.phase === "playoffs"} />
         </>
       ) : (
         <div data-decision-inbox>
@@ -109,11 +112,11 @@ export function DecisionInbox({
             </details>
           )}
           <ActionRows items={choices} />
-          <CalendarRows items={calendar} />
+          <CalendarRows compact={compactCalendar} items={calendar} weekly={state?.phase === "regular" || state?.phase === "playoffs"} />
           {automatic.length > 0 && (
             <details className="border-t border-[var(--color-line-soft)]" data-automatic-prep>
               <summary className="px-4 py-3 text-sm cursor-pointer">
-                Automatic game preparation · handled on Play Week
+                Automatic game preparation · Play Week will fill {state ? gamedayInactiveView(state, state.userTeamId).stillNeed : "remaining"} inactive slots
               </summary>
               <ActionRows items={automatic} />
               <p className="px-4 pb-3 text-xs text-[var(--color-muted)]">
@@ -128,11 +131,14 @@ export function DecisionInbox({
 }
 
 /** Standing calendar notes (the scouting window): listed, never urgent. */
-function CalendarRows({ items }: { items: ActionItem[] }) {
+function CalendarRows({ items, weekly, compact }: { items: ActionItem[]; weekly: boolean; compact?: boolean }) {
   if (items.length === 0) return null;
+  if (compact) return <div data-inbox-calendar className="px-4 py-2 text-sm">
+    {items.map(a => <Link className="text-link block" key={a.label} href={a.href}>{a.label} · {a.detail.split(".")[0]} →</Link>)}
+  </div>;
   return (
     <div className="border-t border-[var(--color-line-soft)]" data-inbox-calendar>
-      <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]"><Term k="scoutingCalendar">Scouting calendar</Term> · optional</h3>
+      <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]"><Term k="scoutingCalendar">Scouting calendar</Term> · optional{weekly && " · unused film studies expire when you advance"}</h3>
       <ActionRows items={items} quiet />
       <Help label="What the scouting calendar means" className="px-4 pb-3">
         {SCOUTING_CALENDAR_HELP.map((line) => <p key={line}>{line}</p>)}
@@ -150,7 +156,7 @@ function ActionRows({ items, quiet = false }: { items: ActionItem[]; quiet?: boo
           key={`${a.category}:${a.href}:${a.label}`}
           href={a.href}
           data-category={a.category}
-          className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--color-surface-2)] transition-colors"
+          className={cx("flex items-start gap-3 px-4 hover:bg-[var(--color-surface-2)] transition-colors", quiet ? "py-1" : "py-3")}
         >
           <span
             className={cx(

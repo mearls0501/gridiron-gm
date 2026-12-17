@@ -120,7 +120,7 @@ export default function FinancesPage() {
         <Stat
           label="Committed"
           value={formatMoney(cap.committed)}
-          sub={`${Math.round((cap.committed / cap.cap) * 100)}% of the cap`}
+          sub={`${Math.round((cap.committed / cap.cap) * 100)}% of base cap`}
         />
         <Stat
           label={<Term k="deadMoney">Dead Money</Term>}
@@ -225,7 +225,7 @@ export default function FinancesPage() {
         title="Cap allocation by position group"
         subtitle={
           contracts.length > 0
-            ? `Top five contracts account for ${formatMoney(top5)} — ${Math.round((top5 / cap.cap) * 100)}% of the cap`
+            ? `Top five contracts account for ${formatMoney(top5)} — ${Math.round((top5 / cap.cap) * 100)}% of base cap`
             : undefined
         }
       >

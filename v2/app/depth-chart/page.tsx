@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 import { useGame } from "@/lib/store/game";
-import { autoSortDepthChart, depthList, markDepthManual } from "@/lib/core/generate";
+import { autoSortDepthChart, depthList, markDepthManual, positionIsManual } from "@/lib/core/generate";
 import {
   DEFENSE,
   GameState,
@@ -65,6 +65,9 @@ export default function DepthChartPage() {
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
 
+  const [undo, setUndo] = useState<{
+    rev: number; pos: Position; index: number; order: number[]; manual: Team["depthChartManual"]; at: Team["depthChartManualAt"];
+  } | null>(null);
   const [side, setSide] = useState<Side>("all");
   // `?player=` (Review cover / Review role on the hub): that player's position,
   // scrolled into view with his row marked.
@@ -98,7 +101,9 @@ export default function DepthChartPage() {
   const totalPlayers = chart.reduce((n, c) => n + c.players.length, 0);
 
   function move(pos: Position, index: number, delta: number) {
-    apply((s) => {
+    const snapshot = { rev: rev + 1, pos, index: index + delta, order: team.depthChart[pos].slice(),
+      manual: team.depthChartManual, at: team.depthChartManualAt?.slice() };
+    if (apply((s) => {
       const t = s.teams[s.userTeamId];
       const order = orderedFor(s, t, pos).map((p) => p.id);
       const j = index + delta;
@@ -111,6 +116,17 @@ export default function DepthChartPage() {
       markDepthManual(t, pos);
       const p = s.players.find((x) => x.id === moved);
       return p ? `${p.lastName} moved to ${pos}${j + 1}` : `${pos} depth chart updated`;
+    })) setUndo(snapshot);
+  }
+
+  function undoMove() {
+    if (!undo || undo.rev !== rev) return;
+    apply(s => {
+      const t = s.teams[s.userTeamId];
+      t.depthChart[undo.pos] = undo.order;
+      t.depthChartManual = undo.manual;
+      t.depthChartManualAt = undo.at;
+      return `${undo.pos} order restored`;
     });
   }
 
@@ -134,15 +150,16 @@ export default function DepthChartPage() {
       <Card
         className="depth-tools"
         title={<Term k="depthChart">Lineup order</Term>}
-        subtitle={team.depthChartManual ? "Manual order at edited positions" : "Auto-sorted by rating"}
-        actions={
+        subtitle={team.depthChartManual ? "Auto-sort clears all manual position orders" : "Auto-sorted by rating"}
+        actions={<>
+          {undo?.rev === rev && <Button writes size="sm" onClick={undoMove}>Undo {undo.pos} move</Button>}
           <Button writes
             size="sm"
             onClick={autoSort}
             title="Rank every position by overall rating, dropping injured players to the bottom"
           >
             Auto-sort by rating
-          </Button>
+          </Button></>
         }
       >
         <div className="space-y-3">
@@ -182,10 +199,11 @@ export default function DepthChartPage() {
         <div className="depth-grid">
           {sections.map(({ pos, players }) => {
             const starters = STARTERS[pos];
+            const displaced = players.filter(p => !p.status && !p.injuryWeeks)[starters - 1];
             return (
               <div key={pos} id={`depth-${pos}`} className="team-anchor min-w-0">
               <Card
-                title={<><b>{pos}</b> {POSITION_NAMES[pos]}</>}
+                title={<><b>{pos}</b> {POSITION_NAMES[pos]}{positionIsManual(team, pos) && " · Manual"}</>}
                 subtitle={`${players.length} player${players.length === 1 ? "" : "s"} · ${starterCountLabel(starters)}`}
                 padded={false}
               >
@@ -202,6 +220,9 @@ export default function DepthChartPage() {
                             {p.status === "ir" ? "Injured reserve" : p.status === "ps" ? "Practice squad" : i < starters ? "Starter" : "Backup"}
                             {p.id === focusId && " · Selected"}
                           </small>
+                          {displaced && i > players.indexOf(displaced) && !p.status && !p.injuryWeeks && (
+                            <small>Start replaces {displaced.lastName} · {presentedOvr(pos,p.ovr) >= presentedOvr(pos,displaced.ovr) ? "+" : ""}{presentedOvr(pos,p.ovr) - presentedOvr(pos,displaced.ovr)} OVR</small>
+                          )}
                           {p.injuryWeeks > 0 && <small className="depth-out">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</small>}
                         </PlayerIdentity>
                         <span title="Overall rating">
@@ -209,13 +230,15 @@ export default function DepthChartPage() {
                           <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
                         </span>
                         <div className="depth-moves" role="group" aria-label={`Reorder ${p.firstName} ${p.lastName}`}>
+                          {undo?.rev === rev && undo.pos === pos && i === undo.index &&
+                            <Button writes size="sm" variant="ghost" className="depth-wide" onClick={undoMove}>Undo</Button>}
                           <Button writes size="sm" variant="ghost" disabled={i === 0} title="Move up"
                             onClick={() => move(pos, i, -1)}>↑</Button>
                           <Button writes size="sm" variant="ghost" disabled={i === players.length - 1} title="Move down"
                             onClick={() => move(pos, i, 1)}>↓</Button>
                           {i >= starters && p.injuryWeeks === 0 && !p.status && (
                             <Button writes size="sm" variant="ghost"
-                              title="Promote to starter: move to the top of this position. Everyone else keeps their order."
+                              className="depth-wide" title="Promote to starter: move to the top of this position. Everyone else keeps their order."
                               onClick={() => move(pos, i, -i)}>Start</Button>
                           )}
                         </div>

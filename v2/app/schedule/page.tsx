@@ -6,7 +6,7 @@ import DeskLink from "next/link";
 import Link from "next/link";
 import { useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { Game, GameState, REGULAR_SEASON_WEEKS, weatherLabel } from "@/lib/core/types";
+import { Game, GameState, REGULAR_SEASON_WEEKS, TRADE_DEADLINE_WEEK, weatherLabel } from "@/lib/core/types";
 import { computeRecords, recordString } from "@/lib/core/select";
 import { weekGames, userNextGame } from "@/lib/core/season/engine";
 import { preseasonFor } from "@/lib/core/preseason";
@@ -157,7 +157,7 @@ export default function SchedulePage() {
         </Card>
       ) : tab === "team" ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {userGames.some(g => g.played) && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Stat label="Record" value={recordString(rec)} />
             <Stat label="Points For" value={rec.pf} />
             <Stat label="Points Against" value={rec.pa} />
@@ -166,26 +166,27 @@ export default function SchedulePage() {
               value={fmtSigned(rec.pf - rec.pa)}
               tone={rec.pf - rec.pa > 0 ? "good" : rec.pf - rec.pa < 0 ? "bad" : undefined}
             />
-          </div>
+          </div>}
 
           <Card
             title="Regular Season"
+            actions={next && next.week === state.week && <Link className="text-link" href="/week">Game prep →</Link>}
             subtitle={
               next
-                ? `Next: ${weekLabel(state, next.week)} vs ${
-                    state.teams[next.homeId === teamId ? next.awayId : next.homeId].abbr
+                ? `Next: ${weekLabel(state, next.week)} ${sideFor(next, teamId).isHome ? "vs" : "at"} ${
+                    state.teams[sideFor(next, teamId).oppId].abbr
                   }`
                 : "No games remaining"
             }
             padded={false}
           >
-            <Table head={["Wk", L("Opponent"), "Result", "Score", ""]}>
+            <Table cols={["key","key","key","sm","sm"]} head={["Wk", L("Opponent"), "Result", "Score", ""]}>
               {regularWeeks.map((w) => {
                 const g = userGames.find((x) => x.week === w && x.playoffRound === null);
                 if (!g) {
                   return (
                     <Row key={`bye-${w}`}>
-                      <Cell align="left" className="text-[var(--color-faint)]">{w}</Cell>
+                      <Cell align="left" className="text-[var(--color-faint)]">{w}{w === TRADE_DEADLINE_WEEK && <small className="block whitespace-normal max-sm:w-12">Trade deadline</small>}</Cell>
                       <Cell align="left" className="text-[var(--color-faint)]">Bye</Cell>
                       <Cell>—</Cell>
                       <Cell>—</Cell>
@@ -197,7 +198,7 @@ export default function SchedulePage() {
                 const opp = state.teams[s.oppId];
                 return (
                   <Row key={g.id} highlight={next?.id === g.id}>
-                    <Cell align="left">{w}</Cell>
+                    <Cell align="left">{w}{w === TRADE_DEADLINE_WEEK && <small className="block whitespace-normal max-sm:w-12">Trade deadline</small>}</Cell>
                     <Cell align="left">
                       <span className="flex items-center gap-2">
                         <span className="text-[var(--color-faint)] w-5 shrink-0">
@@ -209,7 +210,10 @@ export default function SchedulePage() {
                       </span>
                     </Cell>
                     <Cell>
-                      {g.played ? <Pill tone={outcomeTone(s.outcome)}>{s.outcome}</Pill> : "—"}
+                      {g.played ? <>
+                        <Pill tone={outcomeTone(s.outcome)}>{s.outcome}</Pill>
+                        <Link href={`/game/${g.id}`} className="sm:hidden text-link ml-1">{s.us}–{s.them} ↗</Link>
+                      </> : "—"}
                     </Cell>
                     <Cell>{g.played ? `${s.us}-${s.them}` : "—"}</Cell>
                     <Cell>

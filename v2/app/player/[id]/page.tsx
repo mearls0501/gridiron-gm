@@ -16,11 +16,11 @@ import {
 } from "@/lib/core/ratings";
 import { ProspectRank } from "@/components/ProspectRank";
 import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
-import { boardGrade, consensusGrade, gradeContext, scoutedSchemeFit, verdictFor } from "@/lib/core/scouting-reports";
+import { consensusGrade, gradeContext, scoutedSchemeFit, verdictFor } from "@/lib/core/scouting-reports";
 import { isFutureProspect } from "@/lib/core/futureClass";
 import { draftYearLabel } from "@/lib/view/draftYear";
 import { ledgerCountFor } from "@/lib/view/ledger";
-import { prospectTesting } from "@/lib/view/scoutFog";
+import { prospectGrade, prospectTesting } from "@/lib/view/scoutFog";
 import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
 import { capHit, chargedBase, releaseDead, releaseRoom, departureBonus, remainingBonusProration } from "@/lib/core/select";
 import { formatMoney, fmtInt } from "@/lib/view/format";
@@ -187,14 +187,6 @@ function AttrRow({ k, v, band }: { k: AttrKey; v: number; band?: { low: number; 
       <Bar value={v} tone={attrTone(v)} />
     </div>
   );
-}
-
-/** A prospect's grade in draft-room language — never a number. */
-function prospectGrade(state: GameState, p: Player): string {
-  const pool = state.players.filter(
-    (q) => q.prospect && q.draftClassSeason === p.draftClassSeason && q.teamId === null && !q.retired
-  );
-  return boardGrade(state, p, gradeContext(state, pool)).label;
 }
 
 /** Public rank for a class that is not scoutable yet. */

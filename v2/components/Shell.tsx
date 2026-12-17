@@ -296,7 +296,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div role="status" className="text-center p-2 text-sm"><Link href="/draft" className="underline">
           {draftAlert ? "Draft paused for a trade-up decision" : "Draft in progress"} · Return to draft room
         </Link></div>}
-      {pathname !== "/play" && pathname !== "/forced-move" && <FranchiseCalendar key={pathname} state={state} />}
+      {!["/play", "/forced-move", "/saves", "/settings", "/week"].includes(pathname) && <FranchiseCalendar key={pathname} state={state} />}
 
       <main className="max-w-[1400px] mx-auto px-4 py-5 animate-in">{children}</main>
 

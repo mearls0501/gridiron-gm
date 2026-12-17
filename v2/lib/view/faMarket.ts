@@ -134,5 +134,6 @@ export function bidGuide(state: GameState, p: Player, years: number, premium: bo
     .reduce((sum, b) => sum + bidCapHit(state, b), 0);
   const room = projectedRoomAfterRookies(state).roomAfter - reserved;
   return { low, high, opening, rivals: rivals.length, room,
+    roomAfter: (apy: number) => room - bidCapHit(state, ours(apy)),
     fits: (apy: number) => bidCapHit(state, ours(apy)) <= room };
 }

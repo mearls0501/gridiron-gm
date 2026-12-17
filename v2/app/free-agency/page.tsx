@@ -86,6 +86,24 @@ function waveDisplay(wave: FaWaveResult) {
 // Preserve the guide's $50K increments even above $10M.
 const guidePrice = (apy: number) => `$${(apy / 1e6).toFixed(2)}M`;
 
+/** Keep desktop offers in the row. On phones a modal avoids widening the sticky action cell. */
+function OfferEditor({ name, close, children }: {
+  name: string; close: () => void; children: React.ReactNode;
+}) {
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const resize = () => setCompact(query.matches);
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
+  if (!compact) return <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap w-72">{children}</div>;
+  return <dialog className="offer-sheet" aria-label={`Offer for ${name}`}
+    ref={node => { if (node && !node.open) node.showModal(); }} onCancel={close}>
+    <div className="flex flex-wrap items-center gap-2">{children}</div>
+  </dialog>;
+}
+
 export default function FreeAgencyPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
@@ -222,9 +240,9 @@ export default function FreeAgencyPage() {
    */
   function submitOffer(p: Player) {
     if (!offer || !state) return;
-    const years = Math.round(Number(offer.years));
+    const years = Number(offer.years);
     const apyM = Number(offer.apyM);
-    if (!Number.isFinite(years) || years < 1 || years > 6) {
+    if (!Number.isInteger(years) || years < 1 || years > 6) {
       setToast("Contracts run 1 to 6 years.");
       return;
     }
@@ -345,7 +363,7 @@ export default function FreeAgencyPage() {
         <Stat
           label="Cap Space"
           value={formatMoney(cap.space)}
-          sub={`of ${formatMoney(cap.cap)}${state.phase === "offseason-tag" ? " · coming year" : ""}`}
+          sub={`of ${formatMoney(cap.space + cap.committed)} adjusted cap${state.phase === "offseason-tag" ? " · coming year" : ""}`}
           tone={capSpaceTone(cap.space)}
         />
         <Stat
@@ -386,32 +404,23 @@ export default function FreeAgencyPage() {
           })} />
       )}
       {!practiceOnly && !faPhase && state.phase !== "offseason-final" && (
-        <Card title="The market is thinner outside free agency">
-          <p className="text-sm text-[var(--color-muted)]">
-            It is not the offseason signing period, so most of the league is under contract
-            and what is left here is depth, camp bodies and players nobody wanted. You can
-            still sign anyone available — teams sign free agents in-season too — and the same
-            cap and roster rules apply.
-          </p>
-        </Card>
+        <details className="decision-filters"><summary>In-season market · depth and replacements</summary>
+          Most starters are under contract. Available players can still sign within the roster and cap limits.
+        </details>
       )}
 
       {practiceMarketOpen(state) && (
-        <Card title={"Practice squad · " + practiceSquadCount(state,teamId) + "/" + PRACTICE_SQUAD_LIMIT}>
-          <p className="text-sm mb-2">Minimum-salary free agents can sign directly without waivers or an active roster spot. Squad pay counts toward the cap. Up to six veterans can join.</p>
+        <div className="flex flex-wrap gap-2 items-center text-sm">
+          <details className="decision-filters"><summary>Practice squad · {practiceSquadCount(state,teamId)}/{PRACTICE_SQUAD_LIMIT}</summary>
+          <p className="text-sm mb-2">Minimum-salary free agents can sign directly without waivers or an active roster spot. Squad pay counts toward the cap. Up to six veterans can join.</p></details>
           <Button size="sm" pressed={practiceOnly} onClick={() => {
             window.history.replaceState(window.history.state, "", practiceOnly ? "/free-agency" : "/free-agency?market=practice");
             setPractice(!practiceOnly); setPsId(null); setOffer(null); setQuery(""); setPos("ALL"); setShowAll(false);
           }}>{practiceOnly ? "Show active roster market" : "Find practice squad players"}</Button>
-        </Card>
+        </div>
       )}
       {rosterFull && !practiceOnly && (
-        <Card title="Your roster is full">
-          <p className="text-sm text-[var(--color-muted)]">
-            You are at the {limit}-man limit. For an active roster signing, first
-            release someone from the roster page. {practiceMarketOpen(state) && "Practice squad signings use separate spots."}
-          </p>
-        </Card>
+        <p className="text-sm">Your roster is full · {limit}/{limit}. <Link href="/roster" className="text-link">Free a spot</Link> before an active signing.</p>
       )}
 
       {faPhase && view === "mine" && !myBids.length && (
@@ -610,7 +619,7 @@ export default function FreeAgencyPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search free agents…"
-            className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
+            className="max-sm:order-first max-sm:w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
           />
           {faPhase && (
             <span className="text-xs text-[var(--color-faint)]">
@@ -705,10 +714,14 @@ export default function FreeAgencyPage() {
                       </PracticeReview>
                     ) : <Button writes size="sm" disabled={practiceSquadCount(state,teamId) >= PRACTICE_SQUAD_LIMIT || capHit(psDeal) > cap.space}
                       onClick={() => setPsId(p.id)}>{practiceSquadCount(state,teamId) >= PRACTICE_SQUAD_LIMIT ? "Squad full" : capHit(psDeal) > cap.space ? "Over cap" : "Sign to PS"}</Button>) : editing ? (
-                      <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap w-72 max-sm:w-56">
+                      <OfferEditor name={playerName(p)} close={() => setOffer(null)}>
+                        <div className="w-full md:hidden space-y-1">
+                          <strong>{playerName(p)} · {p.pos} · {visibleOvr(state,p)} OVR</strong>
+                          <p>Ask {formatMoney(asking)}/yr · {lead ? "Lead " + lead.text : "No leading bid"}</p>
+                        </div>
                         {guide && (
                           <div data-bid-guide className="w-full rounded-lg border border-sky-300/30 bg-sky-400/5 p-2.5 text-left text-xs whitespace-normal space-y-2">
-                            <strong className="block break-words sm:hidden">{playerName(p)} · {p.pos}</strong>
+
                             <strong className="block text-sky-200">Competitive range · per year</strong>
                             <div className="flex gap-2">
                               {[...new Set([guide.low, guide.high])].map(price => (
@@ -718,8 +731,11 @@ export default function FreeAgencyPage() {
                                 </Button>
                               ))}
                             </div>
-                            <p>{guide.rivals ? `${guide.rivals} rival bid${guide.rivals === 1 ? "" : "s"}. The lower offer leads for now.` : "No rival bids yet."} {guide.opening ? "Top targets often draw late counters." : "Other clubs can still enter."}</p>
+                            <p>{guide.rivals ? `${guide.rivals} rival bid${guide.rivals === 1 ? "" : "s"}. The lower suggested price would lead for now.` : "No rival bids yet."} {guide.opening ? "Top targets often draw late counters." : "Other clubs can still enter."}</p>
                             <p className="text-[var(--color-muted)]">Estimate only · {formatMoney(guide.room)} left after rookies and other bids.</p>
+                            {Number(offer.apyM) > 0 && Number.isFinite(total) && <p className="font-medium">
+                              Estimated room with this bid · {formatMoney(guide.roomAfter(Math.round(Number(offer.apyM) * 1e6)))}
+                            </p>}
                             {Number(offer.apyM) > 0 && !guide.fits(Number(offer.apyM) * 1e6) &&
                               <p className="text-[var(--color-warning)]">This offer would eat into your rookie budget or exceed available room.</p>}
                           </div>
@@ -729,6 +745,7 @@ export default function FreeAgencyPage() {
                         </label>
                         <input
                           type="number"
+                          aria-label="Contract years"
                           min={1}
                           max={6}
                           step={1}
@@ -744,6 +761,7 @@ export default function FreeAgencyPage() {
                         <input
                           type="number"
                           min={0}
+                          aria-label="Annual salary in millions"
                           step={0.05}
                           value={offer.apyM}
                           onChange={(e) => setOffer({ ...offer, apyM: e.target.value })}
@@ -752,13 +770,17 @@ export default function FreeAgencyPage() {
                         <span className="text-xs text-[var(--color-muted)] tnum">
                           {Number.isFinite(total) && total > 0 ? formatMoney(total) : "—"} total
                         </span>
+                        {(!Number.isInteger(Number(offer.years)) || Number(offer.years) < 1 || Number(offer.years) > 6 || Number(offer.apyM) <= 0) &&
+                          <p className="w-full whitespace-normal text-xs text-[var(--color-warn)]" role="alert">Choose 1–6 whole years and a positive salary.</p>}
+                        <div className="offer-actions flex gap-2">
                         <Button writes size="sm" onClick={() => submitOffer(p)}>
                           Offer
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setOffer(null)}>
                           Cancel
                         </Button>
-                      </div>
+                        </div>
+                      </OfferEditor>
                     ) : (
                       <Button writes size="sm" onClick={() => startOffer(p, asking)}>
                         {faPhase && !marketDone ? (mine ? "Revise" : "Bid") : "Sign"}

@@ -185,6 +185,7 @@ export default function FrontOfficePage() {
   const priorities = roster.filter(p => focus.includes(p.id));
   const target = team.owner ? ownerSeasonGoal(state, team.id) : null;
   const next = capOutlook(state).projections[0];
+  const replacementBalance = next.room - next.starters.reduce((sum, r) => sum + r.cost, 0);
   const totalNow = STAFF_BUCKETS.reduce((a, k) => a + budget[k], 0);
 
   const setBucket = (bucket: StaffBucket, value: number) => {
@@ -281,6 +282,7 @@ export default function FrontOfficePage() {
           <small>{next.season} cap outlook</small>
           <strong>{next.starters.length} expiring starter{next.starters.length === 1 ? "" : "s"}</strong>
           {formatMoney(next.room)} projected room →
+          {next.starters.length > 0 && <span className="block text-xs">After estimated replacements · {formatMoney(Math.abs(replacementBalance))} {replacementBalance < 0 ? "shortfall" : "left"}</span>}
         </DeskLink>
       </nav>
       <details className="decision-filters" open={state.phase.startsWith("offseason")}>
@@ -379,6 +381,8 @@ export default function FrontOfficePage() {
           <Empty title="Nobody left to develop" hint="Every player on this roster is at or past his peak." />
         ) : (
           <>
+            {priorities.length > 0 && <p className="text-sm mb-2">Selected · {priorities.map(p => p.firstName + " " + p.lastName).join(", ")}</p>}
+            <p className="text-xs text-[var(--color-muted)]">Locked points are growth a player could miss without focused coaching.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
               <p className="mt-2">Unrealised is the gap to a player’s potential. Locked is the part he would otherwise miss. Focused coaching can recover it, up to his potential.</p>

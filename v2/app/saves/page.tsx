@@ -103,7 +103,7 @@ export default function SavesPage() {
               if (!team && !s.pending) return null;
               const active = state?.id === s.id;
               return (
-                <div key={s.id} className="flex items-center gap-3 px-4 py-3" aria-busy={s.pending ? true : undefined}>
+                <div key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3" aria-busy={s.pending ? true : undefined}>
                   {team ? (
                     <TeamMark team={team} size={32} />
                   ) : (
@@ -111,13 +111,13 @@ export default function SavesPage() {
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium truncate">{s.name}</span>
+                      <span className="text-sm font-medium break-all">{s.name}</span>
                       {active && <Pill tone="accent">Current</Pill>}
                     </div>
-                    <div className="text-xs text-[var(--color-muted)] tnum truncate">
+                    <div className="text-xs text-[var(--color-muted)] tnum break-words">
                       {team ? (
                         <>
-                          {team.city} {team.name} · {phaseHeading(s.season, s.phase)}
+                          {team.city} {team.name} · {phaseHeading(s.season, s.phase)}{s.phase === "regular" && ` · Week ${s.week}`}
                           {s.record ? ` · ${s.record}` : ""}
                           {active && savePending ? " · Saving…" : ` · saved ${new Date(s.updatedAt).toLocaleString()}`}
                         </>
@@ -127,7 +127,7 @@ export default function SavesPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 flex-wrap max-sm:w-full">
                     {!active && (
                       <Button size="sm" onClick={() => void load(s.id)}>Load</Button>
                     )}
@@ -146,8 +146,13 @@ export default function SavesPage() {
                     >
                       Export
                     </Button>
+                    <details className="decision-filters" onToggle={e => {
+                      if (!e.currentTarget.open && confirmId === s.id) setConfirmId(null);
+                    }}>
+                    <summary>Manage</summary>
                     {confirmId === s.id ? (
                       <>
+                        <p className="text-sm break-all my-2">Delete {s.name} · {s.season} · Week {s.week}?</p>
                         <Button
                           writes={state?.id === s.id}
                           size="sm"
@@ -165,6 +170,7 @@ export default function SavesPage() {
                     ) : (
                       <Button writes={state?.id === s.id} size="sm" variant="danger" onClick={() => setConfirmId(s.id)}>Delete</Button>
                     )}
+                    </details>
                   </div>
                 </div>
               );
