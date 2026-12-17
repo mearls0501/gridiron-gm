@@ -108,8 +108,18 @@ const lb = den.players.find(p=>p.lastName==="Coffey" && p.pos==="LB" && p.firstN
 lb.teamId=id;
 lb.contract={years:1,yearsRemaining:1,baseSalary:[3400000],guaranteedYears:1,bonusProrationYears:0,signingBonus:0,signedSeason:den.season};
 for(let i=0;i<55 && den.phase!=="offseason-recap";i++) advance(den);
+// Keep the tag candidate below retirement age even after recap. This test
+// needs a live negotiation regardless of the season's retirement draws.
+lb.age=26;
 assert.equal(extensionResponse(den,id,lb),"market");
 runRecap(den);
+assert.ok(!lb.retired && lb.teamId===id);
+// Force a decline large enough to remove his original market leverage.
+lb.ovr=60;
+const uncommitted=structuredClone(lb);
+delete uncommitted.contract!.marketRefusal;
+assert.notEqual(extensionResponse(den,id,uncommitted),"market");
+assert.equal(extensionResponse(den,id,lb),"market");
 const willing = structuredClone(den);
 const open = willing.players.find(p=>p.teamId===id && p.contract?.yearsRemaining===1 && extensionResponse(willing,id,p)!=="market")!;
 assert.ok(applyFranchiseTag(willing,id,open.id,new Rng(1),"comingYear").ok);
