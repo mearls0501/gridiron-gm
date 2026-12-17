@@ -1,6 +1,7 @@
 "use client";
 
 import { TeamScreen } from "@/components/TeamScreen";
+import { presentFranchiseHistory } from "@/lib/core/hallOfFame";
 import DeskLink from "next/link";
 import { ReactNode, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -438,6 +439,7 @@ export default function StatsPage() {
     return (sortDir === "asc" ? c : -c) || a.teamId - b.teamId;
   });
   const anyPlayed = teamRows.some((s) => s.games > 0);
+  const archive = !anyPlayed && presentFranchiseHistory(state).years.find(y => y.season < state.season && y.leaders.length);
   const userStats = teamStats.get(state.userTeamId);
 
   function sortTeams(c: TeamCol) {
@@ -485,7 +487,7 @@ export default function StatsPage() {
         <DeskLink href="/records">Records</DeskLink>
         <DeskLink href="/standings">Standings</DeskLink>
       </>}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {anyPlayed && <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
 
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
@@ -551,11 +553,18 @@ export default function StatsPage() {
             </>
           )}
         </div>
-      </div>
+      </div>}
 
-      {tab === "team" ? (
+      {!anyPlayed ? (
+        <Card title={`${state.season} statistics`} subtitle="Leaderboards open after the first regular-season game is complete.">
+          {archive && <div className="space-y-2">
+            <DeskLink className="text-link" href={`/history#season-${archive.season}`}>{archive.season} league leaders →</DeskLink>
+            {archive.leaders.slice(0,3).map(l => <p key={l.key} className="text-sm">{l.label} · {l.value} {l.player && <PlayerLink p={l.player} />}</p>)}
+          </div>}
+        </Card>
+      ) : tab === "team" ? (
         <>
-          {headlines.length > 0 && anyPlayed && (
+          {headlines.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {headlines.map((h) => (
                 <Stat
@@ -573,12 +582,6 @@ export default function StatsPage() {
             subtitle={`${state.season} season · summed from every box score played`}
             padded={false}
           >
-            {!anyPlayed ? (
-              <Empty
-                title="No team stats yet."
-                hint="These totals come from finished box scores. Play a week to fill the table."
-              />
-            ) : (
               <Table
                 head={cols.map((c, i) => {
                   const btn = (
@@ -601,7 +604,6 @@ export default function StatsPage() {
                   </Row>
                 ))}
               </Table>
-            )}
           </Card>
         </>
       ) : (

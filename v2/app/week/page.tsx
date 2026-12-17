@@ -56,6 +56,8 @@ export default function WeekPage() {
   const preparingGame = (state.phase === "regular" || state.phase === "playoffs") &&
     userGameOutlook(state).playsThisWeek;
   const next = preparingGame ? userNextGame(state) : undefined;
+  const scratches = preparingGame ? scratchCandidates(state, state.userTeamId)
+    .slice(0, gamedayInactiveView(state, state.userTeamId).stillNeed) : [];
   const postseasonMode = postseasonCardMode(state.phase);
 
   return (
@@ -65,7 +67,7 @@ export default function WeekPage() {
       opponent={b.opponent ? state.teams[b.opponent.teamId] : undefined}
       links={<>
         {preparingGame && <a href="#call-sheet">Game plan</a>}
-        {preparingGame && <DeskLink href="/play">Play</DeskLink>}
+        {preparingGame && <DeskLink href="/play">Call snaps</DeskLink>}
         <DeskLink href="/depth-chart">Depth Chart</DeskLink>
         <DeskLink href="/schedule">Schedule</DeskLink>
       </>}>
@@ -77,6 +79,12 @@ export default function WeekPage() {
             {state.phase === "regular" && ` · Week ${state.week}`}
           </p>
         </div>
+        {preparingGame && <div className="text-sm">
+          Play Week simulates with your saved plan. <Link className="text-link" href="/play">Call snaps →</Link>
+          {scratches.length > 0 && <p className="text-xs text-[var(--color-muted)]">
+            Automatic scratches · {scratches.map(p => p.pos + " " + p.lastName).join(", ")}
+          </p>}
+        </div>}
         {/* The same phase action as the hub, so This Week can move the franchise on. */}
         <div className="sm:ml-auto">
           <PhaseAction state={state} />
@@ -191,7 +199,7 @@ export default function WeekPage() {
           subtitle={`${b.opponent.record} · ${b.opponent.standing} · ${b.opponent.form} in their last three · ${b.opponent.home ? "your building" : "on the road"}${b.opponent.weather ? ` · ${b.opponent.weather}` : ""}`}
         >
           <div className="space-y-2">
-            {b.opponent.edges.map((e, i) => (
+            {!preparingGame && b.opponent.edges.map((e, i) => (
               <p key={i} className="text-sm">{e}</p>
             ))}
             <div className="flex flex-wrap gap-x-6 gap-y-2 pt-2">
@@ -235,9 +243,10 @@ export default function WeekPage() {
             <Card
               id="call-sheet"
               title="This Week's Call Sheet"
-              subtitle="Honored by Play Week and Auto. CPU games stay auto. Bulk-sim does not wait for snap clicks."
+              subtitle="Play Week and Auto use these settings."
             >
               <div className="space-y-3">
+                {b.opponent?.edges.map((edge, i) => <p className="text-sm" key={i}>{edge}</p>)}
                 <div>
                   <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
                     Run / pass lean

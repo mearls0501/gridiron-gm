@@ -6,7 +6,7 @@ import DeskLink from "next/link";
 import Link from "next/link";
 import { useState } from "react";
 import { useGame } from "@/lib/store/game";
-import { Game, GameState, REGULAR_SEASON_WEEKS, weatherLabel } from "@/lib/core/types";
+import { Game, GameState, REGULAR_SEASON_WEEKS, TRADE_DEADLINE_WEEK, weatherLabel } from "@/lib/core/types";
 import { computeRecords, recordString } from "@/lib/core/select";
 import { weekGames, userNextGame } from "@/lib/core/season/engine";
 import { preseasonFor } from "@/lib/core/preseason";
@@ -170,10 +170,11 @@ export default function SchedulePage() {
 
           <Card
             title="Regular Season"
+            actions={next && next.week === state.week && <Link className="text-link" href="/week">Game prep →</Link>}
             subtitle={
               next
-                ? `Next: ${weekLabel(state, next.week)} vs ${
-                    state.teams[next.homeId === teamId ? next.awayId : next.homeId].abbr
+                ? `Next: ${weekLabel(state, next.week)} ${sideFor(next, teamId).isHome ? "vs" : "at"} ${
+                    state.teams[sideFor(next, teamId).oppId].abbr
                   }`
                 : "No games remaining"
             }
@@ -185,7 +186,7 @@ export default function SchedulePage() {
                 if (!g) {
                   return (
                     <Row key={`bye-${w}`}>
-                      <Cell align="left" className="text-[var(--color-faint)]">{w}</Cell>
+                      <Cell align="left" className="text-[var(--color-faint)]">{w}{w === TRADE_DEADLINE_WEEK && <small className="block">Trade deadline</small>}</Cell>
                       <Cell align="left" className="text-[var(--color-faint)]">Bye</Cell>
                       <Cell>—</Cell>
                       <Cell>—</Cell>
@@ -197,7 +198,7 @@ export default function SchedulePage() {
                 const opp = state.teams[s.oppId];
                 return (
                   <Row key={g.id} highlight={next?.id === g.id}>
-                    <Cell align="left">{w}</Cell>
+                    <Cell align="left">{w}{w === TRADE_DEADLINE_WEEK && <small className="block">Trade deadline</small>}</Cell>
                     <Cell align="left">
                       <span className="flex items-center gap-2">
                         <span className="text-[var(--color-faint)] w-5 shrink-0">

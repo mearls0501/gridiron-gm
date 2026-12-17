@@ -3,7 +3,7 @@
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
   HofReason,
@@ -51,6 +51,22 @@ export default function HistoryPage() {
     [state, rev],
   );
 
+  // A link from Statistics should land on the archived leaders, even after hydration.
+  useEffect(() => {
+    if (!team) return;
+    function revealSeason() {
+      const hash = window.location.hash.slice(1);
+      if (!/^season-\d+$/.test(hash)) return;
+      const row = document.getElementById(hash);
+      const details = row?.querySelector("details");
+      if (details) details.open = true;
+      row?.scrollIntoView({block: "start"});
+    }
+    revealSeason();
+    window.addEventListener("hashchange", revealSeason);
+    return () => window.removeEventListener("hashchange", revealSeason);
+  }, [team?.id]);
+
   if (!state || !team) return null;
   void rev;
 
@@ -88,25 +104,107 @@ export default function HistoryPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <TeamMark team={team} size={40} />
-        <div className="grid flex-1 gap-2 sm:grid-cols-5">
-          <Stat label="Seasons archived" value={view.years.length} />
-          <Stat
-            label="Championships"
-            value={view.championships}
-            tone={view.championships > 0 ? "good" : undefined}
-          />
-          <Stat
-            label="League Hall"
-            value={league.inducteeCount}
-            tone={league.inducteeCount > 0 ? "good" : undefined}
-          />
-          <Stat label="Franchise ring" value={view.hallOfFame.length} />
-          <Stat label="Retired numbers" value={retired.length} />
-        </div>
-      </div>
+      {view.years.length > 0 && <div className="season-strip" aria-label="Recent seasons">
+        {view.years.slice(0,5).reverse().map(y => (
+          <a key={y.season} href={`#season-${y.season}`}>
+            <span>{y.season}</span><strong>{y.record ?? "—"}</strong>
+            <span>{y.champion ? "Champion" : y.finish ?? "—"}</span>
+          </a>
+        ))}
+      </div>}
 
+      <Card
+        title="Seasons"
+        subtitle={
+          view.years.some((y) => y.pending)
+            ? "The season on the review is the live champion. It is written when you continue."
+            : "Records, finish, awards, and league leaders from the archive"
+        }
+        padded={false}
+      >
+        {view.emptyHistory ? (
+          <Empty
+            title="No seasons in the books yet."
+            hint="Finish a season to start the archive. Awards and leaders are taken from that year's history row — nothing is invented here."
+            action={
+              <Link href="/" className="text-xs text-[var(--color-info)] hover:underline">
+                Back to Hub
+              </Link>
+            }
+          />
+        ) : (
+          <div className="divide-y divide-[var(--color-line-soft)]">
+            {view.years.map(y => {
+              const champ = state.teams[y.championId];
+              return (
+                <div key={y.season} id={`season-${y.season}`} className="scroll-mt-32 px-4 py-3 text-sm">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 items-center">
+                    <Link href={`/standings?season=${y.season}`} className="text-link">{y.season} ↗</Link>
+                    <strong className="tnum">{y.record ?? "—"}</strong>
+                    <span>{y.finish ?? "—"}</span>
+                    {y.pending && <Pill>Season Review</Pill>}
+                    {y.champion ? <Pill tone="good">Champion</Pill> : y.runnerUp && <Pill>Runner-up</Pill>}
+                  </div>
+                  <details className="decision-filters mt-1">
+                    <summary>League awards and leaders{champ && ` · Champion ${champ.abbr}`}</summary>
+                    <div className="grid sm:grid-cols-2 gap-3 pt-3">
+                    {y.awards.length === 0 ? (
+                      <span className="text-[var(--color-faint)]">—</span>
+                    ) : (
+                      <span className="flex flex-wrap gap-x-2 gap-y-1">
+                        {y.awards.map((a) => {
+                          const club = a.teamId != null ? state.teams[a.teamId] : null;
+                          return (
+                            <span key={`${y.season}-${a.key}`} className="flex items-center gap-1 min-w-0">
+                              <Pill tone="accent">{a.label}</Pill>
+                              {a.player && <PlayerLink p={a.player} className="text-xs" />}
+                              {club && (
+                                <span className="inline-flex items-center gap-1 shrink-0">
+                                  <TeamMark team={club} size={14} />
+                                  <span className="text-[11px] text-[var(--color-faint)]">{club.abbr}</span>
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
+                    {y.leaders.length === 0 ? (
+                      <span className="text-[var(--color-faint)]">—</span>
+                    ) : (
+                      <span className="flex flex-col gap-0.5">
+                        {y.leaders.map((l) => {
+                          const club = l.teamId != null ? state.teams[l.teamId] : null;
+                          return (
+                            <span key={`${y.season}-${l.key}`} className="text-xs text-[var(--color-muted)] inline-flex flex-wrap items-center gap-1">
+                              <span>
+                                {l.label}
+                                {l.value ? ` ${l.value}` : ""}
+                                {l.player ? " · " : ""}
+                              </span>
+                              {l.player && <PlayerLink p={l.player} className="text-xs" />}
+                              {club && (
+                                <span className="inline-flex items-center gap-1 shrink-0">
+                                  <TeamMark team={club} size={14} />
+                                  <span className="text-[11px] text-[var(--color-faint)]">{club.abbr}</span>
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
+                    </div>
+                  </details>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      <details className="decision-filters" open={!league.empty}>
+        <summary>League Hall of Fame · {league.inducteeCount} inducted · {view.championships} club titles</summary>
       <Card
         title="League Hall of Fame"
         subtitle="One class a year, five seasons after retirement"
@@ -158,135 +256,7 @@ export default function HistoryPage() {
         )}
       </Card>
 
-      <Card
-        title="Seasons"
-        subtitle={
-          view.years.some((y) => y.pending)
-            ? "The season on the review is the live champion. It is written when you continue."
-            : "Records, finish, awards, and league leaders from the archive"
-        }
-        padded={false}
-      >
-        {view.emptyHistory ? (
-          <Empty
-            title="No seasons in the books yet."
-            hint="Finish a season to start the archive. Awards and leaders are taken from that year's history row — nothing is invented here."
-            action={
-              <Link href="/" className="text-xs text-[var(--color-info)] hover:underline">
-                Back to Hub
-              </Link>
-            }
-          />
-        ) : (
-          <Table
-            head={[
-              "Season",
-              L("Record"),
-              L("Finish"),
-              L("Title"),
-              L("Awards"),
-              L("Leaders"),
-            ]}
-            // Phone: one compact row per season, awards as a short line under
-            // the record. The Awards and Leaders columns show from 640px.
-            cols={["key", "key", "key", "key", "sm", "sm"]}
-          >
-            {view.years.map((y) => {
-              const champ = state.teams[y.championId];
-              return (
-                <Row key={y.season} highlight={y.champion}>
-                  <Cell align="left">
-                    <Link
-                      href={`/standings?season=${y.season}`}
-                      className="hover:text-[var(--color-info)] transition-colors"
-                    >
-                      {y.season}
-                    </Link>
-                    {y.pending && (
-                      <span className="block text-[11px] text-[var(--color-faint)]">Season Review</span>
-                    )}
-                  </Cell>
-                  <Cell align="left" className="tnum">
-                    {y.record ?? "—"}
-                    {y.awards.length > 0 && (
-                      <span className="sm:hidden block text-[11px] text-[var(--color-faint)] whitespace-normal">
-                        {y.awards.map((a) => a.player ? `${a.label} ${a.player.lastName}` : a.label).join(" · ")}
-                      </span>
-                    )}
-                  </Cell>
-                  <Cell align="left" className="text-[var(--color-muted)]">
-                    {y.finish ?? "—"}
-                  </Cell>
-                  <Cell align="left" className="whitespace-nowrap">
-                    {y.champion ? (
-                      <Pill tone="good">Champion</Pill>
-                    ) : y.runnerUp ? (
-                      <Pill tone="neutral">Runner-up</Pill>
-                    ) : champ ? (
-                      <span className="flex items-center gap-2 min-w-0">
-                        <TeamMark team={champ} size={16} />
-                        <span className="truncate text-[var(--color-muted)]">{champ.abbr}</span>
-                      </span>
-                    ) : (
-                      <span className="text-[var(--color-faint)]">—</span>
-                    )}
-                  </Cell>
-                  <Cell align="left">
-                    {y.awards.length === 0 ? (
-                      <span className="text-[var(--color-faint)]">—</span>
-                    ) : (
-                      <span className="flex flex-wrap gap-x-2 gap-y-1">
-                        {y.awards.map((a) => {
-                          const club = a.teamId != null ? state.teams[a.teamId] : null;
-                          return (
-                            <span key={`${y.season}-${a.key}`} className="flex items-center gap-1 min-w-0">
-                              <Pill tone="accent">{a.label}</Pill>
-                              {a.player && <PlayerLink p={a.player} className="text-xs" />}
-                              {club && (
-                                <span className="inline-flex items-center gap-1 shrink-0">
-                                  <TeamMark team={club} size={14} />
-                                  <span className="text-[11px] text-[var(--color-faint)]">{club.abbr}</span>
-                                </span>
-                              )}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    )}
-                  </Cell>
-                  <Cell align="left">
-                    {y.leaders.length === 0 ? (
-                      <span className="text-[var(--color-faint)]">—</span>
-                    ) : (
-                      <span className="flex flex-col gap-0.5">
-                        {y.leaders.map((l) => {
-                          const club = l.teamId != null ? state.teams[l.teamId] : null;
-                          return (
-                            <span key={`${y.season}-${l.key}`} className="text-xs text-[var(--color-muted)] inline-flex flex-wrap items-center gap-1">
-                              <span>
-                                {l.label}
-                                {l.value ? ` ${l.value}` : ""}
-                                {l.player ? " · " : ""}
-                              </span>
-                              {l.player && <PlayerLink p={l.player} className="text-xs" />}
-                              {club && (
-                                <span className="inline-flex items-center gap-1 shrink-0">
-                                  <TeamMark team={club} size={14} />
-                                  <span className="text-[11px] text-[var(--color-faint)]">{club.abbr}</span>
-                                </span>
-                              )}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    )}
-                  </Cell>
-                </Row>
-              );
-            })}
-          </Table>
-        )}
-      </Card>
+      </details>
 
       {!view.emptyHistory && (
         <Card title="Timeline" subtitle="The same years, in order" padded={false}>

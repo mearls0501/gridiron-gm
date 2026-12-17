@@ -210,6 +210,7 @@ export default function PlayPage() {
   // buildDrives closes an unfinished log with end_game at every pause.
   const active = view && !view.done && latest?.offenseId === us.id && latest.result === "end_game"
     ? latest : undefined;
+  const previous = view?.drives.at(active ? -2 : -1);
 
   return (
     <div className="team-screen game-day space-y-4">
@@ -237,6 +238,13 @@ export default function PlayPage() {
           subtitle={`${view.info.down} & ${view.info.toGo} · ${spotLabel(view.info.yardLine)}`}
         >
           {sky && <LiveField info={view.info} sky={sky} offense={us} defense={opp} drive={active} />}
+          {previous && <details key={previous.n} className="decision-filters my-2">
+            <summary>Last drive · {state.teams[previous.offenseId].abbr} · {driveResultLabelFor(previous, view)} · {previous.plays} plays, {fmtSigned(previous.yards)} yd</summary>
+            <ol className="space-y-1 my-2 max-h-48 overflow-auto">
+              {visiblePlays(view.plays.slice(previous.from, previous.to)).map((row,i) =>
+                <li key={i}>{clockLabel(row.event.clock)} · {formatVisiblePlay(row,nameOf,playSides)}</li>)}
+            </ol>
+          </details>}
           <div className="call-trend">
             {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
           </div>

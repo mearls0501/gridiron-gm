@@ -167,7 +167,7 @@ function StandingsBody() {
 
       {tab === "division" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {DIVISIONS.map((d) => (
+          {[...DIVISIONS].sort((a,b) => Number(b === state.teams[userId].division) - Number(a === state.teams[userId].division)).map((d) => (
             <Card key={d} title={divisionName(d)} padded={false}>
               <Table head={fullHead} cols={fullCols} widths={DIVISION_WIDTHS}>
                 {divisionStandings(state, d, viewingSeason).map((r) => fullRow(r))}
