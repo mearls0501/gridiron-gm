@@ -73,7 +73,7 @@
 .depth-grid .player-identity .depth-out { color:var(--color-warning); }
 .depth-moves { display:grid; grid-template-columns:repeat(2,32px); gap:3px; }
 .depth-moves button { padding:2px; min-height:31px; font-size:17px; background:#0e1929; color:#dcecff; border-color:#314660; }
-.depth-moves button:last-child:nth-child(3) { grid-column:1/-1; font-size:12px; min-height:26px; color:#a9d3ff; }
+.depth-moves button.depth-wide { grid-column:1/-1; font-size:12px; min-height:26px; color:#a9d3ff; }
 .depth-moves button:hover:not(:disabled) { background:#2b4567; }
 
 /* The grade strip below the player banner uses the existing scouting selectors. */
@@ -341,6 +341,6 @@
   #big-board td { padding-inline:8px; }
 }
 @media(max-width:639px) {
-  #big-board td:last-child button, #market td:last-child button, .active-table button, .depth-moves button { min-height:36px; }
+  #big-board td:last-child button, #market td:last-child button, .active-table button, .depth-moves button, .depth-moves button.depth-wide { min-height:36px; }
   .active-table .player-identity small { line-height:1.4; }
 }

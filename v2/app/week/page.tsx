@@ -113,7 +113,7 @@ export default function WeekPage() {
             <Card
               id="call-sheet"
               title="This Week's Call Sheet"
-              subtitle="Play Week and Auto use these settings."
+              subtitle={b.opponent ? `${b.opponent.home ? "Hosting" : "At"} ${b.opponent.name} · ${b.opponent.record}` : "Play Week and Auto use these settings."}
             >
               <div className="space-y-3">
                 {b.opponent?.edges.map((edge, i) => <p className="text-sm" key={i}>{edge}</p>)}
@@ -196,7 +196,7 @@ export default function WeekPage() {
                   </div>
                 </div>
                 <p className="pt-1 text-xs text-[var(--color-muted)]">
-                  Play Week uses your saved plan. Choose Call snaps to control each play.
+                  Play Week and Auto use these settings.
                 </p>
               </div>
             </Card>

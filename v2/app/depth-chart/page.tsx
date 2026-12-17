@@ -231,14 +231,14 @@ export default function DepthChartPage() {
                         </span>
                         <div className="depth-moves" role="group" aria-label={`Reorder ${p.firstName} ${p.lastName}`}>
                           {undo?.rev === rev && undo.pos === pos && i === undo.index &&
-                            <Button writes size="sm" variant="ghost" onClick={undoMove}>Undo</Button>}
+                            <Button writes size="sm" variant="ghost" className="depth-wide" onClick={undoMove}>Undo</Button>}
                           <Button writes size="sm" variant="ghost" disabled={i === 0} title="Move up"
                             onClick={() => move(pos, i, -1)}>↑</Button>
                           <Button writes size="sm" variant="ghost" disabled={i === players.length - 1} title="Move down"
                             onClick={() => move(pos, i, 1)}>↓</Button>
                           {i >= starters && p.injuryWeeks === 0 && !p.status && (
                             <Button writes size="sm" variant="ghost"
-                              title="Promote to starter: move to the top of this position. Everyone else keeps their order."
+                              className="depth-wide" title="Promote to starter: move to the top of this position. Everyone else keeps their order."
                               onClick={() => move(pos, i, -i)}>Start</Button>
                           )}
                         </div>

@@ -240,9 +240,9 @@ export default function FreeAgencyPage() {
    */
   function submitOffer(p: Player) {
     if (!offer || !state) return;
-    const years = Math.round(Number(offer.years));
+    const years = Number(offer.years);
     const apyM = Number(offer.apyM);
-    if (!Number.isFinite(years) || years < 1 || years > 6) {
+    if (!Number.isInteger(years) || years < 1 || years > 6) {
       setToast("Contracts run 1 to 6 years.");
       return;
     }
@@ -619,7 +619,7 @@ export default function FreeAgencyPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search free agents…"
-            className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
+            className="max-sm:order-first max-sm:w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
           />
           {faPhase && (
             <span className="text-xs text-[var(--color-faint)]">
@@ -770,6 +770,8 @@ export default function FreeAgencyPage() {
                         <span className="text-xs text-[var(--color-muted)] tnum">
                           {Number.isFinite(total) && total > 0 ? formatMoney(total) : "—"} total
                         </span>
+                        {(!Number.isInteger(Number(offer.years)) || Number(offer.years) < 1 || Number(offer.years) > 6 || Number(offer.apyM) <= 0) &&
+                          <p className="w-full whitespace-normal text-xs text-[var(--color-warn)]" role="alert">Choose 1–6 whole years and a positive salary.</p>}
                         <div className="offer-actions flex gap-2">
                         <Button writes size="sm" onClick={() => submitOffer(p)}>
                           Offer

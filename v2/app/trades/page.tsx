@@ -452,7 +452,7 @@ export default function TradesPage() {
               ))}
             </div>
           )}
-          <div id="trade-package" className={cx("grid sm:grid-cols-2 gap-3 scroll-mt-24", !give.length && !get.length && "hidden")}>
+          <div id="trade-package" className={give.length + get.length ? "grid sm:grid-cols-2 gap-3 scroll-mt-24" : "hidden"}>
             <AssetPanel
               label={`${userTeam.abbr} send`}
               tone="bad"
@@ -574,7 +574,7 @@ export default function TradesPage() {
             </div>
           ))}
         </div>
-        <a className="text-link text-sm" href="#trade-package">Review ↑</a>
+        {give.length + get.length > 0 && <a className="text-link text-sm" href="#trade-package">Review ↑</a>}
       </div>
       <div id="trade-sides" className="grid lg:grid-cols-2 gap-4 scroll-mt-40">
         <div className={side === "send" ? "min-w-0" : "hidden lg:block min-w-0"}>

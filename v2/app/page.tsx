@@ -172,7 +172,7 @@ export default function Hub() {
             Week {next.week} {next.homeId === team.id ? "vs" : "at"} {state.teams[next.homeId === team.id ? next.awayId : next.homeId].name} →
           </Link>}
           <PhaseAction state={state} />
-          {(studies > 0 || scratches > 0) && <div className="mt-2 text-xs leading-5">
+          {(studies > 0 || scratches > 0) && <div className="mt-2 w-fit rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-xs leading-5 text-white">
             {studies > 0 && <Link className="block underline" href="/draft">{studies} film {studies === 1 ? "study expires" : "studies expire"}</Link>}
             {scratches > 0 && <Link className="block underline" href="/week#inactives">{scratches} automatic {scratches === 1 ? "scratch" : "scratches"}</Link>}
           </div>}
