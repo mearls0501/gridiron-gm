@@ -95,7 +95,7 @@ export default function RecordsPage() {
         {rows.length === 0 ? (
           <Empty title="No mark set yet." />
         ) : (
-          <Table head={["Rk", L("Player"), "Val", L("Detail"), "When"]}>
+          <Table cols={["key","key","key","sm","sm"]} head={["Rk", L("Player"), "Val", L("Detail"), "When"]}>
             {rows.map((e, i) => (
               <Row key={`${e.playerId}-${e.season}-${e.week}-${i}`} highlight={e.teamId === state!.userTeamId}>
                 <Cell align="left" className="text-[var(--color-faint)]">{i + 1}</Cell>
@@ -110,6 +110,9 @@ export default function RecordsPage() {
                       {e.playerName}
                     </Link>
                   </span>
+                  <details className="sm:hidden text-xs whitespace-normal text-[var(--color-muted)]">
+                    <summary className="cursor-pointer">{when(e.season, e.week)}</summary>{e.detail}
+                  </details>
                 </Cell>
                 <Cell className="font-semibold">{fmt(e.value)}</Cell>
                 <Cell align="left" className="text-[var(--color-muted)] whitespace-nowrap">
@@ -202,7 +205,7 @@ export default function RecordsPage() {
         {rows.length === 0 ? (
           <Empty title="No mark set yet." />
         ) : (
-          <Table head={["Rk", L("Team"), "Val", L("Detail"), "When"]}>
+          <Table cols={["key","key","key","sm","sm"]} head={["Rk", L("Team"), "Val", L("Detail"), "When"]}>
             {rows.map((e, i) => {
               const t = teamOf(e.teamId);
               return (
@@ -213,6 +216,9 @@ export default function RecordsPage() {
                       {t ? <TeamMark team={t} size={20} /> : <Pill>—</Pill>}
                       <span className="truncate">{t ? `${t.city} ${t.name}` : "Unknown team"}</span>
                     </span>
+                    <details className="sm:hidden text-xs whitespace-normal text-[var(--color-muted)]">
+                      <summary className="cursor-pointer">{when(e.season, e.week)}</summary>{e.detail}
+                    </details>
                   </Cell>
                   <Cell className="font-semibold">{fmt(e.value)}</Cell>
                   <Cell align="left" className="text-[var(--color-muted)] whitespace-nowrap">

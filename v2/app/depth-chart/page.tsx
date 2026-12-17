@@ -66,7 +66,7 @@ export default function DepthChartPage() {
   const apply = useGame((s) => s.apply);
 
   const [undo, setUndo] = useState<{
-    rev: number; pos: Position; order: number[]; manual: Team["depthChartManual"]; at: Team["depthChartManualAt"];
+    rev: number; pos: Position; index: number; order: number[]; manual: Team["depthChartManual"]; at: Team["depthChartManualAt"];
   } | null>(null);
   const [side, setSide] = useState<Side>("all");
   // `?player=` (Review cover / Review role on the hub): that player's position,
@@ -101,7 +101,7 @@ export default function DepthChartPage() {
   const totalPlayers = chart.reduce((n, c) => n + c.players.length, 0);
 
   function move(pos: Position, index: number, delta: number) {
-    const snapshot = { rev: rev + 1, pos, order: team.depthChart[pos].slice(),
+    const snapshot = { rev: rev + 1, pos, index: index + delta, order: team.depthChart[pos].slice(),
       manual: team.depthChartManual, at: team.depthChartManualAt?.slice() };
     if (apply((s) => {
       const t = s.teams[s.userTeamId];
@@ -230,6 +230,8 @@ export default function DepthChartPage() {
                           <OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" />
                         </span>
                         <div className="depth-moves" role="group" aria-label={`Reorder ${p.firstName} ${p.lastName}`}>
+                          {undo?.rev === rev && undo.pos === pos && i === undo.index &&
+                            <Button writes size="sm" variant="ghost" onClick={undoMove}>Undo</Button>}
                           <Button writes size="sm" variant="ghost" disabled={i === 0} title="Move up"
                             onClick={() => move(pos, i, -1)}>↑</Button>
                           <Button writes size="sm" variant="ghost" disabled={i === players.length - 1} title="Move down"

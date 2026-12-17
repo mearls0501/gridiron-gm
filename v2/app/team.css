@@ -323,3 +323,24 @@
   .season-strip a { grid-template-columns:44px 68px 1fr; align-items:center; padding:7px 10px; }
   .season-strip strong { font-size:15px; }
 }
+
+/* A dialog escapes the market table's sticky column on narrow screens. */
+.offer-sheet {
+  width:min(95vw,440px); max-width:95vw; max-height:90dvh; margin:auto;
+  background:var(--color-surface); color:var(--color-text); border:1px solid #405876;
+  border-radius:16px; padding:16px; font-size:14px; white-space:normal; text-align:left;
+  box-shadow:0 18px 80px #0009;
+}
+.offer-sheet::backdrop { background:#030916c9; }
+.offer-sheet input { font-size:16px; min-height:42px; }
+.offer-sheet button { min-height:40px; }
+.offer-sheet .offer-actions { position:sticky; bottom:-16px; width:100%; background:var(--color-surface); padding:12px 0; }
+.offer-sheet .offer-actions button { flex:1; }
+@media(min-width:1200px) {
+  #big-board td:first-child { min-width:166px; }
+  #big-board td { padding-inline:8px; }
+}
+@media(max-width:639px) {
+  #big-board td:last-child button, #market td:last-child button, .active-table button, .depth-moves button { min-height:36px; }
+  .active-table .player-identity small { line-height:1.4; }
+}

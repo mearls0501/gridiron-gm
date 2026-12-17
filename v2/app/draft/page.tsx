@@ -175,6 +175,7 @@ export default function DraftPage() {
     setGroup(saved.group);
     requestAnimationFrame(() => window.scrollTo(0, saved.scroll));
   }, [state]);
+  const [filmChange, setFilmChange] = useState<{ id: number; from: number; to: number } | null>(null);
   const [focusId, setFocusId] = useState<number | null>(null);
   const roomTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -363,7 +364,9 @@ export default function DraftPage() {
   function scout(p: Player, method: ScoutingMethod = "film") {
     if (!personal && !heldOrder) setHeldOrder(new Map(rows.map((row, i) => [row.id, i])));
     const name = playerName(p);
-    apply((s) => {
+    const before = boardGrade(state!, p, ctx).slot;
+    let after: number | undefined;
+    const applied = apply((s) => {
       const blocked = scoutingBlockReason(s, method, p.id);
       if (blocked) return blocked;
       const rng = new Rng(s.rngState);
@@ -373,10 +376,16 @@ export default function DraftPage() {
       if (!ok) return `Could not run ${METHOD_LABEL[method].toLowerCase()}.`;
       const updated = s.players.find((x) => x.id === p.id);
       const ranked = liveDraftGradePool(s) ?? pool;
-      const grade = updated ? boardGrade(s, updated, gradeContext(s, ranked)).label : "?";
+      const result = updated && boardGrade(s, updated, gradeContext(s, ranked));
+      after = result?.slot;
+      const grade = result?.label ?? "?";
       const cal = ensureScouting(s);
       return `${METHOD_LABEL[method]}: ${name} — board grade ${grade} · ${method === "film" ? manualFilmLeft(s) + " manual studies left" : WINDOW_LABEL[cal.window]}`;
     });
+    if (applied && method === "film" && after != null) {
+      setSpotlightId(p.id);
+      setFilmChange({ id: p.id, from: before, to: after });
+    }
   }
 
   function closeWindow() {
@@ -607,9 +616,9 @@ export default function DraftPage() {
   const draftDetails = (
     <>
       <section className="season-plan" aria-label="Scouting department">
-        <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} {work}{cal.window === "udfaPrep" ? " this cycle" : " this stage"}</h2>
+        {!filmDesk && <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} {work}{cal.window === "udfaPrep" ? " this cycle" : " this stage"}</h2>
           <p>{studied} of {pool.length} available prospects scouted across all stages</p>
-          <p>{event}</p></div><a href="#big-board">Open board →</a></div>
+          <p>{event}</p></div><a href="#big-board">Open board →</a></div>}
         <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff#college-scouting">Scouting staff →</Link></p>
         {canCloseWindow && <div className="flex flex-wrap items-center gap-3 mt-2">
           {closing ? <>
@@ -1648,7 +1657,8 @@ export default function DraftPage() {
                   </Cell>
                   <Cell>
                     <div className="flex max-sm:flex-col items-center justify-end gap-2 whitespace-nowrap">
-                      {/* On a phone during the live draft the row is for picking; Scout and Room wait. */}
+                      {d && !d.complete && <Button className="sm:hidden" size="sm" variant="ghost"
+                        onClick={() => openReport(p)} title="Report and private workouts">Report</Button>}
                       <span className={cx("contents", d && !d.complete && "max-sm:hidden")}>
                       <Button writes
                         size="sm"
@@ -1791,13 +1801,13 @@ export default function DraftPage() {
         const market = consensusGrade(state,p,ctx).slot;
         return <Card title="In-season film" subtitle={filmStatus}
           actions={<select aria-label="Featured prospect" className="rounded-lg bg-[var(--color-surface-2)] p-2 text-sm max-w-56"
-            value={p.id} onChange={e => setSpotlightId(Number(e.target.value))}>
+            value={p.id} onChange={e => { setFilmChange(null); setSpotlightId(Number(e.target.value)); }}>
             {Array.from(new Set([p,...filmPicks,...pool.filter(q => focusIds(state).includes(q.id))])).map(q =>
               <option key={q.id} value={q.id}>{q.pos} · {playerName(q)}</option>)}
           </select>}>
           <div className="flex gap-3 items-center flex-wrap">
             <PlayerIdentity player={p}><small>{p.pos} · {p.profile?.college}</small></PlayerIdentity>
-            <div className="text-sm tnum">Staff #{staff} · Consensus #{market} · {p.scouted}% scouted</div>
+            <div className="text-sm tnum">Staff {filmChange?.id === p.id && filmChange.to === staff && <>#{filmChange.from} → </>}#{staff} · Consensus #{market} · {p.scouted}% scouted</div>
           </div>
           <div className="grid sm:grid-cols-3 gap-3 mt-4 text-xs text-[var(--color-muted)]">
             <div><ProspectRank player={p} rank={ranks.get(p.id)} count={ranks.size} /><p className="mt-1">Rank on My board without spending film.</p></div>
@@ -1881,8 +1891,9 @@ export default function DraftPage() {
         {board}
       </>}
 
+      {filmDesk && board}
       {draftDetails}
-      {!myTurn && board}
+      {!myTurn && !filmDesk && board}
 
       {d && (
         <Card

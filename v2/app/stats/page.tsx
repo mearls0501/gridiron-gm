@@ -559,7 +559,13 @@ export default function StatsPage() {
         <Card title={`${state.season} statistics`} subtitle="Leaderboards open after the first regular-season game is complete.">
           {archive && <div className="space-y-2">
             <DeskLink className="text-link" href={`/history#season-${archive.season}`}>{archive.season} league leaders →</DeskLink>
-            {archive.leaders.slice(0,3).map(l => <p key={l.key} className="text-sm">{l.label} · {l.value} {l.player && <PlayerLink p={l.player} />}</p>)}
+            <div className="grid gap-2 sm:grid-cols-3">
+              {archive.leaders.slice(0,3).map(l => <div key={l.key} className="p-3 rounded-lg bg-[var(--color-surface-2)]">
+                <div className="text-xs text-[var(--color-muted)]">{l.label}</div>
+                <strong className="mr-2 tnum">{l.value && /^\d+$/.test(l.value) ? fmtInt(Number(l.value)) : l.value}</strong>
+                {l.player && <PlayerLink p={l.player} />}
+              </div>)}
+            </div>
           </div>}
         </Card>
       ) : tab === "team" ? (

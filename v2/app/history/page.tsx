@@ -142,9 +142,12 @@ export default function HistoryPage() {
                     <Link href={`/standings?season=${y.season}`} className="text-link">{y.season} ↗</Link>
                     <strong className="tnum">{y.record ?? "—"}</strong>
                     <span>{y.finish ?? "—"}</span>
+                    <a className="text-link text-xs" href={`/history?season=${y.season}#ledger`}>Club decisions →</a>
                     {y.pending && <Pill>Season Review</Pill>}
                     {y.champion ? <Pill tone="good">Champion</Pill> : y.runnerUp && <Pill>Runner-up</Pill>}
                   </div>
+                  {y.awards.filter(a => a.teamId === y.standing?.teamId && a.player).map(a =>
+                    <div key={a.key} className="mt-1 text-xs text-[var(--color-good)]">{a.label} · {a.player?.firstName} {a.player?.lastName}</div>)}
                   <details className="decision-filters mt-1">
                     <summary>League awards and leaders{champ && ` · Champion ${champ.abbr}`}</summary>
                     <div className="grid sm:grid-cols-2 gap-3 pt-3">
@@ -259,7 +262,8 @@ export default function HistoryPage() {
       </details>
 
       {!view.emptyHistory && (
-        <Card title="Timeline" subtitle="The same years, in order" padded={false}>
+        <details className="decision-filters">
+          <summary>Full timeline · {view.timeline.length} seasons</summary>
           <ul className="divide-y divide-[var(--color-line-soft)]">
             {view.timeline.map((beat) => (
               <li key={beat.season} className="flex items-start gap-3 px-4 py-2.5">
@@ -268,7 +272,7 @@ export default function HistoryPage() {
               </li>
             ))}
           </ul>
-        </Card>
+        </details>
       )}
 
       <DecisionLedger state={state} />

@@ -22,6 +22,7 @@ import { athleticClass, athleticSheet, boardTesting } from "./athleticSheet";
 import {
   combineSheetPublic,
   liveDraftGradePool,
+  prospectGrade,
   prospectTesting,
   prospectTestingText,
   recentPickSlots,
@@ -330,6 +331,7 @@ console.log("ok    scout fog — recent picks, no pre-combine times, combine win
   const pool = liveDraftGradePool(st);
   assert.ok(pool && pool.length === classmates.length, "the grade pool keeps drafted classmates");
   const kept = boardGrade(st, best, gradeContext(st, pool!)).slot;
+  assert.equal(prospectGrade(st, best), boardGrade(st, best, full).label, "profile keeps the full-class rank after picks");
   assert.ok(kept > 1, `late best-available showed #${kept}, expected his original slot`);
   assert.equal(kept, boardGrade(st, best, full).slot, "original class slot, not the available-list #1");
   console.log(`ok    scout fog — late best-available keeps slot #${kept}`);

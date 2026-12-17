@@ -82,7 +82,7 @@ export default function WeekPage() {
         {preparingGame && <div className="text-sm">
           Play Week simulates with your saved plan. <Link className="text-link" href="/play">Call snaps →</Link>
           {scratches.length > 0 && <p className="text-xs text-[var(--color-muted)]">
-            Automatic scratches · {scratches.map(p => p.pos + " " + p.lastName).join(", ")}
+            <a className="underline" href="#inactives">Automatic scratches</a> · {scratches.map(p => p.pos + " " + p.lastName).join(", ")}
           </p>}
         </div>}
         {/* The same phase action as the hub, so This Week can move the franchise on. */}
@@ -103,137 +103,7 @@ export default function WeekPage() {
         </Card>
       )}
 
-      {/* ---- Needs your decision ------------------------------------------ */}
-      <DecisionInbox
-        items={b.actionItems}
-        state={state}
-        subtitle={preparingGame ? undefined : "Handle these before you continue."}
-      />
-
-      {/* ---- The week that was --------------------------------------------- */}
-      {b.yourGame && (
-        <Card
-          title={b.yourGame.won ? "The Week That Was — a win" : "The Week That Was"}
-          subtitle={b.yourGame.final}
-          actions={
-            <Link href={`/game/${b.yourGame.gameId}`} className="text-xs text-[var(--color-info)]">
-              Full box score →
-            </Link>
-          }
-        >
-          {(() => {
-            const g = state.games.find(g => g.id === b.yourGame?.gameId);
-            return g?.boxScore && <GameRead box={g.boxScore} home={state.teams[g.homeId]} away={state.teams[g.awayId]} focus={state.userTeamId} />;
-          })()}
-          {b.yourGame.turningPoint && (
-            <p className="text-sm mb-3">{b.yourGame.turningPoint}</p>
-          )}
-          {b.yourGame.stars.length > 0 && (
-            <div className="mb-2">
-              <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">Played well</div>
-              <div className="space-y-1">
-                {b.yourGame.stars.map((s) => (
-                  <div key={s.playerId} className="flex items-center gap-2 text-sm">
-                    <PosBadge pos={s.pos} />
-                    <span className="font-medium">{s.name}</span>
-                    <span className="text-xs text-[var(--color-faint)]">{s.teamAbbr}</span>
-                    <span className="text-xs text-[var(--color-muted)] tnum ml-auto">{s.line}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {b.yourGame.duds.length > 0 && (
-            <div>
-              <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">A week to forget</div>
-              <div className="space-y-1">
-                {b.yourGame.duds.map((s) => (
-                  <div key={s.playerId} className="flex items-center gap-2 text-sm">
-                    <PosBadge pos={s.pos} />
-                    <span className="font-medium">{s.name}</span>
-                    <span className="text-xs text-[var(--color-muted)] tnum ml-auto">{s.line}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* ---- Around the league -------------------------------------------- */}
-      {b.headlines.length > 0 && (
-        <Card title="Around the League" padded={false}>
-          <div className="divide-y divide-[var(--color-line-soft)]">
-            {b.headlines.map((h, i) => (
-              <div key={i} className="px-4 py-2.5 text-sm"><NewsText text={presentNewsText(presentNewsRatings(state, h))} /></div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* ---- The week ahead ------------------------------------------------ */}
-      {state.phase === "preseason" && (
-        <Card title="The Season Ahead" subtitle="The schedule drops when the season starts.">
-          <p className="text-sm text-[var(--color-muted)] mb-3">
-            Camp is where seasons are won: settle the roster, order the depth
-            chart, and use the film window before it closes.
-          </p>
-          <div className="flex gap-2">
-            <Link href="/roster"><Button size="sm">Roster</Button></Link>
-            <Link href="/depth-chart"><Button size="sm">Depth Chart</Button></Link>
-            <Link href="/draft"><Button size="sm">Scout the Class</Button></Link>
-          </div>
-        </Card>
-      )}
-      {b.onBye && (
-        <Card title="The Week Ahead" subtitle="Bye week — nobody gets hurt, everybody heals.">
-          <p className="text-sm text-[var(--color-muted)]">
-            A quiet week is a scouting week. The rest of the league plays on.
-          </p>
-        </Card>
-      )}
-      {preparingGame && b.opponent && <OpponentForm state={state} id={b.opponent.teamId} />}
-      {b.opponent && !b.onBye && (
-        <Card
-          title={`Next Up: ${b.opponent.name}`}
-          subtitle={`${b.opponent.record} · ${b.opponent.standing} · ${b.opponent.form} in their last three · ${b.opponent.home ? "your building" : "on the road"}${b.opponent.weather ? ` · ${b.opponent.weather}` : ""}`}
-        >
-          <div className="space-y-2">
-            {!preparingGame && b.opponent.edges.map((e, i) => (
-              <p key={i} className="text-sm">{e}</p>
-            ))}
-            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-2">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">Their best</div>
-                {b.opponent.stars.map((s) => (
-                  <div key={s.name} className="text-sm">
-                    <span className="font-medium">{s.name}</span>
-                    <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.ovr} OVR</span>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">They're missing</div>
-                {b.opponent.out.length === 0 ? (
-                  <div className="text-sm text-[var(--color-muted)]">No unavailable players listed</div>
-                ) : (
-                  b.opponent.out.map((s) => (
-                    <div key={s.name} className="text-sm">
-                      <span className="font-medium">{s.name}</span>
-                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.reason}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-            <div className="pt-2 flex flex-wrap gap-2">
-              <Link href="/depth-chart"><Button size="sm">Set the Depth Chart</Button></Link>
-              <Link href="/play"><Button size="sm">Play the Game</Button></Link>
-            </div>
-          </div>
-        </Card>
-      )}
-
+      {(preparingGame || (b.opponent && !b.onBye)) && <div className="grid gap-3 lg:grid-cols-2 items-start">
       {/* ---- This week's call sheet --------------------------------------- */}
       {state && preparingGame && (() => {
           const sheet = callSheetView(state.teams[state.userTeamId]);
@@ -326,12 +196,64 @@ export default function WeekPage() {
                   </div>
                 </div>
                 <p className="pt-1 text-xs text-[var(--color-muted)]">
-                  Play the week from the top of the page, or call it snap by snap with Play the Game in Next Up.
+                  Play Week uses your saved plan. Choose Call snaps to control each play.
                 </p>
               </div>
             </Card>
           );
         })()}
+
+
+      {b.opponent && !b.onBye && (
+        <Card
+          title={`Next Up: ${b.opponent.name}`}
+          subtitle={`${b.opponent.record} · ${b.opponent.standing} · ${b.opponent.form} in their last three · ${b.opponent.home ? "your building" : "on the road"}${b.opponent.weather ? ` · ${b.opponent.weather}` : ""}`}
+        >
+          <div className="space-y-2">
+            {!preparingGame && b.opponent.edges.map((e, i) => (
+              <p key={i} className="text-sm">{e}</p>
+            ))}
+            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-2">
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">Their best</div>
+                {b.opponent.stars.map((s) => (
+                  <div key={s.name} className="text-sm">
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.ovr} OVR</span>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1">They're missing</div>
+                {b.opponent.out.length === 0 ? (
+                  <div className="text-sm text-[var(--color-muted)]">No unavailable players listed</div>
+                ) : (
+                  b.opponent.out.map((s) => (
+                    <div key={s.name} className="text-sm">
+                      <span className="font-medium">{s.name}</span>
+                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.reason}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+            <div className="pt-2 flex flex-wrap gap-2">
+              <Link href="/depth-chart"><Button size="sm">Set the Depth Chart</Button></Link>
+              <Link href="/play"><Button size="sm">Call snaps</Button></Link>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      </div>}
+      {preparingGame && b.opponent && <OpponentForm state={state} id={b.opponent.teamId} />}
+      {/* ---- Needs your decision ------------------------------------------ */}
+      <DecisionInbox
+        compactCalendar={preparingGame}
+        items={b.actionItems}
+        state={state}
+        subtitle={preparingGame ? undefined : "Handle these before you continue."}
+      />
 
       {/* ---- Gameday inactives -------------------------------------------- */}
       {state && preparingGame && (() => {
@@ -349,6 +271,7 @@ export default function WeekPage() {
           const shown = showAllInactives ? actives : shortList;
           return (
             <Card
+              id="inactives"
               title={<Term k="gamedayInactives">Gameday Inactives</Term>}
               subtitle={`${gameday.cap} actives this week${gameday.eightOl ? ` · 8 OL (${gameday.ol})` : ` · ${gameday.ol} OL`} · sit at least ${gameday.need}. Injured on the 53 already count.`}
               padded={false}
@@ -428,6 +351,88 @@ export default function WeekPage() {
           );
         })()}
 
+      {/* ---- The week that was --------------------------------------------- */}
+      {b.yourGame && (
+        <Card
+          title={b.yourGame.won ? "The Week That Was — a win" : "The Week That Was"}
+          subtitle={b.yourGame.final}
+          actions={
+            <Link href={`/game/${b.yourGame.gameId}`} className="text-xs text-[var(--color-info)]">
+              Full box score →
+            </Link>
+          }
+        >
+          {(() => {
+            const g = state.games.find(g => g.id === b.yourGame?.gameId);
+            return g?.boxScore && <GameRead box={g.boxScore} home={state.teams[g.homeId]} away={state.teams[g.awayId]} focus={state.userTeamId} />;
+          })()}
+          {b.yourGame.turningPoint && (
+            <p className="text-sm mb-3">{b.yourGame.turningPoint}</p>
+          )}
+          {b.yourGame.stars.length > 0 && (
+            <div className="mb-2">
+              <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">Played well</div>
+              <div className="space-y-1">
+                {b.yourGame.stars.map((s) => (
+                  <div key={s.playerId} className="flex items-center gap-2 text-sm">
+                    <PosBadge pos={s.pos} />
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-xs text-[var(--color-faint)]">{s.teamAbbr}</span>
+                    <span className="text-xs text-[var(--color-muted)] tnum ml-auto">{s.line}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {b.yourGame.duds.length > 0 && (
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">A week to forget</div>
+              <div className="space-y-1">
+                {b.yourGame.duds.map((s) => (
+                  <div key={s.playerId} className="flex items-center gap-2 text-sm">
+                    <PosBadge pos={s.pos} />
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-xs text-[var(--color-muted)] tnum ml-auto">{s.line}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* ---- Around the league -------------------------------------------- */}
+      {b.headlines.length > 0 && (
+        <Card title="Around the League" padded={false}>
+          <div className="divide-y divide-[var(--color-line-soft)]">
+            {b.headlines.map((h, i) => (
+              <div key={i} className="px-4 py-2.5 text-sm"><NewsText text={presentNewsText(presentNewsRatings(state, h))} /></div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* ---- The week ahead ------------------------------------------------ */}
+      {state.phase === "preseason" && (
+        <Card title="The Season Ahead" subtitle="The schedule drops when the season starts.">
+          <p className="text-sm text-[var(--color-muted)] mb-3">
+            Camp is where seasons are won: settle the roster, order the depth
+            chart, and use the film window before it closes.
+          </p>
+          <div className="flex gap-2">
+            <Link href="/roster"><Button size="sm">Roster</Button></Link>
+            <Link href="/depth-chart"><Button size="sm">Depth Chart</Button></Link>
+            <Link href="/draft"><Button size="sm">Scout the Class</Button></Link>
+          </div>
+        </Card>
+      )}
+      {b.onBye && (
+        <Card title="The Week Ahead" subtitle="Bye week — nobody gets hurt, everybody heals.">
+          <p className="text-sm text-[var(--color-muted)]">
+            A quiet week is a scouting week. The rest of the league plays on.
+          </p>
+        </Card>
+      )}
       {/* ---- Your injury report -------------------------------------------- */}
       {b.injuries.length > 0 && (
         <Card title="Injury Report" subtitle="Your locker room." padded={false}>

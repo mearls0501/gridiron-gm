@@ -60,6 +60,7 @@ export default function LeaguePage() {
     <TeamScreen team={state.teams[state.userTeamId]} title="League"
       links={<>
         <DeskLink href="/standings">Standings</DeskLink>
+        <a href="#champions">Champions</a>
         <DeskLink href="/history">History</DeskLink>
         <DeskLink href="/stats">Stats</DeskLink>
       </>}>
@@ -153,7 +154,7 @@ export default function LeaguePage() {
         </Card>
 
         <Card
-          title="Season History"
+          id="champions" title="Season History"
           subtitle="Champions and award winners"
           padded={false}
           actions={
@@ -168,7 +169,7 @@ export default function LeaguePage() {
               hint="Finish a season to start building the record book."
             />
           ) : (
-            <Table
+            <Table cols={["key","key","lg","lg","lg"]}
               head={[
                 "Season",
                 <span key="champ" className="block text-left">Champion</span>,
@@ -205,6 +206,11 @@ export default function LeaguePage() {
                           {champ ? `${champ.city} ${champ.name}` : "—"}
                         </span>
                       </span>
+                      <div className="lg:hidden text-xs text-[var(--color-muted)] whitespace-normal mt-1">
+                        Runner-up · {runner?.name ?? "—"}
+                        {mvp && <div>MVP · <PlayerLink p={mvp} /></div>}
+                        {roy && <div>ROY · <PlayerLink p={roy} /></div>}
+                      </div>
                     </Cell>
                     <Cell align="left">
                       <span className="flex items-center gap-2">

@@ -70,6 +70,14 @@ export function liveDraftGradePool(state: GameState): Player[] | null {
   return classPool(state, season);
 }
 
+/** Keep player profiles on the same class-wide scale as the live board. */
+export function prospectGrade(state: GameState, p: Player): string {
+  const live = state.draft && state.draft.season === p.draftClassSeason ? liveDraftGradePool(state) : null;
+  const pool = live ?? state.players.filter(q =>
+    q.prospect && q.draftClassSeason === p.draftClassSeason && q.teamId === null && !q.retired);
+  return boardGrade(state, p, gradeContext(state, pool)).label;
+}
+
 /** Slot on the user's board and on consensus. Not an overall, a potential, or a band. */
 export function recentPickSlots(state: GameState, p: Player): { board: string; consensus: string } {
   const season = p.draftClassSeason ?? state.season;

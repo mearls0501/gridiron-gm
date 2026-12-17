@@ -60,7 +60,8 @@ import { teamLeaders } from "@/lib/view/teamLeaders";
 import { presentedOvr } from "@/lib/core/ratings";
 import { presentNewsText } from "@/lib/view/draftYear";
 import { presentNewsRatings } from "@/lib/view/newsRatings";
-import { PRIVATE_VISIT_CAP, calendarView } from "@/lib/core/scouting";
+import { gamedayInactiveView } from "@/lib/core/inactives";
+import { PRIVATE_VISIT_CAP, manualFilmLeft, calendarView } from "@/lib/core/scouting";
 import { focusFilmLines } from "@/lib/core/scoutStaff";
 import { Term } from "@/components/Term";
 import { ownerSeasonGoal } from "@/lib/core/owner";
@@ -122,6 +123,9 @@ export default function Hub() {
   if (!state || !derived) return null;
   const { team, rec, cap, next, bye, injured, onIr, issues, clip, divRankLabel, roster, topPerformers } = derived;
   const cal = calendarView(state);
+  const weekly = state.phase === "regular" || state.phase === "playoffs";
+  const studies = weekly && cal.window === "filmFocus" ? manualFilmLeft(state) : 0;
+  const scratches = weekly && next?.week === state.week ? gamedayInactiveView(state, team.id).stillNeed : 0;
   const offers = incomingOffersOnTheTable(state);
   const filmNews = focusFilmLines(state);
 
@@ -164,7 +168,14 @@ export default function Hub() {
           <p className="club-standing">
             <b>{recordString(rec)}</b> · {divRankLabel ?? divisionName(team.division)}
           </p>
+          {weekly && next && <Link href="/week" className="block mt-2 text-sm font-medium">
+            Week {next.week} {next.homeId === team.id ? "vs" : "at"} {state.teams[next.homeId === team.id ? next.awayId : next.homeId].name} →
+          </Link>}
           <PhaseAction state={state} />
+          {(studies > 0 || scratches > 0) && <div className="mt-2 text-xs leading-5">
+            {studies > 0 && <Link className="block underline" href="/draft">{studies} film {studies === 1 ? "study expires" : "studies expire"}</Link>}
+            {scratches > 0 && <Link className="block underline" href="/week#inactives">{scratches} automatic {scratches === 1 ? "scratch" : "scratches"}</Link>}
+          </div>}
           {next && (
             <a className="bos-inbox-link" href="#inbox" onClick={() => markGuideStep(state.id, "inbox")}>
               Jump to decisions ↓

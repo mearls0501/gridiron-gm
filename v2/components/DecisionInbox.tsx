@@ -26,9 +26,10 @@ import { Term } from "@/components/Term";
  * game preparation Play Week does itself folds into a closed section.
  */
 export function DecisionInbox({
-  items, actions, subtitle, state,
+  items, actions, subtitle, state, compactCalendar,
 }: {
   items: ActionItem[];
+  compactCalendar?: boolean;
   /** Header controls, e.g. the hub's roster Auto-fix. */
   actions?: ReactNode;
   subtitle?: ReactNode;
@@ -58,7 +59,7 @@ export function DecisionInbox({
       {clear ? (
         <>
           <Empty title="Nothing needs action" hint={state?.phase.startsWith("offseason") ? "Check the calendar for optional work before advancing." : "Play the week when you’re ready."} />
-          <CalendarRows items={calendar} weekly={state?.phase === "regular" || state?.phase === "playoffs"} />
+          <CalendarRows compact={compactCalendar} items={calendar} weekly={state?.phase === "regular" || state?.phase === "playoffs"} />
         </>
       ) : (
         <div data-decision-inbox>
@@ -111,7 +112,7 @@ export function DecisionInbox({
             </details>
           )}
           <ActionRows items={choices} />
-          <CalendarRows items={calendar} weekly={state?.phase === "regular" || state?.phase === "playoffs"} />
+          <CalendarRows compact={compactCalendar} items={calendar} weekly={state?.phase === "regular" || state?.phase === "playoffs"} />
           {automatic.length > 0 && (
             <details className="border-t border-[var(--color-line-soft)]" data-automatic-prep>
               <summary className="px-4 py-3 text-sm cursor-pointer">
@@ -130,8 +131,11 @@ export function DecisionInbox({
 }
 
 /** Standing calendar notes (the scouting window): listed, never urgent. */
-function CalendarRows({ items, weekly }: { items: ActionItem[]; weekly: boolean }) {
+function CalendarRows({ items, weekly, compact }: { items: ActionItem[]; weekly: boolean; compact?: boolean }) {
   if (items.length === 0) return null;
+  if (compact) return <div data-inbox-calendar className="px-4 py-2 text-sm">
+    {items.map(a => <Link className="text-link block" key={a.label} href={a.href}>{a.label} · {a.detail.split(".")[0]} →</Link>)}
+  </div>;
   return (
     <div className="border-t border-[var(--color-line-soft)]" data-inbox-calendar>
       <h3 className="px-4 pt-3 text-xs font-medium text-[var(--color-muted)]"><Term k="scoutingCalendar">Scouting calendar</Term> · optional{weekly && " · unused film studies expire when you advance"}</h3>
