@@ -412,3 +412,94 @@ import { settleWaivers, submitWaiverClaim } from "../core/waivers";
   assert.notEqual(p.teamId,id);
   assert.equal(teamCap(game,id).space,bill);
 }
+
+import { fundDraftClasses } from "../core/offseason";
+import { practiceSquadContract } from "../core/rosterStatus";
+import { isActiveRoster, rosterCount } from "../core/select";
+import { runCpuFaRound, liveBids, bidCapHit } from "../core/offseason/freeAgency";
+{
+  const game = financialGame();
+  game.phase = "offseason-tag";
+  const p = teamRoster(game,0)[0];
+  p.status = "ps";
+  p.draftClassSeason = game.season-1;
+  p.draftedRound = 6;
+  p.contract = practiceSquadContract(game,p);
+  expireContracts(game);
+  game.phase = "offseason-fa";
+  assert.equal(p.status,"future");
+  assert.equal(isActiveRoster(p),false);
+  assert.equal(capHit(p.contract),795000);
+  const saved = readSaveFile(exportSaveText(game));
+  const before = rosterCount(saved,0);
+  const charge = teamCap(saved,0,true).committed;
+  saved.teams[0].capCarryover = 100e6;
+  fundDraftClasses(saved);
+  fundDraftClasses(saved);
+  assert.equal(rosterCount(saved,0),before+1);
+  assert.equal(teamCap(saved,0,true).committed,charge);
+  assert.ok(isActiveRoster(saved.players.find(x=>x.id===p.id)!));
+}
+{
+  const game = financialGame();
+  game.phase = "offseason-fa";
+  // Everyone has room for bids. A single expensive starter should fill
+  // the position on the projected depth chart for the rest of this wave.
+  for (const t of game.teams) {
+    t.capCarryover = 90e6;
+    for (const p of teamRoster(game,t.id).slice(0,6)) p.status = "ir";
+  }
+  for (const p of game.players.filter(p=>p.teamId===null && !p.prospect && !p.retired).slice(0,12)) {
+    p.pos="TE"; p.age=25; p.ovr=94; p.pot=94;
+  }
+  const before = JSON.stringify(teamRoster(game,id));
+  openFaBidding(game);
+  const bids = liveBids(game);
+  assert.ok(bids.some(b=>game.players.find(x=>x.id===b.playerId)?.pos==="TE"));
+  assert.ok(!bids.some(b=>b.teamId===id));
+  for (const t of game.teams) {
+    const offers = bids.filter(b=>b.teamId===t.id);
+    assert.ok(offers.length+rosterCount(game,t.id)<=53);
+    const hit = offers.reduce((sum,b)=>sum+bidCapHit(game,b),0);
+    assert.ok(hit + projectedRookieBill(game,t.id).bill <= teamCap(game,t.id).space);
+    assert.ok(offers.filter(b=>game.players.find(x=>x.id===b.playerId)?.pos==="TE" && b.apy>10e6).length<=1);
+  }
+  const replay = readSaveFile(exportSaveText(game));
+  const sign = (g:typeof game) => runCpuFaRound(g,new Rng(g.rngState),1).map(x=>[x.player.id,x.teamId,x.apy]);
+  assert.deepEqual(sign(game),sign(replay));
+  assert.equal(JSON.stringify(teamRoster(game,id)),before);
+}
+
+import { resolveWaivers, waiverPriority } from "../core/waivers";
+import { POSITION_MIN } from "../core/types";
+{
+  const game = financialGame();
+  game.phase = "playoffs";
+  game.week = 19;
+  const club = waiverPriority(game).find(x=>x!==id)!;
+  const roster = teamRoster(game,club).filter(isActiveRoster);
+  const out = roster.find(p=>p.pos!=="QB" && roster.filter(q=>q.pos===p.pos).length>POSITION_MIN[p.pos])!;
+  out.ovr=40; out.pot=40;
+  out.contract = {years:1,yearsRemaining:1,baseSalary:[2120000],guaranteedYears:0,
+    signedSeason:game.season,signingBonus:0,bonusProrationYears:0,apy:2120000};
+  const incoming = teamRoster(game,id)[0];
+  incoming.pos=out.pos;
+  incoming.ovr=99; incoming.pot=99;
+  game.phase="regular";
+  game.week=18;
+  incoming.contract={...out.contract,baseSalary:[16342500],apy:16342500};
+  assert.ok(cutPlayer(game,incoming.id).ok);
+  game.phase="playoffs";
+  game.week=19;
+  assert.equal(capHit(incoming.contract),907917);
+  game.teams[club].deadCap += teamCap(game,club).space-191579;
+  const funded = structuredClone(game);
+  funded.teams[club].capCarryover = (funded.teams[club].capCarryover ?? 0)+716338;
+  resolveWaivers(game);
+  assert.equal(out.teamId,club);
+  assert.notEqual(incoming.teamId,club);
+  assert.equal(teamCap(game,club).space,191579);
+  resolveWaivers(funded);
+  assert.equal(funded.players.find(p=>p.id===incoming.id)?.teamId,club);
+  assert.equal(teamCap(funded,club).space,0);
+}

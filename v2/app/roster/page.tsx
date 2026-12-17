@@ -120,6 +120,7 @@ export default function RosterPage() {
   const active = useMemo(() => roster.filter(isActiveRoster), [roster]);
   const irList = useMemo(() => roster.filter((p) => p.status === "ir"), [roster]);
   const psList = useMemo(() => roster.filter((p) => p.status === "ps"), [roster]);
+  const futures = roster.filter(p=>p.status === "future");
   const healedIr = irList.filter((p) => p.injuryWeeks === 0).length;
   const spareSpecialists = (["K", "P"] as const)
     .map((pos) => ({ pos, n: active.filter((p) => p.pos === pos).length }))
@@ -518,6 +519,16 @@ export default function RosterPage() {
           )}
         </Card>
       </div>
+
+      {futures.length > 0 && (
+        <Card title="Reserve/future" subtitle="Under contract now. These players join the expanded roster at the draft.">
+          {futures.map(p => (
+            <div className="flex items-center gap-3 py-2" key={p.id}>
+              <PosBadge pos={p.pos} /><PlayerIdentity player={p} />
+            </div>
+          ))}
+        </Card>
+      )}
 
       <div id="reserve" className="team-anchor">
         <Card

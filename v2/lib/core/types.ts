@@ -322,7 +322,8 @@ export interface Player {
    * IR and practice-squad stay on `state.players` (invariant 4) and do not
    * count against 53 or the camp 90.
    */
-  status?: "ir" | "ps";
+  // Reserve/future players join the expanded roster when the draft opens.
+  status?: "ir" | "ps" | "future";
   /** Games spent on the current IR stint. Missing = 0. */
   irGames?: number;
   /**

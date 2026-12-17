@@ -351,6 +351,7 @@ export function autoActivateFromIr(state: GameState, freeSlot: (teamId: number) 
 export function rosterSlotLabel(p: Player): string {
   if (p.status === "ir") return "IR";
   if (p.status === "ps") return "PS";
+  if (p.status === "future") return "Reserve/future";
   return "Active";
 }
 

@@ -2,7 +2,7 @@ import { postCharge } from "./accounting";
 import { capCredit } from "./difficulty";
 import { watchUserClub } from "./ledger";
 import { GameState, Player, ROSTER_LIMIT, PRESEASON_WEEKS, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
-import { capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
+import { releaseRoom, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
 import { assignJerseyOnJoin, hasFreeJersey } from "./jersey";
 import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "./rosterStatus";
 import { compareTeamsCore, leagueStandings } from "./season/standings";
@@ -242,7 +242,11 @@ function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player)
     if (!worse) return false;
     // Cut first, then the incoming hit must still fit once the cut's dead
     // money (bonus now, guarantee if he clears) is on the books.
-    if (spaceOf(state, bag, teamId) + capHit(worse.contract) - deadMoney(worse.contract) < incoming) return false;
+    // Paid weeks stay on the releasing club's books. At playoff time
+    // even a completely unguaranteed salary has already been earned.
+    const savings = state.economyVersion === 2 && (state.phase === "regular" || state.phase === "playoffs")
+      ? releaseRoom(state,worse) : capHit(worse.contract) - deadMoney(worse.contract);
+    if (spaceOf(state, bag, teamId) + savings < incoming) return false;
     cutPlayer(state, worse.id);
     removeMember(idx, teamId, worse.id);
   } else if (

@@ -37,7 +37,7 @@ export function teamRoster(state: GameState, teamId: number): Player[] {
 
 /** Missing `status` is active — old saves and new signings. */
 export function isActiveRoster(p: Player): boolean {
-  return p.status !== "ir" && p.status !== "ps";
+  return p.status !== "ir" && p.status !== "ps" && p.status !== "future";
 }
 
 export function rosterCount(state: GameState, teamId: number): number {

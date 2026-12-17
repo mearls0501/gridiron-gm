@@ -8,7 +8,7 @@ import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, position
 import {
   CAMP_ROSTER_LIMIT, Contract, DraftPick, ROOKIE_WINDOW_SEASONS, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
-  POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, POSITIONS, rosterLimit, salaryCap,
+  POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, STARTERS, POSITIONS, rosterLimit, salaryCap,
 } from "../types";
 import {
   departureBonus, releaseDead, priorEarnings, chargedBase, bonusCharge, releaseRoom, teamRoster, TOP_51, top51Applies, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
@@ -793,7 +793,10 @@ export function expireContracts(state: GameState): Player[] {
         years: 1, yearsRemaining: 1, baseSalary: [LEAGUE_MINIMUM], signingBonus: 0, bonusProrationYears: 0,
         signedSeason: state.season, guaranteedYears: 0, apy: LEAGUE_MINIMUM,
       };
-      delete p.status;
+      // Reserve/future players still cost their full minimum. Keep them
+      // off the active 53 until the expanded draft roster opens.
+      if (state.economyVersion === 2) p.status = "future";
+      else delete p.status;
       continue;
     }
 
@@ -1750,7 +1753,22 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
 
     // Clubs pay a premium to keep their own — that is what "loyalty" buys.
     const core = priority(p);
-    const premium = core ? 1 + market * 0.02 : 0.94 + fo.loyalty * 0.12;
+    let retention = 0;
+    if (cash) {
+      // Don't use the last market spots on interchangeable depth.
+      const room = teamRoster(state,teamId).filter(q=>isActiveRoster(q) && q.pos === p.pos);
+      const ahead = room.filter(q=>q.ovr >= p.ovr).length;
+      if (!core && (ahead >= POSITION_TARGET[p.pos] ||
+          (ahead >= STARTERS[p.pos] && room.length >= POSITION_MIN[p.pos] &&
+            rosterCount(state,teamId) >= ROSTER_LIMIT - 3))) continue;
+      // Invest surplus carry in proven starters entering their prime.
+      // A club with a comparable replacement can let him test the market.
+      if (p.age <= (p.pos === "QB" ? 33 : 29) && p.ovr >= 75 &&
+          room.filter(q=>q.ovr >= p.ovr-2).length < STARTERS[p.pos]) {
+        retention = clamp((cap.carryover / cap.cap - 0.10) * 0.5,0,0.12);
+      }
+    }
+    const premium = (core ? 1 + market * 0.02 : 0.94 + fo.loyalty * 0.12) + retention;
     const apy = negotiatedApy(state, teamId, p, premium);
     // A quarterback behind a paid starter is kept only at backup money.
     const plan = cpuQbPlan(state, teamId, p, p.ovr);
@@ -1794,6 +1812,11 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
     if (core) {
       const keep = [0, 0.30, 0.62, 0.74, 0.84][market];
       chance += (1 - chance) * keep;
+    }
+    if (retention > 0) {
+      const standard = negotiatedApy(state,teamId,p,premium-retention);
+      const raise = Math.max(0,apy/standard-1);
+      chance += (1-chance) * Math.min(0.45,raise*4);
     }
     if (!rng.chance(chance)) continue;
 

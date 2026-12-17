@@ -250,6 +250,9 @@ export function runOffseasonTrades(state: GameState): number {
 
 export function fundDraftClasses(state: GameState): void {
   if (state.economyVersion !== 2) return;
+  for (const p of state.players) {
+    if (p.status === "future") delete p.status;
+  }
   for (const [id, bill] of rookieBillsByTeam(state)) {
     if (id !== state.userTeamId) coverCampDeficit(state,id,bill);
   }

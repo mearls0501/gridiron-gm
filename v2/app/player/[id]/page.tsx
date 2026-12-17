@@ -291,6 +291,7 @@ export default function PlayerPage() {
           {retired && <Pill tone="bad">Retired</Pill>}
           {p.status === "ir" && <Pill tone="warn">Injured reserve</Pill>}
           {p.status === "ps" && <Pill tone="info">Practice squad</Pill>}
+          {p.status === "future" && <Pill tone="info">Reserve/future · joins at draft</Pill>}
           {injured && !retired && <Pill tone="bad">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</Pill>}
         </div>
       }
