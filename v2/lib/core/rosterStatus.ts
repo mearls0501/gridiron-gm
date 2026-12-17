@@ -1,3 +1,4 @@
+import { recordDeparture } from "./cash";
 import { postCharge } from "./accounting";
 import {
   ACCRUED_SEASON_GAMES, Contract, GameState, IR_MIN_GAMES, IR_RETURN_DESIGNATIONS, LEAGUE_MINIMUM, PRACTICE_SQUAD_LIMIT,
@@ -5,7 +6,7 @@ import {
   rosterLimit,
 } from "./types";
 import {
-  capHit, deadMoney, irCount, isActiveRoster, practiceSquadCount, rosterCount, settlePaidWeeks,
+  departureBonus, capHit, deadMoney, irCount, isActiveRoster, practiceSquadCount, rosterCount, settlePaidWeeks,
   startContractNow, teamCap,
 } from "./select";
 import { playerById } from "./rosterIndex";
@@ -144,7 +145,14 @@ export function signPracticeSquadContract(
   // Straight from the 53, the weeks he was paid at his old rate stay booked.
   // Off waivers they were settled at the cut.
   if (p.contract && fromActive) settlePaidWeeks(state, p, teamId);
-  const dead = deadMoney(p.contract);
+  if (p.contract && fromActive) recordDeparture(state,teamId,p.contract);
+  const split = departureBonus(state,p.contract);
+  const dead = deadMoney(p.contract) - split.deferred;
+  if (state.economyVersion === 2) {
+    const t = state.teams[teamId];
+    t.guaranteesPaid = (t.guaranteesPaid ?? 0) + dead - split.now;
+    postCharge(state,teamId,"rollover",split.deferred,p.id,"practice");
+  }
   if (dead > 0) postCharge(state,teamId,"dead",dead,p.id,"practice");
   p.contract = practiceSquadContract(state, p);
   return dead;

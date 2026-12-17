@@ -14,8 +14,11 @@ export function capOutlook(state: GameState) {
   const credit = capCredit(state,id);
   const first = startSeason(state);
   const signed = state.players.filter(p => p.teamId === id && !p.retired && !p.prospect);
-  const allCharges = signed.reduce((sum,p) => sum + screenCapHit(state,p), current.dead + current.paidOut);
-  const carry = capCarryoverBank(current.cap + current.carryover - allCharges, current.cap);
+  const holds = (team.juneHolds ?? []).reduce((sum,h)=>sum+h.hit,0);
+  const allCharges = signed.reduce((sum,p) => sum + screenCapHit(state,p), current.dead + current.paidOut + holds);
+  const carry = state.economyVersion === 2
+    ? state.closingRoom?.amounts[id] ?? Math.max(0,current.cap + current.carryover - allCharges)
+    : capCarryoverBank(current.cap + current.carryover - allCharges, current.cap);
   const rows = signed.map(p => {
     const deal = screenContract(state,p);
     // The tag desk already rolled the deal into the displayed year.
@@ -25,7 +28,8 @@ export function capOutlook(state: GameState) {
   const projections = [1,2].map(offset => {
     const season = year + offset;
     const cap = salaryCap(state.season + offset,first);
-    let salaries = 0, dead = 0;
+    let salaries = 0, dead = offset === 1 && state.phase !== "offseason-tag"
+      ? (team.rolloverDeadPending ?? 0) + (team.juneHolds ?? []).reduce((sum,h)=>sum+h.deferred,0) : 0;
     const starters = [];
     for (const {p,charges} of rows) {
       const line = charges.find(c => c.season === season);
@@ -37,7 +41,7 @@ export function capOutlook(state: GameState) {
       starters.push({p, cost:marketApy(p.ovr,p.pos,p.age, state.season + offset,first)});
     }
     starters.sort((a,b) => b.cost - a.cost);
-    return {season,cap,salaries,dead,starters,room:cap + credit + (offset === 1 && state.settings?.difficulty ? carry : 0) - salaries - dead};
+    return {season,cap,salaries,dead,starters,room:cap + credit + (offset === 1 && (state.economyVersion === 2 || state.settings?.difficulty) ? carry : 0) - salaries - dead};
   });
   return {current,year,carry,credit,allCharges,projections};
 }

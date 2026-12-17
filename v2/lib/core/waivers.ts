@@ -8,7 +8,7 @@ import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligibl
 import { compareTeamsCore, leagueStandings } from "./season/standings";
 import { evaluate, REPLACEMENT_OVR, teamOutlook, TeamOutlook } from "./frontOffice";
 import { POSITION_VALUE } from "./ratings";
-import { cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
+import { projectedRookieBill, pendingOffers, cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
 import { rosterMoved } from "./rosterIndex";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
@@ -229,7 +229,9 @@ function wantsClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player,
 
 function awardClaim(state: GameState, idx: WaiverIdx, teamId: number, p: Player): boolean {
   const hold = rosterLimit(state.phase);
-  const incoming = capHit(p.contract);
+  const reserve = state.economyVersion === 2 && (state.phase === "offseason-fa" || state.phase === "offseason-draft")
+    ? projectedRookieBill(state,teamId).bill + pendingOffers(state,teamId) : 0;
+  const incoming = capHit(p.contract) + reserve;
   const bag = idx.bags[teamId];
   // A claim that adds a body needs a number for him; a swap at the ceiling
   // frees the cut man's number first.
@@ -337,6 +339,8 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
     clearRosterSlot(p);
   }
   const dead = entry.bookedAtCut ? deadMoney(p.contract) : 0;
+  const hold = state.teams[originalTeamId].juneHolds?.find(h=>h.playerId===p.id);
+  if (hold && dead > 0) hold.hit = Math.max(hold.bonus,hold.hit-dead);
   if (dead > 0) postCharge(state,originalTeamId,"dead",dead,p.id,"waiver");
   p.contract = null;
   p.teamId = null;

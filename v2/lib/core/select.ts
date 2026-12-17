@@ -257,6 +257,23 @@ export function deadMoney(c: Contract | null): number {
   return Math.round(remainingBonusProration(c) + guaranteed) + (c.guaranteedYears ? priorEarnings(c) : 0);
 }
 
+/** The draft closes the spring accounting window. The last negotiated
+ * league year (2030) requires full acceleration, even after June 1. */
+export function departureBonus(state: GameState, c: Contract | null, designated = false) {
+  const total = Math.round(remainingBonusProration(c));
+  const year = state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
+  const split = c && !c.startsNextLeagueYear && state.economyVersion === 2 && year !== 2030 &&
+    (designated || ["offseason-final","preseason","regular","playoffs"].includes(state.phase));
+  const now = split ? Math.min(total,Math.round(bonusCharge(c))) : total;
+  return {now, deferred:total-now};
+}
+
+export function releaseDead(state: GameState, c: Contract | null): number {
+  if (!c || state.economyVersion !== 2) return deadMoney(c);
+  const settled = {...c, earningsSettled:true, weeksBefore:Math.max(c.weeksBefore ?? 0,regularWeeksPaid(state))};
+  return deadMoney(settled) - departureBonus(state,c).deferred;
+}
+
 /** Net cap change from cutting: positive means savings. */
 export function capSavingsFromCut(c: Contract | null): number {
   return capHit(c) - deadMoney(c);
@@ -264,10 +281,11 @@ export function capSavingsFromCut(c: Contract | null): number {
 
 /** The next contract below the line replaces a departing top-51 charge. */
 export function releaseRoom(state: GameState, p: Player, deal = p.contract): number {
-  const full = capSavingsFromCut(deal);
+  const full = state.economyVersion === 2
+    ? capHit(deal) - departingPaidOut(state,deal) - releaseDead(state,deal) : capSavingsFromCut(deal);
   if (!top51Applies(state.phase) || p.teamId === null) return full;
   const hits = teamPool(state,p.teamId).filter(x => x.teamId === p.teamId && !x.retired && !x.prospect)
-    .map(x => capHit(x.contract)).sort((a,b) => b-a);
+    .map(x => capHit(x.contract)).concat((state.teams[p.teamId].juneHolds ?? []).map(h=>h.hit)).sort((a,b) => b-a);
   return full - Math.min(capHit(deal),hits[TOP_51] ?? 0);
 }
 
@@ -322,6 +340,10 @@ export function teamCap(state: GameState, teamId: number, fullCount = false): Ca
     top51?.push(hit);
     players++;
   }
+  for (const hold of state.teams[teamId]?.juneHolds ?? []) {
+    top51?.push(hold.hit);
+    committed += hold.hit;
+  }
   if (top51 && top51.length > TOP_51) committed = top51Sum(top51);
   const dead = state.teams[teamId]?.deadCap ?? 0;
   const paidOut = state.teams[teamId]?.salaryPaidOut ?? 0;
@@ -369,6 +391,10 @@ export function unusedCapSpace(state: GameState, teamId: number): number {
 
 /** Snapshot leftover space per club, banked at the carryover ceiling. */
 export function captureCapCarryover(state: GameState): number[] {
+  if (state.economyVersion === 2) {
+    if (state.closingRoom?.season === state.season) return [...state.closingRoom.amounts];
+    return state.teams.map(t => unusedCapSpace(state,t.id));
+  }
   return state.teams.map((t) => {
     const info = teamCap(state, t.id);
     return capCarryoverBank(unusedCapSpace(state, t.id), info.cap);
@@ -378,8 +404,16 @@ export function captureCapCarryover(state: GameState): number[] {
 /** Write captured leftovers as this league year's carryover, banked at the ceiling. */
 export function applyCapCarryover(state: GameState, amounts: number[]): void {
   const cap = salaryCap(state.season, startSeason(state));
+  // Reprice unsigned veterans once per year. Broad demand matters more
+  // than one outlier club. This sensitivity is a simulation assumption.
+  if (state.economyVersion === 2) {
+    const ordered = [...amounts].sort((a,b)=>a-b);
+    const median = ordered[Math.floor(ordered.length/2)] ?? 0;
+    state.veteranPremium = Math.min(0.25, Math.max(0, median/cap - 0.03));
+  }
   for (let i = 0; i < state.teams.length; i++) {
-    state.teams[i].capCarryover = capCarryoverBank(amounts[i] ?? 0, cap);
+    state.teams[i].capCarryover = state.economyVersion === 2
+      ? Math.max(0,Math.round(amounts[i] ?? 0)) : capCarryoverBank(amounts[i] ?? 0, cap);
   }
 }
 

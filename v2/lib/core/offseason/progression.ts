@@ -234,6 +234,10 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
   const dead = p.contract ? retirementDeadMoney(p.contract) : 0;
   if (dead <= 0) return 0;
   if (!state.economyVersion) postCharge(state,teamId,"dead",dead,p.id,"retirement");
+  if (state.economyVersion === 2 && p.contract) {
+    const team = state.teams[teamId];
+    team.guaranteesPaid = (team.guaranteesPaid ?? 0) + retirementGuarantee(p.contract);
+  }
   postCharge(state,teamId,"retirement",dead,p.id,"retirement");
   return dead;
 }
@@ -256,13 +260,18 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
 export function retirementDeadMoney(c: Contract): number {
   if (c.yearsRemaining <= 0) return 0;
   const first = c.startsNextLeagueYear ? 0 : 1;
+  const bonus = remainingBonusProration(c);
+  const charged = first === 1 ? bonusCharge(c) : 0;
+  return Math.round(Math.max(0, bonus - charged) + retirementGuarantee(c));
+}
+
+function retirementGuarantee(c: Contract): number {
+  const first = c.startsNextLeagueYear ? 0 : 1;
   let guaranteed = 0;
   for (let i = first; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     guaranteed += c.baseSalary[i] ?? 0;
   }
-  const bonus = remainingBonusProration(c);
-  const charged = first === 1 ? bonusCharge(c) : 0;
-  return Math.round(Math.max(0, bonus - charged) + guaranteed);
+  return guaranteed;
 }
 
 /** Re-post this offseason's retirement acceleration after the annual wipe. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { cashStatus } from "@/lib/core/cash";
 import { capCredit } from "@/lib/core/difficulty";
 import Link from "next/link";
 import { CapOutlook } from "@/components/CapOutlook";
@@ -8,7 +9,7 @@ import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
   chargedBase, releaseRoom,
-  deadMoney,
+  releaseDead, departureBonus,
   teamRoster,
 } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
@@ -86,6 +87,7 @@ export default function FinancesPage() {
   const teamId = state.userTeamId;
   const team = state.teams[teamId];
   const cap = screenCap(state, teamId);
+  const cash = cashStatus(state,teamId);
   const maxGroup = byGroup.reduce((m, g) => Math.max(m, g.total), 0);
   const expiring = contracts.filter((p) => screenContract(state, p)?.yearsRemaining === 1);
   const rows = expiringOnly ? expiring : showAll ? contracts : contracts.slice(0, 25);
@@ -133,6 +135,22 @@ export default function FinancesPage() {
           tone={capSpaceTone(cap.space)}
         />
       </div>
+
+      {state.economyVersion === 2 && (
+        <section className="rounded-xl border border-[var(--color-line)] p-4 space-y-2 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <strong>Player cash · {cash.start}–{cash.end}</strong>
+            <span className="tnum">{formatMoney(cash.paid)} {cash.closed ? "paid" : "projected"} · {formatMoney(cash.minimum)} minimum through {cash.year}</span>
+          </div>
+          <progress aria-label="Cash spending against minimum" className="w-full h-2 accent-[var(--color-good)]" value={Math.min(cash.paid,cash.minimum)} max={cash.minimum || 1} />
+          <p>{cash.shortfall > 0 ? formatMoney(cash.shortfall) + " below pace." : "On pace."} The club owes players 90% of the combined base caps over the period. Any final shortfall goes to players outside the salary cap.</p>
+          {cash.assumedThrough && <p className="text-xs text-[var(--color-muted)]">Prior seasons through {cash.assumedThrough} are assumed to have met the minimum. Totals start in {cash.assumedThrough+1}.</p>}
+          {team.lastCashSettlement && <p>Last distribution · {team.lastCashSettlement.end} · {formatMoney(team.lastCashSettlement.distribution)}</p>}
+          {cash.end > 2030 && <p className="text-xs">Future seasons continue the four-year rule.</p>}
+          {["offseason-fa","offseason-draft"].includes(state.phase) && cash.year !== 2030 && <p>June 1 releases · {team.juneHolds?.length ?? 0}/2 used. Review eligible contracts under Roster → Release. Charges stay until camp opens.</p>}
+          {team.juneHolds?.map(h=><p key={h.playerId}>{state.players.find(p=>p.id===h.playerId)?.lastName} · {formatMoney(h.hit)} held until camp · {formatMoney(h.bonus)} then due · {formatMoney(h.deferred)} next year</p>)}
+        </section>
+      )}
 
       {team.book && team.book.rows.length > 0 && (
         <details className="rounded-lg border border-[var(--color-line-soft)] bg-[var(--color-surface-2)] px-4 py-3">
@@ -291,7 +309,8 @@ export default function FinancesPage() {
           >
             {rows.map((p) => {
               const deal = screenContract(state,p);
-              const dead = deadMoney(deal);
+              const dead = releaseDead(state,deal);
+              const later = departureBonus(state,deal).deferred;
               const savings = releaseRoom(state,p,deal);
               const lock = rookieLock(state, p);
               const canExtend = isOfficeExtensionEligible(state, p);
@@ -322,7 +341,7 @@ export default function FinancesPage() {
                   <Cell className="text-[var(--color-muted)]">{formatMoney(screenCapHit(state,p) - chargedBase(deal))}</Cell>
                   <Cell>{deal?.yearsRemaining ?? 0}</Cell>
                   <Cell>{deal?.voidYears ?? 0}</Cell>
-                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}{later > 0 && <small className="block">+{formatMoney(later)} next year</small>}</Cell>
                   <Cell className={cx(savings > 0 ? "text-[var(--color-good)]" : savings < 0 && "text-[var(--color-bad)]")}>
                     {formatMoney(savings)}
                   </Cell>

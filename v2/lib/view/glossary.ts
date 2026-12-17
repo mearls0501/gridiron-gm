@@ -80,7 +80,7 @@ export const GLOSSARY = {
     term: "Carryover",
     group: "Cap and contracts",
     definition:
-      "Unused room when Season Review closes rolls into next year’s cap, up to 8% of the cap. All roster charges count and cap assistance cannot roll over. Legacy leagues without a difficulty preset bank at cutdown.",
+      "All unused room at the end of the regular season carries into next year, excluding cap assistance. Earlier rules limited carryover to 8% of the cap.",
     aliases: ["rollover"],
   },
   restructure: {

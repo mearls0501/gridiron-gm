@@ -1,4 +1,4 @@
-import { projectedRoomAfterRookies, type RookieRoom } from "../core/offseason/contracts";
+import { openJuneWindow, projectedRoomAfterRookies, type RookieRoom } from "../core/offseason/contracts";
 import { rookieContract } from "../core/offseason/draft";
 import { Rng } from "../core/rng";
 import { settleWaivers, userHasClaim } from "../core/waivers";
@@ -54,8 +54,10 @@ export function draftFinishCap(state: GameState): DraftFinishCap | null {
   if (state.settings?.difficulty && state.phase === "offseason-draft" && state.draft) {
     const id = state.userTeamId;
     const pending = state.waivers?.some(w=>w.originalTeamId===id || userHasClaim(w,id));
-    const settled = pending ? structuredClone(state) : state;
+    const deferred = state.teams[id].juneHolds?.length;
+    const settled = pending || deferred ? structuredClone(state) : state;
     if (pending) settleWaivers(settled);
+    if (deferred) openJuneWindow(settled);
     const rng = new Rng(1);
     const hits = teamRoster(settled,id).map(p=>capHit(p.contract));
     const current = top51Sum(hits);

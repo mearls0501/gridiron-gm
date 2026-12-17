@@ -1,3 +1,4 @@
+import { cashStatus, recordDeparture } from "../cash";
 import { postCharge } from "../accounting";
 import { namePool } from "../playerNames";
 import { capCredit, commissioner, factor } from "../difficulty";
@@ -10,7 +11,7 @@ import {
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, POSITIONS, rosterLimit, salaryCap,
 } from "../types";
 import {
-  priorEarnings, chargedBase, bonusCharge, releaseRoom, teamRoster, TOP_51, top51Applies, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
+  departureBonus, releaseDead, priorEarnings, chargedBase, bonusCharge, releaseRoom, teamRoster, TOP_51, top51Applies, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
   isActiveRoster, isOnWaivers,
   positionCount, practiceSquadCount, regularWeeksPaid, remainingBonusProration, rosterCount,
   settlePaidWeeks, startContractNow, startSeason, teamCap, capCarryoverBank, unusedCapSpace, type CapSummary,
@@ -221,12 +222,15 @@ export function applyFranchiseTag(
   // The user's Tag button reads the coming-year meter the header shows
   // (`tagWindowCap`), where the expiring deal is already $0. CPU tags keep
   // the closing-year check.
-  const comingYear = meter === "comingYear";
+  const comingYear = state.economyVersion === 2 || meter === "comingYear";
   const hit = comingYear ? annualCapHit(contract) : capHit(contract);
   const available = comingYear
     ? tagWindowCap(state, teamId).space
     : teamCap(state, teamId).space + currentHit;
-  if (hit > available) {
+  const reserve = state.economyVersion === 2 ? projectedRookieBill(state,teamId).bill : 0;
+  if (hit > available - reserve && reserve > 0)
+    return {ok:false,reason:`Keep ${formatMoney(reserve)} available for your draft class.`};
+  if (hit > available - reserve) {
     return {
       ok: false,
       reason: `Not enough cap space. That tender costs $${(hit / 1e6).toFixed(1)}M against $${(available / 1e6).toFixed(1)}M available.`,
@@ -497,7 +501,9 @@ export function fifthYearOptionSalary(state: GameState, p: Player): number {
  * by one year. One further growth step prices year five. */
 export function optionRoom(state: GameState, teamId: number): number {
   let room = salaryCap(state.season + 1, startSeason(state)) + capCredit(state, teamId);
-  if (state.settings?.difficulty) {
+  if (state.economyVersion === 2) {
+    room += unusedCapSpace(state,teamId) - (state.teams[teamId].rolloverDeadPending ?? 0);
+  } else if (state.settings?.difficulty) {
     room += capCarryoverBank(unusedCapSpace(state,teamId),teamCap(state,teamId).cap);
   }
   for (const p of state.players) {
@@ -832,7 +838,7 @@ export interface CutResult {
  */
 export function cutAffordable(state: GameState, p: Player): boolean {
   if (p.teamId === null || !p.contract) return true;
-  const savings = state.settings?.difficulty && p.teamId === state.userTeamId
+  const savings = state.economyVersion === 2 || state.settings?.difficulty && p.teamId === state.userTeamId
     ? releaseRoom(state,p) : capHit(p.contract) - deadMoney(p.contract);
   return savings >= 0 || teamCap(state, p.teamId).space + savings >= 0;
 }
@@ -841,8 +847,8 @@ export function cutAffordable(state: GameState, p: Player): boolean {
 export function cutRefusal(state: GameState, p: Player): string | null {
   if (cutAffordable(state, p)) return null;
   const room = teamCap(state, p.teamId!).space + (state.settings?.difficulty && p.teamId === state.userTeamId
-    ? releaseRoom(state,p) + deadMoney(p.contract) : capHit(p.contract));
-  return `Cutting him costs ${formatMoney(deadMoney(p.contract))} of dead money, and you would have ` +
+    ? releaseRoom(state,p) + releaseDead(state,p.contract) : capHit(p.contract));
+  return `Cutting him costs ${formatMoney(releaseDead(state,p.contract))} of dead money, and you would have ` +
     `${formatMoney(Math.max(0, room))} of room. Clear cap space first.`;
 }
 
@@ -866,15 +872,47 @@ function firstAffordable(state: GameState, sorted: Player[]): Player | undefined
     ?? sorted.find((p) => cutAffordable(state, p)) ?? sorted[0];
 }
 
-export function cutPlayer(state: GameState, playerId: number): CutResult {
+export function juneDesignation(state: GameState,p: Player) {
+  const c = p.contract;
+  if (state.economyVersion !== 2 || p.teamId === null || !c || state.season + 1 === 2030 ||
+      !["offseason-fa","offseason-draft"].includes(state.phase) ||
+      (state.teams[p.teamId].juneHolds?.length ?? 0) >= 2 ||
+      c.cashYear === state.season+1 || c.extensionWindow?.season === state.season && c.extensionWindow.offseason ||
+      c.conversions?.some(b => b.season === state.season+1)) return null;
+  const {now,deferred} = departureBonus(state,c,true);
+  if (!deferred || !cutAffordableForJune(state,p,c,deferred)) return null;
+  return {playerId:p.id,hit:capHit(c),bonus:now,deferred};
+}
+
+function cutAffordableForJune(state: GameState,p: Player,c: Contract,deferred: number) {
+  const room = teamCap(state,p.teamId!).space;
+  return room >= 0 && room + releaseRoom(state,p) + deferred >= 0;
+}
+
+export function openJuneWindow(state: GameState): void {
+  for (const t of state.teams) {
+    if (!t.juneHolds) continue;
+    for (const h of t.juneHolds) {
+      postCharge(state,t.id,"dead",h.bonus,h.playerId,"cut");
+      postCharge(state,t.id,"rollover",h.deferred,h.playerId,"cut");
+    }
+    delete t.juneHolds;
+  }
+}
+
+export function cutPlayer(state: GameState, playerId: number, designate = false): CutResult {
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player", dead: 0, savings: 0 };
   if (p.teamId === null) return { ok: false, reason: "Player is not on a roster", dead: 0, savings: 0 };
 
   const teamId = p.teamId;
+  const hold = designate ? juneDesignation(state,p) : null;
+  if (designate && !hold) return {ok:false,reason:"June designation unavailable.",dead:0,savings:0};
+  if (p.contract) recordDeparture(state,teamId,p.contract);
   // The weeks he was paid here stay here; whoever is next starts at this week.
   settlePaidWeeks(state, p, teamId);
-  const dead = deadMoney(p.contract);
+  const split = departureBonus(state,p.contract);
+  const dead = hold ? hold.hit : deadMoney(p.contract) - split.deferred;
   const savings = capHit(p.contract) - dead;
 
   // The unamortized signing bonus accelerates on the waiving club now,
@@ -883,8 +921,11 @@ export function cutPlayer(state: GameState, playerId: number): CutResult {
   // lands here too (`stashOrFreeAgent`).
   // docs/waiver-clearing-design-2026-10-23.md
   if (p.contract) {
-    const proration = Math.round(remainingBonusProration(p.contract));
-    if (proration > 0) postCharge(state,teamId,"dead",proration,p.id,"cut");
+    if (hold) (state.teams[teamId].juneHolds ??= []).push(hold);
+    else {
+      postCharge(state,teamId,"dead",split.now,p.id,"cut");
+      postCharge(state,teamId,"rollover",split.deferred,p.id,"cut");
+    }
     p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0, conversions: undefined };
   }
 
@@ -912,6 +953,12 @@ export function cutPlayer(state: GameState, playerId: number): CutResult {
 export interface SignResult {
   ok: boolean;
   reason?: string;
+}
+
+export function pendingOffers(state: GameState, id: number): number {
+  if (state.phase !== "offseason-fa" || id !== state.userTeamId || !state.fa) return 0;
+  const {liveBids,bidCapHit} = require("./freeAgency") as typeof import("./freeAgency");
+  return liveBids(state).reduce((sum,b) => sum + (b.teamId === id ? bidCapHit(state,b) : 0),0);
 }
 
 /**
@@ -946,6 +993,10 @@ export function signPlayer(
     ? teamRoster(state,teamId).map(x=>capHit(x.contract)).sort((a,b)=>b-a)[TOP_51-1] ?? 0 : 0;
   const hit = Math.max(0,gross-displaced);
   const room = signingRoom(state, teamId);
+  if (state.economyVersion === 2 && hit > 0) {
+    const reserve = projectedRookieBill(state,teamId).bill + pendingOffers(state,teamId);
+    if (reserve && hit > room - reserve) return {ok:false,reason:`Keep ${formatMoney(reserve)} available for draft picks and outstanding offers.`};
+  }
   if (hit > room) {
     return {
       ok: false,
@@ -1022,8 +1073,16 @@ export function formatFloor(v: number): string {
 }
 
 /** True-OVR market. CPU / trades / 2-arg rostered callers stay here so the parent stream cannot move. */
+function veteranAsk(state: GameState, p: Player, rating: number): number {
+  const ask = marketApy(rating,p.pos,p.age,state.season,startSeason(state));
+  if (state.economyVersion !== 2 || !state.veteranPremium || ask === LEAGUE_MINIMUM) return ask;
+  const cap = salaryCap(state.season,startSeason(state));
+  const ceiling = Math.min(positionalCeiling(p.pos,p.age,cap),cap * MAX_CONTRACT_SHARE);
+  return Math.round(Math.min(ceiling,ask * (1 + state.veteranPremium)));
+}
+
 function trueAskingPrice(state: GameState, p: Player): number {
-  return marketApy(p.ovr, p.pos, p.age, state.season, startSeason(state));
+  return veteranAsk(state,p,p.ovr);
 }
 
 /** What this club believes a veteran is worth. Own-roster men are known (same as `cpuVeteranView`). */
@@ -1043,7 +1102,7 @@ function believedOvr(state: GameState, teamId: number, p: Player): number {
 export function askingPrice(state: GameState, p: Player, forTeamId?: number): number {
   if (forTeamId === undefined && p.teamId !== null) return trueAskingPrice(state, p);
   const club = forTeamId ?? state.userTeamId;
-  return marketApy(believedOvr(state, club, p), p.pos, p.age, state.season, startSeason(state));
+  return veteranAsk(state,p,believedOvr(state,club,p));
 }
 
 /**
@@ -1115,6 +1174,18 @@ function yearsForAgeAndOvr(age: number, ovr: number): number {
 }
 
 /** Reasonable contract length for a player of this age and true overall. Sim paths stay here. */
+/** Observed 2020–25 UFA one-year shares by APY as a fraction of cap.
+ * A stable player/club draw keeps refreshed offers consistent. */
+export function marketTerm(state: GameState, id: number, p: Player, apy: number, usual: number): number {
+  if (state.economyVersion !== 2 || p.yearsPro < 4) return usual;
+  const share = apy / salaryCap(state.season,startSeason(state));
+  const rate = share < 0.01 ? 0.93 : share < 0.05 ? 0.41 : 0.061;
+  const draw = new Rng(Math.imul(p.id,0x9e3779b1) ^ Math.imul(id+1,0x85ebca6b) ^ state.season);
+  if (draw.chance(rate)) return 1;
+  if (share < 0.01) return 2;
+  return clamp(usual,2,share < 0.05 ? 3 : 6);
+}
+
 export function suggestedYears(p: Player): number {
   return yearsForAgeAndOvr(p.age, p.ovr);
 }
@@ -1124,7 +1195,7 @@ export function suggestedYears(p: Player): number {
  * `suggestedYears` and `negotiatedApy` stay on true overall so the sim stream does not move.
  */
 export function deskSuggestedYears(state: GameState, p: Player): number {
-  return yearsForAgeAndOvr(p.age, believedOvr(state, state.userTeamId, p));
+  return marketTerm(state,state.userTeamId,p,askingPrice(state,p),yearsForAgeAndOvr(p.age, believedOvr(state,state.userTeamId,p)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1354,6 +1425,10 @@ export function applyOfficeExtension(
   const available = tagWindow
     ? tagWindowCap(state, teamId).space
     : teamCap(state, teamId).space + currentHit - paidOld;
+  if (tagWindow && state.economyVersion === 2) {
+    const reserve = projectedRookieBill(state,teamId).bill;
+    if (reserve && hit > available-reserve) return {ok:false,reason:`Keep ${formatMoney(reserve)} available for your draft class.`};
+  }
   if (hit > available) {
     return {
       ok: false,
@@ -1658,6 +1733,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
   const fo = frontOffice(state, teamId);
   const { posture } = teamOutlook(state, teamId);
   const budget = spendBudget(state, teamId, posture);
+  const cash = state.economyVersion === 2 ? cashStatus(state,teamId) : null;
   const floor = teamCap(state, teamId).cap * SPEND_FLOOR;
 
   const ranked = candidates
@@ -1679,7 +1755,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
     // A quarterback behind a paid starter is kept only at backup money.
     const plan = cpuQbPlan(state, teamId, p, p.ovr);
     if (apy > plan.ceiling) continue;
-    const yrs = suggestedYears(p);
+    const yrs = marketTerm(state,teamId,p,apy,suggestedYears(p));
     const probe = startContractNow(state, leagueContract(state, rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
     const hit = capHit(probe);
     if (hit > cap.space - reserve) continue;
@@ -1695,7 +1771,8 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
     // the cheapest possible way to hold payroll up, and it is what real teams
     // do — the alternative is losing a starter you then cannot replace, because
     // by the time free agency has run there is nobody left worth paying.
-    const floorPull = clamp((floor - cap.committed) / Math.max(1, floor), 0, 1) * 0.45;
+    const floorPull = cash ? clamp((cashStatus(state,teamId).shortfall / cap.cap),0,1) * 0.45
+      : clamp((floor - cap.committed) / Math.max(1, floor), 0, 1) * 0.45;
     const want = clamp(0.10 + quality * 0.70 + fo.loyalty * 0.35 + young + fits + floorPull, 0.02, 0.97);
 
     // And whether HE wants to stay. Re-signing used to be a one-sided decision,
@@ -1953,6 +2030,18 @@ export function rookieBillsByTeam(state: GameState): Map<number, number> {
   return out;
 }
 
+/** Reprice this year's draft inventory on the proposed side of a trade.
+ * A club already short may still improve its funding position. */
+export function tradeRookieHold(state: GameState, id: number, out: import("../types").TradeAsset[],
+  incoming: import("../types").TradeAsset[]) {
+  const picks = unmadeDraftPicks(state);
+  const has = (assets: typeof out, pick: DraftPick) => assets.some(a => a.kind === "pick" &&
+    a.season === state.season && a.round === pick.round && a.originalTeamId === pick.originalTeamId);
+  const own = picks.filter(p => p.teamId === id);
+  return {before:rookieHits(state,own), after:rookieHits(state,picks.filter(p =>
+    p.teamId === id ? !has(out,p) : has(incoming,p)))};
+}
+
 /** Every club's picks still to be made this draft (see `projectedRookieBill`). */
 function unmadeDraftPicks(state: GameState): DraftPick[] {
   const phase = state.phase;
@@ -1960,7 +2049,7 @@ function unmadeDraftPicks(state: GameState): DraftPick[] {
   // draft.ts imports trades.ts, which imports this module. A top-level import
   // cycles. The preview is only needed when someone asks for the bill.
   const draft = require("./draft") as typeof import("./draft");
-  const live = phase === "offseason-draft" && state.draft && state.draft.season === state.season
+  const live = (phase === "offseason-draft" || state.economyVersion === 2) && state.draft && state.draft.season === state.season
     ? state.draft
     : null;
   if (live?.complete) return [];
@@ -2696,6 +2785,7 @@ function generateReplacement(state: GameState, pos: Position, rng: Rng): Player 
  * position minimums are never disturbed.
  */
 export function spendToFloor(state: GameState, teamId: number, rng: Rng): void {
+  if (state.economyVersion === 2) return;
   const capInfo = teamCap(state, teamId);
   const floor = capInfo.cap * SPEND_FLOOR;
   let guard = 0;
@@ -2776,6 +2866,7 @@ export function spendToFloor(state: GameState, teamId: number, rng: Rng): void {
  * Clubs already at the floor return without a draw.
  */
 export function spendLegalCpuBackToFloor(state: GameState, rng: Rng): void {
+  if (state.economyVersion === 2) return;
   for (const t of state.teams) {
     if (t.id === state.userTeamId) continue;
     if (teamCap(state, t.id).space < 0) continue;
@@ -2990,7 +3081,7 @@ function releaseNow(state: GameState, c: Contract | null): { dead: number; gross
   if (!c) return { dead: 0, gross: 0 };
   const w = regularWeeksPaid(state);
   const settled = !c.startsNextLeagueYear && w > (c.weeksBefore ?? 0) ? { ...c, weeksBefore: w } : c;
-  const dead = deadMoney(settled) - (c.guaranteedYears ? priorEarnings(c) : 0);
+  const dead = deadMoney(settled) - (c.guaranteedYears ? priorEarnings(c) : 0) - departureBonus(state,c).deferred;
   return { dead, gross: capHit(c) - departingPaidOut(state, c) - dead };
 }
 

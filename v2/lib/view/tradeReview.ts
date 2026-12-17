@@ -1,6 +1,6 @@
 import { playerName } from "../core/ratings";
 import {
-  arrivingCapHit, capHit, deadMoney, departingPaidOut, formatMoney, isActiveRoster,
+  departureBonus, arrivingCapHit, capHit, deadMoney, departingPaidOut, formatMoney, isActiveRoster,
   remainingBonusProration, rosterCount,
 } from "../core/select";
 import { screenContract, screenCap } from "./resignStep";
@@ -43,6 +43,7 @@ export interface ReviewPlayer {
   yearsLeft: number;
   /** Bonus that accelerates onto the sender when he leaves. */
   deadOnSender: number;
+  deferred: number;
   /** Base already paid this season by the club he leaves; it stays on its books. */
   paidOnSender: number;
   /** Remaining guaranteed base; it travels with the contract. */
@@ -99,7 +100,8 @@ function line(state: GameState, a: TradeAsset): ReviewLine {
     capAfter: arrivingCapHit(state, c),
     capNow: capHit(c),
     yearsLeft: c?.yearsRemaining ?? 0,
-    deadOnSender: Math.round(remainingBonusProration(c)),
+    deadOnSender: departureBonus(state,c).now,
+    deferred: departureBonus(state,c).deferred,
     paidOnSender: departingPaidOut(state, c),
     guaranteed: Math.max(0, deadMoney(c) - Math.round(remainingBonusProration(c))),
   };
@@ -179,6 +181,8 @@ export function buildOfferReview(state: GameState, offer: TradeOffer): OfferRevi
   if (guaranteedIn > 0) {
     warnings.push(`You take on ${formatMoney(guaranteedIn)} of guaranteed salary. Cutting him later still costs it.`);
   }
+  const deferred = outgoing.reduce((sum,l)=>sum+(l.kind === "player" ? l.deferred : 0),0);
+  if (deferred) warnings.push(`Your club will also owe ${formatMoney(deferred)} in dead money next season.`);
   if (deadAdded > 0) {
     warnings.push(`You keep ${formatMoney(deadAdded)} of dead money from the bonus on contracts you send.`);
   }

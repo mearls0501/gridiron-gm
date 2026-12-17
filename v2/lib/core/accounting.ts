@@ -47,6 +47,7 @@ export function postCharge(state: GameState, id: number, account: Account, dolla
   if (!t || amount === 0) return;
   if (!Number.isSafeInteger(amount) || amount < 0) throw new Error("Invalid contract charge.");
   if (state.economyVersion) openBook(state,t).rows.push({account,amount,week:state.week,playerId,reason});
+  if (state.economyVersion === 2 && reason === "waiver") t.guaranteesPaid = (t.guaranteesPaid ?? 0) + amount;
   const next = balance(t,account) + amount;
   switch (account) {
     case "paid": t.salaryPaidOut = next; break;
@@ -96,9 +97,24 @@ export function settlePending(state: GameState, t: Team): void {
 }
 
 export function validateAccounting(state: GameState): void {
-  if (state.economyVersion !== undefined && state.economyVersion !== 1)
+  if (state.economyVersion !== undefined && state.economyVersion !== 1 && state.economyVersion !== 2)
     throw new Error("This save uses an unsupported contract accounting version.");
+  const dollars = (v:number) => Number.isSafeInteger(v) && v >= 0;
+  if (state.closingRoom && (state.closingRoom.amounts.length !== state.teams.length ||
+      !state.closingRoom.amounts.every(dollars))) throw new Error("Invalid closing cap balances.");
+  if (state.veteranPremium !== undefined && (!Number.isFinite(state.veteranPremium) ||
+      state.veteranPremium < 0 || state.veteranPremium > 0.25)) throw new Error("Invalid veteran market premium.");
   for (const t of state.teams) {
+    if ((t.juneHolds?.length ?? 0) > 2 || t.juneHolds?.some(h =>
+      ![h.hit,h.bonus,h.deferred].every(dollars) || h.hit < h.bonus || !h.deferred))
+      throw new Error("Invalid June release charges.");
+    for (const period of [t.cashPeriod,t.lastCashSettlement]) {
+      if (period && (![period.cap,period.paid,period.distribution].every(dollars) ||
+          period.through < period.start || period.through > period.end ||
+          period.distribution !== (period.through === period.end ? Math.max(0,Math.round(period.cap*0.9)-period.paid) : 0)))
+        throw new Error("Invalid cash settlement.");
+    }
+    if (![t.departedBonuses ?? 0,t.guaranteesPaid ?? 0].every(dollars)) throw new Error("Invalid player cash.");
     const error = bookError(t);
     if (error) throw new Error(error);
   }

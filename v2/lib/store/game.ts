@@ -275,7 +275,7 @@ interface Store {
 // and sim steps. Store the assignments on the same document queued for saving.
 function publishedState(s: GameState) {
   // Upgrade playable saves prospectively. Never reprice their existing deals.
-  s.economyVersion = 1;
+  s.economyVersion = 2;
   updatePortraits(s);
   return { ...s };
 }
@@ -507,7 +507,7 @@ export const useGame = create<Store>((set, get) => ({
     set({ busy: true, error: null });
     try {
       clearDraftSession();
-      const s = newGame(opts);
+      const s = newGame({...opts, economyVersion:2});
       updatePortraits(s);
       await createSave(s);
       backupPin = null;

@@ -1,5 +1,5 @@
 import { bookError } from "../accounting";
-import { teamCap, formatMoney } from "../select";
+import { captureCapCarryover, teamCap, formatMoney } from "../select";
 import { Rng } from "../rng";
 import { observeUserAvailability } from "../developmentOutcomes";
 import { simulateGame } from "../sim/game";
@@ -220,6 +220,8 @@ function advanceStep(state: GameState, onRegularKickoff?: RegularKickoffObserver
     case "regular": {
       simulateWeek(state, onRegularKickoff);
       if (state.week >= REGULAR_SEASON_WEEKS) {
+        if (state.economyVersion === 2)
+          state.closingRoom = {season:state.season, amounts:captureCapCarryover(state)};
         state.phase = "playoffs";
         state.playoffs = initPlayoffs(state);
         state.week = 19;

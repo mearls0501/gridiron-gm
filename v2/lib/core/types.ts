@@ -153,6 +153,7 @@ export interface Contract {
   /** Additional bonuses, indexed from the original contract's first playing year. */
   conversions?: { start: number; amount: number; years: number; teamId: number; season: number; earned: number }[];
   earningsSettled?: boolean;
+  cashYear?: number;
   exactAllocation?: boolean;
   rookieOrigin?: "draft" | "udfa";
   years: number;          // total length
@@ -425,6 +426,11 @@ export interface FrontOffice {
 }
 
 export interface Team {
+  cashPeriod?: import("./cash").CashPeriod;
+  lastCashSettlement?: import("./cash").CashPeriod;
+  departedBonuses?: number;
+  guaranteesPaid?: number;
+  juneHolds?: { playerId:number; hit:number; bonus:number; deferred:number }[];
   book?: import("./accounting").ClubBook;
   coachSeverance?: { name: string; annual: number; through: number }[];
   venue?: "foundry";
@@ -1627,7 +1633,9 @@ export interface LedgerEntry {
 
 export interface GameState {
   /** Independent of the selected preset once a franchise is opened. */
-  economyVersion?: 1;
+  economyVersion?: 1 | 2;
+  veteranPremium?: number;
+  closingRoom?: { season: number; amounts: number[] };
   /** Imported Boston pilot saves only. Consumed on first portrait assignment. */
   bostonPortraits?: [number, number][];
   version: number;

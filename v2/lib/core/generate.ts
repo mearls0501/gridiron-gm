@@ -203,7 +203,10 @@ export function leagueContract(
   state: GameState, rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
   drafted = false, round?: number,
 ): Contract {
-  return makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion);
+  const deal = makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion);
+  if (state.economyVersion === 2) deal.cashYear = state.season + Number(
+    state.phase === "playoffs" || (state.phase.startsWith("offseason-") && state.phase !== "offseason-recap"));
+  return deal;
 }
 
 export function makeContract(
@@ -615,6 +618,7 @@ function emptyDepthChart(): Record<Position, number[]> {
 // ---------------------------------------------------------------------------
 
 export interface NewGameOptions {
+  economyVersion?: 1 | 2;
   clevelandDome?: boolean;
   seed?: number;
   userTeamId?: number;

@@ -316,3 +316,99 @@ import { enterCampAfterDraft } from "../core/offseason";
   assert.deepEqual(roster.map(p=>deadMoney(p.contract)),before);
   assert.equal(JSON.stringify(teamRoster(game,id).map(p=>p.contract)),mine);
 }
+
+import { cashStatus, closeCashYear } from "../core/cash";
+import { applyCapCarryover, departureBonus, unusedCapSpace } from "../core/select";
+import { juneDesignation, marketTerm, openJuneWindow, projectedRookieBill } from "../core/offseason/contracts";
+
+const financialGame = () => newGame({seed:42,userTeamId:id,economyVersion:2,settings:{difficulty:preset(2)}});
+{
+  const game = financialGame();
+  const t = game.teams[id];
+  t.capCarryover = 100_000_000;
+  const bank = captureCapCarryover(game);
+  assert.equal(bank[id],unusedCapSpace(game,id));
+  assert.ok(bank[id] > teamCap(game,id).cap * 0.08);
+  game.closingRoom = {season:game.season,amounts:bank};
+  t.deadCap += 1000;
+  assert.deepEqual(captureCapCarryover(game),bank);
+  applyCapCarryover(game,bank);
+  applyCapCarryover(game,bank);
+  assert.equal(t.capCarryover,bank[id]);
+}
+{
+  const game = financialGame();
+  game.phase = "offseason-fa";
+  const t = game.teams[id];
+  const players = teamRoster(game,id).slice(0,3);
+  for (const p of players) p.contract = {years:3,yearsRemaining:3,baseSalary:[4e6,4e6,4e6],
+    signingBonus:9e6,bonusProrationYears:3,guaranteedYears:0,signedSeason:game.season,apy:7e6};
+  const room = teamCap(game,id).space;
+  const dead = t.deadCap;
+  for (const p of players.slice(0,2)) {
+    assert.equal(juneDesignation(game,p)?.deferred,6e6);
+    assert.ok(cutPlayer(game,p.id,true).ok);
+    assert.equal(teamCap(game,id).space,room);
+  }
+  assert.equal(cutPlayer(game,players[2].id,true).ok,false);
+  const saved = readSaveFile(exportSaveText(game));
+  assert.deepEqual(saved.teams[id].juneHolds,t.juneHolds);
+  openJuneWindow(saved);
+  openJuneWindow(saved);
+  assert.equal(saved.teams[id].deadCap-dead,6e6);
+  assert.equal(saved.teams[id].rolloverDeadPending,12e6);
+  assert.equal(bookError(saved.teams[id]),null);
+  saved.phase = "regular";
+  assert.equal(departureBonus(saved,players[2].contract).deferred,6e6);
+  saved.season = 2030;
+  assert.equal(departureBonus(saved,players[2].contract).deferred,0);
+}
+{
+  const game = financialGame();
+  const t = game.teams[id];
+  for (const p of teamRoster(game,id)) p.contract = makeContract(new Rng(1),795000,1,2027,1);
+  for (game.season=2027;game.season<=2030;game.season++) {
+    const room = teamCap(game,id).space;
+    const expected = cashStatus(game,id);
+    assert.ok(expected.shortfall>0);
+    closeCashYear(game);
+    closeCashYear(game);
+    assert.equal(t.cashPeriod?.distribution,game.season===2030 ? expected.shortfall : 0);
+    assert.equal(t.cashPeriod?.paid,expected.paid);
+    assert.equal(teamCap(game,id).space,room);
+  }
+  assert.equal(cashStatus(game,id).start,2031);
+}
+{
+  const game = financialGame();
+  game.phase = "offseason-fa";
+  openFaBidding(game);
+  const bill = projectedRookieBill(game,id).bill;
+  assert.ok(bill>0);
+  const p = game.players.find(x=>x.teamId===null && !x.retired && !x.prospect)!;
+  game.teams[id].deadCap += teamCap(game,id).space - bill;
+  assert.match(placeUserBid(game,p.id,1,50e6).reason ?? "",/draft class/);
+  p.yearsPro = 6;
+  const rng = game.rngState;
+  assert.equal(marketTerm(game,id,p,900000,4),marketTerm(game,id,p,900000,4));
+  assert.equal(game.rngState,rng);
+}
+
+import { settleWaivers, submitWaiverClaim } from "../core/waivers";
+{
+  const game = financialGame();
+  game.phase = "offseason-fa";
+  const p = teamRoster(game,0)[0];
+  p.contract = makeContract(new Rng(1),1e6,1,game.season);
+  assert.ok(cutPlayer(game,p.id).ok);
+  const opening = teamRoster(game,id)[0];
+  opening.contract = null;
+  opening.teamId = null;
+  assert.ok(submitWaiverClaim(game,p.id).ok);
+  const bill = projectedRookieBill(game,id).bill;
+  game.teams[id].deadCap += teamCap(game,id).space - bill;
+  assert.ok(teamCap(game,id).space > capHit(p.contract));
+  settleWaivers(game);
+  assert.notEqual(p.teamId,id);
+  assert.equal(teamCap(game,id).space,bill);
+}
