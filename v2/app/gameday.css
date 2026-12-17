@@ -67,17 +67,17 @@
   .cast-away,.cast-home { display:grid; grid-template-columns:1fr; text-align:center; justify-items:center; gap:2px; }
   .cast-score .bos-helmet { width:74px; }
   .cast-name strong { font-size:15px; }
-  .cast-name small { font-size:9px; letter-spacing:.04em; }
-  .cast-name span { font-size:10px; margin-top:3px; }
+  .cast-name small { font-size:11px; letter-spacing:.04em; }
+  .cast-name span { font-size:11px; margin-top:3px; }
   .cast-score b { font-size:38px; }
   .cast-clock { min-width:72px; padding:8px 5px; }
   .cast-clock strong { font-size:18px; }
-  .cast-clock small { font-size:9px; }
+  .cast-clock small { font-size:11px; }
   .cast-nav,.cast-foot { gap:6px; flex-wrap:wrap; padding:9px 12px; font-size:11px; }
   .cast-nav nav { gap:10px; }
-  .cast-nav h1 { padding-right:7px; font-size:10px; }
+  .cast-nav h1 { padding-right:7px; font-size:11px; }
   .pitch { height:86px; }
-  .gridiron i { font-size:10px; }
+  .gridiron i { font-size:11px; }
   .call-controls>span { display:none; }
   .call-controls { display:grid; grid-template-columns:1fr 1fr; }
   .call-controls>button { padding-inline:4px; font-size:12px; }
@@ -86,7 +86,7 @@
   .game-highlights { grid-template-columns:1fr; gap:6px; }
   .game-highlights>* { padding:10px 12px; }
   .cast-nav nav { width:100%; }
-  .field-key,.field-read { font-size:10px; gap:4px; }
+  .field-key,.field-read { font-size:11px; gap:4px; }
 }
 .drive-row:hover,.drive-row[aria-pressed=true] { background:#243e57; box-shadow:inset 3px 0 #93d7ff; }
 .game-day #snap-log { scroll-margin-top:76px; }

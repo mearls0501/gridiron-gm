@@ -1,5 +1,6 @@
 "use client";
 
+import { labelCase, sentenceStart, securityLabel, clubLabel } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -123,7 +124,7 @@ function CoachCard({
         <div className="space-y-3">
           <div className={fields.scheme ? "grid gap-2 sm:grid-cols-3" : "grid gap-2 sm:grid-cols-2"}>
             <Stat label="Contract" value={term.value} sub={term.sub} />
-            <Stat label="Salary" value={formatMoney(person.salary)} sub="cash / year · not cap" />
+            <Stat label="Salary" value={formatMoney(person.salary)} sub="Annual cash · Excluded from cap" />
             {fields.scheme && <Stat label="Scheme" value={schemeName(person.scheme)} />}
           </div>
           {own && coachInFinalYear(person) && (
@@ -250,7 +251,7 @@ export default function StaffPage() {
   return (
     <TeamScreen team={team} title="Staff"
       links={<>
-        <DeskLink href="/front-office">Staff budget</DeskLink>
+        <DeskLink href="/front-office">Staff Budget</DeskLink>
         <DeskLink href="/depth-chart">Depth Chart</DeskLink>
       </>}>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -269,7 +270,7 @@ export default function StaffPage() {
           >
             {state.teams.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.city} {t.name}{t.id === state.userTeamId ? " · you" : ""}
+                {t.city} {t.name}{t.id === state.userTeamId ? " · You" : ""}
               </option>
             ))}
           </select>
@@ -293,8 +294,15 @@ export default function StaffPage() {
             ? state.phase !== "offseason-recap" && state.settings?.difficulty
               ? `${state.season} target was ${job.expectedWins} wins · ${state.season+1} projected target ${ownerSeasonGoal(state,teamId).expectedWins} wins`
               : `${state.season} target was ${goal.expectedWins} wins · next target set when preseason opens`
-            : `${goal.posture} club · expects about ${goal.expectedWins} wins`) || undefined}
-          actions={<Pill tone={seatTone}>{job.firingEnabled ? cardSeat : "firing off"}</Pill>}
+            : `${clubLabel[goal.posture]} · Expects about ${goal.expectedWins} wins`) || undefined}
+          actions={
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-[var(--color-muted)]">Job Security</span>
+              <Pill tone={job.firingEnabled ? seatTone : "neutral"}>
+                {job.firingEnabled ? securityLabel[cardSeat ?? job.seat] : "Guaranteed"}
+              </Pill>
+            </div>
+          }
         >
           <details open={job.firingEnabled}>
           <summary className="cursor-pointer text-sm mb-2">How job security works</summary>
@@ -303,7 +311,7 @@ export default function StaffPage() {
             <Stat
               label="Weighted wins"
               value={pace.weightedWins.toFixed(1)}
-              sub={ownerMarginSub(job, pace)}
+              sub={sentenceStart(ownerMarginSub(job, pace))}
             />
             <Stat
               label="Last season"
@@ -312,8 +320,8 @@ export default function StaffPage() {
             />
             <Stat
               label="Would fire"
-              value={verdict?.wouldFire ?? "—"}
-              sub={verdict?.wouldFire === "early" ? "after five games" : undefined}
+              value={verdict?.wouldFire === "early" ? "Too Early" : labelCase(verdict?.wouldFire ?? "—")}
+              sub={verdict?.wouldFire === "early" ? "After five games" : undefined}
               tone={verdict?.wouldFire === "yes" ? "bad" : verdict?.wouldFire === "no" ? "good" : undefined}
             />
           </div>
@@ -327,7 +335,7 @@ export default function StaffPage() {
         </Card>
       )}
 
-      {mine && state.settings?.difficulty && <Card title="Coaching payroll" subtitle="Separate from the player salary cap. Dismissed coaches remain on payroll through their signed term.">
+      {mine && state.settings?.difficulty && <Card title="Coaching Payroll" subtitle="Separate from the player salary cap. Dismissed coaches remain on payroll through their signed term.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Annual budget" value={formatMoney(cash.budget)} />
           <Stat label="Active staff" value={formatMoney(cash.active)} />
@@ -403,7 +411,7 @@ export default function StaffPage() {
       {mine && (
         <Card
           id="college-scouting"
-          title="College scouting"
+          title="College Scouting"
           subtitle="Five people. Lenses and leans, not grades. Accuracy is the scouting share of the staff budget."
         >
           <div className="space-y-3">
@@ -415,7 +423,7 @@ export default function StaffPage() {
                 <div key={scout.id} className="border-b border-[var(--color-line-soft)] pb-3 last:border-0 last:pb-0">
                   <div className="text-sm font-medium">{scout.name}</div>
                   <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                    {roleWord(scout)} · {leanWord(scout.lean)} · {lensWord(scout)}
+                    {labelCase(roleWord(scout))} · {labelCase(leanWord(scout.lean))} · {scout.role === "area" ? lensWord(scout) : labelCase(lensWord(scout))}
                   </div>
                   <div className="text-xs text-[var(--color-faint)] mt-1">
                     {record ? scoutRecordText(record) : "No draft picks on file."}

@@ -1,5 +1,6 @@
 "use client";
 
+import { sentenceStart } from "@/lib/view/labels";
 import { gameSky } from "@/lib/view/atmosphere";
 import { userNextGame } from "@/lib/core/season/engine";
 import { TeamScreen } from "@/components/TeamScreen";
@@ -66,7 +67,7 @@ export default function WeekPage() {
       venue={b.opponent && !b.opponent.home ? state.teams[b.opponent.teamId] : undefined}
       opponent={b.opponent ? state.teams[b.opponent.teamId] : undefined}
       links={<>
-        {preparingGame && <a href="#call-sheet">Game plan</a>}
+        {preparingGame && <a href="#call-sheet">Game Plan</a>}
         {preparingGame && <DeskLink href="/play">Call snaps</DeskLink>}
         <DeskLink href="/depth-chart">Depth Chart</DeskLink>
         <DeskLink href="/schedule">Schedule</DeskLink>
@@ -121,7 +122,7 @@ export default function WeekPage() {
                   <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
                     Run / pass lean
                     <span className="ml-2 normal-case tracking-normal">
-                      coach {fmtSigned(sheet.coachPassBias, 2)}
+                      Coach {fmtSigned(sheet.coachPassBias, 2)}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -160,7 +161,7 @@ export default function WeekPage() {
                 <div>
                   <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-1.5">
                     4th-down aggression
-                    <span className="ml-2 normal-case tracking-normal">coach {sheet.coachAggression}</span>
+                    <span className="ml-2 normal-case tracking-normal">Coach {sheet.coachAggression}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button writes
@@ -231,7 +232,7 @@ export default function WeekPage() {
                   b.opponent.out.map((s) => (
                     <div key={s.name} className="text-sm">
                       <span className="font-medium">{s.name}</span>
-                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {s.reason}</span>
+                      <span className="text-xs text-[var(--color-muted)]"> {s.pos} · {sentenceStart(s.reason)}</span>
                     </div>
                   ))
                 )}
@@ -312,8 +313,8 @@ export default function WeekPage() {
                       <PosBadge pos={p.pos} />
                       <span className="font-medium min-w-0 truncate">{playerName(p)}</span>
                       <span className="text-xs text-[var(--color-faint)] tnum">{presentedOvr(p.pos, p.ovr)}</span>
-                      {p.injuryWeeks > 0 && <Pill tone="warn">out</Pill>}
-                      {sat && <Pill tone="neutral">inactive</Pill>}
+                      {p.injuryWeeks > 0 && <Pill tone="warn">Out</Pill>}
+                      {sat && <Pill tone="neutral">Inactive</Pill>}
                       {!sat && p.injuryWeeks <= 0 && suggested.has(p.id) && (
                         <Pill tone="neutral">Suggested</Pill>
                       )}

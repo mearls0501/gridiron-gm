@@ -492,7 +492,7 @@ export default function GamePage() {
                   <div key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                     <PosBadge pos={p.pos} />
                     <PlayerLink p={p} className="min-w-0" />
-                    <Pill>inactive</Pill>
+                    <Pill>Inactive</Pill>
                     <span className="ml-auto text-xs text-[var(--color-muted)] tnum">0 snaps</span>
                   </div>
                 ))}
@@ -535,7 +535,7 @@ export default function GamePage() {
     <div className="team-screen game-day space-y-4">
       <Broadcast sky={gameSky(game, home, state.games)} game={game} away={away} home={home} score={game} box={box} title="Box Score"
         links={<><DeskLink href="/week">Week</DeskLink><DeskLink href="/stats">Stats</DeskLink>
-          <Link href="/schedule">Full schedule</Link></>} />
+          <Link href="/schedule">Full Schedule</Link></>} />
       {(awayRest || homeRest) && (
         <div className="flex flex-wrap gap-4 text-xs text-[var(--color-muted)]">
           {awayRest && <span>{away.abbr} {awayRest}</span>}

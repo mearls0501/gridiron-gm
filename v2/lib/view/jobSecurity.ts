@@ -2,6 +2,7 @@ import {
   OWNER_MIN_SEASONS, OWNER_WIN_TARGET, OwnerJobView, gmHiredSeasonOf, isPendingForcedMove,
   ownerJobView, ownerJudgment, tenureRows,
 } from "../core/owner";
+import { securityLabel } from "./labels";
 import { teamOutlook } from "../core/frontOffice";
 import { GAMES_PER_TEAM, GameState } from "../core/types";
 import { archivedPriorWins, ownerCardPace, ownerCardVerdict, paceLabel } from "./ownerPace";
@@ -110,7 +111,7 @@ export function jobSecurityRead(state: GameState): JobSecurityRead | null {
     if (!job.wouldFire) return null;
     return {
       level: "fire",
-      label: "Job security: the owner will fire you at Season Review",
+      label: "Job Security: the owner will fire you at Season Review",
       detail: `${ruleLine(job, job.seasonsWithGm)}: ${one(Math.round(job.weightedWins * 10) / 10)} wins against a bar of ${job.bar.toFixed(1)}. Continue from Season Review ends your time with this club; you then take an open chair or retire the save.`,
       urgent: true,
     };
@@ -128,7 +129,7 @@ export function jobSecurityRead(state: GameState): JobSecurityRead | null {
       if (verdict.wouldFire === "yes") {
         return {
           level: "fire",
-          label: "Job security: the owner would fire you at this pace",
+          label: "Job Security: the owner would fire you at this pace",
           detail: `${ruleLine(job, job.seasonsWithGm)}. You are ${counted}.${keepLine(need)}`,
           urgent: true,
         };
@@ -137,7 +138,7 @@ export function jobSecurityRead(state: GameState): JobSecurityRead | null {
         return {
           level: "early",
           // Early can refer to wins banked so far even when the projection is healthy.
-          label: pace.margin < 0 ? "Job security: pacing under the owner's bar" : "Job security: early season outlook",
+          label: pace.margin < 0 ? "Job Security: pacing under the owner's bar" : "Job Security: early season outlook",
           detail: `You are ${paceLabel(pace.pace)} wins. ${owner} will assess your pace after six games.${keepLine(need)}`,
           urgent: false,
         };
@@ -145,7 +146,7 @@ export function jobSecurityRead(state: GameState): JobSecurityRead | null {
       if (!keep && pace.margin <= 1) {
         return {
           level: "hot",
-          label: "Job security: hot seat",
+          label: `Job Security: ${securityLabel.hot}`,
           detail: `${ruleLine(job, job.seasonsWithGm)}. You are ${counted} — within a win of the fire line.${keepLine(need)}`,
           urgent: false,
         };
@@ -173,7 +174,7 @@ export function jobSecurityRead(state: GameState): JobSecurityRead | null {
     const repeat = repeatFires && c.prior != null ? ` Last season's ${one(c.prior)} wins would not clear it.` : "";
     return {
       level: "bar",
-      label: changed ? `Job security: the owner's bar ${c.bar > job.bar ? "rises" : "falls"} to ${c.bar.toFixed(1)} wins` : "Job security: last season would not clear the owner's bar",
+      label: changed ? `Job Security: the owner's bar ${c.bar > job.bar ? "rises" : "falls"} to ${c.bar.toFixed(1)} wins` : "Job Security: last season would not clear the owner's bar",
       detail: `${head}${repeat}${keepLine(need)}`,
       urgent: false,
     };

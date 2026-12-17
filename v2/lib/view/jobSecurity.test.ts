@@ -123,6 +123,14 @@ function secondSeason(seed = 501): GameState {
 {
   const st = secondSeason();
   st.phase = "regular";
+  st.week = 9;
+  plantLive(st, 4, 4);
+  assert.equal(jobSecurityRead(st)?.label, "Job Security: HOT SEAT");
+  ok("4-4: the inbox names the hot seat");
+}
+{
+  const st = secondSeason();
+  st.phase = "regular";
   st.week = 12;
   plantLive(st, 9, 2);
   assert.deepEqual(jobItems(st), [], "a comfortable pace is no item");

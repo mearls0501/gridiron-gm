@@ -266,7 +266,7 @@ export default function PlayPage() {
           {headline && (
             <div className="mb-3 px-3 py-2 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-line-soft)]">
               <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-0.5">
-                Last snap
+                Last Snap
               </div>
               <p className="text-sm">
                 {quarterLabel(headline.event.q)} {clockLabel(headline.event.clock)}
@@ -314,7 +314,7 @@ export default function PlayPage() {
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-sm font-medium">{choice.label}</span>
                     <span className="text-xs text-[var(--color-muted)] shrink-0">
-                      sends{" "}
+                      Sends{" "}
                       <span className="font-semibold text-[var(--color-info)]">{snapSendWord(resolved.call)}</span>
                     </span>
                   </div>
@@ -369,7 +369,7 @@ export default function PlayPage() {
       )}
 
       {view && headline && view.done && (
-        <Card title="Last snap">
+        <Card title="Last Snap">
           <p className="text-sm">{formatVisiblePlay(headline, nameOf, playSides)}</p>
           <div className="mt-1.5">
             <PlayArt event={headline.event} leftTeamId={state.userTeamId} />

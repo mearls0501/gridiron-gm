@@ -153,7 +153,7 @@ export default function SettingsPage() {
                 const on = e.target.checked;
                 apply((s) => {
                   s.settings = { ...(s.settings ?? defaultSettings()), firingEnabled: on };
-                  return on ? "The seat is hot" : "Job security: guaranteed";
+                  return on ? "GM firing enabled" : "Job Security: Guaranteed";
                 });
               }}
               className="accent-[var(--color-accent)]"

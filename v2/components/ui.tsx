@@ -35,8 +35,8 @@ export function Card({
           {/* Titles and subtitles wrap: they often carry the explanation. On a
               phone a long title pushes the actions onto their own line. */}
           <div className="min-w-0 flex-1 basis-56">
-            {title && <h2 className="text-sm font-semibold break-words">{title}</h2>}
-            {subtitle && <p className="text-xs text-[var(--color-muted)] mt-0.5 break-words">{subtitle}</p>}
+            {title && <h2 className="text-base font-semibold leading-snug tracking-tight break-words">{title}</h2>}
+            {subtitle && <p className="text-xs text-[var(--color-muted)] mt-1 leading-relaxed break-words">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
         </header>
@@ -149,8 +149,8 @@ export function Stat({ label, value, sub, tone }: {
   const toneClass = toneText(tone);
   return (
     <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">
-      <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">{label}</div>
-      <div className={cx("text-lg font-semibold tnum mt-0.5", toneClass)}>{value}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--color-muted)]">{label}</div>
+      <div className={cx("text-lg font-semibold leading-snug tnum mt-1", toneClass)}>{value}</div>
       {sub && <div className="text-xs text-[var(--color-muted)] mt-0.5">{sub}</div>}
     </div>
   );
@@ -170,7 +170,7 @@ export function Pill({ children, tone = "default", title }: {
     info: "bg-[var(--color-info-bg)] text-[var(--color-info)]",
   };
   return (
-    <span title={title} className={cx("inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium leading-4 whitespace-nowrap", tones[semantic(tone)])}>
+    <span title={title} className={cx("inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold leading-4 tracking-[0.015em] whitespace-nowrap", tones[semantic(tone)])}>
       {children}
     </span>
   );
@@ -441,7 +441,7 @@ export function Table({ head, children, className, pack, cols, sticky, align, wi
                   scope="col"
                   style={widths?.[i] ? { width: widths[i] } : undefined}
                   className={cx(
-                    "text-[11px] uppercase tracking-wider text-[var(--color-faint)] font-medium py-2 px-2.5 whitespace-nowrap",
+                    "text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--color-muted)] py-2 px-2.5 whitespace-nowrap",
                     a === "left" ? "text-left" : a === "center" ? "text-center" : "text-right"
                   )}
                 >

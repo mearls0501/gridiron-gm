@@ -1,5 +1,6 @@
 "use client";
 
+import { labelCase } from "@/lib/view/labels";
 import Link from "next/link";
 import { ProspectRank } from "@/components/ProspectRank";
 import { OffseasonRail } from "@/components/OffseasonRail";
@@ -358,7 +359,7 @@ export default function DraftPage() {
   function filmRead(p: Player, key: "spd" | "agi" | "str" | "jmp") {
     if (!getIntel(state!, p).methods.film) return "—";
     const band = attrBand(state!, p, key);
-    return verdictFor((band.low + band.high) / 2);
+    return labelCase(verdictFor((band.low + band.high) / 2));
   }
 
   function scout(p: Player, method: ScoutingMethod = "film") {
@@ -572,7 +573,7 @@ export default function DraftPage() {
                   {p.teamId !== null && <Pill>{d?.picks.some(pick => pick.playerId === p.id) ? "Drafted" : "Signed"} · {state.teams[p.teamId]?.abbr}</Pill>}
                   <PosBadge pos={p.pos} />
                   <span className="text-xs text-[var(--color-faint)] truncate">
-                    {scout.name} · {leanWord(scout.lean)}
+                    {scout.name} · {labelCase(leanWord(scout.lean))}
                   </span>
                   <Button writes size="sm" variant="ghost" onClick={() => pinFocus(p)}>Remove</Button>
                 </li>
@@ -585,7 +586,7 @@ export default function DraftPage() {
 
   if (state.phase === "offseason-final") return (
     <TeamScreen team={state.teams[teamId]} title="Rookie class" links={<>
-      <Link href="/roster#battles">Position battles</Link><Link href="/free-agency">Camp tryouts</Link>
+      <Link href="/roster#battles">Position Battles</Link><Link href="/free-agency">Camp Tryouts</Link>
     </>}>
       <Card title="Priority signings closed" subtitle="Evaluate your rookies in preseason. The next scouting class opens at kickoff.">
         {myMade.map(pick => {
@@ -619,7 +620,7 @@ export default function DraftPage() {
         {!filmDesk && <div className="plan-head"><div><h2>{WINDOW_LABEL[cal.window]} · {seen} {work}{cal.window === "udfaPrep" ? " this cycle" : " this stage"}</h2>
           <p>{studied} of {pool.length} available prospects scouted across all stages</p>
           <p>{event}</p></div><a href="#big-board">Open board →</a></div>}
-        <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff#college-scouting">Scouting staff →</Link></p>
+        <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff#college-scouting">Scouting Staff →</Link></p>
         {canCloseWindow && <div className="flex flex-wrap items-center gap-3 mt-2">
           {closing ? <>
             <span className="text-sm">Unused {METHOD_LABEL[defaultMethod]} opportunities expire. Published results stay available.</span>
@@ -727,7 +728,7 @@ export default function DraftPage() {
         </section>
       )}
       {!d?.complete && (
-        <OffseasonRail title="Top available by staff grade" action="View scouting report" onSelect={openReport}
+        <OffseasonRail title="Top Available by Staff Grade" action="View scouting report" onSelect={openReport}
           entries={leaders.map(({ player, slot }) => ({
             player, label: `Staff #${slot}`,
             detail: `Consensus #${consensusGrade(state, player, ctx).slot} · ${player.profile?.college}`,
@@ -907,7 +908,7 @@ export default function DraftPage() {
 
       {d && (simming || draftTape.length > 0) && (
         <Card
-          title="Draft ticker"
+          title="Draft Ticker"
           subtitle={simming ? "The room is moving" : "Latest from this sitting"}
           padded={false}
         >
@@ -1005,7 +1006,7 @@ export default function DraftPage() {
       )}
 
       {!d && needs.length > 0 && (
-        <Card title="Positions of need" subtitle="Below the target count on your roster right now">
+        <Card title="Positions of Need" subtitle="Below the target count on your roster right now">
           <div className="flex flex-wrap gap-1.5">
             {needs.map((n) => (
               <Pill key={n} tone="warn">
@@ -1018,7 +1019,7 @@ export default function DraftPage() {
 
       {d && !d.complete && !myTurn && myUpcoming.length > 0 && !draftAlert && !simming && (
         <Card
-          title="Work the phones"
+          title="Work the Phones"
           subtitle={`${onClockTeam?.abbr ?? ""} are on the clock at #${onClock?.pick ?? ""}. You can call about moving up.`}
         >
           {moveUpQuote === null ? (
@@ -1131,7 +1132,7 @@ export default function DraftPage() {
                                 : "text-[var(--color-faint)]"
                           }
                         >
-                          {g.conviction}
+                          {labelCase(g.conviction)}
                         </span>
                       </div>
                       <div className="flex justify-between gap-3">
@@ -1159,13 +1160,13 @@ export default function DraftPage() {
                       <div className="flex justify-between">
                         <span className="text-[var(--color-faint)]">Medical</span>
                         <span className={intel.medical && intel.medical !== "clean" ? "text-[var(--color-warn)]" : ""}>
-                          {intel.medical ?? "unknown"}
+                          {labelCase(intel.medical ?? "unknown")}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-[var(--color-faint)]">Character</span>
                         <span className={intel.character && intel.character !== "clean" ? "text-[var(--color-warn)]" : ""}>
-                          {intel.character ?? "unknown"}
+                          {labelCase(intel.character ?? "unknown")}
                         </span>
                       </div>
                       {(() => {
@@ -1178,7 +1179,7 @@ export default function DraftPage() {
                                 className={fitClass(fit.verdict)}
                                 title={fitTitle(fit.identity, fit.applies, fit.verdict)}
                               >
-                                {fit.verdict}
+                                {labelCase(fit.verdict)}
                               </span>
                             </div>
                             <div className="flex justify-between gap-3">
@@ -1193,13 +1194,13 @@ export default function DraftPage() {
                         <span>
                           {(intel.methods.proDay ?? 0) > 0
                             ? pr.coachability >= 80
-                              ? "sponge"
+                              ? "Sponge"
                               : pr.coachability >= 60
-                                ? "receptive"
+                                ? "Receptive"
                                 : pr.coachability >= 40
-                                  ? "his own way"
-                                  : "uncoachable"
-                            : "unknown"}
+                                  ? "His Own Way"
+                                  : "Uncoachable"
+                            : "Unknown"}
                         </span>
                       </div>
                     </div>
@@ -1242,7 +1243,7 @@ export default function DraftPage() {
                         }
                       >
                         {METHOD_LABEL[m]}
-                        {!open ? " · closed" : noFilm ? " · " + filmStatus : noVisits ? " · no visits" : atCap ? " · done" : ""}
+                        {!open ? " · Closed" : noFilm ? " · " + filmStatus : noVisits ? " · No Visits" : atCap ? " · Done" : ""}
                         {m === "film" ? ` (${done}/${METHOD_PER_PROSPECT.film})` : done > 0 && !revealed ? ` (×${done})` : ""}
                       </Button>
                     );
@@ -1319,14 +1320,14 @@ export default function DraftPage() {
                 The File
               </div>
               <p className="text-xs text-[var(--color-muted)] mb-2">
-                {desk.name}, {roleWord(desk)} · {leanWord(desk.lean)}
+                {desk.name}, {labelCase(roleWord(desk))} · {labelCase(leanWord(desk.lean))}
               </p>
               <div className="space-y-2.5">
                 {prospectReports(state, focus, ctx).map((r, i) => (
                   <div key={i} className="text-sm">
                     <p>{r.text}</p>
                     <p className="text-xs text-[var(--color-faint)] mt-0.5">
-                      — {r.source.name}, {r.source.role}
+                      — {r.source.name}, {labelCase(r.source.role)}
                     </p>
                   </div>
                 ))}
@@ -1344,7 +1345,7 @@ export default function DraftPage() {
                             : ""
                       )}
                     >
-                      {t.verdict}
+                      {labelCase(t.verdict)}
                       {!t.certain && "?"}
                     </span>
                   </span>
@@ -1357,7 +1358,7 @@ export default function DraftPage() {
 
       {shownFuture != null && (
         <Card
-          title="Future classes"
+          title="Future Classes"
           subtitle={
             futureCounts.names === 0
               ? `${draftYearLabel(shownFuture)} is empty`
@@ -1599,7 +1600,7 @@ export default function DraftPage() {
                                   ? "bg-[var(--color-warn)]"
                                   : "bg-[var(--color-faint)]"
                             )}
-                            title={`${g.conviction} conviction`}
+                            title={`${labelCase(g.conviction)} conviction`}
                           />
                           <span className="text-xs font-semibold tnum">#{g.slot}</span>
                           <span className="text-[11px] text-[var(--color-muted)]">{g.shade}</span>
@@ -1642,7 +1643,7 @@ export default function DraftPage() {
                           className={cx("text-xs whitespace-nowrap", fitClass(verdict))}
                           title={fit ? fitTitle(fit.identity, fit.applies, fit.verdict) : undefined}
                         >
-                          {verdict}
+                          {labelCase(verdict)}
                         </span>
                       );
                     })()}
@@ -1749,7 +1750,7 @@ export default function DraftPage() {
       compact={myTurn || !!filmDesk}
       title={d?.complete ? "Priority signings" : d ? "Draft Room" : "Scouting"}
       links={<>
-        <a href="#big-board">Draft board</a>
+        <a href="#big-board">Draft Board</a>
         <a href="#focus-list">Focus list</a>
         <Link href="/roster">Roster</Link>
       </>}
@@ -1799,7 +1800,7 @@ export default function DraftPage() {
         const blocked = scoutingBlockReason(state,"film",p.id);
         const staff = boardGrade(state,p,ctx).slot;
         const market = consensusGrade(state,p,ctx).slot;
-        return <Card title="In-season film" subtitle={filmStatus}
+        return <Card title="In-Season Film" subtitle={filmStatus}
           actions={<select aria-label="Featured prospect" className="rounded-lg bg-[var(--color-surface-2)] p-2 text-sm max-w-56"
             value={p.id} onChange={e => { setFilmChange(null); setSpotlightId(Number(e.target.value)); }}>
             {Array.from(new Set([p,...filmPicks,...pool.filter(q => focusIds(state).includes(q.id))])).map(q =>
@@ -1897,7 +1898,7 @@ export default function DraftPage() {
 
       {d && (
         <Card
-          title="Recent picks"
+          title="Recent Picks"
           subtitle={
             recent.length > 0
               ? `Last ${recent.length} selections, newest first`

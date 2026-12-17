@@ -218,7 +218,7 @@ if (await scout.count()) {
   await scout.click();
   await page.waitForTimeout(800);
   const t = await text();
-  if (/Film Study:/.test(t) || /In-season film/.test(t)) ok("scouting runs inside the film window");
+  if (/Film Study:/.test(t) || /In-season film/i.test(t)) ok("scouting runs inside the film window");
   else fail("scouting did not run inside the open window");
 } else fail("no Scout button on the draft page");
 
@@ -253,7 +253,7 @@ if (await room.count()) {
     await med.click();
     await page.waitForTimeout(600);
     const t3 = await text();
-    if (/Medical\s*\n?\s*(clean|minor|moderate|major)/.test(t3)) ok("medical check reveals a grade");
+    if (/Medical\s*\n?\s*(Clean|Minor|Moderate|Major)/.test(t3)) ok("medical check reveals a grade");
     else fail("medical grade did not reveal in the war room");
   } else {
     // Calendar windows: medicals are combine-only; preseason is film. Presence

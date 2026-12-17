@@ -152,9 +152,9 @@ function walk(dir: string, hit: (rel: string, src: string) => void): void {
   assert.equal(page.includes("simEntireDraft"), false);
   assert.ok(page.includes('simDraft("until"'));
   assert.ok(page.includes('simDraft("full"'));
-  assert.ok(page.includes("Draft ticker"));
+  assert.ok(page.includes("Draft Ticker"));
   assert.ok(page.includes("He will not last"));
-  const ticker = page.slice(page.indexOf('title="Draft ticker"'), page.indexOf('title="He will not last"'));
+  const ticker = page.slice(page.indexOf('title="Draft Ticker"'), page.indexOf('title="He will not last"'));
   assert.ok(ticker.includes("Reach / slide"));
   assert.equal(ticker.includes("OVR"), false);
   assert.equal(ticker.includes("potential"), false);

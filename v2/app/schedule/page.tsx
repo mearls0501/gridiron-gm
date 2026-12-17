@@ -170,7 +170,7 @@ export default function SchedulePage() {
 
           <Card
             title="Regular Season"
-            actions={next && next.week === state.week && <Link className="text-link" href="/week">Game prep →</Link>}
+            actions={next && next.week === state.week && <Link className="text-link" href="/week">Game Prep →</Link>}
             subtitle={
               next
                 ? `Next: ${weekLabel(state, next.week)} ${sideFor(next, teamId).isHome ? "vs" : "at"} ${

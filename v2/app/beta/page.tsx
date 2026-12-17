@@ -19,7 +19,7 @@ export default function BetaPage() {
   return (
     <div className="space-y-4 max-w-3xl">
       <div>
-        <h1 className="text-lg font-semibold">Beta notes</h1>
+        <h1 className="text-lg font-semibold">Beta Notes</h1>
         <p className="text-xs text-[var(--color-muted)] mt-1">
           Thanks for testing. This is a small invited beta, so expect rough edges.{" "}
           <span className="whitespace-nowrap">
@@ -39,7 +39,7 @@ export default function BetaPage() {
         </ul>
       </Card>
 
-      <Card title="Known issues">
+      <Card title="Known Issues">
         {fixing.length > 0 && (
           <>
             <h3 className="text-[11px] uppercase tracking-wider text-[var(--color-faint)] mb-2">Being worked on</h3>

@@ -1,5 +1,6 @@
 "use client";
 
+import { labelCase } from "@/lib/view/labels";
 import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 
 import Link from "next/link";
@@ -216,12 +217,12 @@ export default function RosterPage() {
   return (
     <TeamScreen team={team} title="Roster" links={
       <>
-        {state.phase === "offseason-final" && <a href="#battles">Position battles</a>}
+        {state.phase === "offseason-final" && <a href="#battles">Position Battles</a>}
         <a href="#active">Active · {active.length}</a>
         <a href="#reserve">IR · {irList.length}</a>
         <a href="#practice">Practice squad · {psList.length}</a>
         {wire.length > 0 && desk && <a href="#waivers">Waivers · {wire.length}</a>}
-        <Link href="/depth-chart">Depth chart →</Link>
+        <Link href="/depth-chart">Depth Chart →</Link>
       </>
     }>
       {state.phase === "offseason-final" && <CampBattles state={state} />}
@@ -249,7 +250,7 @@ export default function RosterPage() {
 
       {claimOutcomes.length > 0 && (
         <Card
-          title="Waiver claim results"
+          title="Waiver Claim Results"
           actions={<Button size="sm" variant="ghost" onClick={() => setClaimOutcomes([])}>Dismiss</Button>}
         >
           <ul className="text-sm space-y-1.5">
@@ -262,7 +263,7 @@ export default function RosterPage() {
       )}
 
       {(healedIr > 0 || spareSpecialists.length > 0) && (
-        <Card title="Roster decisions" className="roster-notice">
+        <Card title="Roster Decisions" className="roster-notice">
           <ul className="text-sm space-y-1.5">
             {healedIr > 0 && (
               <li>
@@ -399,7 +400,7 @@ export default function RosterPage() {
                         <small className="block">{p.injuryWeeks ? "Injured" : starters.has(p.id) ? "Starter" : "Backup"} · {p.contract ? yearsLeft(state,p) + " yr left" : "Unsigned"}</small>
                         <small className="block sm:hidden">
                           {p.pos}{typeof p.number === "number" ? ` · #${p.number}` : ""}
-                          {p.injuryWeeks > 0 && <b className="block text-[var(--color-warning)]">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</b>}
+                          {p.injuryWeeks > 0 && <b className="block text-[var(--color-warning)]">{labelCase(p.injuryDesc ?? "Injured")} · {p.injuryWeeks}w</b>}
                         </small>
                       </PlayerIdentity>
                     </Cell>
@@ -434,7 +435,7 @@ export default function RosterPage() {
                     <Cell>
                       {p.injuryWeeks > 0 ? (
                         <Pill tone="bad">
-                          {p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w
+                          {labelCase(p.injuryDesc ?? "Injured")} · {p.injuryWeeks}w
                         </Pill>
                       ) : (
                         <span className="roster-healthy">Healthy</span>
@@ -577,7 +578,7 @@ export default function RosterPage() {
                   <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
                   <Cell>
                     {p.injuryWeeks > 0 ? (
-                      <Pill tone="bad">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</Pill>
+                      <Pill tone="bad">{labelCase(p.injuryDesc ?? "Injured")} · {p.injuryWeeks}w</Pill>
                     ) : (
                       <span className="roster-healthy">Healthy</span>
                     )}

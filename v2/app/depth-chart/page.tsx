@@ -1,5 +1,6 @@
 "use client";
 
+import { labelCase } from "@/lib/view/labels";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
@@ -143,8 +144,8 @@ export default function DepthChartPage() {
     <TeamScreen team={team} title="Depth Chart" links={
       <>
         <Link href="/roster">← Roster</Link>
-        {state.phase === "offseason-final" && <Link href="/roster#battles">Position battles</Link>}
-        <Link href="/week">Game preparation →</Link>
+        {state.phase === "offseason-final" && <Link href="/roster#battles">Position Battles</Link>}
+        <Link href="/week">Game Preparation →</Link>
       </>
     }>
       <Card
@@ -223,7 +224,7 @@ export default function DepthChartPage() {
                           {displaced && i > players.indexOf(displaced) && !p.status && !p.injuryWeeks && (
                             <small>Start replaces {displaced.lastName} · {presentedOvr(pos,p.ovr) >= presentedOvr(pos,displaced.ovr) ? "+" : ""}{presentedOvr(pos,p.ovr) - presentedOvr(pos,displaced.ovr)} OVR</small>
                           )}
-                          {p.injuryWeeks > 0 && <small className="depth-out">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</small>}
+                          {p.injuryWeeks > 0 && <small className="depth-out">{labelCase(p.injuryDesc ?? "Injured")} · {p.injuryWeeks}w</small>}
                         </PlayerIdentity>
                         <span title="Overall rating">
                           <span className="sr-only">OVR </span>

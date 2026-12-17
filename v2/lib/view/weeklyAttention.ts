@@ -25,7 +25,7 @@ export interface WeeklyDemand {
   fresh: boolean;
   /** "2026 · Week 3", "2026 · preseason" or "Filing date unrecorded". */
   filed: string;
-  /** Nominal depth slot, e.g. "QB1 · starting slot". */
+  /** Nominal depth slot, e.g. "QB1 · Starting Slot". */
   role: string;
   /** What keeps it open right now (`openReason`), not the filing reason. */
   reason: string;
@@ -59,7 +59,7 @@ export function weeklyDemands(state: GameState): WeeklyDemand[] {
     const fresh = known && psy.filedSeason === state.season && psy.filedWeek === state.week;
     const i = orders(team, p.pos).findIndex((member) => member.id === p.id);
     const note = healthySlotNote(state, p, orders);
-    const role = `${i >= 0 ? `${p.pos}${i + 1}` : "Off depth chart"}${i >= 0 && i < STARTERS[p.pos] ? " · starting slot" : note ? ` · ${note}` : ""}`;
+    const role = `${i >= 0 ? `${p.pos}${i + 1}` : "Off Depth Chart"}${i >= 0 && i < STARTERS[p.pos] ? " · Starting Slot" : note ? ` · ${note}` : ""}`;
     const inactive = held && isActiveRoster(p);
     const gamesAhead = hasUpcomingUserGame(state);
     let cost = psy.holdout

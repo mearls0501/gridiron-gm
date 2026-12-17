@@ -657,10 +657,10 @@ async function readLiveDesk(page) {
     );
     const drive = titled("Drive Log");
     const label = [...document.querySelectorAll("div")].find(
-      (d) => d.children.length === 0 && collapse(d.textContent) === "Last snap"
+      (d) => d.children.length === 0 && collapse(d.textContent) === "Last Snap"
     );
     const liveP = label?.parentElement?.querySelector("p");
-    const doneP = titled("Last snap")?.querySelector("p");
+    const doneP = titled("Last Snap")?.querySelector("p");
     return {
       rowLines,
       snapCount,
@@ -719,7 +719,7 @@ export async function checkPlayLastSnap(page, base, { fail, ok }) {
     await page.waitForFunction(() => {
       const collapse = (s) => (s || "").replace(/\s+/g, " ").trim();
       return [...document.querySelectorAll("div")].some(
-        (d) => d.children.length === 0 && collapse(d.textContent) === "Last snap"
+        (d) => d.children.length === 0 && collapse(d.textContent) === "Last Snap"
       );
     }, { timeout: 10000 });
   } catch {
