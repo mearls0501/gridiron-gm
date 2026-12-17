@@ -1,5 +1,5 @@
 import { healthyIndex, positionOrders } from "./depthChart";
-import { marketApy } from "./generate";
+import { compareDepth, marketApy, positionIsManual } from "./generate";
 import { playerName } from "./ratings";
 import { Rng } from "./rng";
 import { recordLedger } from "./ledger";
@@ -178,8 +178,7 @@ export function moneyDiscontent(state: GameState, p: Player): boolean {
 /**
  * Starting role at healthy standing (`healthyIndex`): an injury-driven
  * demotion is not a loss of role, whether he is still hurt or has healed
- * and the chart has not refreshed yet. Role complaints and their
- * resolution read this; holdout eligibility and cover keep `isStarter`.
+ * and the chart has not refreshed yet. New role complaints read this; holdout eligibility and cover keep `isStarter`.
  */
 export function holdsRole(state: GameState, p: Player, orders: RoleOrders = positionOrders(state)): boolean {
   if (isStarter(state, p, orders)) return true;
@@ -243,10 +242,26 @@ function demandResolved(state: GameState, p: Player, orders: RoleOrders): boolea
   return false;
 }
 
+/** Automatic injury cover is not a promotion. Evaluate the entire room
+ * healthy, including incumbents on IR. An explicit depth order still wins. */
+export function hasStartingAssignment(state: GameState, p: Player, orders: RoleOrders): boolean {
+  if (p.teamId === null || !holdsRole(state, p, orders)) return false;
+  const team = state.teams[p.teamId];
+  if (!team) return false;
+  if (positionIsManual(team, p.pos) || p.psychology?.reason === "money") return true;
+  if (!isActiveRoster(p)) return false;
+  const healthy = { ...p, injuryWeeks: 0 };
+  const ahead = orders(team, p.pos).filter(other =>
+    other.id !== p.id && (isActiveRoster(other) || other.status === "ir") &&
+    compareDepth({ ...other, status: undefined, injuryWeeks: 0 }, healthy) < 0
+  );
+  return ahead.length < STARTERS[p.pos];
+}
+
 /**
  * The reason a live demand is still open right now: exactly the tests
  * `demandResolved` reads, so the desk names what is actually blocking it.
- * A trade request needs a starting role (`holdsRole`) and pay out of
+ * A trade request needs a starting assignment and pay out of
  * `moneyDiscontent`; a holdout is only ever about pay. Null when nothing
  * blocks it any more: it clears at the next evaluation. Read-only; the
  * reason recorded at filing is history and is not rewritten.
@@ -256,7 +271,12 @@ export function openReason(state: GameState, p: Player, orders?: RoleOrders): Ps
   if (!psy || !liveDemand(p)) return null;
   const money = moneyDiscontent(state, p);
   if (psy.holdout) return money || payRatio(state, p) < HOLDOUT_PAY + 0.08 ? "money" : null;
-  const role = !holdsRole(state, p, orders ?? positionOrders(state));
+  // Only the managed club has a GM assigning a role through the decision inbox.
+  // Preserve CPU request lifetimes and the league's seeded transaction stream.
+  const roles = orders ?? positionOrders(state);
+  const role = p.teamId === state.userTeamId
+    ? !hasStartingAssignment(state, p, roles)
+    : !holdsRole(state, p, roles);
   if (money && role) return "roleAndMoney";
   if (money) return "money";
   if (role) return "role";
@@ -542,7 +562,9 @@ export function tradeRequestDetail(state: GameState, p: Player): string {
   const orders = positionOrders(state);
   const reason = liveDemand(p) ? openReasonLabel(state, p, orders) : reasonLabel(psychReason(state, p, orders) ?? "role");
   const i = chartIndex(state, p, orders);
-  const note = healthySlotNote(state, p, orders);
+  const note = !hasStartingAssignment(state, p, orders)
+    ? isStarter(state, p, orders) ? "temporary cover" : ""
+    : healthySlotNote(state, p, orders);
   const slot = `${i >= 0 ? `${p.pos}${i + 1}` : p.pos}${note ? ` (${note})` : ""}`;
   return `${playerName(p)} (${p.pos}, ${p.ovr} OVR) is ${slot} and ${reason}.`;
 }

@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reviewedProspect } from "../view/pickReview";
 import { newGame } from "../core/newGame";
 import { advance } from "../core/season/engine";
 import { advanceOffseason, simEntireDraft, simToUserPick } from "../core/offseason";
@@ -173,6 +174,30 @@ function walk(dir: string, hit: (rel: string, src: string) => void): void {
 async function main(): Promise<void> {
   const atDraft = toDraft(42);
   assert.equal(atDraft.seed, 42);
+
+  {
+    const st = clone(atDraft);
+    if (!isUserOnClock(st)) simToUserPick(st);
+    const draft = st.draft!;
+    const slot = draft.picks[draft.onClock];
+    const player = availableProspects(st, draft.season)[0];
+    const review = { saveId: st.id, season: st.season, teamId: st.userTeamId, pick: slot.pick, playerId: player.id };
+    const published = clone(st);
+    assert.equal(reviewedProspect(published, review), published.players.find(p => p.id === player.id),
+      "a fresh publication keeps the review live and resolves the current player");
+    for (const change of [{ saveId: "different" }, { season: st.season + 1 }, { pick: slot.pick + 1 }, { playerId: -1 }]) {
+      assert.equal(reviewedProspect(st, { ...review, ...change }), null);
+    }
+    slot.teamId = (st.userTeamId + 1) % st.teams.length;
+    assert.equal(reviewedProspect(st, review), null, "traded pick");
+    slot.teamId = st.userTeamId;
+    player.teamId = st.userTeamId;
+    assert.equal(reviewedProspect(st, review), null, "prospect no longer free");
+    player.teamId = null;
+    assert.equal(reviewedProspect(st, review), player);
+    assert.ok(makePick(st, player.id, new Rng(st.rngState)));
+    assert.equal(reviewedProspect(st, review), null, "no double confirmation");
+  }
 
   {
     const instant = clone(atDraft);

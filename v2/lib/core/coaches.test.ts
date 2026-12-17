@@ -40,7 +40,8 @@ import {
   vacantStcFgDelta,
   vacantStcPuntDelta,
 } from "./coaches";
-import { clamp } from "./rng";
+import { clamp, Rng } from "./rng";
+import { developPlayer, runRecap } from "./offseason";
 import { ensureOwners } from "./owner";
 import { dedupeOwnerAndCoachNames, uniquifyPersonName } from "./peopleNames";
 import { CoachRole, GameState } from "./types";
@@ -182,6 +183,42 @@ function stripPeople(st: GameState): GameState {
   const cpu = st.teams.find((t) => t.id !== user)!;
   assert.equal(fireCoach(st, cpu.id, "hc").ok, false, "cannot fire a CPU coach from the desk");
   ok("user fire/hire; parent still; CPU desk is read-only");
+}
+
+{
+  const st = newGame({ seed: 22, economyVersion: 2 });
+  ensureCoachMarket(st);
+  const team = st.teams[st.userTeamId];
+  const roster = st.players.filter(p => p.teamId === team.id && !p.retired);
+  // Replay identical players and draws across the personnel change.
+  const changes = () => roster.map(p => developPlayer(st, structuredClone(p), new Rng(p.id)));
+  team.coach.development = 50;
+  team.coaches!.hc!.development = 50;
+  const neutral = changes();
+  const oldId = team.coaches!.hc!.id;
+  assert.ok(fireCoach(st, team.id, "hc").ok);
+  team.coach.development = 25;
+  assert.deepEqual(changes(), neutral, "a vacancy does not inherit a former coach's penalty");
+  const hire = st.coachMarket!.find(c => c.role === "hc" && c.id !== oldId)!;
+  hire.development = 95;
+  assert.ok(hireCoach(st, team.id, hire.id, "hc").ok);
+  const improved = changes();
+  assert.ok(improved.some((n, i) => n > neutral[i]), "the replacement affects actual player growth");
+  const recap = (years: number, rating = 95) => {
+    const copy = structuredClone(st);
+    const club = copy.teams[team.id];
+    club.coaches!.hc!.development = rating;
+    club.coaches!.hc!.yearsRemaining = years;
+    runRecap(copy);
+    assert.equal(!!club.coaches?.hc, years > 1);
+    return copy.players.filter(p => p.teamId === club.id).map(p => p.ovr);
+  };
+  assert.notDeepEqual(recap(1), recap(1, 25), "the live recap responds to the named coach");
+  assert.deepEqual(recap(1), recap(2), "contract expiry preserves the final year's development");
+  delete team.coaches;
+  team.coach.development = 95;
+  assert.deepEqual(changes(), improved, "legacy saves use the equivalent original coach rating");
+  ok("offseason development follows the active head coach, vacancy and legacy fallback");
 }
 
 // A user hire signs at least the role's minimum term, not the market body's

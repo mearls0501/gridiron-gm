@@ -6,7 +6,7 @@ import { capHit, teamRoster, TOP_51, applyCapCarryover, captureCapCarryover, cle
 import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
-import { recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
+import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
 import { openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
@@ -110,6 +110,12 @@ export function runRecap(state: GameState): OffseasonReport {
   const bank = state.economyVersion === 2 || state.settings?.difficulty ? captureCapCarryover(state) : null;
   const history = recordSeasonHistory(state);
   state.history.push(history);
+  // Credit the coach who finished the year, before expirations and new hires.
+  // The store versions both new and reopened franchises. Preserve the
+  // original progression rules for offline replays of unversioned leagues.
+  const seasonDevelopment = state.teams.map(team =>
+    state.economyVersion ? headCoachDevelopment(team) : team.coach.development
+  );
   // Two-season rule before the expiry tick. fireCpuHeadCoaches extends
   // an expiring CPU HC who is clear of the bar, or counts one within a
   // win of it as a fire; tick must not empty that chair first.
@@ -131,7 +137,7 @@ export function runRecap(state: GameState): OffseasonReport {
 
   // Read-only before/after OVR snapshot of the user's roster. Zero RNG.
   const developmentRows = snapshotDevelopmentBefore(state);
-  const report = watchUserClub(state, "retire", () => runProgression(state, rng));
+  const report = watchUserClub(state, "retire", () => runProgression(state, rng, seasonDevelopment));
   recordDevelopmentReview(state, developmentRows);
 
   for (const r of report.retirements) {

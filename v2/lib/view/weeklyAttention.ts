@@ -3,7 +3,7 @@ import type { ActionItem } from "../core/season/briefing";
 import { positionOrders } from "../core/depthChart";
 import { hasUpcomingUserGame, availabilityReason } from "../core/franchiseContext";
 import {
-  HOLDOUT_AUTO_REPORT_WEEKS, healthySlotNote, holdoutElapsedWeeks, isHoldoutInactive, openReason, openReasonLabel,
+  HOLDOUT_AUTO_REPORT_WEEKS, hasStartingAssignment, healthySlotNote, holdoutElapsedWeeks, isHoldoutInactive, openReason, openReasonLabel,
 } from "../core/psychology";
 import { isActiveRoster } from "../core/select";
 import { tradeWindowOpen } from "../core/trades";
@@ -58,8 +58,11 @@ export function weeklyDemands(state: GameState): WeeklyDemand[] {
     const known = psy.filedSeason !== undefined && psy.filedWeek !== undefined;
     const fresh = known && psy.filedSeason === state.season && psy.filedWeek === state.week;
     const i = orders(team, p.pos).findIndex((member) => member.id === p.id);
-    const note = healthySlotNote(state, p, orders);
-    const role = `${i >= 0 ? `${p.pos}${i + 1}` : "Off Depth Chart"}${i >= 0 && i < STARTERS[p.pos] ? " · Starting Slot" : note ? ` · ${note}` : ""}`;
+    const assigned = !psy.tradeRequest || hasStartingAssignment(state, p, orders);
+    const starting = i >= 0 && i < STARTERS[p.pos];
+    const assignment = starting && !assigned
+      ? "Temporary Cover" : starting ? "Starting Slot" : assigned ? healthySlotNote(state, p, orders) : "";
+    const role = `${i >= 0 ? `${p.pos}${i + 1}` : "Off Depth Chart"}${assignment ? ` · ${assignment}` : ""}`;
     const inactive = held && isActiveRoster(p);
     const gamesAhead = hasUpcomingUserGame(state);
     let cost = psy.holdout

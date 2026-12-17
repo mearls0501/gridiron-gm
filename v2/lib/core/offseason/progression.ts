@@ -1,7 +1,7 @@
 import { postCharge, settlePending } from "../accounting";
 import { Rng, clamp } from "../rng";
 import { refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
-import { AttrKey, Contract, GameState, Player, ROOKIE_WINDOW_SEASONS, SeasonHistory } from "../types";
+import { AttrKey, Contract, GameState, Player, Team, ROOKIE_WINDOW_SEASONS, SeasonHistory } from "../types";
 export { ROOKIE_WINDOW_SEASONS } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
 import { healOffseason } from "../season/injuries";
@@ -85,10 +85,17 @@ function stochasticRound(rng: Rng, x: number): number {
   return base + (rng.next() < x - base ? 1 : 0);
 }
 
-export function developPlayer(state: GameState, p: Player, rng: Rng): number {
+export function headCoachDevelopment(team: Team): number {
+  // Pre-staff saves rely on the original coach. A vacancy is neutral.
+  return team.coaches ? team.coaches.hc?.development ?? 50 : team.coach.development;
+}
+
+export function developPlayer(
+  state: GameState, p: Player, rng: Rng,
+  development = p.teamId === null ? 50 : headCoachDevelopment(state.teams[p.teamId]),
+): number {
   const before = p.ovr;
-  const coach = p.teamId !== null ? state.teams[p.teamId].coach : null;
-  const coachBonus = coach ? (coach.development - 50) / 220 : 0;
+  const coachBonus = (development - 50) / 220;
 
   // Staff investment first: a club that has built itself around this man buys
   // back some of the gap between what he will reach and what he could have.
@@ -349,7 +356,9 @@ export function retireChanceAtRecap(p: Player, season: number): number {
   return satOutSeason(p, season) ? Math.max(base, satOutNeverReturns(p.age)) : base;
 }
 
-export function runProgression(state: GameState, rng: Rng): OffseasonReport {
+export function runProgression(
+  state: GameState, rng: Rng, seasonDevelopment = state.teams.map(headCoachDevelopment),
+): OffseasonReport {
   const report: OffseasonReport = { retirements: [], risers: [], fallers: [], expiring: [] };
 
   applySecondScenes(state);
@@ -362,7 +371,7 @@ export function runProgression(state: GameState, rng: Rng): OffseasonReport {
     // Not wiped. A knee in December is not fine in September.
     healOffseason(p);
 
-    const delta = developPlayer(state, p, rng);
+    const delta = developPlayer(state, p, rng, p.teamId === null ? 50 : seasonDevelopment[p.teamId]);
     if (delta >= 3) report.risers.push({ player: p, delta });
     if (delta <= -3) report.fallers.push({ player: p, delta });
 
