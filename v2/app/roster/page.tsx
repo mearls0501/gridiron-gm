@@ -4,7 +4,8 @@ import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 
 import Link from "next/link";
 import { PracticeReview } from "@/components/PracticeReview";
-import { IR_MIN_GAMES } from "@/lib/core/types";
+import { depthList } from "@/lib/core/generate";
+import { STARTERS, IR_MIN_GAMES } from "@/lib/core/types";
 import { visibleOvr } from "@/lib/core/scouting";
 import { CampBattles } from "@/components/CampBattles";
 import { useMemo, useState } from "react";
@@ -107,6 +108,7 @@ export default function RosterPage() {
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [psReview, setPsReview] = useState<number | null>(null);
   const [irReview, setIrReview] = useState<number | null>(null);
+  const [movesId, setMovesId] = useState<number | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [wireQuery, setWireQuery] = useState("");
   const [showEntireWire, setShowEntireWire] = useState(false);
@@ -149,6 +151,10 @@ export default function RosterPage() {
 
   const teamId = state.userTeamId;
   const team = state.teams[teamId];
+  const starters = new Set(Object.keys(STARTERS).flatMap(key => {
+    const pos = key as Player["pos"];
+    return depthList(state, team, pos).filter(p => !p.status && !p.injuryWeeks).slice(0, STARTERS[pos]).map(p => p.id);
+  }));
   const cap = screenCap(state, teamId);
   const issues = rosterIssues(state, teamId);
   const clip = rosterCapView(state, teamId);
@@ -385,6 +391,7 @@ export default function RosterPage() {
                   <Row key={p.id} highlight={confirming}>
                     <Cell align="left">
                       <PlayerIdentity player={p}>
+                        <small>{p.injuryWeeks ? "Injured" : starters.has(p.id) ? "Starter" : "Backup"} · {p.contract ? yearsLeft(state,p) + " yr left" : "Unsigned"}</small>
                         <small className="sm:hidden">
                           {p.pos}{typeof p.number === "number" ? ` · #${p.number}` : ""}
                           {p.injuryWeeks > 0 && <b className="block text-[var(--color-warning)]">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</b>}
@@ -480,25 +487,40 @@ export default function RosterPage() {
                           </Button>
                         </div>
                       ) : (
-                        <div className="roster-actions flex items-center justify-end gap-1 whitespace-nowrap max-lg:flex-col max-lg:items-end max-lg:gap-0.5">
+                        <>
+                          <span className="hidden xl:inline-flex">
+                            <Button writes size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>Release</Button>
+                          </span>
+                          <Button size="sm" variant="ghost" onClick={() => setMovesId(p.id)}>Moves</Button>
+                          {movesId === p.id && <dialog className="m-auto w-80 max-w-[90vw] rounded-xl bg-[var(--color-surface)] text-[var(--color-text)] p-5 backdrop:bg-black/60"
+                            ref={node => { if (node && !node.open) node.showModal(); }}
+                            aria-label={`Moves for ${p.firstName} ${p.lastName}`}
+                            onCancel={() => setMovesId(null)}>
+                            <h3 className="text-base font-semibold">{p.pos} · {p.firstName} {p.lastName}</h3>
+                            <p className="my-3 text-sm whitespace-normal">Release would leave {formatMoney(dead)} dead money and change cap room by {formatMoney(savings)}.</p>
+                            <div className="flex flex-col gap-2">
+                            <Button size="sm" onClick={() => setMovesId(null)}>Cancel</Button>
                           {canDesignateIr(p) && (
                             <Button writes
                               size="sm"
                               variant="ghost"
-                              onClick={() => { setConfirmId(null); setIrReview(p.id); }}
+                              onClick={() => { setMovesId(null); setConfirmId(null); setIrReview(p.id); }}
                             >
                               Designate IR
                             </Button>
                           )}
                           {canPlaceOnPs(state, p) && practiceSquadEligible(state, p, p.teamId!) && (
-                            <Button writes size="sm" variant="ghost" onClick={() => setPsReview(p.id)}>
+                            <Button writes size="sm" variant="ghost" onClick={() => { setMovesId(null); setPsReview(p.id); }}>
                               Place on PS
                             </Button>
                           )}
-                          <Button writes size="sm" variant="ghost" onClick={() => setConfirmId(p.id)}>
+                          <Button writes size="sm" variant="ghost" onClick={() => { setMovesId(null); setConfirmId(p.id); }}>
                             Release
                           </Button>
-                        </div>
+                            </div>
+                          </dialog>}
+                        </>
+
                       )}
                     </Cell>
                   </Row>

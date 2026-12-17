@@ -151,6 +151,7 @@ export default function DraftPage() {
   const cancelDraftRun = useGame((s) => s.cancelDraftRun);
   const pushDraftTape = useGame((s) => s.pushDraftTape);
 
+  const [spotlightId, setSpotlightId] = useState<number | null>(null);
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("board");
   const [personal, setPersonal] = useState(false);
@@ -600,6 +601,9 @@ export default function DraftPage() {
   const work = {filmFocus:"studied on film", allStar:"interviewed", combine:"medically reviewed",
     proDays:"evaluated at pro days", privateVisits:"visited", udfaPrep:"studied on film or interviewed"}[cal.window];
   const invitees = pool.filter(p => athletics.invite.has(p.id)).length;
+  const filmPicks = leaders.map(l => l.player);
+  const spotlight = pool.find(p => p.id === spotlightId) ?? filmPicks[0];
+  const filmDesk = !d && cal.window === "filmFocus" && spotlight;
   const draftDetails = (
     <>
       <section className="season-plan" aria-label="Scouting department">
@@ -723,7 +727,7 @@ export default function DraftPage() {
 
       {!d && (
         <Card
-          title="The draft is not open yet"
+          title={state.phase === "offseason-draft" ? "Draft day" : "Scouting calendar"}
           subtitle={`Scouting the ${draftYearLabel(state.season)}`}
           actions={
             state.phase === "offseason-draft" ? (
@@ -1732,7 +1736,7 @@ export default function DraftPage() {
   return (
     <TeamScreen
       team={state.teams[teamId]}
-      compact={myTurn}
+      compact={myTurn || !!filmDesk}
       title={d?.complete ? "Priority signings" : d ? "Draft Room" : "Scouting"}
       links={<>
         <a href="#big-board">Draft board</a>
@@ -1778,6 +1782,39 @@ export default function DraftPage() {
         </Card>
       )}
 
+      {filmDesk && (() => {
+        const p = filmDesk;
+        const studies = getIntel(state,p).methods.film ?? 0;
+        const tracked = focusIds(state).includes(p.id);
+        const blocked = scoutingBlockReason(state,"film",p.id);
+        const staff = boardGrade(state,p,ctx).slot;
+        const market = consensusGrade(state,p,ctx).slot;
+        return <Card title="In-season film" subtitle={filmStatus}
+          actions={<select aria-label="Featured prospect" className="rounded-lg bg-[var(--color-surface-2)] p-2 text-sm max-w-56"
+            value={p.id} onChange={e => setSpotlightId(Number(e.target.value))}>
+            {Array.from(new Set([p,...filmPicks,...pool.filter(q => focusIds(state).includes(q.id))])).map(q =>
+              <option key={q.id} value={q.id}>{q.pos} · {playerName(q)}</option>)}
+          </select>}>
+          <div className="flex gap-3 items-center flex-wrap">
+            <PlayerIdentity player={p}><small>{p.pos} · {p.profile?.college}</small></PlayerIdentity>
+            <div className="text-sm tnum">Staff #{staff} · Consensus #{market} · {p.scouted}% scouted</div>
+          </div>
+          <div className="grid sm:grid-cols-3 gap-3 mt-4 text-xs text-[var(--color-muted)]">
+            <div><ProspectRank player={p} rank={ranks.get(p.id)} count={ranks.size} /><p className="mt-1">Rank on My board without spending film.</p></div>
+            <div><Button writes size="sm" pressed={tracked} disabled={!tracked && focusIds(state).length >= FOCUS_CAP}
+              onClick={() => { setSpotlightId(p.id); pinFocus(p); }}>{tracked ? "Remove focus" : "Focus"} · {focusIds(state).length}/{FOCUS_CAP}</Button>
+              <p className="mt-1">Track for staff studies. Staff and manual film share the player limit.</p></div>
+            <div><Button writes size="sm" variant="primary" disabled={!!blocked || !filmLeft || methodAtCap(state,p.id,"film") || p.scouted >= 100}
+              onClick={() => { setSpotlightId(p.id); scout(p,"film"); }}>Scout</Button>
+              <p className="mt-1">{blocked || `Spend one study · ${studies}/${METHOD_PER_PROSPECT.film} used on this player`}</p></div>
+          </div>
+          <div className="flex flex-wrap gap-3 items-center mt-3 text-sm" aria-live="polite">
+            {studies > 0 && <span>Speed {filmRead(p,"spd")} · Agility {filmRead(p,"agi")} · Strength {filmRead(p,"str")}</span>}
+            <Button size="sm" onClick={() => openReport(p)}>Room</Button>
+            <a href="#big-board" className="text-link">All prospects ↓</a>
+          </div>
+        </Card>;
+      })()}
       {myTurn && d && onClock && <>
         <section data-on-the-clock className="decision-strip" aria-label="On the clock">
           <div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { TeamScreen } from "@/components/TeamScreen";
+import { presentFranchiseHistory } from "@/lib/core/hallOfFame";
 import DeskLink from "next/link";
 import { ReactNode, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -438,6 +439,7 @@ export default function StatsPage() {
     return (sortDir === "asc" ? c : -c) || a.teamId - b.teamId;
   });
   const anyPlayed = teamRows.some((s) => s.games > 0);
+  const archive = !anyPlayed && presentFranchiseHistory(state).years.find(y => y.season < state.season && y.leaders.length);
   const userStats = teamStats.get(state.userTeamId);
 
   function sortTeams(c: TeamCol) {
@@ -553,7 +555,14 @@ export default function StatsPage() {
         </div>
       </div>
 
-      {tab === "team" ? (
+      {!anyPlayed ? (
+        <Card title={`${state.season} statistics`} subtitle="Leaderboards open after the first regular-season game is complete.">
+          {archive && <div className="space-y-2">
+            <DeskLink className="text-link" href={`/history#season-${archive.season}`}>{archive.season} league leaders →</DeskLink>
+            {archive.leaders.slice(0,3).map(l => <p key={l.key} className="text-sm">{l.label} · {l.value} {l.player && <PlayerLink p={l.player} />}</p>)}
+          </div>}
+        </Card>
+      ) : tab === "team" ? (
         <>
           {headlines.length > 0 && anyPlayed && (
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">

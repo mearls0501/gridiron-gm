@@ -294,6 +294,16 @@ export default function StaffPage() {
         </div>
       </div>
 
+      {mine && vacant.length > 0 && (
+        <p role="status" className="text-sm text-[var(--color-bad)]" data-staff-vacancies>
+          {vacant.length === 1
+            ? `The ${ROLE_TITLE[vacant[0]]} chair is empty.`
+            : `${vacant.length} coaching chairs are empty.`}{" "}
+          {vacant.includes("oc") && userDeparture(state)}
+          <Button size="sm" onClick={() => setHiring(vacant.includes("oc") && userDeparture(state) ? "oc" : vacant[0])}>Find a replacement</Button>
+        </p>
+      )}
+
       {job && pace && (
         <Card
           title={`Owner · ${job.owner.name}`}
@@ -304,6 +314,8 @@ export default function StaffPage() {
             : `${goal.posture} club · expects about ${goal.expectedWins} wins`) || undefined}
           actions={<Pill tone={seatTone}>{job.firingEnabled ? cardSeat : "firing off"}</Pill>}
         >
+          <details open={job.firingEnabled}>
+          <summary className="cursor-pointer text-sm mb-2">How job security works</summary>
           <div className="grid gap-2 sm:grid-cols-4 mb-3">
             <Stat label={<Term k="ownerPatience">Patience</Term>} value={job.owner.patience.toFixed(2)} sub={patienceScaleLabel()} />
             <Stat
@@ -324,6 +336,7 @@ export default function StaffPage() {
             />
           </div>
           <p className="text-sm text-[var(--color-muted)]">{verdict?.line}</p>
+          </details>
           {isPendingForcedMove(state) && (
             <p className="text-sm text-[var(--color-bad)] mt-2">
               Forced move is on the desk — <a className="underline" href="/forced-move">take an open chair or retire</a>.
@@ -332,15 +345,7 @@ export default function StaffPage() {
         </Card>
       )}
 
-      {mine && vacant.length > 0 && (
-        <p role="status" className="text-sm text-[var(--color-bad)]" data-staff-vacancies>
-          {vacant.length === 1
-            ? `The ${ROLE_TITLE[vacant[0]]} chair is empty.`
-            : `${vacant.length} coaching chairs are empty.`}{" "}
-          {vacant.includes("oc") && userDeparture(state)}
-          <Button size="sm" onClick={() => setHiring(vacant.includes("oc") && userDeparture(state) ? "oc" : vacant[0])}>Find a replacement</Button>
-        </p>
-      )}
+
 
       <div className="grid gap-3 sm:grid-cols-2">
         {COACH_ROLES.map((role) => (
