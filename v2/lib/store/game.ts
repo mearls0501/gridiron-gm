@@ -332,6 +332,22 @@ async function continueOffseason(
   }
 }
 
+// Only a confirmed full run may restart. Reuse its last committed snapshot,
+// including RNG and trade state. Never apply a marker to another pick or save.
+function draftRunKey(s: GameState) {
+  return "ggm:full-draft:" + s.id + ":" + s.season;
+}
+
+function resumeFullDraft(s: GameState) {
+  if (s.phase !== "offseason-draft" || !s.draft || s.draft.complete) return;
+  try {
+    const marker = localStorage.getItem(draftRunKey(s));
+    if (marker !== JSON.stringify([s.seed,s.draft.onClock,s.rngState])) return;
+    localStorage.removeItem(draftRunKey(s));
+  } catch { return; }
+  void useGame.getState().simDraft("full","fast");
+}
+
 async function simDraftNight(
   set: (partial: Partial<Store>) => void,
   get: () => Store,
@@ -374,6 +390,11 @@ async function simDraftNight(
       return;
     }
 
+    if (mode === "full") {
+      await saveQueue.flush();
+      try { localStorage.setItem(draftRunKey(s),JSON.stringify([s.seed,s.draft.onClock,s.rngState])); }
+      catch { /* Optional recovery storage may be disabled. */ }
+    }
     await yieldToPaint();
     const step = resume ?? draftNightStepper(s, mode);
     while (true) {
@@ -392,7 +413,7 @@ async function simDraftNight(
           error: null,
         });
         closed = true;
-        void queueSave(s);
+        await queueSave(s);
         return;
       }
       const result = step();
@@ -412,7 +433,7 @@ async function simDraftNight(
           draftTape: nextTape,
         });
         closed = true;
-        void queueSave(s);
+        await queueSave(s);
         return;
       }
       set({
@@ -436,6 +457,9 @@ async function simDraftNight(
     });
     closed = true;
   } finally {
+    if (mode === "full") {
+      try { localStorage.removeItem(draftRunKey(s)); } catch { /* Storage disabled. */ }
+    }
     simActive = false;
     if (!closed) set({ simming: false, busy: false, simLabel: null });
   }
@@ -463,8 +487,9 @@ export const useGame = create<Store>((set, get) => ({
       if (id) {
         const s = await loadGame(id);
         if (s) {
-          await tabLock().claim(s.id);
+          const role = await tabLock().claim(s.id);
           set({ state: publishedState(s), rev: get().rev + 1, hydrated: true });
+          if (role !== "readonly") resumeFullDraft(s);
           // An existing franchise from before this build was never asked for.
           void askPersistence(set, true);
           return;
@@ -523,6 +548,7 @@ export const useGame = create<Store>((set, get) => ({
         draftTape: [],
         draftAlert: null,
       });
+      if (role !== "readonly") resumeFullDraft(s);
     } catch (e) {
       set({ busy: false, error: e instanceof Error ? e.message : "Could not load that save." });
     }

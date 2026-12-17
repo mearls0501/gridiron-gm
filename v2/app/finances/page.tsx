@@ -7,7 +7,7 @@ import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
-  chargedBase, capSavingsFromCut,
+  chargedBase, releaseRoom,
   deadMoney,
   teamRoster,
 } from "@/lib/core/select";
@@ -258,14 +258,14 @@ export default function FinancesPage() {
           />
         ) : (
           <Table
-            head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base charged", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Save if Cut", ""]}
+            head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base charged", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Room change if cut", ""]}
             cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
             sticky="last"
           >
             {rows.map((p) => {
               const deal = screenContract(state,p);
               const dead = deadMoney(deal);
-              const savings = capSavingsFromCut(deal);
+              const savings = releaseRoom(state,p,deal);
               const canExtend = isOfficeExtensionEligible(state, p);
               const ext = canExtend ? officeExtensionTerms(state, teamId, p) : null;
               const ask = canExtend ? extensionAskingApy(state, teamId, p) : null;

@@ -21,6 +21,11 @@ export default function SettingsPage() {
   const router = useRouter();
   const { state, apply, remove, persistState, requestPersist, restorePrevious, readOnly } = useGame();
   const [name, setName] = useState(state?.name ?? "");
+  const [versions,setVersions] = useState<string[]>([]);
+  useEffect(() => {
+    try { setVersions(JSON.parse(localStorage.getItem("ggm:versions:" + state?.id) ?? "[]")); }
+    catch { setVersions([]); }
+  },[state?.id]);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [note, setNote] = useState("");
@@ -63,7 +68,7 @@ export default function SettingsPage() {
           <TeamMark team={team} size={40} />
           <div>
             <div className="text-sm font-semibold">
-              {team.city} {team.name}
+              {state.name} · {team.city} {team.name}
             </div>
             <div className="text-xs text-[var(--color-muted)]">
               {phaseHeading(state.season, state.phase)}
@@ -121,6 +126,10 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <details className="text-sm">
+        <summary className="cursor-pointer">Version history for this save on this device</summary>
+        {versions.map((line,i)=><p key={i}>{line}</p>)}
+      </details>
       <Card
         title="Gameplay"
         subtitle="Choose job security and when to pause a simulation."
@@ -190,7 +199,7 @@ export default function SettingsPage() {
             <span className="text-sm">Stop when one of your starters begins a holdout</span>
           </label>
           <p className="text-xs text-[var(--color-muted)]">
-            Off by default. Only a new holdout stops the sim; one already running when you click does not.
+            Only new starter holdouts pause the sim. Existing holdouts remain on the Hub.
           </p>
           <p className="text-xs text-[var(--color-muted)]">
             Sim on the Hub runs to the stop you pick. A trade call or any other injury does not end it early.

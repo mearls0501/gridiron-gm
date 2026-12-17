@@ -682,16 +682,21 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       for (const b of fa.bids) {
         if (b.playerId !== p.id || b.teamId === state.userTeamId) continue;
         let offer = b;
-        // A returning bidder can improve a late offer, up to its own
+        // A returning bidder can improve its offer, up to its own
         // valuation. Keep the rest of its board and rookie class funded.
-        if (current > 1 && state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85 &&
+        if (state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85 &&
             offerAppeal(state,p,b).appeal < offerAppeal(state,p,userBid).appeal) {
           const id = b.teamId;
           const cap = teamCap(state,id);
           const other = fa.bids.filter(x => x.teamId === id && x.playerId !== p.id)
             .reduce((sum,x) => sum + bidCapHit(state,x),0);
           const limit = Math.min(cap.space - rookies(id),spendBudget(state,id,teamOutlook(state,id).posture) - cap.committed);
-          const stretch = 1.1 + 0.16 * frontOffice(state,id).capAggression;
+          // Each club has its own stable walk-away price. No matching the
+          // user's dollars, no new roll when the bid is edited or reloaded.
+          const appetite = new Rng(state.seed ^ Math.imul(state.season,0x9e3779b9) ^
+            Math.imul(p.id,0x85ebca6b) ^ Math.imul(id+1,0xc2b2ae35)).next();
+          const stretch = 1.12 + appetite * 0.22
+            + 0.16 * frontOffice(state,id).capAggression;
           const apy = Math.min(cpuQbPlan(state,id,p,cpuVeteranView(state,id,p).ovr).ceiling,
             negotiatedApy(state,id,p,stretch * factor(state,"market")));
           const counter = bidFor(id,p,b.years,apy);
@@ -711,7 +716,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       .map((id) => ({ id, v: interest(state, id, p, teamOutlook(state, id).posture, rng) }))
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v)
-      .slice(0, 4);
+      .slice(0, state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85 ? Math.max(0,3 - rivals.length) : 4);
 
     for (const { id } of keen) {
       const posture = teamOutlook(state, id).posture;

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { buildLabel } from "@/lib/view/bugReport";
+import { leagueYear } from "@/lib/view/leagueYear";
 import { franchiseCalendar } from "@/lib/view/franchiseCalendar";
 import { FranchiseCalendar } from "./FranchiseCalendar";
 import { usePathname, useRouter } from "next/navigation";
@@ -87,7 +89,7 @@ function navGroups(phase: string): NavGroup[] {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { state, hydrated, bootstrap, toast, error, setToast, setError } = useGame();
+  const { state, hydrated, bootstrap, toast, error, setToast, setError, draftAlert, simming } = useGame();
   const pathname = usePathname();
   const router = useRouter();
   const [group, setGroup] = useState<string | null>(null);
@@ -124,6 +126,21 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // First-season guide: opening the depth chart or finances ticks its step.
   const saveId = state?.id;
+  const year = state && leagueYear(state);
+  const [update,setUpdate] = useState("");
+  useEffect(() => {
+    if (!saveId || !year) return;
+    try {
+      const key = "ggm:versions:" + saveId;
+      const history: string[] = JSON.parse(localStorage.getItem(key) ?? "[]");
+      const version = buildLabel();
+      const entry = year + " · " + version;
+      const previous = history.at(-1);
+      if (previous === entry) return;
+      if (previous && !previous.endsWith(" · " + version)) setUpdate("Game updated to " + version);
+      localStorage.setItem(key,JSON.stringify([...history,entry]));
+    } catch { /* Browsers may disable optional version history. */ }
+  },[saveId,year]);
   useEffect(() => {
     const step = guideStepForPath(pathname);
     if (step) markGuideStep(saveId, step);
@@ -271,6 +288,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <ReadOnlyBanner />
+      {update && <div role="status" className="text-sm p-3 text-center bg-[var(--color-surface-2)]">
+        {update} · <Link href="/settings" className="underline">Version history</Link>{" "}
+        <button onClick={()=>setUpdate("")}>Dismiss</button>
+      </div>}
+      {pathname !== "/draft" && state.phase === "offseason-draft" && (draftAlert || simming) &&
+        <div role="status" className="text-center p-2 text-sm"><Link href="/draft" className="underline">
+          {draftAlert ? "Draft paused for a trade-up decision" : "Draft in progress"} · Return to draft room
+        </Link></div>}
       {pathname !== "/play" && pathname !== "/forced-move" && <FranchiseCalendar key={pathname} state={state} />}
 
       <main className="max-w-[1400px] mx-auto px-4 py-5 animate-in">{children}</main>

@@ -245,6 +245,15 @@ export function capSavingsFromCut(c: Contract | null): number {
   return capHit(c) - deadMoney(c);
 }
 
+/** The next contract below the line replaces a departing top-51 charge. */
+export function releaseRoom(state: GameState, p: Player, deal = p.contract): number {
+  const full = capSavingsFromCut(deal);
+  if (!top51Applies(state.phase) || p.teamId === null) return full;
+  const hits = teamPool(state,p.teamId).filter(x => x.teamId === p.teamId && !x.retired && !x.prospect)
+    .map(x => capHit(x.contract)).sort((a,b) => b-a);
+  return full - Math.min(capHit(deal),hits[TOP_51] ?? 0);
+}
+
 export interface CapSummary {
   cap: number;
   committed: number;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PracticeReview } from "@/components/PracticeReview";
 import { practiceMarketOpen, practiceCandidate, signPracticeFreeAgent } from "@/lib/core/offseason/contracts";
 import { practiceSquadContract } from "@/lib/core/rosterStatus";
-import { practiceSquadCount, capHit } from "@/lib/core/select";
+import { practiceSquadCount, capHit, top51Applies } from "@/lib/core/select";
 import { PRACTICE_SQUAD_LIMIT } from "@/lib/core/types";
 import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
@@ -852,6 +852,11 @@ export default function FreeAgencyPage() {
           {review.plan.ok ? (
             <>
               <p className="font-semibold tnum">{formatMoney(review.apy)} per year · {formatMoney(capHit(review.plan.contract))} first-year cap hit</p>
+              {top51Applies(state.phase) && <p className="text-sm">
+                {review.plan.bidding ? "Bids reserve the full first-year charge until settled." :
+                  "Current top-51 cost · " + formatMoney(review.plan.roomBefore-review.plan.roomAfter) + "."}
+                {" "}Only the 51 highest charges count in camp. Every contract counts at kickoff.
+              </p>}
               <p className="text-sm">{pendingMessage(review.plan.message)}</p>
               {review.plan.bidding && (
                 <p className="text-sm text-[var(--color-muted)]" data-fa-pull-note>

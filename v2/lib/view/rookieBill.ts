@@ -1,5 +1,8 @@
 import { projectedRoomAfterRookies, type RookieRoom } from "../core/offseason/contracts";
-import { formatMoney } from "../core/select";
+import { rookieContract } from "../core/offseason/draft";
+import { Rng } from "../core/rng";
+import { settleWaivers, userHasClaim } from "../core/waivers";
+import { capHit, teamRoster, teamCap, top51Sum, formatMoney } from "../core/select";
 import { GameState } from "../core/types";
 
 /**
@@ -18,7 +21,8 @@ import { GameState } from "../core/types";
  * FA figure can grow by those picks. Wording only: the bill is unchanged.
  */
 export function rookieBillCompNote(state: GameState): string {
-  return state.phase === "offseason-fa" ? " (before any compensatory picks)" : "";
+  if (state.phase !== "offseason-fa") return "";
+  return state.settings?.difficulty ? " (including projected compensatory picks)" : " (before any compensatory picks)";
 }
 
 /**
@@ -45,6 +49,27 @@ export interface DraftFinishCap extends RookieRoom {
 export function draftFinishCap(state: GameState): DraftFinishCap | null {
   const r = projectedRoomAfterRookies(state);
   if (r.picks <= 0) return null;
+  // Finish settles the wire first. A cleared player's remaining guarantee
+  // can hit our books here, even though the bonus was booked when waived.
+  if (state.settings?.difficulty && state.phase === "offseason-draft" && state.draft) {
+    const id = state.userTeamId;
+    const pending = state.waivers?.some(w=>w.originalTeamId===id || userHasClaim(w,id));
+    const settled = pending ? structuredClone(state) : state;
+    if (pending) settleWaivers(settled);
+    const rng = new Rng(1);
+    const hits = teamRoster(settled,id).map(p=>capHit(p.contract));
+    const current = top51Sum(hits);
+    for (const slot of state.draft.picks.slice(state.draft.onClock)) {
+      if (slot.teamId===id && slot.playerId===null)
+        hits.push(capHit(rookieContract(state,slot.round,rng,slot.pick)));
+    }
+    const roomAfter = teamCap(settled,id).space - (top51Sum(hits)-current);
+    const fullRoom = teamCap(settled,id,true).space-r.bill;
+    const line = "Remaining rookie deals (" + r.picks + ") total " + formatMoney(r.bill) +
+      ". Camp top-51 room" + (pending ? " after waivers" : "") + " " + formatMoney(r.room) + " → " + formatMoney(roomAfter) +
+      ". Counting all contracts before cuts, " + formatMoney(Math.abs(fullRoom)) + (fullRoom<0 ? " over the cap." : " available.");
+    return {...r,roomAfter,line,over:fullRoom<0};
+  }
   const over = r.roomAfter < 0;
   const picks = `${r.picks} remaining pick${r.picks === 1 ? "" : "s"}`;
   const line = `Rookie contracts for your ${picks}${rookieBillCompNote(state)}: ${formatMoney(r.bill)} cap charge. `

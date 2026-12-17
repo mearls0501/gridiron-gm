@@ -500,6 +500,7 @@ export function Tabs<T extends string>({ value, onChange, options }: {
         <button
           key={o.value}
           type="button"
+          aria-label={o.label}
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(

@@ -488,21 +488,55 @@ export function releaseCoach(
   return { ok: true };
 }
 
+/** A promoted coordinator negotiates for the chair being filled. */
+export function coachAsk(person: CoachPerson, role: CoachRole): number {
+  const band = COACH_CONTRACT[role];
+  const skill = role === "hc" ? Math.max(person.offense,person.defense,person.development) :
+    role === "oc" ? person.offense : role === "dc" ? person.defense : person.development;
+  const share = Math.min(1,Math.max(0,(skill - 50) / 45));
+  return Math.round(band.salaryLo + share * (band.salaryHi - band.salaryLo));
+}
+
+export function coachingCash(state: GameState, id = state.userTeamId) {
+  const team = state.teams[id];
+  const year = firstSeasonCoaching(state);
+  const budget = COACH_ROLES.reduce((sum,r) => sum + COACH_CONTRACT[r].salaryHi,0);
+  const active = COACH_ROLES.reduce((sum,r) => sum + (staffSlot(team,r)?.salary ?? 0),0);
+  const obligations = (team.coachSeverance ?? []).filter(c => c.through >= year);
+  const severance = obligations.reduce((sum,c) => sum + c.annual,0);
+  return {year,budget,active,obligations,severance,room: budget-active-severance};
+}
+
+export function dismissalCost(state: GameState, person: CoachPerson) {
+  const completed = state.phase === "offseason-recap" && person.hiredSeason <= state.season ? 1 : 0;
+  const years = Math.max(0,person.yearsRemaining-completed);
+  return {years,total:years*person.salary,through:firstSeasonCoaching(state)+years-1};
+}
+
 export function fireCoach(
   state: GameState, teamId: number, role: CoachRole,
 ): { ok: boolean; reason?: string } {
   if (teamId !== state.userTeamId) {
     return { ok: false, reason: "Only your own staff can be fired from this desk." };
   }
-  return releaseCoach(state, teamId, role, "fired");
+  const team = state.teams[teamId];
+  const person = staffSlot(team,role);
+  const result = releaseCoach(state, teamId, role, "fired");
+  if (result.ok && person && state.settings?.difficulty) {
+    const cost = dismissalCost(state,person);
+    if (cost.years) team.coachSeverance = [...coachingCash(state,teamId).obligations,
+      {name:person.name,annual:person.salary,through:cost.through}];
+  }
+  return result;
 }
 
 /** Shorter commitments trade security for annual pay within the role's
- * existing pay band. The standard multi-year term keeps current pay. */
+ * existing pay band. Renewals keep at least the current salary. */
 export function renewalAsk(coach: CoachPerson, role: CoachRole, term: number): number {
   const band = COACH_CONTRACT[role];
-  const premium = Math.max(0, band.salaryHi - coach.salary) * (band.yearsLo - term) / band.yearsLo;
-  return Math.round(coach.salary + Math.max(0, premium));
+  const salary = Math.max(coach.salary,coachAsk(coach,role));
+  const premium = Math.max(0, band.salaryHi - salary) * (band.yearsLo - term) / band.yearsLo;
+  return Math.round(salary + Math.max(0, premium));
 }
 
 export function renewCoach(state: GameState, role: CoachRole, id: number, term: number, salary: number): string {
@@ -512,6 +546,8 @@ export function renewCoach(state: GameState, role: CoachRole, id: number, term: 
   if (!Number.isInteger(term) || term < 1 || term > COACH_CONTRACT[role].yearsHi ||
       !Number.isSafeInteger(salary) || salary < renewalAsk(coach, role, term) || salary > Math.max(coach.salary, COACH_CONTRACT[role].salaryHi))
     return "The coach declined these terms. Review the counteroffer.";
+  if (state.settings?.difficulty && salary - coach.salary > Math.max(0,coachingCash(state).room))
+    return "The raise exceeds the coaching budget. Review outstanding dismissal pay.";
   coach.salary = salary;
   coach.years += term;
   coach.yearsRemaining += term;
@@ -532,8 +568,18 @@ export function hireCoach(
     return { ok: false, reason: "That chair is filled. Fire them first." };
   }
   if ((state.coachMarket?.length ?? 0) === 0) ensureCoachMarket(state);
+  const candidate = state.coachMarket?.find(c=>c.id===coachId);
+  if (candidate && state.settings?.difficulty) {
+    const ask = coachAsk(candidate,role);
+    // Always allow a vacant chair to be filled by the lowest-cost candidate.
+    const cheapest = Math.min(...(state.coachMarket ?? []).filter(c=>role==="hc" || c.role===role)
+      .map(c=>coachAsk(c,role)));
+    if (ask > coachingCash(state).room && ask > cheapest)
+      return {ok:false,reason:"This hire exceeds the coaching budget. The lowest-priced candidate can still fill the vacancy."};
+  }
   const person = takeFromMarket(state, coachId);
   if (!person) return { ok: false, reason: "That coach is no longer available." };
+  if (state.settings?.difficulty) person.salary = coachAsk(person,role);
   person.role = role;
   person.teamId = teamId;
   person.hiredSeason = firstSeasonCoaching(state);

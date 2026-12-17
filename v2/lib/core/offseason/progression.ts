@@ -119,6 +119,13 @@ export function developPlayer(state: GameState, p: Player, rng: Rng): number {
     delta = rng.normal(decline, 0.9);
   }
 
+  // Compress only unusually large changes. Keep differences from playing
+  // time, staff, durability and individual peak age, including late decline.
+  if (state.settings?.difficulty) {
+    if (delta > 4) delta = 4 + 3 * Math.tanh((delta - 4) / 5);
+    if (delta < -3) delta = -3 - 2 * Math.tanh((-delta - 3) / 4);
+  }
+
   // Spread the change over the attributes that define the position, weighted so
   // athleticism and technique move at different speeds, and normalised so the
   // resulting OVR change is the delta we actually intended.

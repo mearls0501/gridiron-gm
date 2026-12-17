@@ -5,7 +5,7 @@ import { useState } from "react";
 import { depthList } from "@/lib/core/generate";
 import { preseasonFor } from "@/lib/core/preseason";
 import { presentedOvr } from "@/lib/core/ratings";
-import { capSavingsFromCut, isActiveRoster } from "@/lib/core/select";
+import { releaseRoom, isActiveRoster } from "@/lib/core/select";
 import { GameState, POSITION_MIN, POSITIONS, Position, STARTERS } from "@/lib/core/types";
 import { formatMoney } from "@/lib/view/format";
 import { campLineText } from "@/lib/view/preseasonView";
@@ -36,7 +36,7 @@ export function CampBattles({state}: {state: GameState}) {
         <PlayerIdentity player={p}><small>{pos}{i+1} · {presentedOvr(p.pos,p.ovr)} OVR · Age {p.age}</small></PlayerIdentity>
         <strong>{p.injuryWeeks ? `Out · ${p.injuryWeeks} wk` : p.status || (available < starters ? "Starter" : "Reserve")}</strong>
         <div>{line?.snaps ? <>{line.snaps} snaps{campLineText(line) !== "—" && ` · ${campLineText(line)}`}</> : "No snaps yet"}</div>
-        <div>{formatMoney(screenCapHit(state,p))} cap<small className="block">{formatMoney(capSavingsFromCut(p.contract))} saved if cut</small></div>
+        <div>{formatMoney(screenCapHit(state,p))} cap<small className="block">{formatMoney(releaseRoom(state,p))} saved if cut</small></div>
       </div>;
     })}
     <div className="flex flex-wrap gap-4 text-link text-sm">

@@ -6,7 +6,7 @@ import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { extensionResponse, applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -97,6 +97,13 @@ export function runRecap(state: GameState): OffseasonReport {
   ensureOwners(state);
   const rng = new Rng(state.rngState);
 
+  // An agent's refusal predates the ratings change at the end of Review.
+  if (state.settings?.difficulty) for (const p of state.players) {
+    if (p.teamId === state.userTeamId && !p.retired && p.contract?.yearsRemaining === 1 &&
+        extensionResponse(state,state.userTeamId,p) === "market") {
+      p.contract.marketRefusal = {season:state.season, teamId:state.userTeamId};
+    }
+  }
   // Close the full roster before retirement, expiry and new-year spending.
   const bank = state.settings?.difficulty ? captureCapCarryover(state) : null;
   const history = recordSeasonHistory(state);

@@ -121,7 +121,7 @@ export const GLOSSARY = {
     term: "Tag extension",
     group: "Cap and contracts",
     definition:
-      "Once in camp, a tagged player can be offered a long-term deal. Extend replaces the tender; Skip means he plays out the one-year tag.",
+      "Once in camp, a tagged player can be offered a long-term deal. The tender stays guaranteed and new pay begins the following season. Skip closes talks for the tag year.",
   },
   fifthYearOption: {
     term: "Fifth-year option",

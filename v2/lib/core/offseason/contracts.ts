@@ -9,7 +9,7 @@ import {
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, POSITIONS, rosterLimit, salaryCap,
 } from "../types";
 import {
-  addDeadCap, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
+  addDeadCap, releaseRoom, teamRoster, TOP_51, top51Applies, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
   isActiveRoster, isOnWaivers,
   positionCount, practiceSquadCount, regularWeeksPaid, remainingBonusProration, rosterCount,
   settlePaidWeeks, startContractNow, startSeason, teamCap, capCarryoverBank, unusedCapSpace, type CapSummary,
@@ -637,6 +637,11 @@ export function tagExtensionPlayers(state: GameState, teamId: number): Player[] 
 
 /** Multi-year terms for a tagged-player extension. True-OVR negotiatedApy. */
 export function tagExtensionTerms(state: GameState, teamId: number, p: Player): { years: number; apy: number } {
+  if (state.settings?.difficulty) {
+    const terms = officeExtensionTerms(state,teamId,p);
+    return {years: terms.years + 1, apy: extensionResponse(state,teamId,p) === "counter"
+      ? counterApy(state,teamId,p) : terms.apy};
+  }
   return { years: Math.max(2, suggestedYears(p)), apy: negotiatedApy(state, teamId, p, extensionRate(state, teamId)) };
 }
 
@@ -667,10 +672,12 @@ export function applyTagExtension(
   }
   const currentHit = capHit(p.contract);
   const { years: yrs, apy } = tagExtensionTerms(state, teamId, p);
-  const contract = startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
+  // Keep the guaranteed tag salary and append only the new years.
+  const contract = state.settings?.difficulty ? officeDeal(state,p,yrs-1,apy,false)
+    : startContractNow(state, makeContract(rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
   const hit = capHit(contract);
   const cap = teamCap(state, teamId);
-  // The extension replaces the tender, so what it costs is the net change.
+  // In legacy saves the extension replaces the tender, so what it costs is the net change.
   // Playtest 2 (2026-12-08) minor 2: a $31.5M extension replacing a $34.9M
   // tender frees $3.44M, but over the cap it was blocked on gross figures.
   // User seat: a deal that does not add to the cap is never blocked, and the
@@ -698,7 +705,7 @@ export function applyTagExtension(
     season: state.season,
     week: state.week,
     kind: "transaction",
-    text: `${state.teams[teamId].abbr} extended ${p.firstName} ${p.lastName} (${p.pos}) — ${yrs}yr / $${(apy / 1e6).toFixed(1)}M per year`,
+    text: `${state.teams[teamId].abbr} extended ${p.firstName} ${p.lastName} (${p.pos}) — ${state.settings?.difficulty ? (yrs-1) + " new years after the tender" : yrs+"yr"} / $${(apy / 1e6).toFixed(1)}M per year`,
   });
   return { ok: true };
 }
@@ -825,14 +832,16 @@ export interface CutResult {
  */
 export function cutAffordable(state: GameState, p: Player): boolean {
   if (p.teamId === null || !p.contract) return true;
-  const savings = capHit(p.contract) - deadMoney(p.contract);
+  const savings = state.settings?.difficulty && p.teamId === state.userTeamId
+    ? releaseRoom(state,p) : capHit(p.contract) - deadMoney(p.contract);
   return savings >= 0 || teamCap(state, p.teamId).space + savings >= 0;
 }
 
 /** Why the user cannot cut him, or null. */
 export function cutRefusal(state: GameState, p: Player): string | null {
   if (cutAffordable(state, p)) return null;
-  const room = teamCap(state, p.teamId!).space + capHit(p.contract);
+  const room = teamCap(state, p.teamId!).space + (state.settings?.difficulty && p.teamId === state.userTeamId
+    ? releaseRoom(state,p) + deadMoney(p.contract) : capHit(p.contract));
   return `Cutting him costs ${formatMoney(deadMoney(p.contract))} of dead money, and you would have ` +
     `${formatMoney(Math.max(0, room))} of room. Clear cap space first.`;
 }
@@ -932,7 +941,10 @@ export function signPlayer(
   }
 
   const contract = startDealFor(state, teamId, makeContract(rng, offer, yrs, state.season, defaultGuaranteedYears(offer, yrs)));
-  const hit = signingHit(state, contract);
+  const gross = signingHit(state, contract);
+  const displaced = state.settings?.difficulty && teamId === state.userTeamId && top51Applies(state.phase)
+    ? teamRoster(state,teamId).map(x=>capHit(x.contract)).sort((a,b)=>b-a)[TOP_51-1] ?? 0 : 0;
+  const hit = Math.max(0,gross-displaced);
   const room = signingRoom(state, teamId);
   if (hit > room) {
     return {
@@ -1140,7 +1152,8 @@ function remainingBonus(c: NonNullable<Player["contract"]>): number {
 /** Tagged 1-year tender stays on the Hub July 15 desk. */
 export function isOfficeExtensionEligible(state: GameState, p: Player): boolean {
   if (p.retired || p.prospect || p.teamId === null || !p.contract) return false;
-  if (isTagExtensionEligible(state, p)) return false;
+  if (isTagExtensionEligible(state, p) || (state.settings?.difficulty && isFranchiseTagged(state,p.id) &&
+      p.contract.years === 1)) return false;
   return p.contract.yearsRemaining >= 1 && (!keepsExistingDeal(state,p) || p.contract.yearsRemaining < 6);
 }
 
@@ -1161,6 +1174,18 @@ export function keepsExistingDeal(state: GameState, p: Player): boolean {
     !(state.phase === "offseason-tag" && expiresAtRollover(p.contract) && !isFranchiseTagged(state,p.id));
 }
 
+/** Price the first new season, not the last year of the old deal.
+ * Starters have an outside market, especially if they are still developing. */
+function extensionPremium(state: GameState, teamId: number, p: Player): number {
+  const rate = extensionRate(state,teamId);
+  if (!state.settings?.difficulty) return rate;
+  const rating = presentedOvr(p.pos,p.ovr);
+  const demand = clamp((rating-70)/15,0,1);
+  const wait = keepsExistingDeal(state,p) ? p.contract!.yearsRemaining : 0;
+  const growth = salaryCap(state.season + wait,startSeason(state)) / teamCap(state,teamId).cap;
+  return rate * growth * (1 + demand * 0.16 + (p.age <= 25 && wait > 0 ? 0.06 : 0));
+}
+
 export function officeExtensionTerms(
   state: GameState, teamId: number, p: Player
 ): { years: number; apy: number } {
@@ -1168,13 +1193,13 @@ export function officeExtensionTerms(
   const years = keepsExistingDeal(state,p)
     ? Math.max(0, Math.min(suggestedYears(p), 6 - left))
     : clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
-  return { years, apy: beliefNegotiatedApy(state, teamId, p, extensionRate(state, teamId)) };
+  return { years, apy: beliefNegotiatedApy(state, teamId, p, extensionPremium(state,teamId,p)) };
 }
 
 export function extensionAskingApy(state: GameState, teamId: number, p: Player): number {
   const ask = askingPrice(state, p, teamId);
   const ceiling = teamCap(state, teamId).cap * MAX_CONTRACT_SHARE;
-  return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM * extensionRate(state, teamId)), Math.round(ceiling)));
+  return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM * extensionPremium(state,teamId,p)), Math.round(ceiling)));
 }
 
 /** One agent stance per club, player and season. Reopening a dialog or
@@ -1183,6 +1208,8 @@ export function extensionAskingApy(state: GameState, teamId: number, p: Player):
 export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const level = state.settings?.difficulty?.contract ?? 0;
   if (!level || teamId !== state.userTeamId || commissioner(state)) return "accept";
+  const refusal = p.contract?.marketRefusal;
+  if (refusal?.season === state.season && refusal.teamId === teamId) return "market";
   if (state.franchiseTags?.some(t => t.season === state.season && t.teamId === teamId &&
       t.playerId === p.id && t.testingMarket)) return "market";
   const seed = state.seed ^ Math.imul(p.id, 0x9e3779b9) ^ Math.imul(state.season, 0x85ebca6b) ^ Math.imul(teamId + 1, 0xc2b2ae35);
@@ -1380,7 +1407,7 @@ export function restructurePreview(
   if (p.retired || p.prospect || p.teamId !== teamId || !p.contract) {
     return { ok: false, reason: "Player is not on this roster", ...empty };
   }
-  if (isTagExtensionEligible(state, p)) {
+  if (isTagExtensionEligible(state, p) || (state.settings?.difficulty && isFranchiseTagged(state,p.id) && p.contract?.years === 1)) {
     return { ok: false, reason: "A tagged tender is extended on the Hub, not restructured here.", ...empty };
   }
   const c = transactionContract(state,p);
@@ -1448,7 +1475,7 @@ export function addVoidYearsPreview(
   if (p.retired || p.prospect || p.teamId !== teamId || !p.contract) {
     return { ok: false, reason: "Player is not on this roster", ...empty };
   }
-  if (isTagExtensionEligible(state, p)) {
+  if (isTagExtensionEligible(state, p) || (state.settings?.difficulty && isFranchiseTagged(state,p.id) && p.contract?.years === 1)) {
     return { ok: false, reason: "A tagged tender is extended on the Hub, not restructured here.", ...empty };
   }
   const c = transactionContract(state,p);
@@ -1827,7 +1854,7 @@ export interface RookieBill {
  * the Finish the Draft confirm all read.
  *
  * Tag window and free agency: the slot list `previewDraftPicks` gives from
- * the save as it stands (no compensatory awards invented, no draws, no
+ * current projected order (including provisional FA awards, no draws, no
  * writes) — exactly the camp hold's figure. Draft phase: the live board's
  * unmade picks once it is built, so picks already made (their deals are
  * already on the books) are not counted twice. Zero once the draft is over
@@ -1870,6 +1897,13 @@ function unmadeDraftPicks(state: GameState): DraftPick[] {
     ? state.draft
     : null;
   if (live?.complete) return [];
+  if (!live && phase === "offseason-fa" && state.settings?.difficulty) {
+    // Price the class as if the market closed now, without awarding picks
+    // on the live save. Later signings can change the compensatory order.
+    const preview = {...state,pickOwners:[...(state.pickOwners ?? [])]};
+    draft.awardCompensatoryPicks(preview,state.season);
+    return draft.previewDraftPicks(preview,state.season);
+  }
   return live
     ? live.picks.filter((p, i) => i >= live.onClock && p.playerId === null)
     : draft.previewDraftPicks(state, state.season);

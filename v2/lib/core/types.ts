@@ -157,6 +157,7 @@ export interface Contract {
   bonusProrationYears: number;
   signedSeason: number;
   /** Newly extended players stay through this negotiation window. */
+  marketRefusal?: { season: number; teamId: number };
   extensionWindow?: { season: number; week: number; offseason: boolean };
   guaranteedYears: number; // leading years that cannot be cut without full cost
   /**
@@ -419,6 +420,7 @@ export interface FrontOffice {
 }
 
 export interface Team {
+  coachSeverance?: { name: string; annual: number; through: number }[];
   venue?: "foundry";
   id: number;
   city: string;

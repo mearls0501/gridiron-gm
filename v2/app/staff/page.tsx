@@ -11,7 +11,7 @@ import {
 } from "@/lib/core/types";
 import {
   COACH_ROLES,
-  coachInFinalYear, renewCoach, renewalAsk, COACH_CONTRACT,
+  coachingCash, dismissalCost, coachInFinalYear, renewCoach, renewalAsk, COACH_CONTRACT,
   ensureCoaches,
   staffSlot,
 } from "@/lib/core/coaches";
@@ -238,6 +238,7 @@ export default function StaffPage() {
 
   if (!state || !team) return null;
   void rev;
+  const cash = coachingCash(state,teamId);
   const vacant = COACH_ROLES.filter((role) => !staffSlot(team, role));
   const lastSeasonWins =
     state.phase === "regular" ? archivedPriorWins(state, teamId) : job?.recentWins ?? null;
@@ -332,6 +333,16 @@ export default function StaffPage() {
         </Card>
       )}
 
+      {mine && state.settings?.difficulty && <Card title="Coaching payroll" subtitle="Separate from the player salary cap. Dismissed coaches remain on payroll through their signed term.">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Annual budget" value={formatMoney(cash.budget)} />
+          <Stat label="Active staff" value={formatMoney(cash.active)} />
+          <Stat label="Dismissal pay" value={formatMoney(cash.severance)} />
+          <Stat label="Available" value={formatMoney(cash.room)} />
+        </div>
+        {cash.obligations.map((c,i)=><p className="text-sm mt-2" key={i}>{c.name} · {formatMoney(c.annual)}/yr through {c.through}</p>)}
+        <p className="text-xs mt-2">When funds are short, the lowest-priced candidate can still fill a vacancy.</p>
+      </Card>}
       {mine && vacant.length > 0 && (
         <p role="status" className="text-sm text-[var(--color-bad)]" data-staff-vacancies>
           {vacant.length === 1
@@ -454,6 +465,10 @@ export default function StaffPage() {
                     : `Fires ${review.plan.incumbent?.name ?? "the incumbent"} and leaves the chair vacant. ${review.plan.role === "hc" ? "" : "An empty coordinator chair costs the club until it is filled. "}`}
                 {review.plan.hired ? `First season coaching: ${review.plan.hired.hiredSeason}.` : ""}
               </p>
+              {state.settings?.difficulty && <p className="text-sm text-[var(--color-warn)]">
+                {review.plan.incumbent && <>Remaining pay owed · {formatMoney(dismissalCost(state,review.plan.incumbent).total)} over {dismissalCost(state,review.plan.incumbent).years} years. </>}
+                Annual coaching room after this move · {formatMoney(coachingCash(review.plan.state!).room)}
+              </p>}
               <CoachComparison
                 compact
                 team={team}

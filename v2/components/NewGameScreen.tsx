@@ -134,7 +134,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
               onClick={() =>
                 void startNew({
                   userTeamId: teamId, name, seed: preview?.seed, clevelandDome,
-                  settings: { firingEnabled: firing, difficulty, balanceTravel: true },
+                  settings: { firingEnabled: firing, difficulty, balanceTravel: true, pauseOnStarterHoldout:true },
                 }).then(onDone)
               }
             >

@@ -96,8 +96,12 @@ export function ContractProposalButton({
           {subject && <ReviewIdentity state={state} player={subject} />}
           <p className="text-sm text-[var(--color-muted)]">
             {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
-              ? <>The current contract stays in place for {subject.contract!.yearsRemaining} more {subject.contract!.yearsRemaining === 1 ? "season" : "seasons"}. Prices below cover additional seasons. The club rate guarantees all remaining salaries through the first added year. Meeting the asking price keeps existing guarantees only. {kind === "security" && "This offer also guarantees the second added year."}</>
-              : EXPLAIN[kind]}
+              ? <>{state.phase === "offseason-recap"
+                ? "The year just played counts in the remaining term. New pay begins in " + (state.season + subject.contract!.yearsRemaining) + "."
+                : "The existing " + subject.contract!.yearsRemaining + "-year balance stays in place."} Prices below cover additional seasons. The club rate guarantees all remaining salaries through the first added year. Meeting the asking price keeps existing guarantees only. {kind === "security" && "This offer also guarantees the second added year."}</>
+              : kind === "tag-extension" && state.settings?.difficulty
+                ? "The entire tag salary remains guaranteed this year. New pay begins next season."
+                : EXPLAIN[kind]}
             {kind === "restructure" && proposal.plan.ok && (
               <>
                 {" "}{restructureSummary(proposal.plan.before, proposal.plan.after)}

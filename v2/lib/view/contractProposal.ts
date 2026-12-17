@@ -296,6 +296,8 @@ export interface ContractProposalPlan {
  * the same meter `roomBefore` / `roomAfter` come from (`screenCap`).
  */
 export interface TagPreview {
+  keepsTender?: boolean;
+  testingMarket?: boolean;
   /** One-year tender salary. */
   tender: number;
   /** His cap charge in the coming league year once tagged. */
@@ -315,6 +317,7 @@ function tagPreview(state: GameState, copy: GameState, playerId: number): TagPre
   const entry = copy.franchiseTags?.find((t) => t.season === copy.season && t.playerId === playerId);
   if (!live || !p?.contract || !entry) return null;
   return {
+    ...(state.settings?.difficulty ? {keepsTender:true,testingMarket:!!entry.testingMarket} : {}),
     tender: p.contract.baseSalary[0] ?? 0,
     charge: comingYearCapHit(copy, p),
     leagueYear: capLeagueYear(copy),

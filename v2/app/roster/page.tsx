@@ -13,7 +13,7 @@ import { preseasonFor } from "@/lib/core/preseason";
 import { campLineText } from "@/lib/view/preseasonView";
 import { useGame } from "@/lib/store/game";
 import {
-  capSavingsFromCut,
+  capSavingsFromCut, releaseRoom,
   deadMoney, regularWeeksPaid,
   rosterIssues,
   teamRoster,
@@ -378,7 +378,7 @@ export default function RosterPage() {
             >
               {rows.map((p) => {
                 const dead = deadMoney(p.contract);
-                const savings = capSavingsFromCut(p.contract);
+                const savings = releaseRoom(state,p);
                 const confirming = confirmId === p.id;
                 const blockedWaiver = psReview === p.id && cutRefusal(state,p);
                 return (
@@ -461,11 +461,12 @@ export default function RosterPage() {
                           <span className="text-xs text-[var(--color-muted)]">
                             Dead <span className="text-[var(--color-bad)]">{formatMoney(dead)}</span>
                             {" · "}
-                            Save{" "}
+                            Room change{" "}
                             <span className={cx(savings >= 0 ? "text-[var(--color-good)]" : "text-[var(--color-bad)]")}>
                               {formatMoney(savings)}
                             </span>
                           </span>
+                          {savings !== capSavingsFromCut(p.contract) && <span className="text-xs whitespace-normal max-w-44">Top 51 · {formatMoney(capSavingsFromCut(p.contract)-savings)} of the charge is outside the net savings. Full roster change {formatMoney(capSavingsFromCut(p.contract))}.</span>}
                           {cutRefusal(state, p) ? (
                             <span className="text-xs text-[var(--color-bad)] whitespace-normal max-w-[16rem]">
                               {cutRefusal(state, p)}
