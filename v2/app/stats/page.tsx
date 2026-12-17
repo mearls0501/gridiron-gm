@@ -487,7 +487,7 @@ export default function StatsPage() {
         <DeskLink href="/records">Records</DeskLink>
         <DeskLink href="/standings">Standings</DeskLink>
       </>}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {anyPlayed && <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
 
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
@@ -553,7 +553,7 @@ export default function StatsPage() {
             </>
           )}
         </div>
-      </div>
+      </div>}
 
       {!anyPlayed ? (
         <Card title={`${state.season} statistics`} subtitle="Leaderboards open after the first regular-season game is complete.">
@@ -564,7 +564,7 @@ export default function StatsPage() {
         </Card>
       ) : tab === "team" ? (
         <>
-          {headlines.length > 0 && anyPlayed && (
+          {headlines.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {headlines.map((h) => (
                 <Stat
@@ -582,12 +582,6 @@ export default function StatsPage() {
             subtitle={`${state.season} season · summed from every box score played`}
             padded={false}
           >
-            {!anyPlayed ? (
-              <Empty
-                title="No team stats yet."
-                hint="These totals come from finished box scores. Play a week to fill the table."
-              />
-            ) : (
               <Table
                 head={cols.map((c, i) => {
                   const btn = (
@@ -610,7 +604,6 @@ export default function StatsPage() {
                   </Row>
                 ))}
               </Table>
-            )}
           </Card>
         </>
       ) : (

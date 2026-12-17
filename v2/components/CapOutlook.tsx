@@ -19,7 +19,7 @@ export function CapOutlook({state, compact=false}: {state: GameState; compact?: 
           <p className="text-xs">{money(cap)} cap {season === year + 1 && state.settings?.difficulty && <>+ {money(carry)} projected carryover </>}{credit !== 0 && <>+ {money(credit)} adjustment </>}− {money(salaries)} contracts − {money(dead)} accelerated bonus</p>
           {season === year + 1 && <p className="text-xs">{state.settings?.difficulty ? <>Includes {money(carry)} estimated carryover from {year} after all {money(allCharges)} in charges. It locks when Season Review closes.</> : <>{year === state.season ? <>With estimated carryover of {money(carry)}, room would be {money(room + carry)}. </> : <>Estimated {year} kickoff carryover · {money(carry)}. </>}Carryover counts all {money(allCharges)} in current charges and locks at cutdown.</>}</p>}
           {starters.length > 0 && <p className="text-sm">
-            Replacement scenario · {money(room)} room − {money(replacement)}/yr = <b>{money(Math.abs(balance))} {balance < 0 ? "shortfall" : "left"}</b>
+            Replacement scenario · {money(room)} room − {money(replacement)}/yr ≈ <b>{money(Math.abs(balance))} {balance < 0 ? "shortfall" : "left"}</b>
             <small className="block">Annual price can differ from the first-year cap charge.</small>
           </p>}
           <details open={compact && starters.length > 0}>

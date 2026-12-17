@@ -1810,7 +1810,7 @@ export default function DraftPage() {
           </div>
           <div className="flex flex-wrap gap-3 items-center mt-3 text-sm" aria-live="polite">
             {studies > 0 && <span>Speed {filmRead(p,"spd")} · Agility {filmRead(p,"agi")} · Strength {filmRead(p,"str")}</span>}
-            <Button size="sm" onClick={() => openReport(p)}>Room</Button>
+            <Button size="sm" onClick={() => openReport(p)}>Full report</Button>
             <a href="#big-board" className="text-link">All prospects ↓</a>
           </div>
         </Card>;

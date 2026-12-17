@@ -3,7 +3,7 @@
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import {
   HofReason,
@@ -50,6 +50,22 @@ export default function HistoryPage() {
     () => (state ? userRetireCandidates(state) : []),
     [state, rev],
   );
+
+  // A link from Statistics should land on the archived leaders, even after hydration.
+  useEffect(() => {
+    if (!team) return;
+    function revealSeason() {
+      const hash = window.location.hash.slice(1);
+      if (!/^season-\d+$/.test(hash)) return;
+      const row = document.getElementById(hash);
+      const details = row?.querySelector("details");
+      if (details) details.open = true;
+      row?.scrollIntoView({block: "start"});
+    }
+    revealSeason();
+    window.addEventListener("hashchange", revealSeason);
+    return () => window.removeEventListener("hashchange", revealSeason);
+  }, [team?.id]);
 
   if (!state || !team) return null;
   void rev;
