@@ -366,7 +366,11 @@ export function runProgression(state: GameState, rng: Rng): OffseasonReport {
     if (delta >= 3) report.risers.push({ player: p, delta });
     if (delta <= -3) report.fallers.push({ player: p, delta });
 
-    if (rng.chance(retireChanceAtRecap(p, state.season))) {
+    // Unsigned draft picks get a second camp before early attrition
+    // removes them from the market. Age-based retirement still applies.
+    const secondCamp = state.economyVersion===2 && p.teamId===null && p.draftedRound!=null &&
+      p.draftClassSeason===state.season-1 && p.age<=25;
+    if (rng.chance(secondCamp ? retirementChance(p) : retireChanceAtRecap(p, state.season))) {
       const dead = chargeRetirementAcceleration(state, p);
       p.retired = true;
       p.teamId = null;

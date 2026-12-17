@@ -1,4 +1,4 @@
-import { AttrKey, GameState, Player, Position, StaffBudget, Team } from "./types";
+import { AttrKey, GameState, Player, Position, ROTATION, STARTERS, StaffBudget, Team } from "./types";
 import { POSITION_WEIGHTS, relevantAttrs } from "./ratings";
 import { clamp } from "./rng";
 
@@ -534,9 +534,18 @@ export function cpuBudget(state: GameState, teamId: number): StaffBudget {
  * thirty-year-old who has been what he is for six years.
  */
 export function cpuDevelopmentFocus(state: GameState, teamId: number): number[] {
-  return state.players
-    .filter((p) => p.teamId === teamId && !p.retired && !p.prospect && p.age < p.peakAge)
-    .map((p) => ({ p, room: (p.pot - p.ovr) * (1 + (p.ovr - 60) / 40) }))
+  const roster = state.players.filter(p=>p.teamId===teamId && !p.retired && !p.prospect);
+  const access = (p:Player) => {
+    if (state.economyVersion !== 2) return 1;
+    const ahead = roster.filter(q=>q.pos===p.pos && !q.status && q.ovr>p.ovr+2);
+    if (ahead.length < STARTERS[p.pos]) return 1;
+    if (ahead.length < ROTATION[p.pos]) return .8;
+    // A pending vacancy still offers a credible development path.
+    return ahead.some(q=>q.contract?.yearsRemaining===1) ? .6 : .3;
+  };
+  return roster
+    .filter(p=>p.age<p.peakAge && (state.economyVersion!==2 || !p.status))
+    .map((p) => ({ p, room: (p.pot - p.ovr) * (1 + (p.ovr - 60) / 40) * access(p) }))
     .sort((a, b) => b.room - a.room)
     .slice(0, MAX_FOCUS)
     .map((x) => x.p.id);

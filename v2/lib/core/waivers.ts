@@ -172,7 +172,7 @@ function bagOutlook(state: GameState, teamId: number, bag: TeamBag): TeamOutlook
 }
 
 function bodyWorth(state: GameState, teamId: number, p: Player, outlook: TeamOutlook): number {
-  return evaluate(state, teamId, p, outlook.posture, POSITION_VALUE[p.pos]) + draftCapitalHold(p, state.season);
+  return evaluate(state, teamId, p, outlook.posture, POSITION_VALUE[p.pos]) + draftCapitalHold(p, state.season, state.economyVersion);
 }
 
 /** Same-position surplus worse than `incoming`, or null. Cross-position dumps are not need. */

@@ -1754,6 +1754,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
     // Clubs pay a premium to keep their own — that is what "loyalty" buys.
     const core = priority(p);
     let retention = 0;
+    let continuity = 1;
     if (cash) {
       // Don't use the last market spots on interchangeable depth.
       const room = teamRoster(state,teamId).filter(q=>isActiveRoster(q) && q.pos === p.pos);
@@ -1761,6 +1762,15 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
       if (!core && (ahead >= POSITION_TARGET[p.pos] ||
           (ahead >= STARTERS[p.pos] && room.length >= POSITION_MIN[p.pos] &&
             rosterCount(state,teamId) >= ROSTER_LIMIT - 3))) continue;
+      // A comparable younger replacement makes a veteran less urgent.
+      // Protect starters in shallow rooms and players recovering from injury.
+      if (!core && p.age >= 27 && p.injuryWeeks===0 && p.pos!=="K" && p.pos!=="P") {
+        const work = p.stats.find(l=>l.season===state.season)?.snaps ?? 0;
+        const successors = room.filter(q=>q.age<p.age && q.ovr>=p.ovr-3);
+        if (successors.length && room.filter(q=>q.ovr>=p.ovr-3).length>=STARTERS[p.pos]) {
+          continuity = work < 150 ? .25 : work < 700 ? .55 : .85;
+        }
+      }
       // Invest surplus carry in proven starters entering their prime.
       // A club with a comparable replacement can let him test the market.
       if (p.age <= (p.pos === "QB" ? 33 : 29) && p.ovr >= 75 &&
@@ -1809,6 +1819,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
       const earned = clamp((p.ovr - 70) / 12, 0, 1);
       chance = clamp(earned * (0.80 + fo.loyalty * 0.12) * (1 - marketPull), 0, 0.90);
     }
+    chance *= continuity;
     if (core) {
       const keep = [0, 0.30, 0.62, 0.74, 0.84][market];
       chance += (1 - chance) * keep;
@@ -2402,7 +2413,7 @@ export const QB_53_MAX = 3;
 
 /** Worth the cutdown already uses. Lowest active QB above the cap is waived. */
 function quarterbackKeepWorth(state: GameState, teamId: number, p: Player, posture: Posture): number {
-  return evaluate(state, teamId, p, posture, POSITION_VALUE[p.pos]) + draftCapitalHold(p, state.season)
+  return evaluate(state, teamId, p, posture, POSITION_VALUE[p.pos]) + draftCapitalHold(p, state.season, state.economyVersion)
     + campNudge(state, p);
 }
 
@@ -2642,7 +2653,7 @@ export function fillOpenActiveSlots(state: GameState, teamId: number, rng: Rng):
 }
 
 function surplusWorth(state: GameState, teamId: number, p: Player, posture: Posture): number {
-  return evaluate(state, teamId, p, posture, POSITION_VALUE[p.pos]) + draftCapitalHold(p, state.season)
+  return evaluate(state, teamId, p, posture, POSITION_VALUE[p.pos]) + draftCapitalHold(p, state.season, state.economyVersion)
     + campNudge(state, p);
 }
 
@@ -2955,10 +2966,16 @@ export const MAX_UPGRADES = 10;
  */
 const ROUND_HOLD: Record<number, number> = { 1: 14, 2: 10, 3: 7, 4: 5, 5: 4, 6: 3, 7: 2 };
 
-export function draftCapitalHold(p: Player, season: number): number {
+export function draftCapitalHold(p: Player, season: number, economyVersion?: number): number {
   if (p.draftedRound === null || p.draftClassSeason === null) return 0;
   const yearsIn = season - p.draftClassSeason;
   if (yearsIn < 0 || yearsIn > ROOKIE_HOLD_YEARS) return 0;
+  // Give each class a chance to earn a job. Once a player has film,
+  // taper the draft preference over his first three camps.
+  if (economyVersion === 2) {
+    const premium = [0,14,13,12,11,10,9,8][p.draftedRound] ?? 0;
+    return premium * Math.max(0,1-yearsIn/3);
+  }
   const base = ROUND_HOLD[p.draftedRound] ?? 0;
   const hold = base * (1 - yearsIn / (ROOKIE_HOLD_YEARS + 1));
   // Camp rope for the 65-to-53 trim. R7 year-0 stays +8 (PR #8) and decays
@@ -2983,7 +3000,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
    * The club's own men are priced with the draft capital already spent on
    * them, and (packet B, off by default) how their camp went.
    */
-  const held = (p: Player) => val(p) + draftCapitalHold(p, state.season) + campNudge(state, p);
+  const held = (p: Player) => val(p) + draftCapitalHold(p, state.season, state.economyVersion) + campNudge(state, p);
   let swaps = 0;
 
   while (swaps < MAX_UPGRADES) {

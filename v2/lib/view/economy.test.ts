@@ -503,3 +503,100 @@ import { POSITION_MIN } from "../core/types";
   assert.equal(funded.players.find(p=>p.id===incoming.id)?.teamId,club);
   assert.equal(teamCap(funded,club).space,0);
 }
+
+import { openGameSim, simulateGame } from "../core/sim/game";
+import { rotation } from "../core/sim/rotation";
+import { draftCapitalHold } from "../core/offseason/contracts";
+import { computeCompensatoryAwards } from "../core/offseason/draft";
+import { blankSeasonLine } from "../core/season/stats";
+import { cpuDevelopmentFocus } from "../core/staff";
+import { Position, Player, STARTERS } from "../core/types";
+
+{
+  const game = financialGame();
+  advance(game);
+  const match = game.games.find(g=>g.homeId===id || g.awayId===id)!;
+  const live = openGameSim(structuredClone(game),structuredClone(match),new Rng(42));
+  let step = live.next();
+  assert.ok(!step.done);
+  while (!step.done) step = live.next("auto");
+  const fast = simulateGame(game,match,new Rng(42));
+  assert.deepEqual(step.value.box,fast.box);
+  const box = fast.box;
+  const plays = box.home.plays + box.away.plays;
+  for (const teamId of [match.homeId,match.awayId]) {
+    const lines = box.players.filter(p=>p.teamId===teamId);
+    assert.equal(lines.reduce((n,p)=>n+p.snaps-p.fga-p.xpa-p.punts,0),11*plays);
+    assert.ok(lines.every(p=>p.snaps>=p.targets && p.snaps>=p.rushAtt));
+  }
+}
+
+{
+  const game = financialGame();
+  const team = game.teams[0];
+  const roster = teamRoster(game,0).filter(isActiveRoster);
+  const offense:Position[] = ["QB","RB","WR","TE","OT","OG","C"];
+  const defense:Position[] = ["EDGE","DT","LB","CB","S"];
+  const starters = {} as Record<Position,Player[]>;
+  for (const pos of [...offense,...defense]) {
+    starters[pos] = roster.filter(p=>p.pos===pos);
+    team.depthChart[pos] = starters[pos].map(p=>p.id);
+  }
+  const out = new Set<number>();
+  const next = rotation({team,roster,out,starters},1);
+  const seen = new Set<number>();
+  for (let i=0;i<80;i++) {
+    if (i===40) out.add(starters.WR[0].id);
+    const heavy = i%4===1;
+    for (const positions of [offense,defense]) {
+      const attack = positions===offense;
+      const unit = next(attack,positions,heavy,i>=75,.65);
+      const players = positions.flatMap(pos=>unit[pos]);
+      assert.equal(players.length,11);
+      assert.equal(new Set(players.map(p=>p.id)).size,11);
+      for (const p of players) {
+        assert.ok(!out.has(p.id));
+        seen.add(p.id);
+      }
+      assert.equal(attack ? unit.TE.length : unit.LB.length,(attack ? 1 : 2)+Number(heavy));
+      if (attack && i>=75) assert.equal(unit.QB[0],starters.QB[1]);
+    }
+  }
+  for (const pos of ["TE","OT","EDGE"] as const) {
+    assert.ok(starters[pos].slice(STARTERS[pos]).some(p=>seen.has(p.id)));
+  }
+  const p = starters.OT[0];
+  p.draftClassSeason = game.season;
+  const holds = [1,2,3,4,5,6,7].map(round=>{
+    p.draftedRound = round;
+    return draftCapitalHold(p,game.season,2);
+  });
+  assert.ok(holds.every((h,i)=>h>0 && (!i || h<holds[i-1])));
+  assert.equal(draftCapitalHold(p,game.season+3,2),0);
+
+  for (const q of roster) {q.pot=q.ovr; q.peakAge=35;}
+  const [blocked,open,reserve] = [starters.QB[1],starters.C[0],starters.OT[0]];
+  for (const q of [blocked,open,reserve]) {q.age=22;q.ovr=70;q.pot=85;}
+  for (const q of starters.C.slice(1)) q.ovr=60;
+  starters.QB[0].ovr=88;
+  reserve.status="ir";
+  const focus = cpuDevelopmentFocus(game,team.id);
+  assert.equal(focus[0],open.id);
+  assert.ok(!focus.includes(reserve.id));
+}
+
+{
+  const game = financialGame();
+  for (let team=0;team<10;team++) {
+    for (const p of teamRoster(game,team).slice(0,5)) {
+      p.stats = [{...blankSeasonLine(game.season,team),games:16}];
+      p.teamId = 31;
+      p.yearsPro = 4;
+      p.draftClassSeason = game.season-4;
+      p.contract = makeContract(new Rng(1),15_000_000,4,game.season,2);
+    }
+  }
+  const awards = computeCompensatoryAwards(game);
+  assert.equal(awards.length,32);
+  for (const t of game.teams) assert.ok(awards.filter(a=>a.teamId===t.id).length<=4);
+}

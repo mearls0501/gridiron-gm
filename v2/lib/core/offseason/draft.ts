@@ -459,7 +459,9 @@ export function computeCompensatoryAwards(state: GameState): CompAward[] {
   }
 
   unpaired.sort((a, b) => b.apy - a.apy || a.teamId - b.teamId || a.playerId - b.playerId);
-  return unpaired;
+  // One round of ordinary free-agent compensation league-wide.
+  // Existing inventories remain intact on reload.
+  return state.economyVersion === 2 ? unpaired.slice(0,32) : unpaired;
 }
 
 function alreadyAwardedComps(state: GameState, season: number): boolean {
