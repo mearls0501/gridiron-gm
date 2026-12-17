@@ -40,7 +40,7 @@ function leaksRating(text: string, p: Player): string | null {
 
 {
   const draft = readFileSync(new URL("../../app/draft/page.tsx", import.meta.url), "utf8");
-  const recent = draft.slice(draft.indexOf('title="Recent picks"'));
+  const recent = draft.slice(draft.indexOf('title="Recent Picks"'));
   assert.ok(recent.includes("recentPickSlots"));
   assert.equal(recent.includes("presentedOvr"), false);
   assert.equal(recent.includes("displayedOvr"), false);
@@ -72,7 +72,7 @@ function leaksRating(text: string, p: Player): string | null {
   assert.equal(draft.includes("pr.combine"), false);
   assert.equal(draft.includes(".combine."), false);
 
-  const futureCard = draft.slice(draft.indexOf('title="Future classes"'), draft.indexOf("Big board"));
+  const futureCard = draft.slice(draft.indexOf('title="Future Classes"'), draft.indexOf("Big board"));
   assert.equal(futureCard.includes("Bench"), false);
   assert.equal(futureCard.includes("Vertical"), false);
   assert.equal(futureCard.includes("forty"), false);

@@ -17,6 +17,7 @@ import {
   demandNearDeadline, holdoutDetail, holdoutElapsedWeeks, HOLDOUT_AUTO_REPORT_WEEKS,
   isHoldoutInactive, psychologyView, tradeRequestDetail,
 } from "../psychology";
+import { lastOfferWeek, tradeDeadlineText } from "../tradeTiming";
 import { incomingOffersOnTheTable, tradeWindowOpen } from "../trades";
 import { staffReviewYear, COACH_ROLES, staffSlot, roleLabel, staffChairFlags, staffVacancyItem } from "../coaches";
 import { canDesignateIr, irActivationBlock } from "../rosterStatus";
@@ -335,9 +336,13 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
   const offers = incomingOffersOnTheTable(state);
   if (offers.length > 0) {
     const nearDeadline = state.phase === "regular" && state.week >= TRADE_DEADLINE_WEEK - 1;
+    const expiring = state.phase === "regular" && offers.some(o => lastOfferWeek(o) === state.week);
+    const detail = nearDeadline ? tradeDeadlineText(state.week) : "A club is waiting on your answer.";
     action.push({
       label: `${offers.length} trade offer${offers.length > 1 ? "s" : ""} on the table`,
-      detail: nearDeadline ? "The deadline is this week — decide now or lose the window." : "A club is waiting on your answer.",
+      detail: expiring && state.week < TRADE_DEADLINE_WEEK
+        ? `An offer expires after Week ${state.week}.` + (nearDeadline ? " " + detail : "")
+        : detail,
       href: "/trades",
       urgent: nearDeadline,
       category: "trade",
@@ -496,7 +501,7 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
   }
 
   if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK && TRADE_DEADLINE_WEEK - state.week <= 1) {
-    review.push(`The trade deadline is ${state.week === TRADE_DEADLINE_WEEK ? "THIS week" : "next week"}.`);
+    review.push(tradeDeadlineText(state.week));
   }
   // Stable within each group: urgent first, otherwise the order above.
   return { action: [...action.filter((a) => a.urgent), ...action.filter((a) => !a.urgent)], review };

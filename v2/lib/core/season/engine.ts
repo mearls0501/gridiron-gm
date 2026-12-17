@@ -232,9 +232,8 @@ function advanceStep(state: GameState, onRegularKickoff?: RegularKickoffObserver
         return "Regular season complete — playoff field set";
       }
       state.week += 1;
-      // The deadline week itself still trades. The inbox closes as soon as
-      // that week is over, before the GM is looking at the next one.
-      if (state.week > TRADE_DEADLINE_WEEK) pruneStaleTradeInbox(state);
+      // The inbox ages even when no club made a new offer this week.
+      pruneStaleTradeInbox(state);
       runPsychology(state);
       return `Week ${state.week - 1} complete`;
     }

@@ -45,6 +45,6 @@
 @media(max-width:640px) {
   .off-partners { grid-template-columns:1fr; }
   .off-stage,.off-partners { padding:12px; }
-  .off-stage li { font-size:10px; }
+  .off-stage li { font-size:11px; }
   .off-stage li>* { max-width:100%; }
 }

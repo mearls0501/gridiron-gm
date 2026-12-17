@@ -95,7 +95,7 @@ function RetirementBlock({
       </Table>
       {rows.length > shown.length && (
         <div className="px-4 py-2 text-xs text-[var(--color-faint)]">
-          and {rows.length - shown.length} more on the save
+          {rows.length - shown.length} more in this save
         </div>
       )}
     </>
@@ -297,7 +297,7 @@ export function SeasonReviewPanels({
       </Card>
 
       <Card
-        title="Production changes"
+        title="Production Changes"
         subtitle="Weighted production index; role, games and snaps affect this comparison. Ability changes are shown separately above."
         padded={view.development.length === 0}
       >

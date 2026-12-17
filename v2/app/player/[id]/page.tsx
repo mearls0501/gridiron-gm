@@ -1,5 +1,6 @@
 "use client";
 
+import { labelCase } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 
 import { divisionName } from "@/lib/core/names";
@@ -172,7 +173,7 @@ function AttrRow({ k, v, band }: { k: AttrKey; v: number; band?: { low: number; 
                 : ""
           )}
         >
-          {verdict}
+          {labelCase(verdict)}
           {uncertain && <span className="text-[var(--color-faint)]">?</span>}
         </span>
       </div>
@@ -284,15 +285,15 @@ export default function PlayerPage() {
           {p.status === "ir" && <Pill tone="warn">Injured reserve</Pill>}
           {p.status === "ps" && <Pill tone="info">Practice squad</Pill>}
           {p.status === "future" && <Pill tone="info">Reserve/future · joins at draft</Pill>}
-          {injured && !retired && <Pill tone="bad">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</Pill>}
+          {injured && !retired && <Pill tone="bad">{labelCase(p.injuryDesc ?? "Injured")} · {p.injuryWeeks}w</Pill>}
         </div>
       }
       links={
         <>
           {isUserPlayer && <Link href="/roster">← Your roster</Link>}
-          {isUserPlayer && !retired && !p.prospect && <Link href={`/depth-chart?player=${p.id}`}>Depth chart →</Link>}
-          {p.prospect && <Link href="/draft">Draft board</Link>}
-          {unsignedFa && <Link href="/free-agency">Free agency</Link>}
+          {isUserPlayer && !retired && !p.prospect && <Link href={`/depth-chart?player=${p.id}`}>Depth Chart →</Link>}
+          {p.prospect && <Link href="/draft">Draft Board</Link>}
+          {unsignedFa && <Link href="/free-agency">Free Agency</Link>}
           <a href="#career">Career stats</a>
           {ledgerRows > 0 && <Link href={`/history?player=${p.id}#ledger`} data-player-ledger-link>
             Decision ledger ({ledgerRows}) →
@@ -317,7 +318,7 @@ export default function PlayerPage() {
             <Stat label="Board Grade" value={prospectGrade(state, p)} sub="Your department's call" />
             <Stat
               label="Scheme fit"
-              value={scheme?.verdict ?? "?"}
+              value={labelCase(scheme?.verdict ?? "?")}
               sub={
                 scheme?.verdict === "?"
                   ? "Bands still wide"
@@ -426,7 +427,7 @@ export default function PlayerPage() {
                 <Stat
                   label={state.phase === "offseason-tag" ? "Years after rollover" : "Years left"}
                   value={deal.yearsRemaining}
-                  sub={`of a ${deal.years}-year deal`}
+                  sub={`Original term · ${deal.years} yr`}
                 />
                 <Stat label="Cap Hit" value={formatMoney(screenCapHit(state,p))} sub={state.phase === "offseason-tag" ? "Coming year" : "This season"} />
                 <Stat
@@ -563,7 +564,7 @@ export default function PlayerPage() {
                           {ATTR_LABEL[k]}
                         </span>
                         <span className="text-xs tnum text-[var(--color-muted)]">
-                          {band ? verdictFor((band.low + band.high) / 2) : presentedAttr(p.pos, k, p.attrs[k])}
+                          {band ? labelCase(verdictFor((band.low + band.high) / 2)) : presentedAttr(p.pos, k, p.attrs[k])}
                         </span>
                       </div>
                     );

@@ -55,9 +55,9 @@ const clone = (st: GameState): GameState => JSON.parse(JSON.stringify(st));
   assert.equal(row(c.id).filed, `${desk.season - 1} · Week 2`);
   ok("fresh (filed this week) vs ongoing");
 
-  assert.match(row(a.id).role, new RegExp(`^${a.pos}1${STARTERS[a.pos] > 0 ? " · starting slot" : ""}$`));
+  assert.match(row(a.id).role, new RegExp(`^${a.pos}1${STARTERS[a.pos] > 0 ? " · Starting Slot" : ""}$`));
   const cIndex = positionOrders(desk)(desk.teams[4], c.pos).findIndex((p) => p.id === c.id);
-  assert.ok(row(c.id).role.startsWith(cIndex >= 0 ? `${c.pos}${cIndex + 1}` : "Off depth chart"));
+  assert.ok(row(c.id).role.startsWith(cIndex >= 0 ? `${c.pos}${cIndex + 1}` : "Off Depth Chart"));
   ok("role reads the nominal depth order");
 
   assert.match(row(c.id).cost, /alone does not sideline/);

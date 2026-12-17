@@ -1,5 +1,6 @@
 "use client";
 
+import { clubLabel, labelCase } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import Link from "next/link";
@@ -42,7 +43,7 @@ const LOG_TEXT: Record<LogEntry["kind"], string> = {
 /** Where the club thinks it is in its own cycle, for the team card. */
 function postureLabel(state: GameState, teamId: number): string {
   const { posture } = teamOutlook(state, teamId);
-  return posture === "contend" ? "win-now" : posture === "rebuild" ? "rebuilding" : "retooling";
+  return clubLabel[posture];
 }
 
 export default function LeaguePage() {
@@ -142,7 +143,7 @@ export default function LeaguePage() {
             <ul className="divide-y divide-[var(--color-line-soft)] max-h-[520px] overflow-y-auto" tabIndex={0}>
               {feed.map((e, i) => (
                 <li key={`${e.season}-${e.week}-${i}`} className="flex items-start gap-3 px-4 py-2.5">
-                  <Pill tone={LOG_TONE[e.kind]}>{e.kind}</Pill>
+                  <Pill tone={LOG_TONE[e.kind]}>{labelCase(e.kind)}</Pill>
                   <span className={cx("text-xs flex-1 min-w-0", LOG_TEXT[e.kind])}>{presentNewsText(presentNewsRatings(state, e.text))}</span>
                   <span className="text-[11px] text-[var(--color-faint)] tnum shrink-0">
                     {newsWhen(e)}

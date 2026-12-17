@@ -1,5 +1,6 @@
 "use client";
 
+import { clubLabel } from "@/lib/view/labels";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/lib/store/game";
 import { acceptGmChair, isPendingForcedMove, retireFromLeague } from "@/lib/core/owner";
@@ -57,7 +58,7 @@ export default function ForcedMovePage() {
               ? `${from.owner?.name ?? "The owner"} ended your time with the ${from.city} ${from.name}. Season over — not game over.`
               : `Now GM of the ${state.teams[state.userTeamId].city} ${state.teams[state.userTeamId].name}.`
         }
-        actions={move.retired ? <Pill tone="neutral">retired</Pill> : pending ? <Pill tone="bad">forced move</Pill> : <Pill tone="good">hired</Pill>}
+        actions={move.retired ? <Pill tone="neutral">Retired</Pill> : pending ? <Pill tone="bad">Forced Move</Pill> : <Pill tone="good">Hired</Pill>}
       >
         <p className="text-sm text-[var(--color-muted)]">
           Open chairs are CPU clubs whose owner also hit the fire line. Arrival is a rebuild;
@@ -80,7 +81,7 @@ export default function ForcedMovePage() {
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{t.city} {t.name}</div>
                       <div className="text-xs text-[var(--color-muted)]">
-                        {t.owner?.name ?? "Owner"} · patience {t.owner?.patience.toFixed(2)} · {outlook.posture}
+                        {t.owner?.name ?? "Owner"} · Patience {t.owner?.patience.toFixed(2)} · {clubLabel[outlook.posture]}
                       </div>
                     </div>
                     <Button writes size="sm" onClick={() => takeChair(id)}>
@@ -111,7 +112,7 @@ export default function ForcedMovePage() {
       {pending && (
         <div className="grid gap-2 sm:grid-cols-3">
           <Stat label="From" value={from.abbr} sub={`${from.city} ${from.name}`} />
-          <Stat label="Season" value={String(move.season)} sub="chair lost after this year" />
+          <Stat label="Season" value={String(move.season)} sub="Final season with this club" />
           <Stat label="Open chairs" value={String(move.openChairs.length)} sub="CPU clubs on the fire line" />
         </div>
       )}

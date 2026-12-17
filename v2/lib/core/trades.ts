@@ -1,3 +1,4 @@
+import { currentInboxOffer } from "./tradeTiming";
 import { recordDeparture } from "./cash";
 import { postCharge } from "./accounting";
 import { commissioner, factor } from "./difficulty";
@@ -135,12 +136,7 @@ export function isSpentPick(
 export function pruneStaleTradeInbox(state: GameState): void {
   if (!state.tradeOffers?.length) return;
   dropSpentInboxOffers(state);
-  if (state.phase === "regular" && state.week <= TRADE_DEADLINE_WEEK) return;
-  if (state.phase === "regular" || state.phase === "playoffs") {
-    state.tradeOffers = [];
-    return;
-  }
-  state.tradeOffers = state.tradeOffers.filter((o) => o.week > TRADE_DEADLINE_WEEK);
+  state.tradeOffers = state.tradeOffers.filter(o => currentInboxOffer(state, o));
 }
 
 export function picksOwnedBy(state: GameState, teamId: number, season?: number): PickOwnership[] {
@@ -366,8 +362,7 @@ export function tradeWindowOpen(state: GameState): boolean {
 /** Calls the desk, hub, and briefing may list. Closed-window leftovers are not among them. */
 export function incomingOffersOnTheTable(state: GameState): TradeOffer[] {
   const offers = state.tradeOffers ?? [];
-  if ((state.phase === "regular" || state.phase === "playoffs") && !tradeWindowOpen(state)) return [];
-  return offers.filter(o => !offerNamesUnavailableAsset(state, o));
+  return offers.filter(o => currentInboxOffer(state, o) && !offerNamesUnavailableAsset(state, o));
 }
 
 /**
@@ -1586,11 +1581,8 @@ export function generateUserOffers(state: GameState, rng: Rng, max = 2): TradeOf
   ensurePickInventory(state);
   if (!state.tradeOffers) state.tradeOffers = [];
 
-  // Drop anything stale before topping up. An offer lives the week it
-  // arrives and two more, then the inbox can fill again.
-  state.tradeOffers = state.tradeOffers.filter(
-    (o) => o.season === state.season && !(o.week < state.week - 2) && checkTrade(state, o).ok
-  );
+  // The time check above also runs on quiet weeks. Recheck deal terms before topping up.
+  state.tradeOffers = state.tradeOffers.filter(o => checkTrade(state, o).ok);
 
   const ids = state.teams.map((t) => t.id).filter((id) => id !== state.userTeamId);
   const shapeRng = userOfferShapeRng(state);
@@ -1636,6 +1628,9 @@ export function proposerStillWants(state: GameState, offer: TradeOffer): boolean
 export function acceptOffer(state: GameState, offerId: number): TradeCheck {
   const offer = (state.tradeOffers ?? []).find((o) => o.id === offerId);
   if (!offer) return { ok: false, reason: "That offer is no longer on the table." };
+  if (tradeWindowOpen(state) && !currentInboxOffer(state, offer)) {
+    return { ok: false, reason: "That offer has expired." };
+  }
   const check = checkTrade(state, offer);
   if (!check.ok) return check;
   if (!proposerStillWants(state, offer)) {

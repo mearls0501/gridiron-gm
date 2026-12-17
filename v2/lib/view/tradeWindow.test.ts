@@ -340,3 +340,61 @@ console.log("ok    tradeWindow — deadline roll clears incoming offers");
 }
 
 console.log("ok    tradeWindow — prior-year pick honesty and year-boundary inbox");
+
+import { buildActionItems } from "../core/season/briefing";
+import { lastOfferWeek, offerExpiryText, tradeDeadlineText } from "../core/tradeTiming";
+import { exportSaveText, readSaveFile } from "../store/save";
+import { franchiseCalendar } from "./franchiseCalendar";
+
+// A quiet inbox must age without a new call, including on reload and direct Accept.
+{
+  const st = newGame({ seed: 11 });
+  startRegularSeason(st);
+  const { offer } = plantIncoming(st);
+  offer.week = 3;
+  st.week = 5;
+  assert.equal(lastOfferWeek(offer),5);
+  assert.equal(incomingOffersOnTheTable(st).length,1);
+  assert.match(offerExpiryText(st,offer),/Last chance.*Week 5/);
+  const quiet = structuredClone(st);
+  advance(quiet);
+  assert.equal(quiet.week,6);
+  assert.ok(!quiet.tradeOffers?.some(o=>o.id===offer.id));
+  st.week = 8;
+  const before = JSON.stringify(st);
+  assert.equal(incomingOffersOnTheTable(st).length,0);
+  assert.ok(!buildActionItems(st).action.some(item=>item.category==="trade"));
+  assert.match(acceptOffer(st,offer.id).reason ?? "",/expired/);
+  assert.equal(JSON.stringify(st),before);
+  assert.deepEqual(readSaveFile(exportSaveText(st)).tradeOffers,[]);
+  pruneStaleTradeInbox(st);
+  assert.deepEqual(st.tradeOffers,[]);
+}
+
+{
+  const st = newGame({ seed: 42 });
+  startRegularSeason(st);
+  const { offer } = plantIncoming(st);
+  offer.week = TRADE_DEADLINE_WEEK-1;
+  st.week = offer.week;
+  st.tradeOffers!.push({...offer,id:101,week:6},{...offer,id:102,season:st.season-1});
+  pruneStaleTradeInbox(st);
+  assert.deepEqual(st.tradeOffers!.map(o=>o.id),[99,101]);
+  assert.equal(lastOfferWeek(offer),TRADE_DEADLINE_WEEK);
+  assert.match(offerExpiryText(st,offer),/Expires after Week 9/);
+  const item = () => buildActionItems(st).action.find(a=>a.category==="trade")!;
+  assert.match(item().detail,/offer expires after Week 8.*deadline next week, after Week 9/);
+  assert.ok(franchiseCalendar(st).detail.includes(tradeDeadlineText(st.week)));
+  st.week++;
+  pruneStaleTradeInbox(st);
+  assert.deepEqual(st.tradeOffers!.map(o=>o.id),[99]);
+  assert.match(item().detail,/deadline this week, after Week 9/);
+  assert.equal(franchiseCalendar(st).detail,item().detail);
+  assert.match(offerExpiryText(st,offer),/Last chance/);
+  st.phase="offseason-fa";
+  st.week=22;
+  st.tradeOffers!.push({...offer,id:103,week:22});
+  pruneStaleTradeInbox(st);
+  assert.deepEqual(st.tradeOffers!.map(o=>o.id),[103]);
+}
+console.log("ok    tradeWindow — quiet weeks, saved offers and deadline messages");

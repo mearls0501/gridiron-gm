@@ -250,7 +250,7 @@ export default function PlayoffsPage() {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Stat label="Round" value={ps.complete ? "Final" : roundLabel(ps.round)} />
-        <Stat label="Teams Alive" value={alive.size} sub={`of ${ps.seeds.length} qualifiers`} />
+        <Stat label="Teams Alive" value={alive.size} sub={`${ps.seeds.length} qualifiers`} />
         <Stat
           label={userTeam.abbr}
           value={userInBracket ? `${seedLabel(userTeamId)} seed` : "Missed"}

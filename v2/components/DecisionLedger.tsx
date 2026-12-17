@@ -50,7 +50,7 @@ export function DecisionLedger({ state }: { state: GameState }) {
 
   return (
     <section id="ledger">
-      <Card title="Decision ledger" subtitle="What you did, what the game did for your club, and why demands ended">
+      <Card title="Decision Ledger" subtitle="What you did, what the game did for your club, and why demands ended">
         <div className="flex flex-wrap gap-2 mb-3">
           <label className="text-xs flex flex-col gap-1">
             Season

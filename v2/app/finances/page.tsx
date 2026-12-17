@@ -103,7 +103,7 @@ export default function FinancesPage() {
         <a href="#contracts">Contracts</a>
         <a href="#future">Outlook</a>
         <a href="#allocation">Cap allocation</a>
-        <Link href="/free-agency">Free agency</Link>
+        <Link href="/free-agency">Free Agency</Link>
       </>}
     >
       {capCredit(state, teamId) > 0 && <p className="text-sm text-[var(--color-info)]">
@@ -217,12 +217,12 @@ export default function FinancesPage() {
         </Card>
       )}
 
-      <Card id="future" title="Two-year cap outlook">
+      <Card id="future" title="Two-Year Cap Outlook">
         <CapOutlook state={state} />
       </Card>
       <Card
         id="allocation"
-        title="Cap allocation by position group"
+        title="Cap Allocation by Position Group"
         subtitle={
           contracts.length > 0
             ? `Top five contracts account for ${formatMoney(top5)} — ${Math.round((top5 / cap.cap) * 100)}% of base cap`

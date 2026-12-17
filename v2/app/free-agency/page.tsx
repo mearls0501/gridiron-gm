@@ -339,7 +339,7 @@ export default function FreeAgencyPage() {
     >
       {state.phase === "offseason-tag" && <p className="my-3 text-sm">Roster slots still include expiring deals. Cap room reflects next year after unsigned contracts expire. <Link href="/#retain" className="text-link">Retain players →</Link></p>}
       {state.phase === "offseason-final" && <section className="season-plan">
-        <div className="plan-head"><div><h2>Camp tryouts</h2>
+        <div className="plan-head"><div><h2>Camp Tryouts</h2>
         <p>{state.campTryoutYear === state.season + 1
           ? "Tryouts joined the market. Filter by position below and review a contract to sign a player."
           : "Invite unsigned depth players at every position once this camp. Only signed contracts use cap room or roster spots."}</p></div>
@@ -363,7 +363,7 @@ export default function FreeAgencyPage() {
         <Stat
           label="Cap Space"
           value={formatMoney(cap.space)}
-          sub={`of ${formatMoney(cap.space + cap.committed)} adjusted cap${state.phase === "offseason-tag" ? " · coming year" : ""}`}
+          sub={`Adjusted cap · ${formatMoney(cap.space + cap.committed)}${state.phase === "offseason-tag" ? " · coming year" : ""}`}
           tone={capSpaceTone(cap.space)}
         />
         <Stat
@@ -430,7 +430,7 @@ export default function FreeAgencyPage() {
       {faPhase && view === "mine" && myBids.length > 0 && (
         <Card
           actions={advanceButton}
-          title="Your outstanding bids"
+          title="Your Outstanding Bids"
           subtitle="Rival clubs answer these when you advance the market. Nothing is signed until then."
           padded={false}
         >
@@ -468,7 +468,7 @@ export default function FreeAgencyPage() {
 
       {faPhase && view === "rivals" && cpuBids.length > 0 && (
         <Card
-          title="Rival bids"
+          title="Rival Bids"
           subtitle={`${cpuBids.length} outstanding — bid now to contest a player before the wave lands`}
           padded={false}
         >
@@ -536,7 +536,7 @@ export default function FreeAgencyPage() {
 
       {lastWave && lastWave.lost.length > 0 && (
         <Card
-          title="Bids you lost"
+          title="Bids You Lost"
           subtitle="Each player took the offer he valued most: money against his asking price, how much is up front, and the club's last-season record."
           padded={false}
         >

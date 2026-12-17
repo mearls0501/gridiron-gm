@@ -123,7 +123,7 @@ export function ClubMatchup({ state, game, records, bye, children }: {
       </div>
       <div className="flex items-center justify-center flex-wrap gap-2 pb-4 px-2">
         {children}
-        <Button href="/depth-chart">Depth chart</Button>
+        <Button href="/depth-chart">Depth Chart</Button>
       </div>
     </section>
   );

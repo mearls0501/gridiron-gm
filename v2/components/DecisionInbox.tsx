@@ -1,3 +1,4 @@
+import { sentenceStart } from "@/lib/view/labels";
 import { gamedayInactiveView } from "@/lib/core/inactives";
 import Link from "next/link";
 import { deskCopy } from "@/lib/view/deskCopy";
@@ -207,11 +208,11 @@ function DemandRow({ state, demand: d }: { state: GameState; demand: WeeklyDeman
         </Link>
         <span>{d.role}</span>
         <span className={d.urgent ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}>
-          {holdout ? (d.urgent ? "holdout — inactive" : "holdout demand") : "trade request"}
+          {holdout ? (d.urgent ? "Holdout — Inactive" : "Holdout Demand") : "Trade Request"}
         </span>
       </div>
       <p className="text-[var(--color-muted)]">
-        {d.fresh ? "Filed this week" : "Ongoing"} · {d.filed} · {d.reason}.
+        {d.fresh ? "Filed this week" : "Ongoing"} · {d.filed} · {sentenceStart(d.reason)}.
       </p>
       <p>{d.cost}</p>
       <p className="text-[var(--color-muted)]">{d.clock}</p>

@@ -8,6 +8,8 @@
  * hue alone).
  */
 @theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
   --color-bg: #0c0e12;
   --color-surface: #14171d;
   --color-surface-2: #1b1f27;
@@ -65,7 +67,7 @@
 html, body {
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: ui-sans-serif, -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   margin: 0;
   padding: 0;
@@ -75,8 +77,9 @@ html, body {
 .text-link { color: var(--color-info); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .text-link:hover { color: var(--color-text); }
 
-/* Tabular numerals everywhere numbers are compared down a column. */
-.tnum { font-variant-numeric: tabular-nums; }
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+th, td, .tnum { font-variant-numeric: tabular-nums; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--color-bg); }

@@ -264,7 +264,7 @@ export default function FrontOfficePage() {
         <DeskLink href="/staff">Staff</DeskLink>
         <DeskLink href="/draft">Draft</DeskLink>
         <DeskLink href="/trades">Trades</DeskLink>
-        <DeskLink href="/free-agency">Free agency</DeskLink>
+        <DeskLink href="/free-agency">Free Agency</DeskLink>
       </>}>
 
       <nav aria-label="GM desk" className="gm-desk">
@@ -364,7 +364,7 @@ export default function FrontOfficePage() {
                 : undefined
             }
           />
-          <Stat label="Building around" value={`${focus.length} / ${MAX_FOCUS}`} sub="players" />
+          <Stat label="Building around" value={`${focus.length} / ${MAX_FOCUS}`} sub="Players selected" />
           <Stat label="Identity" value={offScheme?.name ?? "—"} sub={defScheme?.name ?? "—"} />
         </div>
         </details>

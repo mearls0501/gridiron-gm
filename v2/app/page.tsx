@@ -1,5 +1,6 @@
 "use client";
 
+import { labelCase } from "@/lib/view/labels";
 import { StadiumTour } from "@/components/StadiumTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
@@ -36,6 +37,7 @@ import {
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
+import { offerExpiryText } from "@/lib/core/tradeTiming";
 import { incomingOffersOnTheTable } from "@/lib/core/trades";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, type GameState } from "@/lib/core/types";
@@ -340,7 +342,7 @@ export default function Hub() {
               </Table>
             ) : state.phase === "preseason" ? (
               <div className="club-prep">
-                <Link href="/depth-chart">Set your starters <span>Depth chart →</span></Link>
+                <Link href="/depth-chart">Set your starters <span>Depth Chart →</span></Link>
                 <Link href="/finances">Review contracts <span>Finances →</span></Link>
                 <Link href="/front-office">Set your priorities <span>Front office →</span></Link>
               </div>
@@ -403,7 +405,7 @@ export default function Hub() {
         <Card
           id="preseason"
           title="Preseason"
-          actions={<div className="flex gap-3 text-sm text-link"><Link href="/roster#battles">Position battles →</Link><Link href="/free-agency">Tryouts →</Link></div>}
+          actions={<div className="flex gap-3 text-sm text-link"><Link href="/roster#battles">Position Battles →</Link><Link href="/free-agency">Tryouts →</Link></div>}
           subtitle={
             camp.nextWeek
               ? `Week ${camp.nextWeek} of 3 next. Rest starters to evaluate reserves. Injuries carry over. Scores and stats stay in camp.`
@@ -818,7 +820,7 @@ export default function Hub() {
 
       {offers.length > 0 && (
         <Card
-          title="Trade offers"
+          title="Trade Offers"
           subtitle={`${offers.length} club${offers.length === 1 ? "" : "s"} waiting on an answer`}
           actions={
             <Link href="/trades">
@@ -839,6 +841,7 @@ export default function Hub() {
                   </div>
                   <div className="text-xs text-[var(--color-muted)]">
                     Offering {o.give.map((a) => tradeBoardAssetLabel(state, a)).join(", ") || "nothing"}
+                    {state.phase === "regular" && <span className="block">{offerExpiryText(state, o)}</span>}
                   </div>
                 </div>
               </div>
@@ -899,7 +902,7 @@ export default function Hub() {
                       <PlayerLink p={p} className="truncate" />
                     </span>
                   </Cell>
-                  <Cell align="right"><span className="text-xs text-[var(--color-muted)]">{p.injuryDesc}</span></Cell>
+                  <Cell align="right"><span className="text-xs text-[var(--color-muted)]">{labelCase(p.injuryDesc ?? "Injured")}</span></Cell>
                   <Cell>{p.injuryWeeks}</Cell>
                 </Row>
               ))}
