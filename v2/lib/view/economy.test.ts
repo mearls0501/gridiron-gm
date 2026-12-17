@@ -600,3 +600,84 @@ import { Position, Player, STARTERS } from "../core/types";
   assert.equal(awards.length,32);
   for (const t of game.teams) assert.ok(awards.filter(a=>a.teamId===t.id).length<=4);
 }
+
+import { depthList, markDepthManual } from "../core/generate";
+import { veteranContinuity } from "../core/offseason/contracts";
+
+{
+  const game = financialGame();
+  for (const team of [game.teams[0],game.teams[id]]) {
+    const room = teamRoster(game,team.id).filter(p=>p.pos==="WR");
+    for (const p of room) {
+      Object.assign(p,{age:29,ovr:60,pot:60,status:undefined,injuryWeeks:0});
+    }
+    const [one,two,three,older,prospect] = room;
+    one.ovr=85; two.ovr=81; three.ovr=78; older.ovr=72;
+    Object.assign(prospect,{age:22,yearsPro:0,ovr:69,pot:81,peakAge:27});
+    const order = depthList(game,team,"WR");
+    assert.deepEqual(order.slice(0,3),[one,two,three]);
+    assert.equal(order[3],team.id===id ? older : prospect);
+    prospect.injuryWeeks=1;
+    assert.equal(depthList(game,team,"WR")[3],older);
+    prospect.injuryWeeks=0;
+    prospect.ovr=65;
+    assert.equal(depthList(game,team,"WR")[3],older);
+    prospect.ovr=69;
+    team.depthChart.WR=room.map(p=>p.id);
+    markDepthManual(team,"WR");
+    assert.deepEqual(depthList(game,team,"WR"),room);
+  }
+}
+
+{
+  const game = financialGame();
+  const team = game.teams[0];
+  const roster = teamRoster(game,team.id).filter(isActiveRoster);
+  const starters = {} as Record<Position,Player[]>;
+  for (const pos of ["S","OT","OG","C"] as const) {
+    const room = roster.filter(p=>p.pos===pos);
+    starters[pos]=room;
+    team.depthChart[pos]=room.map(p=>p.id);
+    for (const p of room) Object.assign(p,{age:29,ovr:78,pot:78,injuryWeeks:0});
+  }
+  const safety = starters.S[2], tackle = starters.OT[2];
+  const seasonWork = (age:number) => {
+    for (const p of [safety,tackle]) Object.assign(p,{age,peakAge:28,ovr:74,pot:84,yearsPro:0});
+    let coverage=0, protection=0;
+    for (let i=0;i<17;i++) {
+      const next = rotation({team,roster,starters,out:new Set()},i);
+      for (let j=0;j<62;j++) {
+        const ol = next(true,["OT","OG","C"],false,false,.65);
+        const defense = next(false,["S"],false,false,0);
+        if (defense.S.includes(safety)) coverage++;
+        if (ol.OT.includes(tackle)) protection++;
+        const backups = (["OT","OG","C"] as const).flatMap(pos=>
+          ol[pos].filter(p=>starters[pos].indexOf(p)>=STARTERS[pos]));
+        assert.ok(backups.length<=1);
+      }
+    }
+    return [coverage,protection];
+  };
+  const normal = seasonWork(29), earned = seasonWork(22);
+  for (const [i,snaps] of earned.entries()) {
+    assert.ok(snaps>=300 && snaps<700 && snaps>normal[i]);
+  }
+}
+
+{
+  const game = financialGame();
+  const [vet,young] = teamRoster(game,0).filter(p=>p.pos==="TE" && isActiveRoster(p));
+  Object.assign(vet,{age:30,ovr:78,injuryWeeks:0,stats:[{...blankSeasonLine(game.season,0),snaps:820}]});
+  Object.assign(young,{age:23,ovr:74,injuryWeeks:0,stats:[{...blankSeasonLine(game.season,0),snaps:380}]});
+  const keep = () => veteranContinuity(vet,[young],game.season,"contend");
+  assert.ok(keep()<1);
+  young.stats[0].snaps=80;
+  assert.equal(keep(),1);
+  young.stats[0].snaps=380;
+  young.injuryWeeks=3;
+  assert.equal(keep(),1);
+  young.injuryWeeks=0;
+  young.contract=null;
+  assert.equal(keep(),1);
+  assert.equal(veteranContinuity(vet,[],game.season,"rebuild"),1);
+}

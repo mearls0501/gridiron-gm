@@ -1718,6 +1718,25 @@ export function runCpuVoidYears(state: GameState, onlyTeamId?: number): void {
 // CPU roster management
 // ---------------------------------------------------------------------------
 
+/** Will the veteran still have a job here? A proven younger understudy
+ * can compete across a slightly larger grade gap than a projection. */
+export function veteranContinuity(p: Player, room: Player[], season: number, posture: Posture): number {
+  if (p.age < 27 || p.injuryWeeks > 0 || p.pos === "K" || p.pos === "P") return 1;
+  const work = (player: Player) => player.stats.find(l=>l.season===season)?.snaps ?? 0;
+  const snaps = work(p);
+  const available = room.filter(q=>q.injuryWeeks===0 && q.contract && isActiveRoster(q));
+  const ready = available.filter(q=>q.ovr >= p.ovr-3 ||
+    (p.pos!=="QB" && q.age < p.age && q.ovr >= p.ovr-5 && work(q)>=300));
+  if (ready.length >= STARTERS[p.pos] && ready.some(q=>q.age<p.age)) {
+    return snaps < 150 ? .25 : snaps < 700 ? .4 : .65;
+  }
+  // A regular with an outside market can test it. Preserve a thin room,
+  // the quarterback plan and a contender's starting unit.
+  if (p.pos==="QB" || snaps<300 || available.length<STARTERS[p.pos] ||
+      (posture==="contend" && snaps>=700)) return 1;
+  return posture==="rebuild" ? .65 : .85;
+}
+
 /**
  * Re-sign the players a CPU team wants to keep, within its own budget.
  *
@@ -1762,18 +1781,10 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
       if (!core && (ahead >= POSITION_TARGET[p.pos] ||
           (ahead >= STARTERS[p.pos] && room.length >= POSITION_MIN[p.pos] &&
             rosterCount(state,teamId) >= ROSTER_LIMIT - 3))) continue;
-      // A comparable younger replacement makes a veteran less urgent.
-      // Protect starters in shallow rooms and players recovering from injury.
-      if (!core && p.age >= 27 && p.injuryWeeks===0 && p.pos!=="K" && p.pos!=="P") {
-        const work = p.stats.find(l=>l.season===state.season)?.snaps ?? 0;
-        const successors = room.filter(q=>q.age<p.age && q.ovr>=p.ovr-3);
-        if (successors.length && room.filter(q=>q.ovr>=p.ovr-3).length>=STARTERS[p.pos]) {
-          continuity = work < 150 ? .25 : work < 700 ? .55 : .85;
-        }
-      }
+      if (!core) continuity = veteranContinuity(p, room, state.season, posture);
       // Invest surplus carry in proven starters entering their prime.
       // A club with a comparable replacement can let him test the market.
-      if (p.age <= (p.pos === "QB" ? 33 : 29) && p.ovr >= 75 &&
+      if (continuity === 1 && p.age <= (p.pos === "QB" ? 33 : 29) && p.ovr >= 75 &&
           room.filter(q=>q.ovr >= p.ovr-2).length < STARTERS[p.pos]) {
         retention = clamp((cap.carryover / cap.cap - 0.10) * 0.5,0,0.12);
       }
@@ -1920,6 +1931,14 @@ function bestAffordable(
   return best;
 }
 
+// Late CPU signings use the same market as the bidding waves. Price the
+// probe and the actual deal identically, including short veteran contracts.
+function fillTerm(state: GameState, teamId: number, p: Player, apy: number): number {
+  if (apy <= LEAGUE_MINIMUM * 1.25) return 1;
+  const usual = suggestedYears(p);
+  return teamId === state.userTeamId ? usual : marketTerm(state, teamId, p, apy, usual);
+}
+
 /**
  * Market signing that must fit. CPU post-carryover refill only.
  * `negotiatedApy` and `makeContract` do not draw. A miss falls through
@@ -1929,7 +1948,7 @@ function signMarketIfFits(state: GameState, teamId: number, p: Player, rng: Rng)
   if (p.teamId !== null || rosterCount(state, teamId) >= rosterLimit(state.phase)) return false;
   if (atActiveMax(state, teamId, p.pos)) return false;
   const apy = negotiatedApy(state, teamId, p, 1);
-  const yrs = apy <= LEAGUE_MINIMUM * 1.25 ? 1 : suggestedYears(p);
+  const yrs = fillTerm(state, teamId, p, apy);
   const hit = capHit(startContractNow(
     state, leagueContract(state, rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)),
   ));
@@ -2135,7 +2154,7 @@ function userSigningCeiling(state: GameState, teamId: number): number | null {
 
 function projectedMarketHit(state: GameState, teamId: number, p: Player, rng: Rng): number {
   const apy = negotiatedApy(state, teamId, p, 1);
-  const yrs = apy <= LEAGUE_MINIMUM * 1.25 ? 1 : suggestedYears(p);
+  const yrs = fillTerm(state, teamId, p, apy);
   return signingHit(state, startDealFor(
     state, teamId, leagueContract(state, rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)),
   ));
@@ -2231,7 +2250,7 @@ function signAtMarket(state: GameState, teamId: number, p: Player, rng: Rng): bo
   // on MAX_CONTRACT_SHARE claimed no negotiation could exceed it and one
   // silently did.
   const apy = negotiatedApy(state, teamId, p, 1);
-  const yrs = apy <= LEAGUE_MINIMUM * 1.25 ? 1 : suggestedYears(p);
+  const yrs = fillTerm(state, teamId, p, apy);
   const contract = startDealFor(state, teamId, leagueContract(state, rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
   // User FA holds the draft/camp bill. User camp street fills stop when the
   // actual hit does not fit. CPU clubs are not this check.
@@ -3034,7 +3053,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
       // Same rule at QB: a backup's price behind a paid starter.
       const plan = cpuQbPlan(state, teamId, fa, fa.ovr);
       if (apy > plan.ceiling || plan.moveOn) continue;
-      const yrs = suggestedYears(fa);
+      const yrs = marketTerm(state, teamId, fa, apy, suggestedYears(fa));
       const probe = startContractNow(state, leagueContract(state, rng, apy, yrs, state.season, defaultGuaranteedYears(apy, yrs)));
       // Has to fit once the outgoing man's hit comes off and his dead money on.
       if (capHit(probe) - capHit(out.contract) + deadMoney(out.contract) > space) continue;
@@ -3048,7 +3067,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
 
     cutPlayer(state, replaced.id);
     const apy = negotiatedApy(state, teamId, best, 1);
-    const yrs = suggestedYears(best);
+    const yrs = marketTerm(state, teamId, best, apy, suggestedYears(best));
     best.teamId = teamId;
     rosterMoved(state);
     assignJerseyOnJoin(state, best);

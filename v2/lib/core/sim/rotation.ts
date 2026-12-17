@@ -9,17 +9,30 @@ const weights: Partial<Record<Position,number[]>> = {
 };
 const line: Position[] = ["OT","OG","C"];
 
+// A young first reserve can earn a package behind a veteran. The chart
+// determines the player. A large readiness gap or a young incumbent
+// keeps the ordinary split, even for a high draft pick.
+function apprentice(group:Player[], pos:Position): boolean {
+  const index = STARTERS[pos];
+  const reserve = group[index], incumbent = group[index-1];
+  return !!reserve && reserve.yearsPro <= 2 && reserve.age <= 25 &&
+    reserve.age < reserve.peakAge && reserve.pot >= reserve.ovr + 4 &&
+    incumbent.age > 25 && reserve.ovr >= incumbent.ovr - 10;
+}
+
 // Schedule whole snaps by accumulated share. Keeping the deficits local to
 // this game makes live play and fast simulation use the same substitutions.
 export function rotation(ctx:Personnel, gameId:number) {
   const pools = new Map<Position,Player[]>();
   const owed = new Map<number,number>();
+  const packages = new Set<Position>();
   let injuries = -1;
   let offense = 0, defense = 0;
   function pool(pos:Position) {
     if (injuries !== ctx.out.size) {
       injuries = ctx.out.size;
       pools.clear();
+      packages.clear();
     }
     let list = pools.get(pos);
     if (!list) {
@@ -27,6 +40,7 @@ export function rotation(ctx:Personnel, gameId:number) {
       const rank = (p:Player) => {const i=order.indexOf(p.id); return i<0 ? Infinity : i;};
       list = ctx.roster.filter(p=>p.pos===pos && !ctx.out.has(p.id)).sort((a,b)=>rank(a)-rank(b));
       pools.set(pos,list);
+      if (apprentice(list,pos)) packages.add(pos);
     }
     return list;
   }
@@ -40,6 +54,16 @@ export function rotation(ctx:Personnel, gameId:number) {
       return STARTERS[pos];
     };
     const units = {...ctx.starters};
+    // Keep one relief lineman at most on ordinary plays. In a close
+    // competition give the understudy full series with the starting unit.
+    if (attack) for (const pos of line) pool(pos);
+    const block = Math.floor(count/4);
+    const trial = attack && (block%6===3 || block%6===5)
+      ? line.filter(pos => packages.has(pos) &&
+          pool(pos)[STARTERS[pos]].ovr >= pool(pos)[STARTERS[pos]-1].ovr-5)
+      : [];
+    const spell = trial.length ? trial[(gameId+Math.floor(block/2))%trial.length]
+      : count >= 16 ? line[block%6] : undefined;
     const used = new Set<number>();
     for (const pos of positions) {
       const n = slots(pos);
@@ -55,11 +79,10 @@ export function rotation(ctx:Personnel, gameId:number) {
         // One reserve lineman at a time, in short series. Keep the center
         // and both tackles together except during their own relief snaps.
         selected.push(...group.slice(0,n));
-        const block = Math.floor(count/4);
-        if (decided || (count >= 16 && block%6===line.indexOf(pos))) {
+        if (decided || spell===pos) {
           const series = Math.floor(block/6) + gameId;
-          const slot = series%n;
-          selected[slot] = group[n + series%(group.length-n)];
+          if (trial.includes(pos)) selected[n-1] = group[n];
+          else selected[series%n] = group[n + series%(group.length-n)];
         }
       } else {
         const eligible = group.slice(0,shares.length);
@@ -67,7 +90,11 @@ export function rotation(ctx:Personnel, gameId:number) {
         const rates = eligible.map((p,i)=>{
           const base = pos==="RB" ? (i===0 ? lead : (1-lead)*(i===1 ? .68 : .32)) : shares[i];
           const relief = i>=STARTERS[pos] ? (decided ? 3 : 1) : 1;
-          const rate = base * relief * (count>30 ? .75+p.attrs.sta/300 : 1);
+          // More work for the second back, a reserve safety
+          // package, and extra series for the first reserve elsewhere.
+          const role = packages.has(pos) && i===STARTERS[pos]
+            ? pos==="S" ? 3 : pos==="RB" ? 1.75 : 1.45 : 1;
+          const rate = base * role * relief * (count>30 ? .75+p.attrs.sta/300 : 1);
           total += rate;
           return rate;
         });

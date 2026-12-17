@@ -17,7 +17,7 @@ import { blankRecordBook } from "./season/records";
 import { assignFrontOffices } from "./frontOffice";
 import {
   Attributes, ATTR_KEYS, Coach, Contract, GameSettings, GameState, LEAGUE_MINIMUM, Player,
-  POSITION_TARGET, Position, POSITIONS, ROSTER_LIMIT, STATE_VERSION, Team,
+  POSITION_TARGET, Position, POSITIONS, STARTERS, ROSTER_LIMIT, STATE_VERSION, Team,
   salaryCap, defaultSettings,
   MAX_CONTRACT_SHARE,
 } from "./types";
@@ -502,7 +502,24 @@ function rosterAt(state: GameState, team: Team, pos: Position): Player[] {
 }
 
 function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
-  return rosterAt(state, team, pos).sort(compareDepth);
+  const room = rosterAt(state, team, pos).sort(compareDepth);
+  if (state.economyVersion !== 2 || team.id === state.userTeamId ||
+      pos === "QB" || pos === "K" || pos === "P") return room;
+
+  // Current ability decides the starters. Break ties on development,
+  // then let a close understudy compete for the first reserve role.
+  const upside = (p: Player) => {
+    if (p.age > 25 || p.yearsPro > 2 || p.age >= p.peakAge) return 0;
+    const growth = Math.min(4, Math.max(0, p.pot - p.ovr) / 2);
+    return growth + (team.devFocus?.includes(p.id) ? 1 : 0);
+  };
+  room.sort((a,b) => depthSlot(a)-depthSlot(b) || b.ovr-a.ovr || upside(b)-upside(a) || a.id-b.id);
+  const first = STARTERS[pos];
+  if (room.length <= first + 1) return room;
+  const reserves = room.splice(first);
+  reserves.sort((a,b) => depthSlot(a)-depthSlot(b) ||
+    (b.ovr + upside(b)) - (a.ovr + upside(a)) || compareDepth(a,b));
+  return room.concat(reserves);
 }
 
 /**
