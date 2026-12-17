@@ -1,3 +1,4 @@
+import { tradeDeadlineText } from "../core/tradeTiming";
 import { calendarView } from "../core/scouting";
 import { GameState, TRADE_DEADLINE_WEEK, REGULAR_SEASON_WEEKS, PRESEASON_WEEKS } from "../core/types";
 import { UDFA_SIGNINGS_MAX, udfaSignedCount } from "../core/offseason/draft";
@@ -14,9 +15,9 @@ export function franchiseCalendar(s: GameState) {
     ({ index, now, next, detail, href, action });
   switch (s.phase) {
     case "preseason": return stage(0, "Set your starters and check roster requirements before kickoff.", "/depth-chart", "Set depth");
-    case "regular": return stage(1, s.week === TRADE_DEADLINE_WEEK ? "Last week to trade. Calls close when you advance." :
-      s.week > TRADE_DEADLINE_WEEK ? "Trades reopen at season review. Finish film study before the playoffs end." :
-      `Set your lineup and study film. Trades close after Week ${TRADE_DEADLINE_WEEK}.`,
+    case "regular": return stage(1, s.week === TRADE_DEADLINE_WEEK ? tradeDeadlineText(s.week) :
+      s.week > TRADE_DEADLINE_WEEK ? `${tradeDeadlineText(s.week)} Finish film study before the playoffs end.` :
+      `Set your lineup and study film. ${tradeDeadlineText(s.week)}`,
       s.week === TRADE_DEADLINE_WEEK ? "/trades" : "/week", s.week === TRADE_DEADLINE_WEEK ? "Trade desk" : "Game prep",
       `Week ${s.week}`, s.week < REGULAR_SEASON_WEEKS ? `Week ${s.week+1}` : "Playoffs");
     case "playoffs": return stage(2, "Finish film study before season review. Interviews and trades open then.", "/draft", "Study film");

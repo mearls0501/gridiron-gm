@@ -36,6 +36,7 @@ import {
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
+import { offerExpiryText } from "@/lib/core/tradeTiming";
 import { incomingOffersOnTheTable } from "@/lib/core/trades";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, type GameState } from "@/lib/core/types";
@@ -839,6 +840,7 @@ export default function Hub() {
                   </div>
                   <div className="text-xs text-[var(--color-muted)]">
                     Offering {o.give.map((a) => tradeBoardAssetLabel(state, a)).join(", ") || "nothing"}
+                    {state.phase === "regular" && <span className="block">{offerExpiryText(state, o)}</span>}
                   </div>
                 </div>
               </div>

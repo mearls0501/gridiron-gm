@@ -33,6 +33,7 @@ import {
 } from "@/lib/core/types";
 import { rosterCapView } from "@/lib/view/rosterCap";
 import { draftYearLabel } from "@/lib/view/draftYear";
+import { offerExpiryText, tradeDeadlineText } from "@/lib/core/tradeTiming";
 import { tradeOfferWhen } from "@/lib/view/leagueYear";
 import {
   pickSlotFromLabel,
@@ -158,7 +159,7 @@ export default function TradesPage() {
   // Rebuilt on every mutation so an injury, IR move or cap change shows up.
   const review = useMemo(() => {
     if (!state || reviewId === null) return null;
-    const offer = (state.tradeOffers ?? []).find((o) => o.id === reviewId);
+    const offer = incomingOffersOnTheTable(state).find((o) => o.id === reviewId);
     return offer ? buildOfferReview(state, offer) : null;
   }, [state, rev, reviewId]);
 
@@ -191,9 +192,6 @@ export default function TradesPage() {
       : state.phase === "regular"
         ? `The deadline passed at the end of Week ${TRADE_DEADLINE_WEEK}. Nothing moves again until the offseason.`
         : "No club is doing business right now.";
-
-  const weeksToDeadline =
-    state.phase === "regular" ? TRADE_DEADLINE_WEEK - state.week + 1 : null;
 
   function resetPartner(id: number) {
     setPartner(id);
@@ -283,13 +281,7 @@ export default function TradesPage() {
           <Stat
             label="Trade Window"
             value="Open"
-            sub={
-              weeksToDeadline !== null
-                ? weeksToDeadline === 1
-                  ? "Deadline is this week"
-                  : `${weeksToDeadline} weeks to the deadline`
-                : "Deals can be made freely"
-            }
+            sub={state.phase === "regular" ? tradeDeadlineText(state.week) : "Deals can be made freely"}
             tone="good"
           />
           <Stat
@@ -350,6 +342,7 @@ export default function TradesPage() {
                       </div>
                       <div className="text-xs text-[var(--color-muted)] tnum">
                         {tradeOfferWhen(offer.season, offer.week)}
+                        {state.phase === "regular" && <span className="block">{offerExpiryText(state, offer)}</span>}
                       </div>
                     </div>
                   </div>
