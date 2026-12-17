@@ -47,14 +47,17 @@ export function TagReview({
       <p data-tag-demands>
         He is asking {formatMoney(tag.askBefore)} a year to re-sign. The tag will take him off the re-sign
         desk: he will not walk when you Continue and will not reach free agency.{" "}
-        {askSame
+        {tag.keepsTender && tag.testingMarket ? null : askSame
           ? `His asking price will stay ${formatMoney(tag.askAfter)}.`
           : `His asking price will move to ${formatMoney(tag.askAfter)}.`}
       </p>
       <p className="text-[var(--color-muted)]" data-tag-extension-note>
+        {tag.keepsTender ? (tag.testingMarket
+          ? "He wants to test free agency after the tag year. July talks will stay closed."
+          : "The full tender stays guaranteed. A July extension adds years after the tag year.") : <>
         The tag can later become an extension: the July 15 desk in camp will offer a multi-year deal that
         replaces the tender, and that deal will only need cap room for what it adds over the tender.
-        Skip it there and he will play the tag year.
+        Skip it there and he will play the tag year.</>}
       </p>
     </div>
   );

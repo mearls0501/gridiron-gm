@@ -1,4 +1,5 @@
-import { teamCap, formatMoney } from "../select";
+import { bookError } from "../accounting";
+import { captureCapCarryover, teamCap, formatMoney } from "../select";
 import { Rng } from "../rng";
 import { observeUserAvailability } from "../developmentOutcomes";
 import { simulateGame } from "../sim/game";
@@ -41,9 +42,23 @@ const TRADE_WEEK_WEIGHTS = [0.40, 0.18, 0.11, 0.07, 0.06, 0.05, 0.045, 0.04, 0.0
  * UI can get into with no way out.
  */
 
+export function leagueAccountingBlock(state: GameState): string | null {
+  if (!state.economyVersion) return null;
+  for (const team of state.teams) {
+    const error = bookError(team);
+    if (error) return error;
+    if (team.id === state.userTeamId) continue;
+    const room = teamCap(state,team.id,true).space;
+    if (room < 0) return `Season not started. ${team.abbr} is $${-room} over the cap after legal roster moves. Signed guarantees are protected.`;
+  }
+  return null;
+}
+
 export function startRegularSeason(state: GameState): string | undefined {
   const room = teamCap(state, state.userTeamId, true).space;
   if (room < 0) return `Season not started. Over the salary cap by ${formatMoney(-room)}. Release or restructure first.`;
+  const block = leagueAccountingBlock(state);
+  if (block) return block;
   // Camp's preseason results and camp lines are done once the season starts.
   delete state.preseason;
   settleWaivers(state);
@@ -205,6 +220,8 @@ function advanceStep(state: GameState, onRegularKickoff?: RegularKickoffObserver
     case "regular": {
       simulateWeek(state, onRegularKickoff);
       if (state.week >= REGULAR_SEASON_WEEKS) {
+        if (state.economyVersion === 2)
+          state.closingRoom = {season:state.season, amounts:captureCapCarryover(state)};
         state.phase = "playoffs";
         state.playoffs = initPlayoffs(state);
         state.week = 19;

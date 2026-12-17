@@ -41,7 +41,7 @@ export const CONTRACT_PROPOSAL_ACTION: Record<ContractProposalKind, string> = {
   security: "Guarantee offer",
   counter: "Counteroffer",
   restructure: "Restructure",
-  void: "Add void years",
+  void: "Convert salary with void years",
   tag: "Franchise tag",
   "tag-extension": "Tag extension",
 };
@@ -194,9 +194,7 @@ export interface ContractTotals {
   baseLeft: number;
   /**
    * Signing bonus not yet charged to the cap (`remainingBonusProration`).
-   * Not `c.signingBonus`: a restructure re-prorates the bonus by grossing that
-   * field up over the years already charged, so the raw field counts those
-   * years twice. For a new deal the two are the same number.
+   * Includes outstanding allocations on later conversions.
    */
   signingBonus: number;
   /** Guaranteed base still owed plus the bonus not yet charged. */
@@ -296,6 +294,8 @@ export interface ContractProposalPlan {
  * the same meter `roomBefore` / `roomAfter` come from (`screenCap`).
  */
 export interface TagPreview {
+  keepsTender?: boolean;
+  testingMarket?: boolean;
   /** One-year tender salary. */
   tender: number;
   /** His cap charge in the coming league year once tagged. */
@@ -315,6 +315,7 @@ function tagPreview(state: GameState, copy: GameState, playerId: number): TagPre
   const entry = copy.franchiseTags?.find((t) => t.season === copy.season && t.playerId === playerId);
   if (!live || !p?.contract || !entry) return null;
   return {
+    ...(state.settings?.difficulty ? {keepsTender:true,testingMarket:!!entry.testingMarket} : {}),
     tender: p.contract.baseSalary[0] ?? 0,
     charge: comingYearCapHit(copy, p),
     leagueYear: capLeagueYear(copy),

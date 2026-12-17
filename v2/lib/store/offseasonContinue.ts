@@ -2,7 +2,7 @@ import { GameState } from "../core/types";
 import { Rng } from "../core/rng";
 import { settleWaivers } from "../core/waivers";
 import {
-  FA_ROUNDS, TAG_CLOSED, returnHealthyReserves, enterCampAfterDraft, runFaWave, runOffseasonTrades, tagCloseStages,
+  fundDraftClasses, FA_ROUNDS, TAG_CLOSED, returnHealthyReserves, enterCampAfterDraft, runFaWave, runOffseasonTrades, tagCloseStages,
 } from "../core/offseason";
 import {
   DRAFT_UNTIL_USER_LIMIT,
@@ -164,6 +164,7 @@ export function offseasonContinueStepper(s: GameState): () => ContinueStep {
           if (tradeLeft > 0) return { done: false, label: DRAFT_TRADES };
         }
         if (s.draft) s.draft.picks = buildDraftPicks(s, s.draft.season);
+        fundDraftClasses(s);
         stage = "until-user";
         return { done: false, label: draftPickLabel(s) };
       }

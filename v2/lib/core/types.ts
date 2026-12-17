@@ -150,6 +150,12 @@ export const ATTR_LABEL: Record<AttrKey, string> = {
  * what makes roster building an actual constraint.
  */
 export interface Contract {
+  /** Additional bonuses, indexed from the original contract's first playing year. */
+  conversions?: { start: number; amount: number; years: number; teamId: number; season: number; earned: number }[];
+  earningsSettled?: boolean;
+  cashYear?: number;
+  exactAllocation?: boolean;
+  rookieOrigin?: "draft" | "udfa";
   years: number;          // total length
   yearsRemaining: number;
   baseSalary: number[];   // per remaining year, index 0 = this season
@@ -157,6 +163,7 @@ export interface Contract {
   bonusProrationYears: number;
   signedSeason: number;
   /** Newly extended players stay through this negotiation window. */
+  marketRefusal?: { season: number; teamId: number };
   extensionWindow?: { season: number; week: number; offseason: boolean };
   guaranteedYears: number; // leading years that cannot be cut without full cost
   /**
@@ -315,7 +322,8 @@ export interface Player {
    * IR and practice-squad stay on `state.players` (invariant 4) and do not
    * count against 53 or the camp 90.
    */
-  status?: "ir" | "ps";
+  // Reserve/future players join the expanded roster when the draft opens.
+  status?: "ir" | "ps" | "future";
   /** Games spent on the current IR stint. Missing = 0. */
   irGames?: number;
   /**
@@ -419,6 +427,13 @@ export interface FrontOffice {
 }
 
 export interface Team {
+  cashPeriod?: import("./cash").CashPeriod;
+  lastCashSettlement?: import("./cash").CashPeriod;
+  departedBonuses?: number;
+  guaranteesPaid?: number;
+  juneHolds?: { playerId:number; hit:number; bonus:number; deferred:number }[];
+  book?: import("./accounting").ClubBook;
+  coachSeverance?: { name: string; annual: number; through: number }[];
   venue?: "foundry";
   id: number;
   city: string;
@@ -1618,6 +1633,10 @@ export interface LedgerEntry {
 }
 
 export interface GameState {
+  /** Independent of the selected preset once a franchise is opened. */
+  economyVersion?: 1 | 2;
+  veteranPremium?: number;
+  closingRoom?: { season: number; amounts: number[] };
   /** Imported Boston pilot saves only. Consumed on first portrait assignment. */
   bostonPortraits?: [number, number][];
   version: number;

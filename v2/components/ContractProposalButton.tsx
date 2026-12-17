@@ -26,7 +26,7 @@ const EXPLAIN: Record<ContractProposalKind, string> = {
   offer: "Club price with escalating salaries. Unpaid guarantees and remaining bonus charges follow you if you release him.",
   "meet-asking": "Flat salary at his asking price. Only the first year is guaranteed. No signing bonus, so you can release him after year one without dead money unless you restructure.",
   restructure: "Converts base salary into signing bonus for the league year shown. Room now comes from charges moved into later years.",
-  void: "Adds accounting-only years so the leftover bonus spreads further. No extra playing seasons; the remainder lands as dead cap when the real term ends.",
+  void: "Converts unpaid base into a new bonus over up to five years. Earlier bonus charges stay fixed. When playing years end, the remaining charge becomes dead money.",
   tag: "Uses this year's one exclusive franchise tag. He will play next season on a 1-year tender instead of entering free agency.",
   "tag-extension": "Replaces the 1-year tag tender with the July 15 multi-year deal shown here.",
 };
@@ -96,8 +96,12 @@ export function ContractProposalButton({
           {subject && <ReviewIdentity state={state} player={subject} />}
           <p className="text-sm text-[var(--color-muted)]">
             {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
-              ? <>The current contract stays in place for {subject.contract!.yearsRemaining} more {subject.contract!.yearsRemaining === 1 ? "season" : "seasons"}. Prices below cover additional seasons. The club rate guarantees all remaining salaries through the first added year. Meeting the asking price keeps existing guarantees only. {kind === "security" && "This offer also guarantees the second added year."}</>
-              : EXPLAIN[kind]}
+              ? <>{state.phase === "offseason-recap"
+                ? "The year just played counts in the remaining term. New pay begins in " + (state.season + subject.contract!.yearsRemaining) + "."
+                : "The existing " + subject.contract!.yearsRemaining + "-year balance stays in place."} Prices below cover additional seasons. The club rate guarantees all remaining salaries through the first added year. Meeting the asking price keeps existing guarantees only. {kind === "security" && "This offer also guarantees the second added year."}</>
+              : kind === "tag-extension" && state.settings?.difficulty
+                ? "The entire tag salary remains guaranteed this year. New pay begins next season."
+                : EXPLAIN[kind]}
             {kind === "restructure" && proposal.plan.ok && (
               <>
                 {" "}{restructureSummary(proposal.plan.before, proposal.plan.after)}

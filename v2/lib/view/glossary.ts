@@ -80,7 +80,7 @@ export const GLOSSARY = {
     term: "Carryover",
     group: "Cap and contracts",
     definition:
-      "Unused room when Season Review closes rolls into next year’s cap, up to 8% of the cap. All roster charges count and cap assistance cannot roll over. Legacy leagues without a difficulty preset bank at cutdown.",
+      "All unused room at the end of the regular season carries into next year, excluding cap assistance. Earlier rules limited carryover to 8% of the cap.",
     aliases: ["rollover"],
   },
   restructure: {
@@ -93,7 +93,7 @@ export const GLOSSARY = {
     term: "Void years",
     group: "Cap and contracts",
     definition:
-      "Up to four dummy years added to a deal so its remaining bonus spreads thinner, saving cap now. He never plays them: when the real years run out, or he is cut, traded or retires, the leftover bonus lands as dead money.",
+      "Up to four dummy years can spread a new salary conversion over a maximum of five years without adding playing seasons. Earlier bonuses keep their original schedules. Uncharged bonus becomes dead money when the player leaves or the deal expires.",
     aliases: ["void", "void acceleration"],
   },
   capHold: {
@@ -121,7 +121,7 @@ export const GLOSSARY = {
     term: "Tag extension",
     group: "Cap and contracts",
     definition:
-      "Once in camp, a tagged player can be offered a long-term deal. Extend replaces the tender; Skip means he plays out the one-year tag.",
+      "Once in camp, a tagged player can be offered a long-term deal. The tender stays guaranteed and new pay begins the following season. Skip closes talks for the tag year.",
   },
   fifthYearOption: {
     term: "Fifth-year option",

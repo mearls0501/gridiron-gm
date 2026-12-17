@@ -141,6 +141,16 @@ export default function TradesPage() {
     let scale = 0;
     for (const a of [...give, ...get]) scale += assetValue(state, partnerId, a, posture);
     const feedback = readOfMargin(proposal.verdict.margin, scale);
+    if (!get.length && proposal.verdict.accept) {
+      const upgrade = picksOwnedBy(state,partnerId).filter(p => p.season === state.season)
+        .sort((a,b)=>a.round-b.round).find(p => {
+          const test = proposeFromUser(state,partnerId,give,[{kind:"pick",season:p.season,originalTeamId:p.originalTeamId,round:p.round}]);
+          return test.check.ok && test.verdict.accept;
+        });
+      return {...feedback, overpaying:false, text:upgrade
+        ? "They’ll take the contracts and would also return a round " + upgrade.round + " pick this draft."
+        : "They’ll take the contracts without returning a player or pick. No available pick this draft fits this package."};
+    }
     const ceiling = feedback.overpaying ? pickCeilingRead(state,proposal.offer) : null;
     return ceiling ? { ...feedback, text:ceiling, overpaying:false } : feedback;
   }, [state, rev, partnerId, proposal, give, get]);

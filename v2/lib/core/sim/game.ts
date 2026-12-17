@@ -1,3 +1,4 @@
+import { rotation } from "./rotation";
 import { factor } from "../difficulty";
 import { schemeAttrMultiplier } from "../staff";
 import { Rng, clamp } from "../rng";
@@ -903,16 +904,22 @@ function* runGameSim(
   const rbLevel = state.history.length && rbCentreN ? RB_OPENING_LEVEL : rbCentre;
 
   /**
-   * Put both twenty-two on the field for one scrimmage play.
+   * Credit the twenty-two players on the field for one scrimmage play.
    *
    * Called once per snap from the main loop, with the units captured BEFORE the
    * play resolved — a pick-six flips possession and kicks off inside the play
    * function, so reading off()/def() afterwards would credit the wrong sides.
    *
-   * Consumes no randomness on purpose: the rotation is a fixed share table, so
-   * adding this leaves the play loop's rng stream byte-identical.
+   * Current leagues credit the actual lineup. Legacy games and exhibitions
+   * keep their fixed shares and rounding.
    */
+  const usePersonnel = state.economyVersion === 2 && !opts?.exhibition;
   const creditSnaps = (o: Ctx, d: Ctx) => {
+    if (usePersonnel) {
+      for (const pos of OFFENSE_UNITS) for (const p of o.starters[pos]) statFor(p,o).snaps++;
+      for (const pos of DEFENSE_UNITS) for (const p of d.starters[pos]) statFor(p,d).snaps++;
+      return;
+    }
     for (const pos of OFFENSE_UNITS) {
       const shares = SNAP_SHARE[pos];
       const unit = o.starters[pos] ?? [];
@@ -2301,6 +2308,33 @@ function* runGameSim(
   // -------------------------------------------------------------------------
 
   off().stats.possessions++;
+  const personnel = new Map([ctxHome,ctxAway].map(c=>[c,rotation(c,game.id)]));
+  const dressSnap = (o:Ctx,d:Ctx) => {
+    const offense = o.starters, defense = d.starters, coverage = o.coverage;
+    const margin = scoreDiffFor(o===ctxHome);
+    const rest = decided(margin>0,Math.abs(margin));
+    const short = toGo<=2 || yardLine>=93;
+    const heavy = o.stats.plays>0 && o.stats.plays % (short ? 2 : 4) === 1 &&
+      o.roster.filter(p=>p.pos==="TE" && !o.out.has(p.id)).length>=2;
+    o.starters = personnel.get(o)!(true,OFFENSE_UNITS,heavy,rest,short ? .89 : o.script.leadBackShare);
+    d.starters = personnel.get(d)!(false,DEFENSE_UNITS,heavy,garbageTime(),0);
+    o.coverage = new Map();
+    // Preserve the matchup if both players are still on the field.
+    for (const pos of ["WR","TE","RB"] as const) {
+      const defenders = pos==="WR" ? d.starters.CB : pos==="TE" ? d.starters.S : d.starters.LB;
+      const free = new Set(defenders);
+      for (const p of o.starters[pos]) {
+        const assigned = coverage.get(p.id);
+        if (assigned && free.delete(assigned)) o.coverage.set(p.id,assigned);
+      }
+      const replacements = [...free];
+      for (const p of o.starters[pos]) {
+        if (!o.coverage.has(p.id)) o.coverage.set(p.id,replacements.shift()!);
+      }
+    }
+    return () => {o.starters=offense; d.starters=defense; o.coverage=coverage;};
+  };
+
   const stubKickerId = () => (offenseIsHome ? ctxAway : ctxHome).starters.K[0]?.id;
   {
     const kickerId = stubKickerId();
@@ -2360,7 +2394,9 @@ function* runGameSim(
       clock <= KNEEL_CLOCK_SECONDS && scoreDiffFor(offenseIsHome) > 0
     ) {
       const o = off();
+      const restore = usePersonnel ? dressSnap(o,def()) : undefined;
       const qb = o.starters.QB[0];
+      if (!qb) restore?.();
       if (qb) {
         const st = statFor(qb, o);
         const loss = econRng.int(-2, 0);
@@ -2370,6 +2406,7 @@ function* runGameSim(
         o.stats.totalYards += loss;
         o.stats.plays++;
         creditSnaps(o, def());
+        restore?.();
         yardLine = clamp(yardLine + loss, 1, 99);
         toGo -= loss;
         down++;
@@ -2481,6 +2518,7 @@ function* runGameSim(
     const doPass = call === "pass" ? true : call === "run" ? false : choosePass();
     // Quarterback keeps it: sneaks in short yardage, designed runs for the
     // mobile ones. Without this, quarterbacks finished seasons with 0 carries.
+    const restore = usePersonnel ? dressSnap(off(),def()) : undefined;
     const qb0 = off().starters.QB[0];
     const mobility = qb0 ? (sc(qb0, "spd") + sc(qb0, "agi")) / 2 : 50;
     const sneak =
@@ -2502,6 +2540,8 @@ function* runGameSim(
     lastDefTd = null;
     const outcome = doPass ? passPlay() : runPlay(sneak);
     creditSnaps(snapOff, snapDef);
+    const defenders = snapDef.starters;
+    restore?.();
     // After the snap is credited, so a man who goes down keeps the work he did.
     rollInGameInjury();
 
@@ -2572,7 +2612,7 @@ function* runGameSim(
 
     if (newYardLine <= 0) {
       const d = def();
-      const tacklers = [...d.starters.EDGE, ...d.starters.DT, ...d.starters.LB];
+      const tacklers = [...defenders.EDGE, ...defenders.DT, ...defenders.LB];
       const who = tacklers.length ? rng.pick(tacklers) : null;
       if (who) statFor(who, d).safeties++;
       award(d.team.id, 2, `Safety${who ? ` — tackled by ${who.lastName}` : ""}`);

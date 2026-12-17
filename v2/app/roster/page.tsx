@@ -14,13 +14,13 @@ import { preseasonFor } from "@/lib/core/preseason";
 import { campLineText } from "@/lib/view/preseasonView";
 import { useGame } from "@/lib/store/game";
 import {
-  capSavingsFromCut,
+  capSavingsFromCut, releaseRoom, departureBonus, releaseDead,
   deadMoney, regularWeeksPaid,
   rosterIssues,
   teamRoster,
 } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
-import { cutPlayer, cutRefusal, practiceMarketOpen } from "@/lib/core/offseason/contracts";
+import { juneDesignation, cutPlayer, cutRefusal, practiceMarketOpen } from "@/lib/core/offseason/contracts";
 import {
   resolvePreseasonClaims, submitWaiverClaim, userHasClaim, waiveToPracticeSquad, waiverWindowLabel, waiverWire, withdrawWaiverClaim,
 } from "@/lib/core/waivers";
@@ -122,6 +122,7 @@ export default function RosterPage() {
   const active = useMemo(() => roster.filter(isActiveRoster), [roster]);
   const irList = useMemo(() => roster.filter((p) => p.status === "ir"), [roster]);
   const psList = useMemo(() => roster.filter((p) => p.status === "ps"), [roster]);
+  const futures = roster.filter(p=>p.status === "future");
   const healedIr = irList.filter((p) => p.injuryWeeks === 0).length;
   const spareSpecialists = (["K", "P"] as const)
     .map((pos) => ({ pos, n: active.filter((p) => p.pos === pos).length }))
@@ -168,16 +169,18 @@ export default function RosterPage() {
     }
   }
 
-  function release(p: Player) {
+  function release(p: Player, june = false) {
     const name = playerName(p);
     apply((s) => {
       const live = s.players.find((x) => x.id === p.id);
       const refused = live ? cutRefusal(s, live) : null;
-      if (refused) return refused;
-      const res = cutPlayer(s, p.id);
+      if (!live || live.teamId !== s.userTeamId) return "Player no longer on this roster.";
+      if (refused && !june) return refused;
+      const res = cutPlayer(s, p.id, june);
       if (!res.ok) return res.reason ?? "That player could not be released.";
       const t = s.teams[s.userTeamId];
       refreshUserDepthChart(s, t);
+      if (june) return `Waived ${name}. His cap charge stays until camp opens.`;
       return `Waived ${name} — if no club claims him he becomes a free agent`;
     });
     setConfirmId(null);
@@ -383,8 +386,10 @@ export default function RosterPage() {
               cols={["key", "sm", "sm", "sm", "key", "lg", "key", "lg", ...(showCamp ? ["lg" as const] : []), "sm", "key"]}
             >
               {rows.map((p) => {
-                const dead = deadMoney(p.contract);
-                const savings = capSavingsFromCut(p.contract);
+                const dead = releaseDead(state,p.contract);
+                const deferred = departureBonus(state,p.contract).deferred;
+                const june = confirmId === p.id ? juneDesignation(state,p) : null;
+                const savings = releaseRoom(state,p);
                 const confirming = confirmId === p.id;
                 const blockedWaiver = psReview === p.id && cutRefusal(state,p);
                 return (
@@ -450,7 +455,7 @@ export default function RosterPage() {
                           }}>
                           <p className="text-[var(--color-warn)]">Another club can claim him. If that happens, you lose him.</p>
                           <p>If he clears waivers and you have room, he joins your practice squad at {formatMoney(practiceSquadContract(state,p).baseSalary[0])} per year.</p>
-                          <p>Dead money if unclaimed · {formatMoney(deadMoney(p.contract && !p.contract.startsNextLeagueYear
+                          <p>Dead money if unclaimed · {formatMoney(state.economyVersion === 2 ? dead : deadMoney(p.contract && !p.contract.startsNextLeagueYear
                             ? { ...p.contract, weeksBefore: Math.max(p.contract.weeksBefore ?? 0,regularWeeksPaid(state)) } : p.contract))}</p>
                           {blockedWaiver && <p className="text-[var(--color-bad)]">You need more cap space to cover his guarantees. This move is blocked.</p>}
                         </PracticeReview>
@@ -468,11 +473,17 @@ export default function RosterPage() {
                           <span className="text-xs text-[var(--color-muted)]">
                             Dead <span className="text-[var(--color-bad)]">{formatMoney(dead)}</span>
                             {" · "}
-                            Save{" "}
+                            Room change{" "}
                             <span className={cx(savings >= 0 ? "text-[var(--color-good)]" : "text-[var(--color-bad)]")}>
                               {formatMoney(savings)}
                             </span>
                           </span>
+                          {deferred > 0 && <span className="text-xs">Next year · {formatMoney(deferred)} dead</span>}
+                          {june && <div className="whitespace-normal max-w-56 text-xs">
+                            <p>Keep {formatMoney(june.hit)} on the cap until camp. Then {formatMoney(dead-june.deferred)} dead this year if unclaimed, {formatMoney(june.deferred)} next year.</p>
+                            <Button writes size="sm" variant="danger" onClick={() => release(p,true)}>Confirm June 1 release</Button>
+                          </div>}
+                          {state.economyVersion !== 2 && savings !== capSavingsFromCut(p.contract) && <span className="text-xs whitespace-normal max-w-44">Top 51 · {formatMoney(capSavingsFromCut(p.contract)-savings)} of the charge is outside the net savings. Full roster change {formatMoney(capSavingsFromCut(p.contract))}.</span>}
                           {cutRefusal(state, p) ? (
                             <span className="text-xs text-[var(--color-bad)] whitespace-normal max-w-[16rem]">
                               {cutRefusal(state, p)}
@@ -535,6 +546,16 @@ export default function RosterPage() {
           )}
         </Card>
       </div>
+
+      {futures.length > 0 && (
+        <Card title="Reserve/future" subtitle="Under contract now. These players join the expanded roster at the draft.">
+          {futures.map(p => (
+            <div className="flex items-center gap-3 py-2" key={p.id}>
+              <PosBadge pos={p.pos} /><PlayerIdentity player={p} />
+            </div>
+          ))}
+        </Card>
+      )}
 
       <div id="reserve" className="team-anchor">
         <Card

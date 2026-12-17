@@ -22,7 +22,7 @@ import { draftYearLabel } from "@/lib/view/draftYear";
 import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectGrade, prospectTesting } from "@/lib/view/scoutFog";
 import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
-import { capHit, chargedBase, deadMoney, remainingBonusProration } from "@/lib/core/select";
+import { capHit, chargedBase, releaseDead, releaseRoom, departureBonus, remainingBonusProration } from "@/lib/core/select";
 import { formatMoney, fmtInt } from "@/lib/view/format";
 import { careerTotals, cmpPct, fgPct, passerRating, ypc, ypr } from "@/lib/core/season/stats";
 import { askingPrice } from "@/lib/core/offseason/contracts";
@@ -283,6 +283,7 @@ export default function PlayerPage() {
           {retired && <Pill tone="bad">Retired</Pill>}
           {p.status === "ir" && <Pill tone="warn">Injured reserve</Pill>}
           {p.status === "ps" && <Pill tone="info">Practice squad</Pill>}
+          {p.status === "future" && <Pill tone="info">Reserve/future · joins at draft</Pill>}
           {injured && !retired && <Pill tone="bad">{p.injuryDesc ?? "Injured"} · {p.injuryWeeks}w</Pill>}
         </div>
       }
@@ -437,7 +438,7 @@ export default function PlayerPage() {
                   label="Bonus remaining"
                   value={formatMoney(remainingBonusProration(deal))}
                   sub={
-                    deal.bonusProrationYears > 0
+                    deal.conversions?.length ? `${deal.conversions.length} separate conversion schedule${deal.conversions.length === 1 ? "" : "s"}` : deal.bonusProrationYears > 0
                       ? `Prorated over ${deal.bonusProrationYears}y`
                       : "Fully accounted"
                   }
@@ -447,7 +448,7 @@ export default function PlayerPage() {
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-xs text-[var(--color-muted)]">Dead money if cut</span>
                   <span className="text-sm font-semibold tnum text-[var(--color-bad)]">
-                    {formatMoney(deadMoney(deal))}
+                    {formatMoney(releaseDead(state,deal))}
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 mt-1">
@@ -455,18 +456,20 @@ export default function PlayerPage() {
                   <span
                     className={cx(
                       "text-sm font-semibold tnum",
-                      capHit(deal) - deadMoney(deal) > 0
+                      releaseRoom(state,p,deal) > 0
                         ? "text-[var(--color-good)]"
                         : "text-[var(--color-bad)]"
                     )}
                   >
-                    {formatMoney(capHit(deal) - deadMoney(deal))}
+                    {formatMoney(releaseRoom(state,p,deal))}
                   </span>
                 </div>
                 <div className="text-xs text-[var(--color-muted)] mt-1.5">
                   Base salary guaranteed for {deal.guaranteedYears} of {deal.yearsRemaining} remaining {deal.yearsRemaining === 1 ? "season" : "seasons"}.
                   {deal.guaranteedYears > 0 && <> Guaranteed base ends in {state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears - 1}.</>}
-                  {" "}Remaining bonus proration also counts as dead money.
+                  {" "}{departureBonus(state,deal).deferred > 0
+                    ? `A release also leaves ${formatMoney(departureBonus(state,deal).deferred)} of dead money next year.`
+                    : "Remaining bonus proration also counts as dead money."}
                 </div>
               </div>
               {isUserPlayer && (

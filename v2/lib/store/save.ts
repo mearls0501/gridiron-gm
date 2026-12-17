@@ -1,3 +1,4 @@
+import { validateAccounting } from "../core/accounting";
 import { normalizeDifficulty } from "../core/difficulty";
 import { ensureCoaches } from "../core/coaches";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
@@ -676,6 +677,7 @@ export async function lastSaveId(): Promise<string | null> {
  * save belongs in `migrations.ts` instead.
  */
 export function migrate(state: GameState): GameState {
+  validateAccounting(state);
   rebuildRegularSeasonStats(state);
   // Structural backfills run regardless of version so a save written by an
   // earlier build never lands in the UI missing a field it now reads.

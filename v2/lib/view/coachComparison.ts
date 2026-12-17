@@ -9,7 +9,7 @@
  * adopts the planned copy; Cancel leaves the franchise as it was.
  */
 import { Coach, CoachPerson, CoachRole, GameState, Team } from "../core/types";
-import { ensureCoachMarket, fireCoach, firstSeasonCoaching, hireCoach, roleLabel, userHireTerm } from "../core/coaches";
+import { coachAsk, ensureCoachMarket, fireCoach, firstSeasonCoaching, hireCoach, roleLabel, userHireTerm } from "../core/coaches";
 import { uniquifyPersonName } from "../core/peopleNames";
 import { effectiveCoach } from "../core/callSheet";
 import { schemeById } from "../core/staff";
@@ -29,7 +29,7 @@ export function coachCandidates(state: GameState, role: CoachRole): CoachPerson[
     team.coaches ??= {};
     team.coaches[role] = candidate;
     uniquifyPersonName(copy, candidate);
-    const preview = { ...candidate };
+    const preview = { ...candidate, salary:state.settings?.difficulty ? coachAsk(candidate,role) : candidate.salary };
     delete team.coaches[role];
     candidate.name = name;
     return preview;

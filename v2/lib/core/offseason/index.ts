@@ -1,12 +1,13 @@
+import { closeCashYear } from "../cash";
 import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
 import { refreshDepthCharts, refreshTeamDepthChart } from "../generate";
-import { applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
+import { capHit, teamRoster, TOP_51, applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
 import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -97,8 +98,16 @@ export function runRecap(state: GameState): OffseasonReport {
   ensureOwners(state);
   const rng = new Rng(state.rngState);
 
+  // An agent's refusal predates the ratings change at the end of Review.
+  if (state.settings?.difficulty) for (const p of state.players) {
+    if (p.teamId === state.userTeamId && !p.retired && p.contract?.yearsRemaining === 1 &&
+        extensionResponse(state,state.userTeamId,p) === "market") {
+      p.contract.marketRefusal = {season:state.season, teamId:state.userTeamId};
+    }
+  }
   // Close the full roster before retirement, expiry and new-year spending.
-  const bank = state.settings?.difficulty ? captureCapCarryover(state) : null;
+  closeCashYear(state);
+  const bank = state.economyVersion === 2 || state.settings?.difficulty ? captureCapCarryover(state) : null;
   const history = recordSeasonHistory(state);
   state.history.push(history);
   // Two-season rule before the expiry tick. fireCpuHeadCoaches extends
@@ -138,6 +147,7 @@ export function runRecap(state: GameState): OffseasonReport {
 
   state.rngState = rng.state;
   if (bank) applyCapCarryover(state, bank);
+  delete state.closingRoom;
   state.phase = "offseason-tag";
   returnHealthyReserves(state);
   return report;
@@ -184,6 +194,13 @@ export function runFreeAgencyOpen(state: GameState): void {
 
   state.rngState = rng.state;
   state.phase = "offseason-fa";
+  if (state.economyVersion === 2) {
+    for (const team of state.teams) {
+      if (team.id === state.userTeamId) continue;
+      coverCampDeficit(state,team.id,reserves?.get(team.id) ?? 0);
+      if (teamCap(state,team.id).space < 0) coverCampDeficit(state,team.id);
+    }
+  }
   returnHealthyReserves(state);
 }
 
@@ -231,6 +248,16 @@ export function runOffseasonTrades(state: GameState): number {
   return n;
 }
 
+export function fundDraftClasses(state: GameState): void {
+  if (state.economyVersion !== 2) return;
+  for (const p of state.players) {
+    if (p.status === "future") delete p.status;
+  }
+  for (const [id, bill] of rookieBillsByTeam(state)) {
+    if (id !== state.userTeamId) coverCampDeficit(state,id,bill);
+  }
+}
+
 export function enterDraft(state: GameState): void {
   const rng = new Rng(state.rngState);
   if (!state.draft || state.draft.season !== state.season) {
@@ -246,6 +273,7 @@ export function enterDraft(state: GameState): void {
   // motivation is not.
   runDraftDayTrades(state, rng);
   if (state.draft) state.draft.picks = buildDraftPicks(state, state.draft.season);
+  fundDraftClasses(state);
   runDraftUntilUser(state, rng);
   state.rngState = rng.state;
   state.phase = "offseason-draft";
@@ -271,6 +299,7 @@ export function simEntireDraft(state: GameState): void {
  */
 export function enterCampAfterDraft(state: GameState, rng: Rng): number {
   dropSpentInboxOffers(state);
+  openJuneWindow(state);
   const n = runUdfaChase(state, rng);
   if (state.draft) convertUndrafted(state, state.draft.season);
   const TIME = typeof process !== "undefined" && process.env.WAIVER_TIME === "1";
@@ -281,8 +310,40 @@ export function enterCampAfterDraft(state: GameState, rng: Rng): number {
   returnHealthyReserves(state);
   runCpuFifthYearOptions(state);
   runCpuTagExtensions(state, rng);
+  if (state.economyVersion) {
+    for (const t of state.teams) {
+      if (t.id !== state.userTeamId) coverCampDeficit(state,t.id);
+    }
+  }
   runPsychology(state);
   return n;
+}
+
+/** After picks and camp signings the 52nd contract can displace a
+ * restructured one. Plan the whole correction before committing anything.
+ * No roster churn, no void years and no action on a user-controlled club. */
+function coverCampDeficit(state: GameState, id: number, reserve = 0): void {
+  let gap = reserve - teamCap(state,id).space;
+  if (gap <= 0) return;
+  const roster = teamRoster(state,id).map(p => ({
+    id:p.id, hit:capHit(p.contract), preview:restructurePreview(state,id,p),
+  }));
+  const plan: number[] = [];
+  while (gap > 0) {
+    roster.sort((a,b) => b.hit-a.hit || a.id-b.id);
+    const next = roster[TOP_51]?.hit ?? 0;
+    const options = roster.slice(0,TOP_51)
+      .filter(r => r.preview.ok)
+      .map(r => ({r, net:r.hit - Math.max(next,r.preview.newHit)}))
+      .filter(d => d.net > 0)
+      .sort((a,b) => a.net-b.net || a.r.id-b.r.id);
+    const best = options.find(d => d.net >= gap) ?? options.at(-1);
+    if (!best) return;
+    plan.push(best.r.id);
+    best.r.hit = best.r.preview.newHit;
+    gap -= best.net;
+  }
+  for (const playerId of plan) applyRestructure(state,id,playerId);
 }
 
 /**
@@ -403,7 +464,7 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
 
   // Preset leagues already banked at Review. For an older mid-offseason
   // save keep the posted balance, never manufacture room from camp cuts.
-  const carryover = state.settings?.difficulty ? null : captureCapCarryover(state);
+  const carryover = state.economyVersion === 2 || state.settings?.difficulty ? null : captureCapCarryover(state);
 
   // Roll the calendar.
   state.season += 1;

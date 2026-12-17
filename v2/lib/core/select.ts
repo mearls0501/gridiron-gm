@@ -1,3 +1,4 @@
+import { closeBook, postCharge } from "./accounting";
 import { capCredit } from "./difficulty";
 import {
   GameState, Phase, Player, Position, Team, TeamRecord, Contract,
@@ -36,7 +37,7 @@ export function teamRoster(state: GameState, teamId: number): Player[] {
 
 /** Missing `status` is active — old saves and new signings. */
 export function isActiveRoster(p: Player): boolean {
-  return p.status !== "ir" && p.status !== "ps";
+  return p.status !== "ir" && p.status !== "ps" && p.status !== "future";
 }
 
 export function rosterCount(state: GameState, teamId: number): number {
@@ -90,20 +91,6 @@ export function positionCount(state: GameState, teamId: number, pos: Position): 
 // Cap
 // ---------------------------------------------------------------------------
 
-/**
- * The signing bonus is spread evenly over the first `bonusProrationYears` of
- * the deal. That annual figure is FIXED at signing — it is the total divided by
- * the proration term, and it does not change as the contract runs down.
- *
- * This used to be read as `signingBonus / bonusProrationYears` with the
- * denominator decremented every offseason, so the annual charge grew every year
- * and the final year of a five-year deal carried the whole bonus again. Cap
- * hits ran to 52% of the cap on contracts that were signed at 26%.
- */
-function annualProration(c: Contract): number {
-  return c.bonusProrationYears > 0 ? c.signingBonus / c.bonusProrationYears : 0;
-}
-
 function elapsedYears(c: Contract): number {
   return Math.max(0, c.years - c.yearsRemaining);
 }
@@ -114,13 +101,36 @@ function elapsedYears(c: Contract): number {
  * `min(bonusProrationYears - elapsed, yearsRemaining)` on that shape.
  */
 export function prorationYearsUncharged(c: Contract): number {
-  return Math.max(0, c.bonusProrationYears - elapsedYears(c));
+  let end = c.bonusProrationYears;
+  for (const part of c.conversions ?? []) end = Math.max(end, part.start + part.years);
+  return Math.max(0, end - elapsedYears(c));
+}
+
+// Round cumulative dollars, so even a three-way split settles exactly.
+function unallocated(amount: number, years: number, elapsed: number): number {
+  if (elapsed >= years) return 0;
+  return amount - Math.round(amount * Math.max(0, elapsed) / years);
+}
+
+function bonusBalance(c: Contract, elapsed: number): number {
+  let sum = !c.exactAllocation && c.bonusProrationYears > 0
+    ? c.signingBonus / c.bonusProrationYears * Math.max(0, c.bonusProrationYears - elapsed)
+    : unallocated(c.signingBonus, c.bonusProrationYears, elapsed);
+  for (const part of c.conversions ?? []) {
+    sum += unallocated(part.amount, part.years, elapsed - part.start);
+  }
+  return sum;
+}
+
+export function bonusCharge(c: Contract, offset = 0): number {
+  const elapsed = elapsedYears(c) + offset;
+  return bonusBalance(c, elapsed) - bonusBalance(c, elapsed + 1);
 }
 
 /** Uncharged bonus dollars, including void-year remainder. */
 export function remainingBonusProration(c: Contract | null): number {
   if (!c) return 0;
-  return annualProration(c) * prorationYearsUncharged(c);
+  return bonusBalance(c, elapsedYears(c));
 }
 
 /** Expires when this offseason's FA wave opens. A playoff signing has not started yet. */
@@ -134,9 +144,15 @@ function holderShare(c: Contract): number {
   return (REGULAR_SEASON_WEEKS - before) / REGULAR_SEASON_WEEKS;
 }
 
+/** Earned under the old rate before the current holder converted the balance. */
+export function priorEarnings(c: Contract): number {
+  const last = c.conversions?.at(-1);
+  return last && last.start === elapsedYears(c) && !c.earningsSettled ? last.earned : 0;
+}
+
 export function chargedBase(c: Contract | null): number {
   if (!c || c.yearsRemaining <= 0 || c.startsNextLeagueYear) return 0;
-  return Math.round((c.baseSalary[0] ?? 0) * holderShare(c));
+  return priorEarnings(c) + Math.round((c.baseSalary[0] ?? 0) * holderShare(c));
 }
 
 /**
@@ -146,8 +162,8 @@ export function chargedBase(c: Contract | null): number {
  */
 export function capHit(c: Contract | null): number {
   if (!c || c.yearsRemaining <= 0 || c.startsNextLeagueYear) return 0;
-  const base = (c.baseSalary[0] ?? 0) * holderShare(c);
-  return Math.round(base + (prorationYearsUncharged(c) > 0 ? annualProration(c) : 0));
+  const base = priorEarnings(c) + (c.baseSalary[0] ?? 0) * holderShare(c);
+  return Math.round(base + bonusCharge(c));
 }
 
 /**
@@ -157,7 +173,7 @@ export function capHit(c: Contract | null): number {
 export function annualCapHit(c: Contract | null): number {
   if (!c || c.yearsRemaining <= 0) return 0;
   const base = c.baseSalary[0] ?? 0;
-  return Math.round(base + (prorationYearsUncharged(c) > 0 ? annualProration(c) : 0));
+  return Math.round(base + bonusCharge(c));
 }
 
 /**
@@ -193,7 +209,7 @@ export function arrivingCapHit(state: GameState, c: Contract | null): number {
 /** What leaving now books on the club he leaves: the weeks he was paid there. */
 export function departingPaidOut(state: GameState, c: Contract | null): number {
   if (!c || c.yearsRemaining <= 0) return 0;
-  return Math.round(basePaidSoFar(c, regularWeeksPaid(state)));
+  return priorEarnings(c) + Math.round(basePaidSoFar(c, regularWeeksPaid(state)));
 }
 
 /**
@@ -204,8 +220,9 @@ export function settlePaidWeeks(state: GameState, p: Player, teamId: number): vo
   const c = p.contract;
   if (!c || c.startsNextLeagueYear) return;
   const paid = departingPaidOut(state, c);
-  const t = state.teams[teamId];
-  if (paid > 0 && t) t.salaryPaidOut = Math.round((t.salaryPaidOut ?? 0) + paid);
+  if (paid > 0) postCharge(state,teamId,"paid",paid,p.id,"salary");
+  // The old-rate portion is now a posted salary, never a second guarantee.
+  if (priorEarnings(c)) c.earningsSettled = true;
   const w = regularWeeksPaid(state);
   if (w > (c.weeksBefore ?? 0)) c.weeksBefore = w;
 }
@@ -237,12 +254,39 @@ export function deadMoney(c: Contract | null): number {
     const share = i === 0 && !c.startsNextLeagueYear ? holderShare(c) : 1;
     guaranteed += (c.baseSalary[i] ?? 0) * share;
   }
-  return Math.round(remainingBonusProration(c) + guaranteed);
+  return Math.round(remainingBonusProration(c) + guaranteed) + (c.guaranteedYears ? priorEarnings(c) : 0);
+}
+
+/** The draft closes the spring accounting window. The last negotiated
+ * league year (2030) requires full acceleration, even after June 1. */
+export function departureBonus(state: GameState, c: Contract | null, designated = false) {
+  const total = Math.round(remainingBonusProration(c));
+  const year = state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
+  const split = c && !c.startsNextLeagueYear && state.economyVersion === 2 && year !== 2030 &&
+    (designated || ["offseason-final","preseason","regular","playoffs"].includes(state.phase));
+  const now = split ? Math.min(total,Math.round(bonusCharge(c))) : total;
+  return {now, deferred:total-now};
+}
+
+export function releaseDead(state: GameState, c: Contract | null): number {
+  if (!c || state.economyVersion !== 2) return deadMoney(c);
+  const settled = {...c, earningsSettled:true, weeksBefore:Math.max(c.weeksBefore ?? 0,regularWeeksPaid(state))};
+  return deadMoney(settled) - departureBonus(state,c).deferred;
 }
 
 /** Net cap change from cutting: positive means savings. */
 export function capSavingsFromCut(c: Contract | null): number {
   return capHit(c) - deadMoney(c);
+}
+
+/** The next contract below the line replaces a departing top-51 charge. */
+export function releaseRoom(state: GameState, p: Player, deal = p.contract): number {
+  const full = state.economyVersion === 2
+    ? capHit(deal) - departingPaidOut(state,deal) - releaseDead(state,deal) : capSavingsFromCut(deal);
+  if (!top51Applies(state.phase) || p.teamId === null) return full;
+  const hits = teamPool(state,p.teamId).filter(x => x.teamId === p.teamId && !x.retired && !x.prospect)
+    .map(x => capHit(x.contract)).concat((state.teams[p.teamId].juneHolds ?? []).map(h=>h.hit)).sort((a,b) => b-a);
+  return full - Math.min(capHit(deal),hits[TOP_51] ?? 0);
 }
 
 export interface CapSummary {
@@ -296,6 +340,10 @@ export function teamCap(state: GameState, teamId: number, fullCount = false): Ca
     top51?.push(hit);
     players++;
   }
+  for (const hold of state.teams[teamId]?.juneHolds ?? []) {
+    top51?.push(hold.hit);
+    committed += hold.hit;
+  }
   if (top51 && top51.length > TOP_51) committed = top51Sum(top51);
   const dead = state.teams[teamId]?.deadCap ?? 0;
   const paidOut = state.teams[teamId]?.salaryPaidOut ?? 0;
@@ -343,6 +391,10 @@ export function unusedCapSpace(state: GameState, teamId: number): number {
 
 /** Snapshot leftover space per club, banked at the carryover ceiling. */
 export function captureCapCarryover(state: GameState): number[] {
+  if (state.economyVersion === 2) {
+    if (state.closingRoom?.season === state.season) return [...state.closingRoom.amounts];
+    return state.teams.map(t => unusedCapSpace(state,t.id));
+  }
   return state.teams.map((t) => {
     const info = teamCap(state, t.id);
     return capCarryoverBank(unusedCapSpace(state, t.id), info.cap);
@@ -352,8 +404,16 @@ export function captureCapCarryover(state: GameState): number[] {
 /** Write captured leftovers as this league year's carryover, banked at the ceiling. */
 export function applyCapCarryover(state: GameState, amounts: number[]): void {
   const cap = salaryCap(state.season, startSeason(state));
+  // Reprice unsigned veterans once per year. Broad demand matters more
+  // than one outlier club. This sensitivity is a simulation assumption.
+  if (state.economyVersion === 2) {
+    const ordered = [...amounts].sort((a,b)=>a-b);
+    const median = ordered[Math.floor(ordered.length/2)] ?? 0;
+    state.veteranPremium = Math.min(0.25, Math.max(0, median/cap - 0.03));
+  }
   for (let i = 0; i < state.teams.length; i++) {
-    state.teams[i].capCarryover = capCarryoverBank(amounts[i] ?? 0, cap);
+    state.teams[i].capCarryover = state.economyVersion === 2
+      ? Math.max(0,Math.round(amounts[i] ?? 0)) : capCarryoverBank(amounts[i] ?? 0, cap);
   }
 }
 
@@ -368,13 +428,13 @@ export function deadCapFor(state: GameState, teamId: number): number {
 }
 
 export function addDeadCap(state: GameState, teamId: number, amount: number): void {
-  const t = state.teams[teamId];
-  if (t) t.deadCap = Math.round((t.deadCap ?? 0) + amount);
+  postCharge(state, teamId, "dead", amount, null, "opening");
 }
 
 /** FA open: the closing league year's dead money and paid-out salary are done. */
 export function clearDeadCap(state: GameState): void {
   for (const t of state.teams) {
+    closeBook(state,t);
     t.deadCap = 0;
     if (t.salaryPaidOut !== undefined) delete t.salaryPaidOut;
   }

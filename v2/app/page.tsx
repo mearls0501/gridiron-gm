@@ -666,7 +666,7 @@ export default function Hub() {
         return (
           <Card
             title={<Term k="tagExtension">Tag Extension</Term>}
-            subtitle="July 15 window. Convert the 1-year tender to a multi-year deal, or Skip and he plays the tag year."
+            subtitle={state.settings?.difficulty ? "July 15 · Extensions add years after the guaranteed tender. Skip keeps the one-year deal." : "July 15 · Convert the tender or play the tag year."}
           >
             {extended.length > 0 && (
               <p className="text-sm mb-2">
@@ -678,7 +678,9 @@ export default function Hub() {
               <p className="text-sm text-[var(--color-muted)]">
                 {extended.length > 0
                   ? "No other tagged player is waiting on an extension."
-                  : "Nobody on this club is on a franchise tag. Continue to camp/cutdown."}
+                  : clubFranchiseTaggedPlayer(state,team.id)
+                    ? "Extension skipped. The player remains on his guaranteed one-year tender."
+                    : "Nobody on this club is on a franchise tag. Continue to camp/cutdown."}
               </p>
             ) : (
               <Table head={["Player", "Pos", "Age", "Deal", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">
@@ -690,7 +692,7 @@ export default function Hub() {
                       <Cell align="left"><PlayerLink p={p} /></Cell>
                       <Cell><PosBadge pos={p.pos} /></Cell>
                       <Cell>{p.age}</Cell>
-                      <Cell>{testing ? "Testing free agency after the tag year" : <>{terms.years}yr / {formatMoney(terms.apy)}</>}</Cell>
+                      <Cell>{testing ? "Testing free agency after the tag year" : <>{state.settings?.difficulty ? "+" + (terms.years-1) : terms.years}yr / {formatMoney(terms.apy)} per year</>}</Cell>
                       <Cell>
                         <div className="flex gap-1 justify-end">
                           {!testing && <ContractProposalButton kind="tag-extension" playerId={p.id} label="Extend" />}

@@ -317,6 +317,11 @@ export const CARRYOVER_SPEND_SHARE = 0.5;
 
 export function spendBudget(state: GameState, teamId: number, posture: Posture): number {
   const cap = teamCap(state, teamId);
+  if (state.economyVersion === 2) {
+    // Reserve ordinary in-season flexibility, but let a club use its bank.
+    const buffer = (1 - targetSpend(state,teamId,posture)) * 0.25;
+    return cap.cap * (1-buffer) + cap.carryover;
+  }
   return targetSpend(state, teamId, posture) * cap.cap + cap.carryover * CARRYOVER_SPEND_SHARE;
 }
 

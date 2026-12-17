@@ -1,3 +1,4 @@
+import { postCharge, settlePending } from "../accounting";
 import { Rng, clamp } from "../rng";
 import { refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
 import { AttrKey, Contract, GameState, Player, ROOKIE_WINDOW_SEASONS, SeasonHistory } from "../types";
@@ -5,7 +6,7 @@ export { ROOKIE_WINDOW_SEASONS } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
 import { healOffseason } from "../season/injuries";
 import { leagueStandings, stampDivisionPlaces } from "../season/standings";
-import { addDeadCap, computeRecords, prorationYearsUncharged, remainingBonusProration } from "../select";
+import { computeRecords, bonusCharge, remainingBonusProration } from "../select";
 import { REPLACEMENT_OVR } from "../frontOffice";
 import {
   ceilingRecovery, declineMultiplier, developmentMultiplier, schemeDevelopmentMultiplier,
@@ -119,6 +120,13 @@ export function developPlayer(state: GameState, p: Player, rng: Rng): number {
     delta = rng.normal(decline, 0.9);
   }
 
+  // Compress only unusually large changes. Keep differences from playing
+  // time, staff, durability and individual peak age, including late decline.
+  if (state.settings?.difficulty) {
+    if (delta > 4) delta = 4 + 3 * Math.tanh((delta - 4) / 5);
+    if (delta < -3) delta = -3 - 2 * Math.tanh((-delta - 3) / 4);
+  }
+
   // Spread the change over the attributes that define the position, weighted so
   // athleticism and technique move at different speeds, and normalised so the
   // resulting OVR change is the delta we actually intended.
@@ -225,9 +233,12 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
   if (teamId === null) return 0;
   const dead = p.contract ? retirementDeadMoney(p.contract) : 0;
   if (dead <= 0) return 0;
-  addDeadCap(state, teamId, dead);
-  const t = state.teams[teamId];
-  if (t) t.retirementDeadPending = Math.round((t.retirementDeadPending ?? 0) + dead);
+  if (!state.economyVersion) postCharge(state,teamId,"dead",dead,p.id,"retirement");
+  if (state.economyVersion === 2 && p.contract) {
+    const team = state.teams[teamId];
+    team.guaranteesPaid = (team.guaranteesPaid ?? 0) + retirementGuarantee(p.contract);
+  }
+  postCharge(state,teamId,"retirement",dead,p.id,"retirement");
   return dead;
 }
 
@@ -249,26 +260,23 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
 export function retirementDeadMoney(c: Contract): number {
   if (c.yearsRemaining <= 0) return 0;
   const first = c.startsNextLeagueYear ? 0 : 1;
+  const bonus = remainingBonusProration(c);
+  const charged = first === 1 ? bonusCharge(c) : 0;
+  return Math.round(Math.max(0, bonus - charged) + retirementGuarantee(c));
+}
+
+function retirementGuarantee(c: Contract): number {
+  const first = c.startsNextLeagueYear ? 0 : 1;
   let guaranteed = 0;
   for (let i = first; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     guaranteed += c.baseSalary[i] ?? 0;
   }
-  const uncharged = prorationYearsUncharged(c);
-  const bonus = remainingBonusProration(c);
-  const charged = first === 1 && uncharged > 0 ? bonus / uncharged : 0;
-  return Math.round(Math.max(0, bonus - charged) + guaranteed);
+  return guaranteed;
 }
 
 /** Re-post this offseason's retirement acceleration after the annual wipe. */
 export function reapplyRetirementDead(state: GameState): void {
-  for (const t of state.teams) {
-    const pending = t.retirementDeadPending ?? 0;
-    if (pending > 0) addDeadCap(state, t.id, pending);
-    t.retirementDeadPending = 0;
-    const rollover = t.rolloverDeadPending ?? 0;
-    if (rollover > 0) addDeadCap(state, t.id, rollover);
-    if (t.rolloverDeadPending !== undefined) delete t.rolloverDeadPending;
-  }
+  for (const t of state.teams) settlePending(state,t);
 }
 
 /**
@@ -358,7 +366,11 @@ export function runProgression(state: GameState, rng: Rng): OffseasonReport {
     if (delta >= 3) report.risers.push({ player: p, delta });
     if (delta <= -3) report.fallers.push({ player: p, delta });
 
-    if (rng.chance(retireChanceAtRecap(p, state.season))) {
+    // Unsigned draft picks get a second camp before early attrition
+    // removes them from the market. Age-based retirement still applies.
+    const secondCamp = state.economyVersion===2 && p.teamId===null && p.draftedRound!=null &&
+      p.draftClassSeason===state.season-1 && p.age<=25;
+    if (rng.chance(secondCamp ? retirementChance(p) : retireChanceAtRecap(p, state.season))) {
       const dead = chargeRetirementAcceleration(state, p);
       p.retired = true;
       p.teamId = null;

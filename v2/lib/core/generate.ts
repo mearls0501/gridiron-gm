@@ -17,7 +17,7 @@ import { blankRecordBook } from "./season/records";
 import { assignFrontOffices } from "./frontOffice";
 import {
   Attributes, ATTR_KEYS, Coach, Contract, GameSettings, GameState, LEAGUE_MINIMUM, Player,
-  POSITION_TARGET, Position, POSITIONS, ROSTER_LIMIT, STATE_VERSION, Team,
+  POSITION_TARGET, Position, POSITIONS, STARTERS, ROSTER_LIMIT, STATE_VERSION, Team,
   salaryCap, defaultSettings,
   MAX_CONTRACT_SHARE,
 } from "./types";
@@ -198,12 +198,25 @@ export function signingBonusFor(apy: number, years: number, drafted = false, rou
   return Math.round((apy * years * bonusPct * ramp) / 50_000) * 50_000;
 }
 
-export function makeContract(
-  rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
+/** Profile-less historical simulations keep their original price and rounding rules. */
+export function leagueContract(
+  state: GameState, rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
   drafted = false, round?: number,
 ): Contract {
+  const deal = makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion);
+  if (state.economyVersion === 2) deal.cashYear = state.season + Number(
+    state.phase === "playoffs" || (state.phase.startsWith("offseason-") && state.phase !== "offseason-recap"));
+  return deal;
+}
+
+export function makeContract(
+  rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
+  drafted = false, round?: number, exact = true,
+): Contract {
+  const quoted = signingBonusFor(apy, years, drafted, round);
+  if (exact) apy = Math.max(apy, LEAGUE_MINIMUM + (drafted ? Math.ceil(quoted / years) : 0));
   const total = apy * years;
-  const signingBonus = signingBonusFor(apy, years, drafted, round);
+  const signingBonus = exact ? Math.min(quoted, total - years * LEAGUE_MINIMUM) : quoted;
   const prorationYears = Math.min(years, 5);
   const annualProration = signingBonus / prorationYears;
 
@@ -226,9 +239,14 @@ export function makeContract(
     baseSalary.push(v);
     assigned += v;
   }
-  // Absorb rounding drift into the final year.
-  const drift = baseTotal - assigned;
-  baseSalary[years - 1] = Math.max(LEAGUE_MINIMUM, baseSalary[years - 1] + drift);
+  // A floor-bound final season can leave a residual in earlier years.
+  let drift = baseTotal - assigned;
+  for (let i = years - 1; i >= 0 && drift !== 0; i--) {
+    const change = Math.max(LEAGUE_MINIMUM - baseSalary[i], drift);
+    baseSalary[i] += change;
+    drift -= change;
+    if (!exact) break;
+  }
 
   void annualProration;
   void rng;
@@ -239,6 +257,7 @@ export function makeContract(
     baseSalary,
     signingBonus,
     bonusProrationYears: prorationYears,
+    ...(exact ? { exactAllocation: true } : {}),
     signedSeason: season,
     guaranteedYears: clamp(guaranteedYears, 0, years),
     apy,
@@ -445,7 +464,7 @@ function makeRosterForTeam(
     // guaranteed years made cutting anyone cost more than keeping them, which
     // removed roster churn from the game entirely.
     const guaranteed = apy > 12_000_000 ? 2 : apy > 4_000_000 ? 1 : 0;
-    p.contract = makeContract(rng, apy, years, state.season, Math.min(guaranteed, years));
+    p.contract = leagueContract(state, rng, apy, years, state.season, Math.min(guaranteed, years));
 
     // Stagger existing deals so they don't all expire in the same offseason.
     // An older man is further into his: nobody signs a thirty-year-old for
@@ -483,7 +502,24 @@ function rosterAt(state: GameState, team: Team, pos: Position): Player[] {
 }
 
 function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
-  return rosterAt(state, team, pos).sort(compareDepth);
+  const room = rosterAt(state, team, pos).sort(compareDepth);
+  if (state.economyVersion !== 2 || team.id === state.userTeamId ||
+      pos === "QB" || pos === "K" || pos === "P") return room;
+
+  // Current ability decides the starters. Break ties on development,
+  // then let a close understudy compete for the first reserve role.
+  const upside = (p: Player) => {
+    if (p.age > 25 || p.yearsPro > 2 || p.age >= p.peakAge) return 0;
+    const growth = Math.min(4, Math.max(0, p.pot - p.ovr) / 2);
+    return growth + (team.devFocus?.includes(p.id) ? 1 : 0);
+  };
+  room.sort((a,b) => depthSlot(a)-depthSlot(b) || b.ovr-a.ovr || upside(b)-upside(a) || a.id-b.id);
+  const first = STARTERS[pos];
+  if (room.length <= first + 1) return room;
+  const reserves = room.splice(first);
+  reserves.sort((a,b) => depthSlot(a)-depthSlot(b) ||
+    (b.ovr + upside(b)) - (a.ovr + upside(a)) || compareDepth(a,b));
+  return room.concat(reserves);
 }
 
 /**
@@ -599,6 +635,7 @@ function emptyDepthChart(): Record<Position, number[]> {
 // ---------------------------------------------------------------------------
 
 export interface NewGameOptions {
+  economyVersion?: 1 | 2;
   clevelandDome?: boolean;
   seed?: number;
   userTeamId?: number;

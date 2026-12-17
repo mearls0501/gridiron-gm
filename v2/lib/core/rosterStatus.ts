@@ -1,10 +1,12 @@
+import { recordDeparture } from "./cash";
+import { postCharge } from "./accounting";
 import {
   ACCRUED_SEASON_GAMES, Contract, GameState, IR_MIN_GAMES, IR_RETURN_DESIGNATIONS, LEAGUE_MINIMUM, PRACTICE_SQUAD_LIMIT,
   PRACTICE_SQUAD_SALARY, PRACTICE_SQUAD_VETERAN_SALARY, PRACTICE_SQUAD_VETERAN_SLOTS, PS_ELEVATIONS_PER_PLAYER, Player,
   rosterLimit,
 } from "./types";
 import {
-  addDeadCap, capHit, deadMoney, irCount, isActiveRoster, practiceSquadCount, rosterCount, settlePaidWeeks,
+  departureBonus, capHit, deadMoney, irCount, isActiveRoster, practiceSquadCount, rosterCount, settlePaidWeeks,
   startContractNow, teamCap,
 } from "./select";
 import { playerById } from "./rosterIndex";
@@ -143,8 +145,15 @@ export function signPracticeSquadContract(
   // Straight from the 53, the weeks he was paid at his old rate stay booked.
   // Off waivers they were settled at the cut.
   if (p.contract && fromActive) settlePaidWeeks(state, p, teamId);
-  const dead = deadMoney(p.contract);
-  if (dead > 0) addDeadCap(state, teamId, dead);
+  if (p.contract && fromActive) recordDeparture(state,teamId,p.contract);
+  const split = departureBonus(state,p.contract);
+  const dead = deadMoney(p.contract) - split.deferred;
+  if (state.economyVersion === 2) {
+    const t = state.teams[teamId];
+    t.guaranteesPaid = (t.guaranteesPaid ?? 0) + dead - split.now;
+    postCharge(state,teamId,"rollover",split.deferred,p.id,"practice");
+  }
+  if (dead > 0) postCharge(state,teamId,"dead",dead,p.id,"practice");
   p.contract = practiceSquadContract(state, p);
   return dead;
 }
@@ -342,6 +351,7 @@ export function autoActivateFromIr(state: GameState, freeSlot: (teamId: number) 
 export function rosterSlotLabel(p: Player): string {
   if (p.status === "ir") return "IR";
   if (p.status === "ps") return "PS";
+  if (p.status === "future") return "Reserve/future";
   return "Active";
 }
 

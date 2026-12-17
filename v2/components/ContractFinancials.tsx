@@ -1,5 +1,5 @@
 import { rolledContract } from "@/lib/view/resignStep";
-import { chargedBase, departingPaidOut } from "@/lib/core/select";
+import { chargedBase, departingPaidOut, departureBonus, releaseDead } from "@/lib/core/select";
 import { Contract, GameState } from "@/lib/core/types";
 import { formatMoney } from "@/lib/view/format";
 import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
@@ -32,15 +32,16 @@ export function ContractFinancials({
   const remaining = (deal: Contract | null) => {
     if (!deal) return null;
     const c = state.phase === "offseason-tag" && !deal.startsNextLeagueYear ? rolledContract(deal) : deal;
-    if (!c || !c.weeksBefore) return contractTotals(c);
-    const totals = contractTotals(c)!;
+    if (!c) return null;
+    const totals = {...contractTotals(c)!,deadNow:releaseDead(state,c),later:departureBonus(state,c).deferred};
+    if (!c.weeksBefore) return totals;
     const prior = (c.baseSalary[0] ?? 0) - chargedBase(c);
     return { ...totals, baseLeft: totals.baseLeft - prior, totalCash: totals.totalCash - prior,
       guaranteed: totals.guaranteed - (c.guaranteedYears ? prior : 0) };
   };
   const a = remaining(before);
   const b = remaining(after);
-  const alreadyPaid = before && after && (after.weeksBefore ?? 0) > (before.weeksBefore ?? 0)
+  const alreadyPaid = before && after && !after.conversions?.length && (after.weeksBefore ?? 0) > (before.weeksBefore ?? 0)
     ? departingPaidOut(state, before) : 0;
   const oldRows = chargeSchedule(before, state);
   const newRows = chargeSchedule(after, state);
@@ -58,6 +59,7 @@ export function ContractFinancials({
     ["Guaranteed left", cur?.guaranteed, b?.guaranteed],
     ["Dead money if released now", a?.deadNow, b?.deadNow],
   ];
+  if (a?.later || b?.later) lines.push(["Dead next year if released",a?.later,b?.later]);
   return (
     <div className="space-y-3 text-sm">
       <p>
