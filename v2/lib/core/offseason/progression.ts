@@ -87,7 +87,10 @@ function stochasticRound(rng: Rng, x: number): number {
 
 export function developPlayer(state: GameState, p: Player, rng: Rng): number {
   const before = p.ovr;
-  const coach = p.teamId !== null ? state.teams[p.teamId].coach : null;
+  const team = p.teamId !== null ? state.teams[p.teamId] : null;
+  // Only pre-staff saves rely on the original coach. A vacant HC job
+  // gives no bonus or penalty from the coach who left.
+  const coach = team?.coaches ? team.coaches.hc : team?.coach;
   const coachBonus = coach ? (coach.development - 50) / 220 : 0;
 
   // Staff investment first: a club that has built itself around this man buys
