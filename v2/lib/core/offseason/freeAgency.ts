@@ -1,7 +1,7 @@
 import { factor } from "../difficulty";
 import { kUsd, recordLedger } from "../ledger";
 import { Rng, clamp } from "../rng";
-import { defaultGuaranteedYears, makeContract, signingBonusFor } from "../generate";
+import { defaultGuaranteedYears, leagueContract, signingBonusFor } from "../generate";
 import { assignJerseyOnJoin } from "../jersey";
 import { POSITION_VALUE, presentedOvr } from "../ratings";
 import {
@@ -125,7 +125,7 @@ function pruneDeadBids(state: GameState): void {
 }
 
 function contractForBid(state: GameState, bid: FaBid, rng: Rng) {
-  return makeContract(
+  return leagueContract(state,
     rng, bid.apy, bid.years, state.season, defaultGuaranteedYears(bid.apy, bid.years)
   );
 }
@@ -267,7 +267,7 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       );
       if (apy > plan.ceiling) continue;
       const years = contractYears(player, fo, posture);
-      const probe = makeContract(rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
+      const probe = leagueContract(state, rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
       const hit = capHit(probe);
       // Room the club's own draft class will need is not for spending now.
       const space = cap.space - load.hit - rookies(teamId);
@@ -460,7 +460,7 @@ function bidFor(teamId: number, p: Player, years: number, apy: number): FaBid {
   return {
     teamId, playerId: p.id, years: yrs, apy: rate,
     totalValue: rate * yrs,
-    signingBonus: signingBonusFor(rate, yrs),
+    signingBonus: Math.min(signingBonusFor(rate, yrs), (rate - LEAGUE_MINIMUM) * yrs),
   };
 }
 
@@ -471,7 +471,7 @@ export function previewUserBid(state: GameState, p: Player, years: number, apy: 
 
 /** Cap hit of a bid. Seed is constant because `makeContract` does not consume RNG. */
 export function bidCapHit(state: GameState, bid: FaBid): number {
-  return capHit(makeContract(
+  return capHit(leagueContract(state,
     new Rng(1), bid.apy, bid.years, state.season,
     defaultGuaranteedYears(bid.apy, bid.years)
   ));
@@ -744,7 +744,7 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
     scored.sort((a, b) => b.s - a.s);
     const winner = scored[0].b;
 
-    const contract = makeContract(rng, winner.apy, winner.years, state.season,
+    const contract = leagueContract(state, rng, winner.apy, winner.years, state.season,
       defaultGuaranteedYears(winner.apy, winner.years));
     if (capHit(contract) > teamCap(state, winner.teamId).space - rookies(winner.teamId)) continue;
 

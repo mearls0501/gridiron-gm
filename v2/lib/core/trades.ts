@@ -1,3 +1,4 @@
+import { postCharge } from "./accounting";
 import { commissioner, factor } from "./difficulty";
 import { Rng, clamp } from "./rng";
 import { POSITION_VALUE } from "./ratings";
@@ -6,8 +7,8 @@ import {
   Position, ROSTER_LIMIT, STARTERS, TRADE_DEADLINE_WEEK, TradeAsset, TradeOffer, isCampPhase,
 } from "./types";
 import {
-  addDeadCap, annualCapHit, arrivingCapHit, capHit, departingPaidOut, isActiveRoster, positionCount,
-  prorationYearsUncharged, remainingBonusProration, rosterCount, settlePaidWeeks, teamCap, teamRoster,
+  annualCapHit, arrivingCapHit, capHit, departingPaidOut, isActiveRoster, positionCount,
+  bonusCharge, remainingBonusProration, rosterCount, settlePaidWeeks, teamCap, teamRoster,
 } from "./select";
 import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./frontOffice";
 import { askingPrice, transactionContract, tagWindowCap } from "./offseason/contracts";
@@ -312,9 +313,7 @@ export function playerTradeValue(
 /** Bonus a trade would charge now that staying put would charge in later years. */
 export function acceleratedBonus(c: Player["contract"]): number {
   if (!c) return 0;
-  const years = prorationYearsUncharged(c);
-  if (years <= 1) return 0;
-  return Math.round(remainingBonusProration(c) * (1 - 1 / years));
+  return Math.round(remainingBonusProration(c) - bonusCharge(c));
 }
 
 export function assetValue(
@@ -512,16 +511,15 @@ function moveAsset(state: GameState, a: TradeAsset, toTeamId: number): void {
   if (state.phase === "offseason-tag") {
     // FA opening wipes the closing year's dead cap, then posts the pending
     // ledger once. The outgoing club keeps only uncharged bonus dollars.
-    const sender = state.teams[from];
-    if (proration > 0) sender.rolloverDeadPending = (sender.rolloverDeadPending ?? 0) + proration;
+    if (proration > 0) postCharge(state,from,"rollover",proration,p.id,"trade");
   } else {
     settlePaidWeeks(state, p, from);
-    if (proration > 0) addDeadCap(state, from, proration);
+    if (proration > 0) postCharge(state,from,"dead",proration,p.id,"trade");
   }
 
   // The receiving club inherits base salary and whatever of it is guaranteed
   // (docs/nfl-reference.md, "Trade cap accounting"); the bonus stays behind.
-  p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0 };
+  p.contract = { ...stampApy(p.contract), signingBonus: 0, bonusProrationYears: 0, conversions: undefined };
   p.teamId = toTeamId;
   rosterMoved(state);
   assignJerseyOnJoin(state, p);

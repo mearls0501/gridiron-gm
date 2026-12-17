@@ -49,6 +49,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
   // Does not draw. Parent rngState is already stored.
   stampSeasonExpectedWins(state);
   if (opts.settings?.difficulty) state.settings!.difficulty = { ...opts.settings.difficulty };
+  if (opts.settings?.difficulty) state.economyVersion = 1;
   return state;
 }
 

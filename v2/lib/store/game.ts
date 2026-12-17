@@ -274,6 +274,8 @@ interface Store {
 // Always reconcile before publishing a roster, including intermediate draft
 // and sim steps. Store the assignments on the same document queued for saving.
 function publishedState(s: GameState) {
+  // Upgrade playable saves prospectively. Never reprice their existing deals.
+  s.economyVersion = 1;
   updatePortraits(s);
   return { ...s };
 }

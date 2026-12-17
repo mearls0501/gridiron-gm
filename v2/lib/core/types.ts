@@ -150,6 +150,11 @@ export const ATTR_LABEL: Record<AttrKey, string> = {
  * what makes roster building an actual constraint.
  */
 export interface Contract {
+  /** Additional bonuses, indexed from the original contract's first playing year. */
+  conversions?: { start: number; amount: number; years: number; teamId: number; season: number; earned: number }[];
+  earningsSettled?: boolean;
+  exactAllocation?: boolean;
+  rookieOrigin?: "draft" | "udfa";
   years: number;          // total length
   yearsRemaining: number;
   baseSalary: number[];   // per remaining year, index 0 = this season
@@ -420,6 +425,7 @@ export interface FrontOffice {
 }
 
 export interface Team {
+  book?: import("./accounting").ClubBook;
   coachSeverance?: { name: string; annual: number; through: number }[];
   venue?: "foundry";
   id: number;
@@ -1620,6 +1626,8 @@ export interface LedgerEntry {
 }
 
 export interface GameState {
+  /** Independent of the selected preset once a franchise is opened. */
+  economyVersion?: 1;
   /** Imported Boston pilot saves only. Consumed on first portrait assignment. */
   bostonPortraits?: [number, number][];
   version: number;

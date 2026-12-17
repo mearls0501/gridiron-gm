@@ -1,7 +1,8 @@
+import { postCharge } from "./accounting";
 import { capCredit } from "./difficulty";
 import { watchUserClub } from "./ledger";
 import { GameState, Player, ROSTER_LIMIT, PRESEASON_WEEKS, POSITION_ACTIVE_MAX, POSITION_MIN, PRACTICE_SQUAD_LIMIT, rosterLimit, salaryCap, WaiverClaim } from "./types";
-import { addDeadCap, capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
+import { capHit, deadMoney, getPlayer, isActiveRoster, remainingBonusProration, rosterCount, startSeason, teamCap } from "./select";
 import { assignJerseyOnJoin, hasFreeJersey } from "./jersey";
 import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "./rosterStatus";
 import { compareTeamsCore, leagueStandings } from "./season/standings";
@@ -162,7 +163,7 @@ function spaceOf(state: GameState, bag: TeamBag, teamId: number): number {
   let committed = 0;
   for (const p of bag.members) committed += capHit(p.contract);
   const t = state.teams[teamId];
-  return cap + capCredit(state, teamId) - committed - (t?.deadCap ?? 0) - (t?.salaryPaidOut ?? 0);
+  return cap + (state.economyVersion ? t?.capCarryover ?? 0 : 0) + capCredit(state, teamId) - committed - (t?.deadCap ?? 0) - (t?.salaryPaidOut ?? 0);
 }
 
 function bagOutlook(state: GameState, teamId: number, bag: TeamBag): TeamOutlook {
@@ -323,7 +324,7 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
       // The bonus was booked at the cut; an entry from before that rule
       // clears with no charge, once (as below).
       if (!entry.bookedAtCut && p.contract) {
-        p.contract = { ...p.contract, guaranteedYears: 0, signingBonus: 0, bonusProrationYears: 0 };
+        p.contract = { ...p.contract, guaranteedYears: 0, signingBonus: 0, bonusProrationYears: 0, conversions: undefined };
       }
       signPracticeSquadContract(state, p, originalTeamId, false);
       insertMember(idx, originalTeamId, p);
@@ -336,7 +337,7 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
     clearRosterSlot(p);
   }
   const dead = entry.bookedAtCut ? deadMoney(p.contract) : 0;
-  if (dead > 0) addDeadCap(state, originalTeamId, dead);
+  if (dead > 0) postCharge(state,originalTeamId,"dead",dead,p.id,"waiver");
   p.contract = null;
   p.teamId = null;
   rosterMoved(state);

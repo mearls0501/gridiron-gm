@@ -1,7 +1,7 @@
 import { advanceOffseason } from "../core/offseason";
 import { isPendingForcedMove } from "../core/owner";
 import { preseasonWeeksLeft } from "../core/preseason";
-import { advance as advanceSeason } from "../core/season/engine";
+import { advance as advanceSeason, leagueAccountingBlock } from "../core/season/engine";
 import { rosterCount, rosterIssues, teamCap, type CapSummary } from "../core/select";
 import type { GameState } from "../core/types";
 import { hubAdvanceBlock } from "../view/seasonStartGate";
@@ -13,7 +13,7 @@ import { hubAdvanceBlock } from "../view/seasonStartGate";
  * squad and IR included, and a legal 53.
  */
 export function seasonStartBlock(state: GameState): string | null {
-  return hubAdvanceBlock("preseason", rosterIssues(state, state.userTeamId));
+  return hubAdvanceBlock("preseason", rosterIssues(state, state.userTeamId)) ?? leagueAccountingBlock(state);
 }
 
 /** Start the Season from a finished camp: the click that ends camp. */

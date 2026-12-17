@@ -198,12 +198,22 @@ export function signingBonusFor(apy: number, years: number, drafted = false, rou
   return Math.round((apy * years * bonusPct * ramp) / 50_000) * 50_000;
 }
 
-export function makeContract(
-  rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
+/** Profile-less historical simulations keep their original price and rounding rules. */
+export function leagueContract(
+  state: GameState, rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
   drafted = false, round?: number,
 ): Contract {
+  return makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion);
+}
+
+export function makeContract(
+  rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
+  drafted = false, round?: number, exact = true,
+): Contract {
+  const quoted = signingBonusFor(apy, years, drafted, round);
+  if (exact) apy = Math.max(apy, LEAGUE_MINIMUM + (drafted ? Math.ceil(quoted / years) : 0));
   const total = apy * years;
-  const signingBonus = signingBonusFor(apy, years, drafted, round);
+  const signingBonus = exact ? Math.min(quoted, total - years * LEAGUE_MINIMUM) : quoted;
   const prorationYears = Math.min(years, 5);
   const annualProration = signingBonus / prorationYears;
 
@@ -226,9 +236,14 @@ export function makeContract(
     baseSalary.push(v);
     assigned += v;
   }
-  // Absorb rounding drift into the final year.
-  const drift = baseTotal - assigned;
-  baseSalary[years - 1] = Math.max(LEAGUE_MINIMUM, baseSalary[years - 1] + drift);
+  // A floor-bound final season can leave a residual in earlier years.
+  let drift = baseTotal - assigned;
+  for (let i = years - 1; i >= 0 && drift !== 0; i--) {
+    const change = Math.max(LEAGUE_MINIMUM - baseSalary[i], drift);
+    baseSalary[i] += change;
+    drift -= change;
+    if (!exact) break;
+  }
 
   void annualProration;
   void rng;
@@ -239,6 +254,7 @@ export function makeContract(
     baseSalary,
     signingBonus,
     bonusProrationYears: prorationYears,
+    ...(exact ? { exactAllocation: true } : {}),
     signedSeason: season,
     guaranteedYears: clamp(guaranteedYears, 0, years),
     apy,
@@ -445,7 +461,7 @@ function makeRosterForTeam(
     // guaranteed years made cutting anyone cost more than keeping them, which
     // removed roster churn from the game entirely.
     const guaranteed = apy > 12_000_000 ? 2 : apy > 4_000_000 ? 1 : 0;
-    p.contract = makeContract(rng, apy, years, state.season, Math.min(guaranteed, years));
+    p.contract = leagueContract(state, rng, apy, years, state.season, Math.min(guaranteed, years));
 
     // Stagger existing deals so they don't all expire in the same offseason.
     // An older man is further into his: nobody signs a thirty-year-old for

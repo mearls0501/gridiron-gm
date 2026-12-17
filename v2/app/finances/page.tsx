@@ -16,7 +16,7 @@ import { leagueYear } from "@/lib/view/leagueYear";
 import {
   addVoidYearsPreview,
   extensionAskingApy,
-  isOfficeExtensionEligible,
+  isOfficeExtensionEligible, rookieLock,
   officeExtensionTerms,
   restructurePreview,
 } from "@/lib/core/offseason/contracts";
@@ -46,7 +46,7 @@ import { capSpaceTone } from "@/lib/view/tone";
  * Cap hit = base salary + prorated signing bonus; cutting accelerates the
  * remaining proration into dead money. Extension terms depend on whether the original deal has expired.
  * Restructure converts this year's base into bonus and spreads it.
- * Add void years dummy-extends the proration term; unused room carries over.
+ * Void years extend only the new conversion schedule.
  */
 
 const GROUP_ORDER: string[] = Array.from(new Set(POSITIONS.map((p) => POSITION_GROUP[p])));
@@ -134,12 +134,39 @@ export default function FinancesPage() {
         />
       </div>
 
+      {team.book && team.book.rows.length > 0 && (
+        <details className="rounded-lg border border-[var(--color-line-soft)] bg-[var(--color-surface-2)] px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">Salary and dead money journal · {team.book.rows.length} {team.book.rows.length === 1 ? "entry" : "entries"}</summary>
+          <p className="my-2 text-xs text-[var(--color-muted)]">
+            Salary paid before a departure stays here. Pending charges move to dead money when free agency opens.
+            {team.book.rows.some(row => row.reason === "opening") && " Opening balances come from an earlier save."}
+          </p>
+          <div className="max-h-72 overflow-auto">
+            <Table head={["Year", "Player", "Event", "Account", "Amount"]}>
+              {team.book.rows.map((row,i) => {
+                const player = state.players.find(p => p.id === row.playerId);
+                const pending = row.account === "retirement" || row.account === "rollover";
+                return (
+                  <Row key={i}>
+                    <Cell>{team.book!.year + Number(pending)}</Cell>
+                    <Cell>{player ? player.firstName + " " + player.lastName : row.playerId === null ? "Opening balance" : "#" + row.playerId}</Cell>
+                    <Cell className="capitalize">{row.reason}</Cell>
+                    <Cell>{pending ? "Pending" : row.account === "paid" ? "Salary paid" : "Dead money"}</Cell>
+                    <Cell className="tnum">${row.amount.toLocaleString("en-US")}</Cell>
+                  </Row>
+                );
+              })}
+            </Table>
+          </div>
+        </details>
+      )}
+
       {cap.space < 0 && (
         <Card
           title={`Over the cap by ${formatMoney(-cap.space)}`}
           subtitle={
             restructureTargets.length > 0 || voidTargets.length > 0
-              ? <>{restructureTargets.length} deal{restructureTargets.length === 1 ? "" : "s"} can <Term k="restructure">convert base into bonus</Term>; {voidTargets.length} can add void years.</>
+              ? <>{restructureTargets.length} deal{restructureTargets.length === 1 ? "" : "s"} can <Term k="restructure">convert base into bonus</Term>. {voidTargets.length} allow a conversion with void years.</>
               : "No multi-year deal has convertible base. Release someone on the roster."
           }
         >
@@ -266,6 +293,7 @@ export default function FinancesPage() {
               const deal = screenContract(state,p);
               const dead = deadMoney(deal);
               const savings = releaseRoom(state,p,deal);
+              const lock = rookieLock(state, p);
               const canExtend = isOfficeExtensionEligible(state, p);
               const ext = canExtend ? officeExtensionTerms(state, teamId, p) : null;
               const ask = canExtend ? extensionAskingApy(state, teamId, p) : null;
@@ -306,12 +334,12 @@ export default function FinancesPage() {
                         label="Offer"
                         disabled={!canExtend}
                         title={
-                          ext && ask
+                          lock ?? (ext && ask
                             ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(Math.max(ask, ext.apy))}.`
                             : (p.contract?.yearsRemaining ?? 0) >= 6 ? "Already under contract for six seasons."
                             : state.phase === "offseason-final"
                               ? "A tagged tender is extended on the Hub."
-                              : "A tagged tender is extended on the July 15 desk in camp."
+                              : "A tagged tender is extended on the July 15 desk in camp.")
                         }
                       />
                       <ContractProposalButton
@@ -331,9 +359,9 @@ export default function FinancesPage() {
                       <ContractProposalButton
                         kind="void"
                         playerId={p.id}
-                        label="Add void years"
+                        label="Convert + void"
                         disabled={!voids.ok}
-                        title={voids.ok ? `Add ${voids.add} void year${voids.add === 1 ? "" : "s"} — save ${formatMoney(voids.savings)} in ${leagueYear(state)}` : voids.reason}
+                        title={voids.ok ? `Convert salary and add ${voids.add} void year${voids.add === 1 ? "" : "s"} — save ${formatMoney(voids.savings)} in ${leagueYear(state)}` : voids.reason}
                       />
                     </div>
                   </Cell>

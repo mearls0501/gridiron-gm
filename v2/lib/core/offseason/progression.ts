@@ -1,3 +1,4 @@
+import { postCharge, settlePending } from "../accounting";
 import { Rng, clamp } from "../rng";
 import { refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
 import { AttrKey, Contract, GameState, Player, ROOKIE_WINDOW_SEASONS, SeasonHistory } from "../types";
@@ -5,7 +6,7 @@ export { ROOKIE_WINDOW_SEASONS } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
 import { healOffseason } from "../season/injuries";
 import { leagueStandings, stampDivisionPlaces } from "../season/standings";
-import { addDeadCap, computeRecords, prorationYearsUncharged, remainingBonusProration } from "../select";
+import { computeRecords, bonusCharge, remainingBonusProration } from "../select";
 import { REPLACEMENT_OVR } from "../frontOffice";
 import {
   ceilingRecovery, declineMultiplier, developmentMultiplier, schemeDevelopmentMultiplier,
@@ -232,9 +233,8 @@ export function chargeRetirementAcceleration(state: GameState, p: Player): numbe
   if (teamId === null) return 0;
   const dead = p.contract ? retirementDeadMoney(p.contract) : 0;
   if (dead <= 0) return 0;
-  addDeadCap(state, teamId, dead);
-  const t = state.teams[teamId];
-  if (t) t.retirementDeadPending = Math.round((t.retirementDeadPending ?? 0) + dead);
+  if (!state.economyVersion) postCharge(state,teamId,"dead",dead,p.id,"retirement");
+  postCharge(state,teamId,"retirement",dead,p.id,"retirement");
   return dead;
 }
 
@@ -260,22 +260,14 @@ export function retirementDeadMoney(c: Contract): number {
   for (let i = first; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     guaranteed += c.baseSalary[i] ?? 0;
   }
-  const uncharged = prorationYearsUncharged(c);
   const bonus = remainingBonusProration(c);
-  const charged = first === 1 && uncharged > 0 ? bonus / uncharged : 0;
+  const charged = first === 1 ? bonusCharge(c) : 0;
   return Math.round(Math.max(0, bonus - charged) + guaranteed);
 }
 
 /** Re-post this offseason's retirement acceleration after the annual wipe. */
 export function reapplyRetirementDead(state: GameState): void {
-  for (const t of state.teams) {
-    const pending = t.retirementDeadPending ?? 0;
-    if (pending > 0) addDeadCap(state, t.id, pending);
-    t.retirementDeadPending = 0;
-    const rollover = t.rolloverDeadPending ?? 0;
-    if (rollover > 0) addDeadCap(state, t.id, rollover);
-    if (t.rolloverDeadPending !== undefined) delete t.rolloverDeadPending;
-  }
+  for (const t of state.teams) settlePending(state,t);
 }
 
 /**

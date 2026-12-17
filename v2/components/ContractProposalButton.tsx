@@ -26,7 +26,7 @@ const EXPLAIN: Record<ContractProposalKind, string> = {
   offer: "Club price with escalating salaries. Unpaid guarantees and remaining bonus charges follow you if you release him.",
   "meet-asking": "Flat salary at his asking price. Only the first year is guaranteed. No signing bonus, so you can release him after year one without dead money unless you restructure.",
   restructure: "Converts base salary into signing bonus for the league year shown. Room now comes from charges moved into later years.",
-  void: "Adds accounting-only years so the leftover bonus spreads further. No extra playing seasons; the remainder lands as dead cap when the real term ends.",
+  void: "Converts unpaid base into a new bonus over up to five years. Earlier bonus charges stay fixed. When playing years end, the remaining charge becomes dead money.",
   tag: "Uses this year's one exclusive franchise tag. He will play next season on a 1-year tender instead of entering free agency.",
   "tag-extension": "Replaces the 1-year tag tender with the July 15 multi-year deal shown here.",
 };

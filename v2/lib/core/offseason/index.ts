@@ -1,7 +1,7 @@
 import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
 import { refreshDepthCharts, refreshTeamDepthChart } from "../generate";
-import { applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
+import { capHit, teamRoster, TOP_51, applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
 import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
@@ -288,8 +288,40 @@ export function enterCampAfterDraft(state: GameState, rng: Rng): number {
   returnHealthyReserves(state);
   runCpuFifthYearOptions(state);
   runCpuTagExtensions(state, rng);
+  if (state.economyVersion) {
+    for (const t of state.teams) {
+      if (t.id !== state.userTeamId) coverCampDeficit(state,t.id);
+    }
+  }
   runPsychology(state);
   return n;
+}
+
+/** After picks and camp signings the 52nd contract can displace a
+ * restructured one. Plan the whole correction before committing anything.
+ * No roster churn, no void years and no action on a user-controlled club. */
+function coverCampDeficit(state: GameState, id: number): void {
+  let gap = -teamCap(state,id).space;
+  if (gap <= 0) return;
+  const roster = teamRoster(state,id).map(p => ({
+    id:p.id, hit:capHit(p.contract), preview:restructurePreview(state,id,p),
+  }));
+  const plan: number[] = [];
+  while (gap > 0) {
+    roster.sort((a,b) => b.hit-a.hit || a.id-b.id);
+    const next = roster[TOP_51]?.hit ?? 0;
+    const options = roster.slice(0,TOP_51)
+      .filter(r => r.preview.ok)
+      .map(r => ({r, net:r.hit - Math.max(next,r.preview.newHit)}))
+      .filter(d => d.net > 0)
+      .sort((a,b) => a.net-b.net || a.r.id-b.r.id);
+    const best = options.find(d => d.net >= gap) ?? options.at(-1);
+    if (!best) return;
+    plan.push(best.r.id);
+    best.r.hit = best.r.preview.newHit;
+    gap -= best.net;
+  }
+  for (const playerId of plan) applyRestructure(state,id,playerId);
 }
 
 /**

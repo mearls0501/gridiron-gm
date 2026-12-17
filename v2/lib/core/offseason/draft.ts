@@ -1,7 +1,7 @@
 import { namePool } from "../playerNames";
 import { watchUserClub } from "../ledger";
 import { Rng, clamp } from "../rng";
-import { defaultGuaranteedYears, makeContract, makePlayer } from "../generate";
+import { defaultGuaranteedYears, leagueContract, makePlayer, signingBonusFor } from "../generate";
 import { assignJerseyOnJoin, ensureJerseyNumbers } from "../jersey";
 import { POSITION_VALUE } from "../ratings";
 import {
@@ -333,7 +333,14 @@ export function rookieSlotApy(state: GameState, overallPick: number, round?: num
   const shape = meanShare > 0 ? raw / (cap * meanShare) : 1;
   const blended = 1 + ROOKIE_SLOT_AMPLITUDE * (shape - 1);
   const scaled = target * blended;
-  return Math.max(LEAGUE_MINIMUM, Math.round(scaled / 10_000) * 10_000);
+  let price = Math.max(LEAGUE_MINIMUM, Math.round(scaled / 10_000) * 10_000);
+  if (!state.economyVersion) return price;
+  // Keep the draft bonus and publish the first feasible slot price.
+  for (;;) {
+    const floor = LEAGUE_MINIMUM + Math.ceil(signingBonusFor(price, 4, true, rd) / 4);
+    if (price >= floor) return price;
+    price = floor;
+  }
 }
 
 export function rookieContract(
@@ -341,7 +348,7 @@ export function rookieContract(
 ) {
   const slot = overallPick ?? midRoundOverall(round);
   const apy = rookieSlotApy(state, slot, round);
-  return makeContract(rng, apy, 4, state.season, defaultGuaranteedYears(apy, 4), true, round);
+  return { ...leagueContract(state, rng, apy, 4, state.season, defaultGuaranteedYears(apy, 4), true, round), rookieOrigin: "draft" as const };
 }
 
 // ---------------------------------------------------------------------------
@@ -850,7 +857,7 @@ export const UDFA_SIGNINGS_MAX = 4;
 
 /** The three-year league-minimum deal every real UDFA signs. */
 export function udfaContract(state: GameState, rng: Rng) {
-  return makeContract(rng, LEAGUE_MINIMUM, 3, state.season, 0);
+  return { ...leagueContract(state, rng, LEAGUE_MINIMUM, 3, state.season, 0), rookieOrigin: "udfa" as const };
 }
 
 /** How many priority UDFAs this club has already signed from the live class. */

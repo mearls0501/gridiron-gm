@@ -1,10 +1,11 @@
+import { postCharge } from "./accounting";
 import {
   ACCRUED_SEASON_GAMES, Contract, GameState, IR_MIN_GAMES, IR_RETURN_DESIGNATIONS, LEAGUE_MINIMUM, PRACTICE_SQUAD_LIMIT,
   PRACTICE_SQUAD_SALARY, PRACTICE_SQUAD_VETERAN_SALARY, PRACTICE_SQUAD_VETERAN_SLOTS, PS_ELEVATIONS_PER_PLAYER, Player,
   rosterLimit,
 } from "./types";
 import {
-  addDeadCap, capHit, deadMoney, irCount, isActiveRoster, practiceSquadCount, rosterCount, settlePaidWeeks,
+  capHit, deadMoney, irCount, isActiveRoster, practiceSquadCount, rosterCount, settlePaidWeeks,
   startContractNow, teamCap,
 } from "./select";
 import { playerById } from "./rosterIndex";
@@ -144,7 +145,7 @@ export function signPracticeSquadContract(
   // Off waivers they were settled at the cut.
   if (p.contract && fromActive) settlePaidWeeks(state, p, teamId);
   const dead = deadMoney(p.contract);
-  if (dead > 0) addDeadCap(state, teamId, dead);
+  if (dead > 0) postCharge(state,teamId,"dead",dead,p.id,"practice");
   p.contract = practiceSquadContract(state, p);
   return dead;
 }

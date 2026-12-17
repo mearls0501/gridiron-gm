@@ -93,7 +93,7 @@ export const GLOSSARY = {
     term: "Void years",
     group: "Cap and contracts",
     definition:
-      "Up to four dummy years added to a deal so its remaining bonus spreads thinner, saving cap now. He never plays them: when the real years run out, or he is cut, traded or retires, the leftover bonus lands as dead money.",
+      "Up to four dummy years can spread a new salary conversion over a maximum of five years without adding playing seasons. Earlier bonuses keep their original schedules. Uncharged bonus becomes dead money when the player leaves or the deal expires.",
     aliases: ["void", "void acceleration"],
   },
   capHold: {

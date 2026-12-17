@@ -151,3 +151,168 @@ for(const [i,p] of den.players.entries()){
 }
 console.log("Extreme changes before/after",oldExtremes,newExtremes);
 assert.ok(newExtremes<oldExtremes);
+
+// Accounting regressions from the historical review. Exercise real office writers.
+import { makeContract } from "../core/generate";
+import { rookieContract, rookieSlotApy, udfaContract } from "../core/offseason/draft";
+import { applyOfficeExtension, applyRestructure, applyVoidYears, isOfficeExtensionEligible, reconcileRoster } from "../core/offseason/contracts";
+import { deadMoney, remainingBonusProration, teamRoster } from "../core/select";
+import { chargeSchedule } from "./contractProposal";
+
+{
+  const game = newGame({ seed: 42, userTeamId: id, settings: { difficulty: preset(2) } });
+  const rng = new Rng(11);
+  const p = teamRoster(game, id)[0];
+  for (let years = 1; years <= 6; years++) {
+    for (let price = 795000; price <= 3000000; price += 5000) {
+      const c = makeContract(rng, price, years, game.season);
+      assert.ok(c.baseSalary.every(b => b >= 795000));
+      assert.equal(c.baseSalary.reduce((a,b) => a+b, c.signingBonus), years * price);
+    }
+  }
+  for (let pick = 1; pick <= 224; pick++) {
+    const round = Math.ceil(pick / 32);
+    const c = rookieContract(game, round, rng, pick);
+    assert.equal(c.apy, rookieSlotApy(game,pick,round));
+    assert.equal(c.baseSalary.reduce((a,b) => a+b, c.signingBonus), c.years * c.apy!);
+  }
+  for (const drafted of [true,false]) {
+    p.contract = drafted ? rookieContract(game,1,rng,1) : udfaContract(game,rng);
+    p.draftedRound = drafted ? 1 : null;
+    p.draftClassSeason = game.season;
+    p.yearsPro = 0;
+    const before = JSON.stringify(game);
+    assert.equal(isOfficeExtensionEligible(game,p),false);
+    assert.equal(applyOfficeExtension(game,id,p.id,50000000).ok,false);
+    assert.equal(applyRestructure(game,id,p.id).ok,false);
+    assert.equal(applyVoidYears(game,id,p.id).ok,false);
+    assert.equal(JSON.stringify(game),before);
+    p.yearsPro = drafted ? 2 : 1;
+    assert.equal(isOfficeExtensionEligible(game,p),false);
+    game.phase = "playoffs";
+    assert.ok(isOfficeExtensionEligible(game,p));
+    game.phase = "preseason";
+  }
+  p.draftClassSeason = null;
+  p.contract = {years:4,yearsRemaining:4,baseSalary:Array(4).fill(2000000),guaranteedYears:2,
+    signingBonus:20000000,bonusProrationYears:4,signedSeason:game.season};
+  assert.ok(applyVoidYears(game,id,p.id,4).ok);
+  assert.equal(p.contract.signingBonus,20000000);
+  assert.equal(p.contract.bonusProrationYears,4);
+  assert.equal(p.contract.voidYears,1);
+  assert.equal(remainingBonusProration(p.contract),21205000);
+  assert.deepEqual(chargeSchedule(JSON.parse(JSON.stringify(p.contract)),game).map(r=>r.cap),
+    [6036000,7241000,7241000,7241000,241000]);
+  assert.equal(applyVoidYears(game,id,p.id).ok,false);
+
+  const club = teamRoster(game,0);
+  for (const x of club) x.contract = {years:2,yearsRemaining:2,baseSalary:[4500000,4500000],
+    signingBonus:0,bonusProrationYears:0,guaranteedYears:2,signedSeason:game.season,apy:4500000};
+  game.teams[0].deadCap = teamCap(game,0).cap - club.length * 4500000 + 1;
+  const promised = () => club.reduce((n,x)=>n+deadMoney(x.contract),0);
+  const opening = promised();
+  reconcileRoster(game,0,rng);
+  assert.equal(promised(),opening);
+  assert.ok(teamCap(game,0).space >= 0);
+  assert.ok(club.every(x => x.contract?.apy === 4500000 && x.contract.years === 2));
+}
+
+import { bookError, validateAccounting } from "../core/accounting";
+import { executeTrade } from "../core/trades";
+import { startRegularSeason } from "../core/season/engine";
+import { cutPlayer } from "../core/offseason/contracts";
+import { clearDeadCap, departingPaidOut } from "../core/select";
+import { chargeRetirementAcceleration, reapplyRetirementDead, retirementDeadMoney } from "../core/offseason/progression";
+import { exportSaveText, readSaveFile } from "../store/save";
+
+{
+  const game = newGame({ seed:42, userTeamId:id, settings:{difficulty:preset(2)} });
+  game.phase = "regular";
+  game.week = 5;
+  const p = teamRoster(game,id)[0];
+  const other = teamRoster(game,0).find(x => x.pos === p.pos)!;
+  p.contract = makeContract(new Rng(1), 4000001, 3, game.season, 3);
+  other.contract = makeContract(new Rng(1), 795000, 1, game.season);
+  const original = deadMoney(p.contract);
+  const earned = departingPaidOut(game,p.contract);
+  assert.ok(earned > 0);
+  assert.ok(applyRestructure(game,id,p.id).ok);
+  assert.equal(departingPaidOut(game,p.contract),earned);
+  assert.equal(deadMoney(p.contract),original);
+  const after = JSON.stringify(game);
+  assert.equal(applyRestructure(game,id,p.id).ok,false);
+  assert.equal(JSON.stringify(game),after);
+  const balance = remainingBonusProration(p.contract);
+  const sender = game.teams[id];
+  const beforeDead = sender.deadCap;
+  const trade = executeTrade(game,{id:1,fromTeamId:id,toTeamId:0,
+    give:[{kind:"player",playerId:p.id}],get:[{kind:"player",playerId:other.id}],
+    season:game.season,week:game.week,rationale:"fixture"});
+  assert.ok(trade.ok, trade.reason ?? "trade");
+  assert.equal(sender.deadCap-beforeDead,balance);
+  assert.equal(sender.salaryPaidOut,earned);
+  assert.equal(remainingBonusProration(p.contract),0);
+  assert.equal(deadMoney(p.contract)+earned+balance,original);
+  assert.equal(bookError(sender),null);
+  const restored = readSaveFile(exportSaveText(game));
+  assert.deepEqual(restored.teams[id].book,sender.book);
+  restored.teams[id].deadCap++;
+  assert.throws(()=>validateAccounting(restored),/journal/);
+
+  game.phase = "offseason-recap";
+  const retiring = teamRoster(game,id)[1];
+  retiring.contract = makeContract(new Rng(3), 5000000, 3, game.season, 3);
+  const due = retirementDeadMoney(retiring.contract);
+  assert.equal(chargeRetirementAcceleration(game,retiring),due);
+  assert.equal(sender.retirementDeadPending,due);
+  assert.equal(sender.deadCap,beforeDead+balance);
+  clearDeadCap(game);
+  reapplyRetirementDead(game);
+  reapplyRetirementDead(game);
+  assert.equal(sender.deadCap,due);
+  assert.equal(sender.book?.prior?.paid,earned);
+  assert.equal(bookError(sender),null);
+}
+
+{
+  const game = newGame({ seed:42, userTeamId:id, settings:{difficulty:preset(2)} });
+  const club = teamRoster(game,0);
+  for (const p of club) p.contract = makeContract(new Rng(1),795000,1,game.season,1);
+  game.teams[0].deadCap = teamCap(game,0).cap - club.length * 795000 + 1;
+  reconcileRoster(game,0,new Rng(5));
+  const before = JSON.stringify(game);
+  assert.match(startRegularSeason(game) ?? "",/\$1 over the cap/);
+  assert.equal(JSON.stringify(game),before);
+  const p = teamRoster(game,id)[0];
+  p.contract = makeContract(new Rng(3), 3000001, 3, game.season);
+  assert.ok(applyVoidYears(game,id,p.id).ok);
+  const pending = remainingBonusProration(p.contract);
+  const dead = game.teams[id].deadCap;
+  assert.ok(cutPlayer(game,p.id).ok);
+  assert.equal(game.teams[id].deadCap-dead,pending);
+  assert.equal(remainingBonusProration(p.contract),0);
+  assert.equal(bookError(game.teams[id]),null);
+}
+
+import { enterCampAfterDraft } from "../core/offseason";
+{
+  // Two $5M salaries above a $4M replacement line. Neither conversion
+  // alone clears $1.5M once the next man replaces him in the top 51.
+  const game = newGame({seed:42,userTeamId:id,settings:{difficulty:preset(2)}});
+  game.phase = "offseason-draft";
+  const roster = teamRoster(game,0);
+  for (const [i,p] of roster.entries()) {
+    const salary = i < 2 ? 5000000 : 4000000;
+    p.contract = {years:2, yearsRemaining:2, baseSalary:[salary,salary], guaranteedYears:2,
+      signingBonus:0,bonusProrationYears:0,signedSeason:game.season,apy:salary};
+  }
+  game.teams[0].deadCap = teamCap(game,0).cap - 206000000 + 1500000;
+  assert.equal(teamCap(game,0).space,-1500000);
+  const before = roster.map(p=>deadMoney(p.contract));
+  const mine = JSON.stringify(teamRoster(game,id).map(p=>p.contract));
+  enterCampAfterDraft(game,new Rng(41));
+  assert.equal(teamCap(game,0).space,500000);
+  assert.equal(roster.filter(p=>p.contract?.conversions?.length).length,2);
+  assert.deepEqual(roster.map(p=>deadMoney(p.contract)),before);
+  assert.equal(JSON.stringify(teamRoster(game,id).map(p=>p.contract)),mine);
+}
