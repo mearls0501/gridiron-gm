@@ -71,6 +71,7 @@ import { athleticClass, athleticSheet, boardTesting, ordinal } from "@/lib/view/
 import { enterDraft } from "@/lib/core/offseason";
 import { capHit, playerMap } from "@/lib/core/select";
 import { formatMoney, fmtSigned } from "@/lib/view/format";
+import { reviewedProspect, type PickReview } from "@/lib/view/pickReview";
 import { DRAFT_PACE_OPTIONS, tickerPickText, type DraftPace } from "@/lib/view/draftNight";
 import { POSITIONS, Player, Position, ScoutingMethod, TradeOffer } from "@/lib/core/types";
 import { rosterCapView } from "@/lib/view/rosterCap";
@@ -189,7 +190,7 @@ export default function DraftPage() {
   const [futureOpen, setFutureOpen] = useState(false);
   const [showFutureAll, setShowFutureAll] = useState(false);
   const [pace, setPace] = useState<DraftPace>("fast");
-  const [pendingPick, setPendingPick] = useState<{player: Player; pick: number; revision: number} | null>(null);
+  const [pendingPick, setPendingPick] = useState<PickReview | null>(null);
   const calls = useRef<HTMLDialogElement>(null);
   const pickReview = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -492,15 +493,16 @@ export default function DraftPage() {
     });
   }
 
-  function draftProspect(p: Player, pick: number) {
+  function draftProspect(review: PickReview) {
     setPendingPick(null);
-    const name = playerName(p);
-    const position = p.pos;
     apply((s) => {
-      if (!isUserOnClock(s)) return "You are not on the clock.";
-      const slot = s.draft ? s.draft.picks[s.draft.onClock] ?? null : null;
+      const p = reviewedProspect(s, review);
+      if (!p) return "The pick or prospect changed. Select again from the current board.";
+      const draft = s.draft!;
+      const slot = draft.picks[draft.onClock];
+      const name = playerName(p);
+      const position = p.pos;
       const rng = new Rng(s.rngState);
-      if (slot?.pick !== pick || s.season !== p.draftClassSeason) return "The pick has changed.";
       const ok = makePick(s, p.id, rng);
       s.rngState = rng.state;
       if (!ok) return `${name} is no longer available.`;
@@ -1693,8 +1695,10 @@ export default function DraftPage() {
                       {d && !d.complete && (
                         <Button writes
                           size="sm"
-                          onClick={() => onClock && setPendingPick({player:p, pick:onClock.pick, revision:rev})}
-                          disabled={!myTurn}
+                          onClick={() => onClock && setPendingPick({
+                            saveId: state.id, season: state.season, teamId, pick: onClock.pick, playerId: p.id,
+                          })}
+                          disabled={!myTurn || simming || busy}
                           title={
                             myTurn
                               ? `Select ${playerName(p)} at pick ${onClock?.pick ?? ""}`
@@ -1758,20 +1762,22 @@ export default function DraftPage() {
       <dialog ref={pickReview} onCancel={() => setPendingPick(null)} aria-labelledby="pick-title"
         className="m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-md">
         {pendingPick && (() => {
-          const p = pendingPick.player;
-          const stale = !myTurn || rev !== pendingPick.revision || pendingPick.pick !== onClock?.pick;
+          const p = reviewedProspect(state, pendingPick);
+          if (!p) return <div className="space-y-3 text-sm">
+            <h2 id="pick-title" className="text-lg font-semibold">Pick No Longer Available</h2>
+            <p>The pick or prospect changed. Select again from the current board.</p>
+            <Button onClick={() => setPendingPick(null)}>Back to Board</Button>
+          </div>;
           const market = consensusGrade(state, p, ctx).slot;
           const later = myUpcoming[1]?.pick;
           return <div className="space-y-3 text-sm">
             <h2 id="pick-title" className="text-lg font-semibold">Review pick #{pendingPick.pick} · {p.pos} {playerName(p)}</h2>
-            {stale ? <p>This pick has changed. Reopen the board to review it.</p> : <>
-              <p>Staff #{boardGrade(state,p,ctx).slot} · Consensus #{market} · {state.players.filter(x => x.teamId === teamId && !x.retired && x.pos === p.pos).length} {p.pos} on roster</p>
-              {later && <p>Your next pick is #{later}. {market < later ? "Consensus puts him earlier. He may be gone by then." : "Consensus suggests he could still be available then."}</p>}
-              <p>First-year cap hit {formatMoney(rookieCost ?? 0)}. Confirming signs him and ends this pick.</p>
-            </>}
+            <p>Staff #{boardGrade(state,p,ctx).slot} · Consensus #{market} · {state.players.filter(x => x.teamId === teamId && !x.retired && x.pos === p.pos).length} {p.pos} on roster</p>
+            {later && <p>Your next pick is #{later}. {market < later ? "Consensus puts him earlier. He may be gone by then." : "Consensus suggests he could still be available then."}</p>}
+            <p>First-year cap hit {formatMoney(rookieCost ?? 0)}. Confirming signs him and ends this pick.</p>
             <div className="flex gap-2 justify-end">
               <Button onClick={() => setPendingPick(null)}>Cancel</Button>
-              <Button writes variant="primary" disabled={stale} onClick={() => draftProspect(p, pendingPick.pick)}>Confirm pick</Button>
+              <Button writes variant="primary" disabled={simming || busy} onClick={() => draftProspect(pendingPick)}>Confirm pick</Button>
             </div>
           </div>;
         })()}

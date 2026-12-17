@@ -588,6 +588,40 @@ function injuryFixture(seed: number) {
   ok("a role request filed on an injury demotion clears once the role is restored");
 }
 {
+  // A playoff injury can put TE2 first on the live chart after elimination.
+  const { st, team, p: incumbent } = injuryFixture(42);
+  const backup = st.players[1];
+  st.players = [incumbent, backup];
+  incumbent.pos = backup.pos = "TE";
+  backup.contract = structuredClone(incumbent.contract);
+  backup.draftedRound = null;
+  refreshDepthCharts(st);
+  plantDemand(st, backup.id, "tradeRequest", "role");
+  st.phase = "playoffs";
+  st.week = 20;
+  incumbent.injuryWeeks = 2;
+  delete st.psychTick;
+  runPsychology(st);
+  assert.equal(backup.psychology?.tradeRequest, true, "injury before the next refresh");
+  refreshDepthCharts(st);
+  assert.equal(isStarter(st, backup), true);
+  assert.match(tradeRequestDetail(st, backup), /temporary cover.*wants a starting role/);
+  st.week++;
+  runPsychology(st);
+  assert.equal(backup.psychology?.tradeRequest, true, "cover is not a permanent promotion");
+  incumbent.status = "ir";
+  st.week++;
+  runPsychology(st);
+  assert.equal(backup.psychology?.tradeRequest, true, "IR does not vacate the assignment");
+  assert.ok(!st.ledger?.some(e => e.k === "requestEnd" && e.p?.includes(backup.id)));
+  team.depthChartManual = true;
+  team.depthChartManualAt = ["TE"];
+  st.week++;
+  runPsychology(st);
+  assert.equal(backup.psychology?.tradeRequest, false, "the GM explicitly promoted the backup");
+  ok("temporary playoff cover keeps a role request open until an actual promotion");
+}
+{
   // A genuinely buried player still complains, and his request clears when the
   // GM restores the role (hand-ordered chart: injury plays no part).
   const { st, team, p } = injuryFixture(11);

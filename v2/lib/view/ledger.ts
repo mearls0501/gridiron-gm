@@ -278,8 +278,8 @@ function endText(e: LedgerEntry, club: (id: number | undefined) => string): stri
   switch (e.c) {
     case "paid": return "his pay now meets the market";
     case "extended": return "your extension paid him";
-    case "role": return "he holds a starting role";
-    case "both": return "he has a starting role and pay near his market";
+    case "role": return "the depth chart showed a starting slot at evaluation";
+    case "both": return "the depth chart showed a starting slot and his pay was near market at evaluation";
     case "report": return "he reported after the four-week clock without a new deal";
     case "traded": return `traded to ${club(e.t)}`;
     case "released": return "he was released";
