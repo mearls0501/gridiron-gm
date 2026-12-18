@@ -6,13 +6,15 @@
  * Run: npx tsx lib/core/contractOffice.test.ts
  */
 import assert from "node:assert/strict";
+import { preset } from "./difficulty";
+import { plantDemand } from "./psychology";
 import { newGame } from "./newGame";
 import { makeContract, marketApy } from "./generate";
 import { Rng } from "./rng";
 import { capHit, startSeason, teamCap } from "./select";
 import { LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player } from "./types";
 import {
-  applyFranchiseTag, applyOfficeExtension, applyRestructure, askingPrice,
+  extensionResponse, officeDeal, applyFranchiseTag, applyOfficeExtension, applyRestructure, askingPrice,
   beliefNegotiatedApy, expireContracts, extensionAskingApy, isOfficeExtensionEligible,
   isTagExtensionEligible, negotiatedApy, officeExtensionTerms, restructurePreview,
 } from "./offseason/contracts";
@@ -210,4 +212,27 @@ function ok(label: string) { console.log("ok   ", label); }
   const ext = applyOfficeExtension(st, st.userTeamId, q.id, extensionAskingApy(st, st.userTeamId, q));
   assert.equal(ext.ok, true, ext.reason ?? "old contract extend");
   ok("old contract fields load and act");
+}
+
+{
+  const s = newGame({seed:42, economyVersion:2, settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  s.phase = "offseason-tag";
+  const p = clubActive(s,id).find(p => p.pos==="TE")!;
+  p.contract = makeContract(new Rng(4), 4000000, 1, s.season);
+  const premium = officeDeal(s,p,3,21300000,true);
+  assert.equal(premium.guaranteedYears,2);
+  assert.equal(premium.signingBonus,0);
+  assert.equal(officeDeal(s,p,3,4000000,true).guaranteedYears,1);
+  const team = s.teams[id];
+  team.depthChartManual=true;
+  team.depthChartManualAt=["TE"];
+  team.depthChart.TE=[...team.depthChart.TE.filter(x=>x!==p.id),p.id];
+  plantDemand(s,p.id,"tradeRequest","role");
+  assert.equal(extensionResponse(s,id,p),"market");
+  assert.match(applyOfficeExtension(s,id,p.id).reason ?? "",/starting role/);
+  s.phase="regular";
+  const added = officeDeal(s,p,2,21300000,true);
+  assert.equal(added.guaranteedYears,2);
+  assert.equal(added.baseSalary[0],p.contract.baseSalary[0]);
 }

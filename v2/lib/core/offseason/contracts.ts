@@ -18,7 +18,7 @@ import {
   positionCount, practiceSquadCount, regularWeeksPaid, remainingBonusProration, rosterCount,
   settlePaidWeeks, startContractNow, startSeason, teamCap, capCarryoverBank, unusedCapSpace,
 } from "../select";
-import { resolveDemand } from "../psychology";
+import { openReason, resolveDemand } from "../psychology";
 import { THIN_QB2_OVR } from "../qbRoom";
 import { cpuQbPlan } from "../qbPlan";
 import { estimateSigningApy, stampApy } from "../contractApy";
@@ -1232,12 +1232,21 @@ export function extensionAskingApy(state: GameState, teamId: number, p: Player):
   return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM * extensionPremium(state,teamId,p)), Math.round(ceiling)));
 }
 
+/** An expiring player with an unresolved starting-role request wants a
+ * market opportunity. A pay-only request can still be negotiated. */
+export function wantsRoleOnMarket(state: GameState, p: Player): boolean {
+  if (state.economyVersion !== 2 || !p.psychology?.tradeRequest || !expiresAtRollover(p.contract)) return false;
+  const reason = openReason(state, p);
+  return reason === "role" || reason === "roleAndMoney";
+}
+
 /** One agent stance per club, player and season. Reopening a dialog or
  * reloading a save cannot roll a different negotiation. Gameplay choices,
  * independent of the parent simulation stream. */
 export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const level = state.settings?.difficulty?.contract ?? 0;
   if (!level || teamId !== state.userTeamId || commissioner(state)) return "accept";
+  if (wantsRoleOnMarket(state, p)) return "market";
   const refusal = p.contract?.marketRefusal;
   if (refusal?.season === state.season && refusal.teamId === teamId) return "market";
   if (state.franchiseTags?.some(t => t.season === state.season && t.teamId === teamId &&
@@ -1259,13 +1268,13 @@ export function counterApy(state: GameState, teamId: number, p: Player): number 
   return Math.max(club, Math.round((club + ask) / 2));
 }
 
-/** Flat pay trades the club discount for an exit after the first season. */
+/** Flat pay removes bonus acceleration. Larger deals still guarantee salary. */
 export function extensionStructure(state: GameState, years: number, apy: number, flexible: boolean): Contract {
   const deal = leagueContract(state, contractOfficeChildRng(state), apy, years, state.season, defaultGuaranteedYears(apy, years));
   if (flexible) {
     deal.signingBonus = 0;
     deal.baseSalary = Array(years).fill(apy);
-    deal.guaranteedYears = 1;
+    deal.guaranteedYears = state.economyVersion === 2 ? Math.max(1, defaultGuaranteedYears(apy, years)) : 1;
   }
   return deal;
 }
@@ -1283,7 +1292,10 @@ export function officeDeal(state: GameState, p: Player, years: number, apy: numb
     ...old, years: old.years + years, yearsRemaining: old.yearsRemaining + years,
     baseSalary: [...old.baseSalary, ...added], apy,
     voidYears: Math.max(0,(old.voidYears ?? 0) - years),
-    guaranteedYears: flexible ? old.guaranteedYears : old.yearsRemaining + 1,
+    // With new money at the top guarantee tier, secure the first added
+    // season. The old schedule and any existing guarantees remain intact.
+    guaranteedYears: flexible && !(state.economyVersion === 2 && defaultGuaranteedYears(apy, 2) === 2)
+      ? old.guaranteedYears : Math.max(old.guaranteedYears, old.yearsRemaining + 1),
   };
 }
 
@@ -1323,6 +1335,7 @@ export function applyOfficeExtension(
   }
   const response = extensionResponse(state, teamId, p);
   if (response === "market") {
+    if (wantsRoleOnMarket(state, p)) return { ok: false, reason: p.lastName + " wants a starting role and plans to test free agency. A larger salary alone will not resolve his trade request." };
     return { ok: false, reason: p.lastName + " wants to test free agency and will not extend this season. You can still use an available franchise tag in the tag window." };
   }
   const secured = security && !flexible && apy === clubOffer ? securityTerms(state, teamId, p) : null;
