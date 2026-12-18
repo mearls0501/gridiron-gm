@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { positionalCeiling } from "./generate";
 import { newGame } from "./newGame";
 import { simulatePriorSeason } from "./priorSeason";
 import { preset } from "./difficulty";
@@ -40,6 +41,7 @@ for (const seed of [0, 42, 2095580268, 2147483646]) {
         slots.add(key);
         assert.equal(Math.ceil(p.draftedPick/32),p.draftedRound);
       }
+      if (!c.rookieOrigin) assert.ok(c.apy! <= positionalCeiling(p.pos,p.age,teamCap(s,t.id).cap));
       if (c.rookieOrigin) {
         assert.equal(c.signedSeason,p.draftClassSeason);
         assert.equal(c.years,p.draftedRound ? 4 : 3);

@@ -1,6 +1,6 @@
 import { Rng, clamp } from "./rng";
 import { Contract, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player, salaryCap } from "./types";
-import { defaultGuaranteedYears, leagueContract, marketApy } from "./generate";
+import { defaultGuaranteedYears, leagueContract, marketApy, positionalCeiling } from "./generate";
 import { rookieContract, udfaContract } from "./offseason/draft";
 import { postCharge } from "./accounting";
 import { capHit } from "./select";
@@ -48,7 +48,7 @@ export function openingBooks(state: GameState) {
     postCharge(state, team.id, "dead", inherited, null, "opening");
     const target = cap * rng.float(.80,.94) - team.deadCap;
     let committed = 0;
-    const vets: {p: Player, years:number, used:number, market:number}[] = [];
+    const vets: {p: Player, years:number, used:number, market:number, ceiling:number}[] = [];
     for (const p of roster) {
       const term = p.draftedRound ? 4 : 3;
       if (p.yearsPro < term) {
@@ -60,15 +60,20 @@ export function openingBooks(state: GameState) {
         const years = clamp(Math.round(rng.normal(3.2,1.2)),1,5);
         const used = rng.int(0,Math.min(years-1,p.yearsPro-term));
         const market = marketApy(p.ovr,p.pos,p.age,state.season,state.season);
-        vets.push({p, years, used, market});
+        const limit = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap));
+        vets.push({p, years, used, market, ceiling:Math.floor(limit/50000)*50000});
       }
     }
     // Only veteran prices can move. Price against actual first-year charges,
     // including proration and floors. Keep the draft scale intact.
     function price(scale: number) {
       let total = committed;
-      for (const {p,years,used,market} of vets) {
-        const apy = clamp(Math.round(market * scale / 50000)*50000, LEAGUE_MINIMUM, Math.round(cap*MAX_CONTRACT_SHARE));
+      for (const {p,years,used,market,ceiling} of vets) {
+        // Do not multiply a star or specialist past the normal market.
+        // Spread a premium across middle contracts instead. The square
+        // root dampens the premium on large deals around a $4M anchor.
+        const adjusted = scale <= 1 ? market*scale : market + (scale-1)*Math.sqrt(market*4000000);
+        const apy = clamp(Math.round(adjusted/50000)*50000, LEAGUE_MINIMUM, ceiling);
         p.contract = elapsed(leagueContract(state,rng,apy,years,state.season-used,defaultGuaranteedYears(apy,years)),used);
         total += capHit(p.contract);
       }

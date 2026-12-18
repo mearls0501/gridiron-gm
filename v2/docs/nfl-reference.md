@@ -4169,3 +4169,17 @@ same four seasons, REG rows with nonblank result. Sum one per win, one half
 per tie for each team-season. Population SD over 128 totals is 3.212 wins
 (year by year 3.01, 2.70, 3.65, 3.41). Exclude the cancelled 2022 game.
 This is a diagnostic comparison with opening leagues, not a tuning target.
+
+**Opening veteran prices.** As a check on concentration, use the December
+economics audit's Historical tables, "maximum individual cap number",
+computed from [nflverse historical contracts](https://github.com/nflverse/nflverse-data/releases/tag/contracts).
+Deduplicate repeated contract histories by OTC player, take each club's
+largest listed player cap charge divided by the league cap, then take the
+median and 90th percentile across the 32 clubs each year. For 2022 through
+2025 the median was 8.91 / 9.15 / 10.18 / 9.50 percent and the 90th
+percentile was 14.84 / 12.95 / 14.31 / 15.57 percent. These are reference
+ranges, not exact Week 1 snapshots. The opening budget solver respects
+existing positional APY ceilings. The square-root premium and $4M anchor
+are design choices to avoid concentrating the entire difference on stars.
+On 100 fixed starts the median and 90th percentile of largest cap hits fell
+from 11.69% and 18.99% to 9.53% and 15.36%. No in-season price rule changed.
