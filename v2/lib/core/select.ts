@@ -551,7 +551,7 @@ export function rosterIssues(state: GameState, teamId: number): RosterIssue[] {
       });
   }
 
-  const cap = teamCap(state, teamId);
+  const cap = currentCap(state, teamId);
   if (cap.space < 0) {
     issues.push({
       kind: "overCap",
@@ -579,4 +579,78 @@ export function ordinal(n: number): string {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+export function isFranchiseTagged(state: GameState, playerId: number): boolean {
+  return !!state.franchiseTags?.some((t) => t.season === state.season && t.playerId === playerId);
+}
+
+/** Cap hit after one expire step. Expiring deals (1 year left) are $0. */
+export function nextSeasonCapHit(c: NonNullable<Player["contract"]> | null): number {
+  // A playoff signing's first year is next season.
+  if (c?.startsNextLeagueYear) return annualCapHit(c);
+  if (!c || c.yearsRemaining <= 1) return 0;
+  const nextBase = c.baseSalary[1] ?? 0;
+  return Math.round(nextBase + bonusCharge(c, 1));
+}
+
+/**
+ * One player's charge on the coming-year meter. A tagged tender is a real
+ * year 1 (the roll skips him); everything else is the hit after the roll.
+ */
+export function comingYearCapHit(state: GameState, p: Player): number {
+  if (!p.contract) return 0;
+  if (isFranchiseTagged(state, p.id)) return annualCapHit(p.contract);
+  return nextSeasonCapHit(p.contract);
+}
+
+/**
+ * Bonus `expireContracts` would book as dead for this player at the next
+ * roll: the void-year remainder of an expiring deal. $0 for a tagged
+ * tender, a deal that starts next league year, or 2+ years left.
+ */
+export function rolloverDeadAtExpiry(state: GameState, p: Player): number {
+  const c = p.contract;
+  if (!expiresAtRollover(c) || isFranchiseTagged(state, p.id)) return 0;
+  return Math.round(remainingBonusProration({ ...c!, yearsRemaining: 0 }));
+}
+
+/**
+ * The tag-window meter: the coming league year on this year's ceiling.
+ * Expiring deals are $0, closing-year dead and paid-out leave (the wipe at
+ * FA open), and retirement acceleration, which survives it, stays.
+ * `docs/playtest-1028-resign-cap-space.md`.
+ */
+export function tagWindowCap(state: GameState, teamId: number): CapSummary {
+  const { cap, carryover } = teamCap(state, teamId);
+  let charges = 0;
+  let rollover = 0;
+  let players = 0;
+  for (const p of state.players) {
+    if (p.teamId !== teamId || p.retired || p.prospect) continue;
+    charges += comingYearCapHit(state, p);
+    rollover += rolloverDeadAtExpiry(state, p);
+    players++;
+  }
+  const t = state.teams[teamId];
+  const dead = (t?.retirementDeadPending ?? 0) + (t?.rolloverDeadPending ?? 0) + rollover;
+  return {
+    cap,
+    committed: charges + dead,
+    dead,
+    paidOut: 0,
+    carryover,
+    space: cap + carryover + capCredit(state, teamId) - charges - dead,
+    players,
+  };
+}
+
+/** The active transaction year for both warnings and displayed balances. */
+export function currentCap(state: GameState, teamId = state.userTeamId): CapSummary {
+  return state.phase === "offseason-tag" ? tagWindowCap(state, teamId) : teamCap(state, teamId);
+}
+
+export function kickoffSpace(state: GameState, teamId = state.userTeamId): number | null {
+  if (state.phase === "offseason-tag") return tagWindowCap(state, teamId).space;
+  return top51Applies(state.phase) ? teamCap(state, teamId, true).space : null;
 }

@@ -20,7 +20,7 @@ import { newGame } from "./newGame";
 import { Rng } from "./rng";
 import { finalizeOffseason, openFaBidding, runFaWave, runFreeAgencyOpen, FA_ROUNDS } from "./offseason";
 import { coverCpuCapInSeason, fillCampRosters, projectedRookieBill, rookieBillsByTeam } from "./offseason/contracts";
-import { capHit, captureCapCarryover, capCarryoverBank, rosterCount, rosterIssues, TOP_51, teamCap, top51Applies } from "./select";
+import { kickoffSpace, capHit, captureCapCarryover, capCarryoverBank, rosterCount, rosterIssues, TOP_51, teamCap, top51Applies } from "./select";
 import { screenCap } from "../view/resignStep";
 import { GameState, ROSTER_LIMIT } from "./types";
 
@@ -162,4 +162,22 @@ function sum(a: number[]): number { return a.reduce((x, y) => x + y, 0); }
   assert.equal(st.players.filter((p) => p.teamId === cpu).length, roster, "no release in the playoffs");
   assert.ok(after.committed <= before.committed, `the book did not grow (${before.committed} → ${after.committed})`);
   ok("the playoff cap cover does not cut for room that is already paid");
+}
+
+{
+  const st = newGame({seed: 42, economyVersion: 2});
+  const id = st.userTeamId;
+  st.phase = "offseason-tag";
+  const club = st.teams[id];
+  club.deadCap += teamCap(st,id).space + 503000;
+  assert.equal(teamCap(st,id).space,-503000);
+  assert.ok(screenCap(st,id).space > 0);
+  assert.equal(rosterIssues(st,id).some(i=>i.kind==="overCap"),false);
+  assert.equal(kickoffSpace(st),screenCap(st).space);
+  club.retirementDeadPending = (club.retirementDeadPending ?? 0) + screenCap(st).space + 1000000;
+  assert.ok(rosterIssues(st,id).find(i=>i.kind==="overCap")?.message.includes("$1.00M"));
+  st.phase="offseason-final";
+  club.deadCap += teamCap(st,id,true).space + 323000;
+  assert.ok(screenCap(st).space > 0);
+  assert.equal(kickoffSpace(st),-323000);
 }

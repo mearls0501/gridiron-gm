@@ -1,5 +1,6 @@
 "use client";
 
+import { KickoffRoom } from "@/components/KickoffRoom";
 import { labelCase } from "@/lib/view/labels";
 import { PlayerIdentity, TeamScreen } from "@/components/TeamScreen";
 
@@ -248,6 +249,7 @@ export default function RosterPage() {
         />
       </div>
 
+      <KickoffRoom state={state} />
       {claimOutcomes.length > 0 && (
         <Card
           title="Waiver Claim Results"

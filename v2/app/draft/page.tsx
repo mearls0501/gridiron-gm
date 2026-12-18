@@ -1,5 +1,6 @@
 "use client";
 
+import { KickoffRoom } from "@/components/KickoffRoom";
 import { labelCase } from "@/lib/view/labels";
 import Link from "next/link";
 import { ProspectRank } from "@/components/ProspectRank";
@@ -1759,6 +1760,7 @@ export default function DraftPage() {
         <Link href="/roster">Roster</Link>
       </>}
     >
+      <KickoffRoom state={state} />
       <dialog ref={pickReview} onCancel={() => setPendingPick(null)} aria-labelledby="pick-title"
         className="m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-md">
         {pendingPick && (() => {

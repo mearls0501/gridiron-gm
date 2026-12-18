@@ -1,5 +1,6 @@
 "use client";
 
+import { KickoffRoom } from "@/components/KickoffRoom";
 import Link from "next/link";
 import { PracticeReview } from "@/components/PracticeReview";
 import { practiceMarketOpen, practiceCandidate, signPracticeFreeAgent } from "@/lib/core/offseason/contracts";
@@ -346,6 +347,7 @@ export default function FreeAgencyPage() {
         {state.campTryoutYear !== state.season + 1 && <Button writes size="sm" onClick={() => apply(s => { inviteCampTryouts(s); })}>Invite tryout class</Button>}</div>
         <Link href="/roster#waivers">Review waiver claims →</Link>
       </section>}
+      <KickoffRoom state={state} />
       {faPhase ? (
         <section className="decision-strip" id="market-views" aria-label="Free agency market">
           <div>
