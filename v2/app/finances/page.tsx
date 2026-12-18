@@ -1,5 +1,6 @@
 "use client";
 
+import { KickoffRoom } from "@/components/KickoffRoom";
 import { cashStatus } from "@/lib/core/cash";
 import { capCredit } from "@/lib/core/difficulty";
 import Link from "next/link";
@@ -179,6 +180,7 @@ export default function FinancesPage() {
         </details>
       )}
 
+      <KickoffRoom state={state} />
       {cap.space < 0 && (
         <Card
           title={`Over the cap by ${formatMoney(-cap.space)}`}

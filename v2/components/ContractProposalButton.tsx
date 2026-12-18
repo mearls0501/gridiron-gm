@@ -24,7 +24,7 @@ const EXPLAIN: Record<ContractProposalKind, string> = {
   security: "Keep the club rate by guaranteeing more base salary than his counter. Check the release costs below.",
   counter: "His counter uses the club’s salary structure at a higher annual price.",
   offer: "Club price with escalating salaries. Unpaid guarantees and remaining bonus charges follow you if you release him.",
-  "meet-asking": "Flat salary at his asking price. Only the first year is guaranteed. No signing bonus, so you can release him after year one without dead money unless you restructure.",
+  "meet-asking": "Flat salary at his asking price. No new signing bonus. Guaranteed salary still counts if you release him.",
   restructure: "Converts base salary into signing bonus for the league year shown. Room now comes from charges moved into later years.",
   void: "Converts unpaid base into a new bonus over up to five years. Earlier bonus charges stay fixed. When playing years end, the remaining charge becomes dead money.",
   tag: "Uses this year's one exclusive franchise tag. He will play next season on a 1-year tender instead of entering free agency.",
@@ -98,7 +98,7 @@ export function ContractProposalButton({
             {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
               ? <>{state.phase === "offseason-recap"
                 ? "The year just played counts in the remaining term. New pay begins in " + (state.season + subject.contract!.yearsRemaining) + "."
-                : "The existing " + subject.contract!.yearsRemaining + "-year balance stays in place."} Prices below cover additional seasons. The club rate guarantees all remaining salaries through the first added year. Meeting the asking price keeps existing guarantees only. {kind === "security" && "This offer also guarantees the second added year."}</>
+                : "The existing " + subject.contract!.yearsRemaining + "-year balance stays in place."} Prices below cover additional seasons. The club rate guarantees all remaining salaries through the first added year. Meeting the asking price can also guarantee the first added year on larger deals. {kind === "security" && "This offer also guarantees the second added year."}</>
               : kind === "tag-extension" && state.settings?.difficulty
                 ? "The entire tag salary remains guaranteed this year. New pay begins next season."
                 : EXPLAIN[kind]}
@@ -128,8 +128,12 @@ export function ContractProposalButton({
                 {[false, true].map((flat) => {
                   const price = flat ? ask : apy;
                   const c = officeDeal(state, subject, years, price, flat);
-                  const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - 1, weeksBefore: 0, baseSalary: c.baseSalary.slice(1),
-                    guaranteedYears: Math.max(0, c.guaranteedYears - 1) });
+                  const existing = keepsExistingDeal(state,subject) ? subject.contract!.yearsRemaining : 0;
+                  const elapsed = existing + 1;
+                  const guaranteed = c.baseSalary.slice(existing, c.guaranteedYears).reduce((sum,v) => sum + v, 0)
+                    + (existing ? 0 : c.signingBonus);
+                  const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - elapsed, weeksBefore: 0,
+                    baseSalary: c.baseSalary.slice(elapsed), guaranteedYears: Math.max(0, c.guaranteedYears - elapsed) });
                   const chosen = kind === (flat ? "meet-asking" : "offer");
                   const choice = flat ? "meet-asking" : "offer";
                   return <button key={choice} type="button" aria-pressed={chosen}
@@ -137,7 +141,8 @@ export function ContractProposalButton({
                     <b>{flat ? "Meet asking" : "Club offer"}{chosen ? " ✓" : ""}</b>
                     <strong>{formatMoney(price)} / yr</strong>
                     <span>{years} {keepsExistingDeal(state,subject) ? "added" : ""} {years === 1 ? "year" : "years"} · {formatMoney(price * years)} total</span>
-                    <span>Cut after year 1 · {formatMoney(exit)} dead</span>
+                    <span>{formatMoney(guaranteed)} guaranteed in new money</span>
+                    <span>Cut after {existing ? "first added year" : "year 1"} · {formatMoney(exit)} dead</span>
                     {!flat && exit === 0 && <span>Already a clean exit</span>}
                   </button>;
                 })}

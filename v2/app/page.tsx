@@ -1,5 +1,6 @@
 "use client";
 
+import { KickoffRoom } from "@/components/KickoffRoom";
 import { labelCase } from "@/lib/view/labels";
 import { StadiumTour } from "@/components/StadiumTour";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
@@ -215,6 +216,7 @@ export default function Hub() {
         />
       </div>
 
+      <KickoffRoom state={state} />
       <RetirementOutlook projection={projection} />
       {isOffseason && step && (
         <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">

@@ -134,7 +134,7 @@ export const GLOSSARY = {
     term: "Extension",
     group: "Cap and contracts",
     definition:
-      "A new deal signed before the current one ends. Review one from Finances or the inbox; Meet asking gives him a flat salary with year one guaranteed and no signing bonus.",
+      "A new deal signed before the current one ends. Review one from Finances or the inbox; Meet asking uses flat pay with no new signing bonus. Larger deals can guarantee multiple seasons.",
     aliases: ["extend", "meet asking"],
   },
   reSign: {
