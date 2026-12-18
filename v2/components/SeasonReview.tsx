@@ -206,9 +206,9 @@ function LeadersBlock({
 
 /** Compact awards + empties for the hub phase card. */
 export function SeasonReviewSummary({
-  state, view, projection,
+  state, view,
 }: {
-  state: GameState; view: SeasonReviewView; projection: SeasonProjection;
+  state: GameState; view: SeasonReviewView;
 }) {
   const champ = teamOf(state, view.championId);
   const runner = teamOf(state, view.runnerUpId);
@@ -249,7 +249,7 @@ export function SeasonReviewSummary({
 export function SeasonReviewPanels({
   state, view, projection,
 }: {
-  state: GameState; view: SeasonReviewView; projection: SeasonProjection;
+  state: GameState; view: SeasonReviewView; projection?: SeasonProjection;
 }) {
   const champ = teamOf(state, view.championId);
   const runner = teamOf(state, view.runnerUpId);
