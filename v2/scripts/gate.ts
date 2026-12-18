@@ -71,6 +71,7 @@ interface Step {
 }
 
 const FAST: Step[] = [
+  { name: "openingleague", cmd: "npx", args: ["tsx", "lib/core/openingLeague.test.ts"], exitGates: true },
   { name: "typecheck",   cmd: "npx", args: ["tsc", "--noEmit"],                    exitGates: true },
   { name: "schedule", cmd: "npx", args: ["tsx", "lib/core/schedule.test.ts"], exitGates: true },
   { name: "difficulty", cmd: "npx", args: ["tsx", "lib/core/difficulty.test.ts"], exitGates: true },
@@ -215,6 +216,7 @@ const FAST: Step[] = [
 ];
 
 const FULL: Step[] = [
+  { name: "openingleague", cmd: "npx", args: ["tsx", "lib/core/openingLeague.test.ts"], exitGates: true },
   { name: "typecheck",   cmd: "npx", args: ["tsc", "--noEmit"],                    exitGates: true },
   { name: "schedule", cmd: "npx", args: ["tsx", "lib/core/schedule.test.ts"], exitGates: true },
   { name: "difficulty", cmd: "npx", args: ["tsx", "lib/core/difficulty.test.ts"], exitGates: true },

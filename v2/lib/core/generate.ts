@@ -1,3 +1,4 @@
+import { openingCounts, openingAge } from "./openingRoster";
 import { namePool } from "./playerNames";
 import { SCHEMES, evenBudget } from "./staff";
 import { ensureJerseyNumbers, assignJerseyOnJoin } from "./jersey";
@@ -276,10 +277,11 @@ export interface MakePlayerOpts {
   prospect?: boolean;
   potBoost?: number;
   usedNames?: Set<string>;
+  openingName?: boolean;
 }
 
 export function makePlayer(rng: Rng, id: number, o: MakePlayerOpts): Player {
-  const { firstName, lastName } = makeName(rng, o.season - o.age, o.usedNames);
+  const { firstName, lastName } = makeName(rng, o.season - o.age, o.usedNames, o.openingName);
   const attrs = generateAttrs(rng, o.pos, o.targetOvr);
   const ovr = computeOvr(attrs, o.pos);
 
@@ -416,20 +418,27 @@ function makeRosterForTeam(
 ): void {
   const created: Player[] = [];
 
+  const modern = state.economyVersion === 2;
+  const counts = modern ? openingCounts(rng) : POSITION_TARGET;
+  const tilt = modern ? rng.float(-.075,.075) : 0;
   for (const pos of POSITIONS) {
-    const count = POSITION_TARGET[pos];
+    const count = counts[pos];
     for (let i = 0; i < count; i++) {
       const target = rosterSlotOvr(rng, pos, i, teamStrength);
       // Age curve: starters skew prime, depth skews young.
-      const age = clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
+      const entry = modern ? openingAge(rng, i < STARTERS[pos], tilt) : null;
+      const age = entry?.age ?? clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
-        pos, targetOvr: target, age, season: state.season, usedNames,
+        pos, targetOvr: target, age, season: state.season, usedNames, openingName: modern,
       });
+      if (entry) p.yearsPro = entry.years;
       p.teamId = team.id;
       state.players.push(p);
       created.push(p);
     }
   }
+
+  if (modern) return; // Price surviving draft classes together in openingBooks.
 
   // Paying every player full market value would put every team $100M+ over the
   // cap, and letting the cap-enforcer sort that out afterwards produced teams
@@ -658,6 +667,7 @@ export function createNewGame(opts: NewGameOptions = {}): GameState {
 
   const state: GameState = {
     version: STATE_VERSION,
+    ...(opts.economyVersion === 2 ? { economyVersion: 2 as const } : {}),
     id: `save-${seed}-${season}`,
     name: opts.name ?? "New Franchise",
     createdAt: Date.now(),

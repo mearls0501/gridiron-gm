@@ -158,7 +158,7 @@ export default function FinancesPage() {
           <summary className="cursor-pointer text-sm font-semibold">Salary and dead money journal · {team.book.rows.length} {team.book.rows.length === 1 ? "entry" : "entries"}</summary>
           <p className="my-2 text-xs text-[var(--color-muted)]">
             Salary paid before a departure stays here. Pending charges move to dead money when free agency opens.
-            {team.book.rows.some(row => row.reason === "opening") && " Opening balances come from an earlier save."}
+            {team.book.rows.some(row => row.reason === "opening") && " Opening balances include obligations inherited at takeover or carried from an earlier save."}
           </p>
           <div className="max-h-72 overflow-auto">
             <Table head={["Year", "Player", "Event", "Account", "Amount"]}>

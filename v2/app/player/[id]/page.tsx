@@ -279,7 +279,7 @@ export default function PlayerPage() {
           <span>Age {p.age}</span>
           {!p.prospect && !retired && <span>{p.yearsPro === 0 ? "Rookie" : `${p.yearsPro} year${p.yearsPro === 1 ? "" : "s"} pro`}</span>}
           {team && <span>{divisionName(team.division)}</span>}
-          {p.draftedRound !== null && p.draftedPick !== null && <span>Rd {p.draftedRound}, pick {p.draftedPick}</span>}
+          {p.draftedRound !== null && p.draftedPick !== null && <span>{p.draftClassSeason != null ? (p.draftClassSeason + 1) + " · " : ""}Rd {p.draftedRound}, pick {p.draftedPick}</span>}
           {future && <span>Not scoutable yet</span>}
           {retired && <Pill tone="bad">Retired</Pill>}
           {p.status === "ir" && <Pill tone="warn">Injured reserve</Pill>}
@@ -579,9 +579,23 @@ export default function PlayerPage() {
 
       <div className="team-anchor" id="career">
         <Card title="Career Statistics" subtitle={`${p.pos} splits`} padded={false}>
+          {p.priorSeason && (
+            <div data-prior-usage>
+              <p className="px-4 py-3 text-sm">Before takeover · Simulated prior season. Excluded from franchise totals.</p>
+              <Table head={["Season", L("Team"), "GP", "GS", ...STAT_HEAD[kind]]}>
+                <Row>
+                  <Cell align="left">{p.priorSeason.season}</Cell>
+                  <Cell align="left">{p.priorSeason.teamId === null ? "—" : state.teams[p.priorSeason.teamId]?.abbr}</Cell>
+                  <Cell>{p.priorSeason.games}</Cell>
+                  <Cell>{p.priorSeason.gamesStarted}</Cell>
+                  {statCells(kind, p.priorSeason)}
+                </Row>
+              </Table>
+            </div>
+          )}
           {seasons.length === 0 ? (
             <Empty
-              title="No games played yet."
+              title={p.priorSeason ? "No games since takeover." : "No games played yet."}
               hint={
                 p.prospect
                   ? "Prospects have no professional record until they are drafted and play."

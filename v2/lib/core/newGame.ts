@@ -1,3 +1,4 @@
+import { openingBooks } from "./openingLeague";
 import { ensureCoaches } from "./coaches";
 import { Rng } from "./rng";
 import { createNewGame, NewGameOptions, refreshDepthCharts } from "./generate";
@@ -21,6 +22,7 @@ import { ensurePickInventory } from "./trades";
 export function newGame(opts: NewGameOptions = {}): GameState {
   // Generate the identical opening league for a seed across all presets.
   const state = createNewGame({ ...opts, settings: { ...opts.settings, difficulty: undefined } });
+  if (state.economyVersion === 2) openingBooks(state);
   const rng = new Rng(state.rngState);
 
   // Generated contracts can collectively exceed the cap; balance every team

@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { updatePortraits } from "../view/portraits";
 import { GameState } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
+import { simulatePriorSeason } from "../core/priorSeason";
 import { newGame, NewGameOptions } from "../core/newGame";
 import { advance as advanceSeason } from "../core/season/engine";
 import { advanceHubOffseason } from "./startSeason";
@@ -508,6 +509,8 @@ export const useGame = create<Store>((set, get) => ({
     try {
       clearDraftSession();
       const s = newGame({...opts, economyVersion:2});
+      // Yield between weeks so the browser can paint the progress state.
+      for (const _week of simulatePriorSeason(s)) await new Promise(resolve => setTimeout(resolve, 0));
       updatePortraits(s);
       await createSave(s);
       backupPin = null;

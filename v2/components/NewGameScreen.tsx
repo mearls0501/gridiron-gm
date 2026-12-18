@@ -50,7 +50,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
   useEffect(() => {
     if (seedInvalid) return;
     const timer = window.setTimeout(() => {
-      const league = newGame({ seed: parsedSeed ?? randomSeed.current, userTeamId: teamId, clevelandDome });
+      const league = newGame({ economyVersion: 2, seed: parsedSeed ?? randomSeed.current, userTeamId: teamId, clevelandDome });
       if (parsedSeed === undefined) randomSeed.current = league.seed;
       setPreview(league);
     }, 120);
