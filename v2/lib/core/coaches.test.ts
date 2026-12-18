@@ -25,7 +25,7 @@ import {
   ensureCoaches,
   setPlayedShadow,
   zeroPlayedShadow,
-  fireCoach,
+  fireCoach, renewCoach, renewalAsk,
   fireCpuHeadCoaches,
   hireCoach,
   peopleCoachDials,
@@ -154,6 +154,22 @@ function stripPeople(st: GameState): GameState {
     if (t.id === st.userTeamId) continue;
     delete t.coaches!.hc;
   }
+  const extended = structuredClone(st);
+  extended.phase = "offseason-recap";
+  const renewed = extended.teams[user.id].coaches!.oc!;
+  renewed.yearsRemaining = 1;
+  const pay = renewalAsk(renewed, "oc", 3);
+  renewCoach(extended, "oc", renewed.id, 3, pay - 1);
+  assert.equal(renewed.protectedReview, undefined);
+  renewCoach(extended, "oc", renewed.id, 3, pay);
+  assert.equal(renewed.protectedReview, extended.season);
+  tickCoachContracts(extended);
+  const saved = decodeSave(encodeSave(extended));
+  runCoachCarousel(saved);
+  assert.equal(saved.teams[user.id].coaches!.oc?.id, oc.id, "a renewed OC survives the immediate hiring cycle");
+  saved.season++;
+  for (const t of saved.teams) if (t.id !== user.id) delete t.coaches!.hc;
+  assert.ok(runCoachCarousel(saved).some(e => e.kind === "poach"), "later promotions remain possible");
   const before = st.rngState;
   const events = runCoachCarousel(st);
   assert.equal(st.rngState, before, "carousel is child-stream only");
