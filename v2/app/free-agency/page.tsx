@@ -193,6 +193,8 @@ export default function FreeAgencyPage() {
   const marketRound = state.fa?.round ?? 1;
   const marketMax = state.fa?.maxRounds ?? FA_ROUNDS;
   const marketDone = !!state.fa?.complete;
+  const veterans = pool.filter(p => p.yearsPro > 0 && (pos === "ALL" || p.pos === pos)).length;
+  const veteranCount = `${veterans} ${pos === "ALL" ? "" : pos + " "}veteran${veterans === 1 ? "" : "s"} available`;
   const best = pool[0] ?? null;
   const visible = showAll ? rows : rows.slice(0, 40);
   const playerById = new Map<number, Player>();
@@ -341,6 +343,7 @@ export default function FreeAgencyPage() {
       {state.phase === "offseason-tag" && <p className="my-3 text-sm">Roster slots still include expiring deals. Cap room reflects next year after unsigned contracts expire. <Link href="/#retain" className="text-link">Retain players →</Link></p>}
       {state.phase === "offseason-final" && <section className="season-plan">
         <div className="plan-head"><div><h2>Camp Tryouts</h2>
+        <p>{veteranCount} before search filters. Check waivers as clubs trim their rosters.</p>
         <p>{state.campTryoutYear === state.season + 1
           ? "Tryouts joined the market. Filter by position below and review a contract to sign a player."
           : "Invite unsigned depth players at every position once this camp. Only signed contracts use cap room or roster spots."}</p></div>
@@ -352,7 +355,9 @@ export default function FreeAgencyPage() {
         <section className="decision-strip" id="market-views" aria-label="Free agency market">
           <div>
             <h2><Term k="freeAgency">{marketDone ? "Bidding closed" : `Wave ${marketRound}/${marketMax}`}</Term> · {formatMoney(cap.space)} room · {count}/{limit} roster</h2>
-            <p>{marketDone ? "Sign remaining players directly." : "Advancing a wave leaves scouting open."}</p>
+            <p>{marketDone ? "Sign remaining players directly." : marketRound === marketMax
+              ? `Final bidding wave · ${veteranCount}. Fill priority needs now. The pool shrinks when teams fill camp rosters.`
+              : "Advancing a wave leaves scouting open."}</p>
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Market views">
             <Button size="sm" pressed={view === "available"} onClick={() => setView("available")}>Available ({pool.length})</Button>

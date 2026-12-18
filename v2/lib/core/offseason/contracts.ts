@@ -1855,7 +1855,7 @@ function positionUnderMax(state: GameState, teamId: number, exclude: Position | 
 
 function bestAffordable(
   state: GameState, teamId: number, pos: Position | null, exclude: Position | null = null,
-  respectMax = false,
+  respectMax = false, waiting?: ReadonlySet<number>,
 ): Player | null {
   const space = teamCap(state, teamId).space;
   const slotsLeft = Math.max(0, ROSTER_LIMIT - rosterCount(state, teamId));
@@ -1865,6 +1865,7 @@ function bestAffordable(
   let best: Player | null = null;
   for (const p of state.players) {
     if (p.teamId !== null || p.retired || p.prospect || isOnWaivers(state, p.id)) continue;
+    if (waiting?.has(p.id)) continue;
     if (pos !== null && p.pos !== pos) continue;
     if (exclude !== null && p.pos === exclude) continue;
     if (respectMax && atActiveMax(state, teamId, p.pos)) continue;
@@ -2316,6 +2317,20 @@ export function fillCampRosters(state: GameState, rng: Rng): void {
     const n = rosterCount(state, t.id);
     fillRoster(state, t.id, rng, Math.max(ROSTER_LIMIT, n));
   }
+  // Only optional camp invitations remain. A small group of experienced
+  // free agents waits for a roster opening rather than accepting a camp slot.
+  // They remain in the ordinary market for signings and later CPU refills.
+  const waiting = new Set<number>();
+  if (state.economyVersion === 2) {
+    const vets = state.players.filter(p => p.teamId === null && !p.retired && !p.prospect &&
+      p.yearsPro > 0 && !isOnWaivers(state,p.id));
+    for (const pos of POSITIONS) {
+      const room = vets.filter(p => p.pos === pos).sort((a,b) => b.ovr - a.ovr || a.id - b.id);
+      // Leave the first choice available for camp competition when possible.
+      const start = room.length > STARTERS[pos] ? 1 : 0;
+      for (const p of room.slice(start, start + STARTERS[pos])) waiting.add(p.id);
+    }
+  }
   let guard = 0;
   while (guard++ < CAMP_ROSTER_LIMIT) {
     const order = rng.shuffle(state.teams.map((t) => t.id));
@@ -2323,7 +2338,7 @@ export function fillCampRosters(state: GameState, rng: Rng): void {
     for (const teamId of order) {
       if (teamId === state.userTeamId) continue;
       if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) continue;
-      const pick = bestAffordable(state, teamId, null);
+      const pick = bestAffordable(state, teamId, null, null, false, waiting);
       if (!pick) {
         // The street is dry: sign an undrafted camp body, as real clubs fill
         // their 90 with undrafted rookies (nfl-reference §4 "Training-camp

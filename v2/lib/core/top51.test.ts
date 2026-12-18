@@ -181,3 +181,19 @@ function sum(a: number[]): number { return a.reduce((x, y) => x + y, 0); }
   assert.ok(screenCap(st).space > 0);
   assert.equal(kickoffSpace(st),-323000);
 }
+
+{
+  const st = newGame({seed: 5101, economyVersion: 2});
+  st.phase = "offseason-final";
+  const vets = st.players.filter(p => p.teamId===null && p.yearsPro>0 && !p.retired && !p.prospect);
+  const before = rosterCount(st,st.userTeamId);
+  fillCampRosters(st,new Rng(st.rngState));
+  const left = vets.filter(p => p.teamId===null);
+  assert.ok(left.length && left.length < vets.length, "veterans compete for camp slots and some remain unsigned");
+  assert.ok(new Set(left.map(p=>p.pos)).size > 1);
+  assert.equal(rosterCount(st,st.userTeamId),before);
+  for (const t of st.teams) if (t.id!==st.userTeamId) {
+    const count = rosterCount(st,t.id);
+    assert.ok(count>=53 && count<=90);
+  }
+}
