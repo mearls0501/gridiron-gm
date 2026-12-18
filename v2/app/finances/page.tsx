@@ -126,7 +126,9 @@ export default function FinancesPage() {
         <Stat
           label={<Term k="deadMoney">Dead Money</Term>}
           value={formatMoney(cap.dead)}
-          sub={cap.dead > 0 ? "Paid to players no longer here" : "None this league year"}
+          sub={cap.dead === 0 ? "None this league year" :
+            team.book?.rows.some(r => r.account === "dead" && r.reason === "opening")
+              ? "Includes opening balance" : "Charges for former players"}
           tone={cap.dead > 0 ? "warn" : undefined}
         />
         <Stat
