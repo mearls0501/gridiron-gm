@@ -126,7 +126,9 @@ export default function FinancesPage() {
         <Stat
           label={<Term k="deadMoney">Dead Money</Term>}
           value={formatMoney(cap.dead)}
-          sub={cap.dead > 0 ? "Paid to players no longer here" : "None this league year"}
+          sub={cap.dead === 0 ? "None this league year" :
+            team.book?.rows.some(r => r.account === "dead" && r.reason === "opening")
+              ? "Includes opening balance" : "Charges for former players"}
           tone={cap.dead > 0 ? "warn" : undefined}
         />
         <Stat
@@ -158,7 +160,7 @@ export default function FinancesPage() {
           <summary className="cursor-pointer text-sm font-semibold">Salary and dead money journal · {team.book.rows.length} {team.book.rows.length === 1 ? "entry" : "entries"}</summary>
           <p className="my-2 text-xs text-[var(--color-muted)]">
             Salary paid before a departure stays here. Pending charges move to dead money when free agency opens.
-            {team.book.rows.some(row => row.reason === "opening") && " Opening balances come from an earlier save."}
+            {team.book.rows.some(row => row.reason === "opening") && " Opening balances include obligations inherited at takeover or carried from an earlier save."}
           </p>
           <div className="max-h-72 overflow-auto">
             <Table head={["Year", "Player", "Event", "Account", "Amount"]}>

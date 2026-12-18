@@ -4108,3 +4108,78 @@ The sim currently averages **~4.1** clubs a year at ≤5 wins, from the
 two-season firing probe. That figure is a note against this count. No
 band. No dial moves, and `docs/baselines.json` is not edited.
 
+
+## Opening leagues (Section 1, 2022–25)
+
+**Roster sample.** [nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/tag/weekly_rosters),
+`roster_weekly_{year}.csv.gz`, years 2022 through 2025 inclusive. Keep
+week 1 and status ACT or INA. ACT alone usually counts 48 dressed players.
+The combined sample includes elevations and occasional extra records, so use
+shares for the game's fixed 53. There are 1,741 / 1,729 / 1,754 / 1,740 rows
+(6,964 total, 128 team-weeks). Long snapper is not a separate game position.
+
+- Group by (season, team) and count position. QB 2/3 occurred 69/59
+  times. WR 5/6/7/8 occurred 34/66/26/2 times. RB 2/3/4/5/6 occurred
+  2/34/56/33/3 times. TE 2/3/4/5 occurred 5/62/54/7 times. 127 teams had
+  one P, one team had two. Game flex weights simplify those tails around
+  the observed means and respect every minimum. Defensive and line flex
+  slots are design choices because the source pools DB, LB, OL and DL.
+- Mean years_exp 3.726. Age = season minus birth year, mean 26.468
+  among 6,948 known dates. There were 1,096 zero-service rows, 5,288 with
+  draft_number and 1,058 with draft_number in 1–32. Per 53 that gives 8.34
+  zero-service players, 40.25 drafted and 8.05 top-32 picks. Top 32 is a
+  proxy for first round. The game uses 32 slots per round for these cohorts.
+- Group by years_exp, count rows, rows with draft_number and rows with
+  draft_number in 1–32, divide each by four. Ages 0–15 in service order,
+  before rounding, give the following counts per season.
+
+```
+service   0      1       2       3       4      5      6       7       8     9      10     11    12  13    14   15
+total   274    246.25  227.25  203.75  176.5  159.5  130.75  103.75  77.5  47.75  30.75  23    15  9.25  5.5  3.5
+draft   213.25 194.25  172.25  154.25  131.5  116     97.75   79.75  59.25 35.75  22.5   16.75 11  6.25  4    2.5
+top 32   30.25  31.25   28.75   28      25.75  25.25  23      20     16.75  9.75   7.5    6     4  2.75  2.25 0.75
+```
+
+  The 28 rows with 16+ years are sparsely distributed. The small tail in
+  openingRoster.ts, starter/club age weights, draft ordering noise and
+  cap on surviving draft slots are modeling choices. Mean entry ages by
+  service cohort are 23.04, 22.92, 22.82 and 22.69 for service 0–3 and
+  approximately 22.5–22.6 through service 12, using nonmissing dates.
+- Remove trailing Jr., Jr, II, III or IV from last_name and count rows.
+  The 16 most frequent names and counts are the weights in playerNames.ts,
+  led by Jones 130, Johnson 103 and Williams 101. Draw the remaining mass
+  from the existing Census tail. The game retains unique full names for
+  player identification. No real player identities are imported.
+
+**Contracts.** [NFL Football Operations, rookie contracts](https://edge-operations.nfl.com/calendar-events/nfl-free-agency/contract-language)
+specifies four years for draftees, three for undrafted rookies and the
+first-round option after year three. Generating intact initial terms is a
+simplification. Prior cuts and re-signings are not individually reconstructed.
+Draft class is stored against the preceding league season. The cash year is
+the first actual playing year. Veteran service limits elapsed years after the
+initial term. [Over The Cap](https://overthecap.com/salary-cap-space) separates
+dead money from active salary. Its current table is not a historical Week 1
+series. The inherited 1–21% scenario range, skew toward smaller charges and
+80–94% combined spend target are design assumptions, not NFL benchmarks.
+The market multiplier remains capped, so teams can spend below the target.
+No new locked baseline or difficulty change.
+
+**Competitive balance.** [nflverse games](https://github.com/nflverse/nfldata/blob/master/data/games.csv),
+same four seasons, REG rows with nonblank result. Sum one per win, one half
+per tie for each team-season. Population SD over 128 totals is 3.212 wins
+(year by year 3.01, 2.70, 3.65, 3.41). Exclude the cancelled 2022 game.
+This is a diagnostic comparison with opening leagues, not a tuning target.
+
+**Opening veteran prices.** As a check on concentration, use the December
+economics audit's Historical tables, "maximum individual cap number",
+computed from [nflverse historical contracts](https://github.com/nflverse/nflverse-data/releases/tag/contracts).
+Deduplicate repeated contract histories by OTC player, take each club's
+largest listed player cap charge divided by the league cap, then take the
+median and 90th percentile across the 32 clubs each year. For 2022 through
+2025 the median was 8.91 / 9.15 / 10.18 / 9.50 percent and the 90th
+percentile was 14.84 / 12.95 / 14.31 / 15.57 percent. These are reference
+ranges, not exact Week 1 snapshots. The opening budget solver respects
+existing positional APY ceilings. The square-root premium and $4M anchor
+are design choices to avoid concentrating the entire difference on stars.
+On 100 fixed starts the median and 90th percentile of largest cap hits fell
+from 11.69% and 18.99% to 9.53% and 15.36%. No in-season price rule changed.

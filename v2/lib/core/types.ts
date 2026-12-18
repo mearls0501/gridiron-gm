@@ -289,6 +289,8 @@ export interface Player {
   durability: number;      // 0..100, higher = fewer injuries
 
   contract: Contract | null;
+  /** Simulated before takeover. Never folded into franchise records. */
+  priorSeason?: SeasonStatLine;
   yearsPro: number;
   retired: boolean;
 
