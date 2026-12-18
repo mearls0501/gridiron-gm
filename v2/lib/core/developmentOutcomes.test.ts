@@ -12,7 +12,8 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { advance } from "./season/engine";
-import { runRecap } from "./offseason";
+import { seasonProjection } from "../view/seasonProjection";
+import { advanceOffseason, runRecap } from "./offseason";
 import {
   OUTCOME_HISTORY_LIMIT, observeUserAvailability, outcomeReports,
   recordDevelopmentReview, snapshotDevelopmentBefore,
@@ -93,6 +94,22 @@ assert.equal(JSON.stringify(reobserve), beforeRe, "duplicate kickoff ids are ign
 
 // --- 1. Snapshot equals actual progression; read-only snapshot --------------
 const recap = clone(withObs);
+{
+  const live = clone(recap);
+  live.economyVersion = 2;
+  const roster = live.players.filter(p => p.teamId === live.userTeamId && !p.prospect && !p.retired);
+  for (const p of roster.slice(0, 8)) p.age = 49;
+  const before = JSON.stringify(live);
+  const preview = seasonProjection(live)!;
+  assert.equal(JSON.stringify(live), before, "preview preserves save, RNG and contracts");
+  assert.ok(preview.departures.length > 0);
+  advanceOffseason(live);
+  assert.deepEqual(preview.review, live.developmentReview);
+  assert.deepEqual(preview.departures.map(d => d.player.id).sort(),
+    roster.filter(p => p.retiredSeason === live.season).map(p => p.id).sort());
+  assert.equal(seasonProjection(live), null);
+}
+
 const snapState = JSON.stringify(recap);
 const probe = snapshotDevelopmentBefore(recap);
 assert.equal(JSON.stringify(recap), snapState, "the before snapshot writes nothing");
