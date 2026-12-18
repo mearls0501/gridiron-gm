@@ -524,11 +524,16 @@ function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
 
 /**
  * Keep the stored relative order. Drop anyone who left the position.
- * Slot players the chart has not heard about by the same health-then-rating
- * order, so a new starter is not glued to the bottom.
+ * New arrivals join the end of a manually managed position.
  */
 function reconciledAt(state: GameState, team: Team, pos: Position): Player[] {
-  return reconcileDepthOrder(rosterAt(state, team, pos), team.depthChart[pos] ?? []);
+  return reconcileDepthOrder(rosterAt(state, team, pos), team.depthChart[pos] ?? [], appendToManualDepth(state, team, pos));
+}
+
+/** Playable franchises keep manual starters and backups in place.
+ * Unversioned replays retain the original insertion rule. */
+export function appendToManualDepth(state: GameState, team: Team, pos: Position): boolean {
+  return !!state.economyVersion && team.id === state.userTeamId && positionIsManual(team, pos);
 }
 
 /**
@@ -537,7 +542,7 @@ function reconciledAt(state: GameState, team: Team, pos: Position): Player[] {
  * read-only role projections (`depthChart.ts`) so they place newcomers exactly
  * as the weekly refresh does.
  */
-export function reconcileDepthOrder(roster: readonly Player[], stored: readonly number[]): Player[] {
+export function reconcileDepthOrder(roster: readonly Player[], stored: readonly number[], append = false): Player[] {
   const byId = new Map(roster.map((p) => [p.id, p]));
   const seen = new Set<number>();
   const kept: Player[] = [];
@@ -549,6 +554,7 @@ export function reconcileDepthOrder(roster: readonly Player[], stored: readonly 
     }
   }
   const newcomers = roster.filter((p) => !seen.has(p.id)).sort(compareDepth);
+  if (append) return kept.concat(newcomers);
   for (const incoming of newcomers) {
     let i = 0;
     while (i < kept.length && compareDepth(kept[i], incoming) <= 0) i++;

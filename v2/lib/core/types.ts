@@ -623,6 +623,8 @@ export interface CoachPerson {
   /** Annual cash. Not a cap charge. */
   salary: number;
   hiredSeason: number;
+  /** An OC renewal covers the hiring cycle at this season's review. */
+  protectedReview?: number;
 }
 
 export interface CoachingStaff {

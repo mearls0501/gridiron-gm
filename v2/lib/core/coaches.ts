@@ -476,6 +476,7 @@ export function releaseCoach(
   const person = staff?.[role];
   if (!team || !staff || !person) return { ok: false, reason: "That chair is already empty." };
   person.teamId = null;
+  delete person.protectedReview;
   if (!state.coachMarket) state.coachMarket = [];
   state.coachMarket.push(person);
   delete staff[role];
@@ -551,6 +552,7 @@ export function renewCoach(state: GameState, role: CoachRole, id: number, term: 
   coach.salary = salary;
   coach.years += term;
   coach.yearsRemaining += term;
+  if (role === "oc") coach.protectedReview = staffReviewYear(state);
   const text = `${team.abbr} extended ${coach.name} for ${term} more year${term === 1 ? "" : "s"} at $${salary.toLocaleString("en-US")} per year.`;
   pushLog(state, { season: state.season, week: state.week, kind: "transaction", text });
   return text;
@@ -803,7 +805,7 @@ export function fillVacatedCpuChairs(state: GameState, teamId: number): Carousel
 function poachUserOc(state: GameState, hiring: Team, rng: Rng): CarouselEvent | null {
   const user = state.teams[state.userTeamId];
   const oc = user?.coaches?.oc;
-  if (!oc || oc.hiredSeason > state.season) return null;
+  if (!oc || oc.hiredSeason > state.season || oc.protectedReview === state.season) return null;
   if (oc.offense < 58) return null;
   const chance = 0.55 + (oc.offense - 60) / 120;
   // A first-year coordinator has only one season of work here.

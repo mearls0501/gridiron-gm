@@ -127,11 +127,21 @@ function CoachCard({
             <Stat label="Salary" value={formatMoney(person.salary)} sub="Annual cash · Excluded from cap" />
             {fields.scheme && <Stat label="Scheme" value={schemeName(person.scheme)} />}
           </div>
+          {own && role === "oc" && !coachInFinalYear(person) && (
+            <p className="text-xs text-[var(--color-muted)]">
+              {person.protectedReview === reviewYear
+                ? `Under contract through the ${reviewYear} hiring cycle. Other teams can offer him a head coaching job in later years.`
+                : "Other teams can hire your offensive coordinator as head coach during Season Review, even under contract."}
+            </p>
+          )}
           {own && coachInFinalYear(person) && (
             <p className="text-xs text-[var(--color-warn)]" data-final-year={role}>
               Renew before leaving the {reviewYear} Season Review or this chair will open.{" "}
               {canEdit && (renew && renew.id === person.id ? <>
                 <span className="block my-2">Annual pay changes immediately. Coaching pay is outside the player cap.</span>
+                {role === "oc" && <span className="block mb-2">
+                  Extending him keeps him through the {reviewYear} hiring cycle. He can leave for a head coaching job in later years.
+                </span>}
                 <label>Extra years{" "}
                   <select className="rounded border border-[var(--color-line)] bg-[var(--color-surface)] p-2 text-[var(--color-text)]" value={renew.years} onChange={e => setRenew({...renew, years: Number(e.target.value)})}>
                     {Array.from({length: COACH_CONTRACT[role].yearsHi}, (_,i) => <option key={i} value={i+1}>{i+1}</option>)}

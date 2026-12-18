@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import { SeasonSplit } from "@/components/GameRead";
@@ -8,19 +9,21 @@ import { useGame } from "@/lib/store/game";
 import { PostseasonStatus } from "@/components/PostseasonStatus";
 import { PhaseAction } from "@/components/PhaseAction";
 import { postseasonCardMode } from "@/lib/view/phaseAction";
-import { SeasonReviewPanels } from "@/components/SeasonReview";
+import { seasonProjection } from "@/lib/view/seasonProjection";
+import { RetirementOutlook, SeasonReviewPanels } from "@/components/SeasonReview";
 import { hasSeasonReview, presentSeasonReview } from "@/lib/view/seasonReview";
 import { Button, Card, Empty } from "@/components/ui";
 
 /**
  * Dedicated Season Review. Linked from the hub phase card. Reads recorded
  * development outcomes, awards, retirements, and year-over-year production
- * from the save — nothing is invented, and the writer is not called.
+ * from the save. Pending changes are previewed on a separate copy.
  */
 export default function RecapPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
 
+  const projection = useMemo(() => seasonProjection(state), [state]);
   if (!state) return null;
   void rev;
 
@@ -68,16 +71,17 @@ export default function RecapPage() {
             {view.userRecord}
             {view.userFinish ? ` · ${view.userFinish}` : ""}
             {view.pendingWrite
-              ? " · Awards scored from this year's lines. Retirements and rating changes write when you continue."
+              ? " · Awards scored from this year's lines. Retirements and rating changes become final when you continue."
               : " · From the season archive."}
           </p>
         </div>
         {/* Same phase action as the hub: Continue to the Franchise Tag at Season Review. */}
         <PhaseAction state={state} />
       </div>
+      <RetirementOutlook projection={projection} />
       {postseasonMode !== "none" && <PostseasonStatus state={state} compact={postseasonMode === "compact"} />}
       <SeasonSplit state={state} season={view.season} />
-      <SeasonReviewPanels state={state} view={view} />
+      <SeasonReviewPanels state={state} projection={projection} view={view} />
     </TeamScreen>
   );
 }

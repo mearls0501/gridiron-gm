@@ -1,4 +1,4 @@
-import { compareDepth, positionIsManual, reconcileDepthOrder } from "./generate";
+import { appendToManualDepth, compareDepth, positionIsManual, reconcileDepthOrder } from "./generate";
 import { GameState, Player, Position, Team } from "./types";
 
 /**
@@ -6,7 +6,7 @@ import { GameState, Player, Position, Team } from "./types";
  * weekly refresh reconciles a hand-edited position (`refreshDepthCharts`, #197):
  * valid current-club/current-position members keep their stored order,
  * departed, retired, missing and duplicate ids drop out, and players the chart
- * has not heard about yet slot in by health then rating. Prospects never hold
+ * has not seen follow the same manual or automatic placement as the desk. Prospects never hold
  * a role.
  *
  * Unlike `depthList`, untouched positions are not re-sorted here: an injury or
@@ -29,7 +29,7 @@ export function positionOrders(state: GameState): (team: Team, pos: Position) =>
     const key = `${team.id}:${pos}`;
     const cached = orders.get(key);
     if (cached) return cached;
-    const out = reconcileDepthOrder(rosters.get(key) ?? [], team.depthChart[pos] ?? [])
+    const out = reconcileDepthOrder(rosters.get(key) ?? [], team.depthChart[pos] ?? [], appendToManualDepth(state, team, pos))
       .filter((p) => !p.prospect);
     orders.set(key, out);
     return out;

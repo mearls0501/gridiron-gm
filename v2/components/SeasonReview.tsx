@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DevelopmentOutcomes } from "@/components/DevelopmentOutcomes";
+import type { SeasonProjection } from "@/lib/view/seasonProjection";
 import { GameState } from "@/lib/core/types";
 import {
   AwardRow,
@@ -55,23 +56,36 @@ function AwardList({
   );
 }
 
-function RetirementBlock({
-  rows, pendingWrite,
-}: {
-  rows: RetirementRow[]; pendingWrite: boolean;
-}) {
-  if (rows.length === 0) {
-    return (
-      <Empty
-        title="No retirements recorded this year."
-        hint={
-          pendingWrite
-            ? "Retirements are written when you continue from Season Review. They are not previewed."
-            : "Nobody hung it up this offseason."
-        }
-      />
-    );
-  }
+export function RetirementOutlook({ projection }: { projection: SeasonProjection }) {
+  if (!projection) return null;
+  const { departures } = projection;
+  return (
+    <Card title="Projected Retirements" subtitle="Your roster · Before the franchise tag window">
+      {departures.length === 0 ? (
+        <p className="text-sm">No players on your roster are projected to retire.</p>
+      ) : (
+        <ul className="divide-y divide-[var(--color-line-soft)]">
+          {departures.map(({ player, starts }) => (
+            <li key={player.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+              <PosBadge pos={player.pos} />
+              <PlayerLink p={player} />
+              <span className="ml-auto text-xs text-[var(--color-muted)]">
+                Age {player.age} · {starts} {starts === 1 ? "start" : "starts"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-[var(--color-muted)]">
+        Based on your current save. Changes before you continue can affect the outcome.{" "}
+        <a className="text-link" href="#review-ratings">View projected ratings →</a>
+      </p>
+    </Card>
+  );
+}
+
+function RetirementBlock({ rows }: { rows: RetirementRow[] }) {
+  if (rows.length === 0) return <Empty title="No retirements recorded this year." />;
   const shown = rows.slice(0, 16);
   return (
     <>
@@ -233,16 +247,16 @@ export function SeasonReviewSummary({
 
 /** Full awards / retirements / development panels. */
 export function SeasonReviewPanels({
-  state, view,
+  state, view, projection,
 }: {
-  state: GameState; view: SeasonReviewView;
+  state: GameState; view: SeasonReviewView; projection?: SeasonProjection;
 }) {
   const champ = teamOf(state, view.championId);
   const runner = teamOf(state, view.runnerUpId);
 
   return (
     <div className="space-y-4">
-      <DevelopmentOutcomes state={state} season={view.season} pending={view.pendingWrite} />
+      <DevelopmentOutcomes state={state} season={view.season} pending={view.pendingWrite} projection={projection} />
       <div className="grid lg:grid-cols-2 gap-4">
         <Card
           title="Awards"
@@ -284,7 +298,7 @@ export function SeasonReviewPanels({
         </Card>
       )}
 
-      <Card
+      {!view.pendingWrite && <Card
         title="Retirements"
         subtitle={
           view.retirements.length === 0
@@ -293,8 +307,8 @@ export function SeasonReviewPanels({
         }
         padded={view.retirements.length === 0}
       >
-        <RetirementBlock rows={view.retirements} pendingWrite={view.pendingWrite} />
-      </Card>
+        <RetirementBlock rows={view.retirements} />
+      </Card>}
 
       <Card
         title="Production Changes"

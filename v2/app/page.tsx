@@ -41,7 +41,8 @@ import { offerExpiryText } from "@/lib/core/tradeTiming";
 import { incomingOffersOnTheTable } from "@/lib/core/trades";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import { REGULAR_SEASON_WEEKS, ROSTER_LIMIT, type GameState } from "@/lib/core/types";
-import { SeasonReviewPanels } from "@/components/SeasonReview";
+import { seasonProjection } from "@/lib/view/seasonProjection";
+import { RetirementOutlook, SeasonReviewPanels } from "@/components/SeasonReview";
 import { RosterRepairButton } from "@/components/RosterRepairButton";
 import { DecisionInbox } from "@/components/DecisionInbox";
 import { ClubLineup, ClubMatchup, PlayerPortrait, MatchHelmet, stadium } from "@/components/ClubArt";
@@ -97,6 +98,7 @@ export default function Hub() {
     return () => window.removeEventListener(GUIDE_EVENT, sync);
   }, [saveId]);
 
+  const projection = useMemo(() => seasonProjection(state), [state]);
   const derived = useMemo(() => {
     if (!state) return null;
     const team = state.teams[state.userTeamId];
@@ -213,6 +215,7 @@ export default function Hub() {
         />
       </div>
 
+      <RetirementOutlook projection={projection} />
       {isOffseason && step && (
         <div className="bg-[var(--color-surface-2)] border border-[var(--color-line-soft)] rounded-lg px-3 py-2.5">
           <div className="text-xs font-medium">{simming && simLabel ? simLabel : franchiseCalendar(state).now}</div>
@@ -861,7 +864,7 @@ export default function Hub() {
       )}
 
       {isRecap && recap && (
-        <SeasonReviewPanels state={state} view={recap} />
+        <SeasonReviewPanels state={state} projection={projection} view={recap} />
       )}
 
       <div className="grid lg:grid-cols-2 gap-4">

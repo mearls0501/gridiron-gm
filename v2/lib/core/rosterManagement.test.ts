@@ -1,7 +1,7 @@
 /**
  * Roster management regressions.
  *
- * Manual depth charts slot newcomers by rating instead of freezing.
+ * Manual depth charts preserve the GM’s order when players arrive.
  * User auto-fill signs minimum deals and does not cut.
  * CPU clubs stay inside the 53 and the position ceiling.
  * An IR return parks on the practice squad when there is room.
@@ -15,6 +15,8 @@
  * Run: npx tsx lib/core/rosterManagement.test.ts
  */
 import assert from "node:assert/strict";
+import { positionOrders } from "./depthChart";
+import { depthList, refreshUserDepthChart } from "./generate";
 import { newGame } from "./newGame";
 import { makeContract, makePlayer, autoSortDepthChart, markDepthManual, refreshDepthCharts } from "./generate";
 import {
@@ -58,6 +60,27 @@ function userGame(st: GameState) {
     (g) => g.season === st.season && g.week === st.week && !g.played &&
       (g.homeId === st.userTeamId || g.awayId === st.userTeamId),
   );
+}
+
+// A new signing must not take a manual job, even above an injured starter.
+{
+  const st = newGame({ seed: 3, economyVersion: 2 });
+  const team = st.teams[st.userTeamId];
+  const incumbents = team.depthChart.CB.slice().reverse();
+  team.depthChart.CB = [999999, ...incumbents, incumbents[0]];
+  markDepthManual(team, "CB");
+  st.players.find(p => p.id === incumbents[0])!.injuryWeeks = 2;
+  const arrival = addBody(st, team.id, "CB", 99);
+  const expected = [...incumbents, arrival.id];
+  assert.deepEqual(depthList(st, team, "CB").map(p => p.id), expected);
+  assert.deepEqual(positionOrders(st)(team, "CB").map(p => p.id), expected);
+  refreshUserDepthChart(st, team);
+  assert.deepEqual(team.depthChart.CB, expected);
+  const later = addBody(st, team.id, "CB", 100);
+  refreshDepthCharts(st);
+  assert.deepEqual(team.depthChart.CB, [...expected, later.id]);
+  autoSortDepthChart(st, team);
+  assert.equal(team.depthChart.CB[0], later.id);
 }
 
 // Edited quarterback order stays. A new corner slots by rating. A departed id is dropped.
