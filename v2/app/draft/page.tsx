@@ -137,7 +137,7 @@ const POS_OPTIONS: { value: Position | "ALL"; label: string }[] = [
 // never in the franchise save or across a change of draft class.
 let returnBoard: {
   save: string; season: number; pos: Position | "ALL"; sortKey: SortKey; query: string;
-  personal: boolean; showAll: boolean; heldOrder: Map<number, number> | null; scroll: number;
+  filtersOpen: boolean; personal: boolean; showAll: boolean; heldOrder: Map<number, number> | null; scroll: number;
   group: "all" | "combine" | "campus" | "focus";
 } | undefined;
 
@@ -162,6 +162,7 @@ export default function DraftPage() {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [group, setGroup] = useState<"all" | "combine" | "campus" | "focus">("all");
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const [closing, setClosing] = useState(false);
   const [endPriority, setEndPriority] = useState(false);
   useEffect(() => {
@@ -169,6 +170,7 @@ export default function DraftPage() {
     if (!state || !saved) return;
     returnBoard = undefined;
     if (saved.save !== state.id || saved.season !== state.season) return;
+    setFiltersOpen(saved.filtersOpen);
     setPos(saved.pos);
     setSortKey(saved.sortKey);
     setPersonal(saved.personal);
@@ -1447,9 +1449,14 @@ export default function DraftPage() {
               ? "Choose a rank to move a player. Drafted players leave this list."
               : "Add prospects to rank them separately from staff grades."}</span>}
           </div>
-          <details className="decision-filters" key={myTurn ? "pick" : "scout"} open={!myTurn}>
-            <summary>Filters &amp; sorting · {pos === "ALL" ? "All positions" : pos}{group !== "all" && ` · ${group}`}{!personal && ` · ${SORTS.find(o => o.value === sortKey)?.label}`}</summary>
-            <div className="flex flex-wrap gap-2 items-center pt-2">
+          <div className="decision-filters w-full">
+            <button type="button" aria-expanded={filtersOpen} aria-controls="draft-filters"
+              className="text-left font-semibold text-[var(--kit)] py-1"
+              onClick={() => setFiltersOpen(open => !open)}>
+              <span aria-hidden="true">{filtersOpen ? "▾" : "▸"} </span>Filters &amp; sorting · {pos === "ALL" ? "All positions" : pos}{group !== "all" && ` · ${group}`}{!personal && ` · ${SORTS.find(o => o.value === sortKey)?.label}`}
+            </button>
+            <div id="draft-filters" hidden={!filtersOpen}>
+            {filtersOpen && <div className="flex flex-wrap gap-2 items-center pt-2">
           <p className="text-xs text-[var(--color-muted)] w-full">
             {defaultMethod === "film" && <><strong>{filmStatus}.</strong> Staff focus work is separate. Both count toward the two studies per player.{" "}</>}
             {testingOpen ? "Combine results appear first. Other prospects test at pro days. A dash means no result."
@@ -1463,8 +1470,9 @@ export default function DraftPage() {
           <Tabs value={pos} onChange={value => { setPos(value); setHeldOrder(null); }} options={POS_OPTIONS} />
           {!personal && <Tabs value={sortKey} onChange={value => { setSortKey(value); setHeldOrder(null); }} options={SORTS} />}
           {!personal && <Button size="sm" variant="ghost" disabled={!heldOrder} onClick={() => setHeldOrder(null)}>Refresh order</Button>}
+            </div>}
             </div>
-          </details>
+          </div>
           <input
             value={query}
             onChange={(e) => { setQuery(e.target.value); setHeldOrder(null); }}
@@ -1527,7 +1535,7 @@ export default function DraftPage() {
                   <Cell align="left">
                     <span className="flex items-center gap-1.5 min-w-0" onClickCapture={e => {
                       if (!(e.target as Element).closest("a")) return;
-                      returnBoard = {save: state.id, season: state.season, pos, sortKey, query, personal, showAll, heldOrder, group, scroll: window.scrollY};
+                      returnBoard = {filtersOpen, save: state.id, season: state.season, pos, sortKey, query, personal, showAll, heldOrder, group, scroll: window.scrollY};
                     }}>
                       <PlayerIdentity player={p}>
                         {myTurn && <small className="sm:hidden">{p.scouted}% scouted</small>}
