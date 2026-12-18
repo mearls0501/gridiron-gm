@@ -54,7 +54,7 @@ const SIDE_OPTIONS: { value: Side; label: string }[] = [
 
 /**
  * The chart as the weekly refresh will write it. Edited positions keep their
- * relative order and slot newcomers by rating. The index a button sees is the
+ * relative order and append newcomers. The index a button sees is the
  * index the mutation writes.
  */
 function orderedFor(state: GameState, team: Team, pos: Position): Player[] {
@@ -177,8 +177,8 @@ export default function DepthChartPage() {
                 <Pill tone="neutral">Manual</Pill>
                 <span className="text-xs text-[var(--color-muted)]">
                   {team.depthChartManualAt && team.depthChartManualAt.length > 0
-                    ? `Your order is kept at ${team.depthChartManualAt.join(", ")}. New players slot in by rating. Every other position still auto-sorts each week.`
-                    : "Your order is kept. New players slot in by rating instead of sitting at the bottom."}
+                    ? `Your order is kept at ${team.depthChartManualAt.join(", ")}. New players join the bottom of those groups. Other positions still auto-sort each week.`
+                    : "Your order is kept. New players join the bottom of each group."}
                 </span>
               </>
             )}
