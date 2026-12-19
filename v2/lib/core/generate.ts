@@ -426,7 +426,7 @@ function makeRosterForTeam(
     for (let i = 0; i < count; i++) {
       const target = rosterSlotOvr(rng, pos, i, teamStrength);
       // Age curve: starters skew prime, depth skews young.
-      const entry = modern ? openingAge(rng, i < STARTERS[pos], tilt, pos) : null;
+      const entry = modern ? openingAge(rng, i < STARTERS[pos], tilt, pos, target) : null;
       const age = entry?.age ?? clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
         pos, targetOvr: target, age, season: state.season, usedNames, openingName: modern,

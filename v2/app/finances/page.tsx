@@ -25,6 +25,7 @@ import {
 import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { POSITION_GROUP, POSITIONS, Player } from "@/lib/core/types";
 import { presentedOvr } from "@/lib/core/ratings";
+import { contractYearSummary } from "@/lib/core/contractYear";
 import { screenCap, screenCapHit, screenContract } from "@/lib/view/resignStep";
 import { Term } from "@/components/Term";
 import {
@@ -90,7 +91,8 @@ export default function FinancesPage() {
   const cap = screenCap(state, teamId);
   const cash = cashStatus(state,teamId);
   const maxGroup = byGroup.reduce((m, g) => Math.max(m, g.total), 0);
-  const expiring = contracts.filter((p) => screenContract(state, p)?.yearsRemaining === 1);
+  const summary = contractYearSummary(state, teamId);
+  const expiring = summary.final.sort((a,b) => screenCapHit(state, b) - screenCapHit(state, a) || a.id - b.id);
   const rows = expiringOnly ? expiring : showAll ? contracts : contracts.slice(0, 25);
   const top5 = contracts.slice(0, 5).reduce((sum, p) => sum + screenCapHit(state!, p), 0);
   const restructureTargets = contracts.filter((p) => restructurePreview(state, teamId, p).ok);
@@ -287,7 +289,7 @@ export default function FinancesPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" pressed={expiringOnly} onClick={() => setExpiringOnly((v) => !v)}>
-              Final year ({expiring.length})
+              Final year ({expiring.length}) · {summary.expiring.length} starters
             </Button>
             {!expiringOnly && contracts.length > 25 && (
               <Button size="sm" onClick={() => setShowAll((v) => !v)}>

@@ -228,7 +228,9 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
     }
     teamOrder.sort((a,b)=>roomShare.get(b)!-roomShare.get(a)!);
   }
-  const roomPremium = (id:number) => Math.min(0.35, Math.max(0,(roomShare.get(id) ?? 0)-0.2)*0.6);
+  // Bid earlier for real openings when a club has ample budget. The
+  // veteran ask, positional ceiling and room for later signings still bind.
+  const roomPremium = (id:number) => Math.min(0.35, Math.max(0,(roomShare.get(id) ?? 0)-0.15));
   const boards = new Map<number,ReturnType<typeof marketDepth>>();
   if (state.economyVersion === 2) {
     for (const id of teamOrder) boards.set(id,marketDepth(state,id));

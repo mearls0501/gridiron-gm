@@ -1,3 +1,4 @@
+import { contractYearSummary } from "../contractYear";
 import {
   Game, GameState, IR_MIN_GAMES, Player, Position, STARTERS, Team, TRADE_DEADLINE_WEEK,
   weatherLabel, isHarsh,
@@ -314,11 +315,10 @@ export function buildActionItems(state: GameState): { action: ActionItem[]; revi
       category: "demand",
     });
   }
-  if (psych.contractYear.length > 0) {
-    const names = psych.contractYear.slice(0, 4).map((p) => `${p.firstName} ${p.lastName} (${p.pos}, ${presentedOvr(p.pos, p.ovr)})`);
-    review.push(
-      `${psych.contractYear.length} contract-year player${psych.contractYear.length > 1 ? "s" : ""}: ${names.join(", ")}.`
-    );
+  const deals = contractYearSummary(state, team.id);
+  if (deals.final.length) {
+    const names = namesWithRest(deals.expiring, 4);
+    review.push(`Contract-year players · ${deals.final.length} total · ${deals.expiring.length} starters${names ? " · " + names : ""}`);
   }
 
   const expiringStaff = COACH_ROLES.filter(role => staffSlot(team, role)?.yearsRemaining === 1);

@@ -67,17 +67,28 @@ export function openingBooks(state: GameState) {
   const rng = new Rng(state.seed ^ 0x4d89213);
   placeQuarterbacks(state);
   for (const p of state.players) {
+    if (p.teamId !== null && !p.yearsPro) p.peakAge = Math.max(p.peakAge, p.age + 1);
     if (p.age >= p.peakAge) p.pot = p.ceiling = p.ovr;
+  }
+  // Leave the progression model intact. New rookies below
+  // peak age should have development runway even on a low projection.
+  const upside = new Rng(state.seed ^ 0x7391aa);
+  for (const p of state.players) {
+    if (p.teamId === null || p.yearsPro || p.age >= p.peakAge) continue;
+    const room = Math.min(99 - p.ovr, p.peakAge - p.age);
+    p.pot = Math.max(p.pot, p.ovr + Math.min(room, upside.int(2, 5)));
+    p.ceiling = Math.max(p.ceiling, Math.min(p.pot, p.ovr + 1));
   }
   assignOrigins(state,rng);
   const cap = salaryCap(state.season,state.season);
   for (const team of state.teams) {
     const roster = state.players.filter(p=>p.teamId===team.id);
-    // Budget inherited charges inside the original spending envelope. This is
-    // a scenario spread, not an estimate of the NFL's opening dead-cap median.
-    const inherited = Math.round(cap * (.01 + .20 * rng.next() ** 2) / 10000) * 10000;
-    // Some clubs have already spent nearly all of their allowance.
-    const target = cap * (.79 + .207 * Math.sqrt(rng.next())) - inherited;
+    // Set inherited liabilities before pricing anyone. A young roster is
+    // a proxy for departures, but unspent room never creates a cap charge.
+    const inherited = Math.round(cap * (.01 + .11 * rng.next() ** 2) / 10000) * 10000;
+    const young = roster.filter(p => p.yearsPro < 3).length;
+    const turnover = Math.round(cap * clamp((young - 22) * .004, 0, .04) / 10000) * 10000;
+    const target = cap * (.79 + .207 * Math.sqrt(rng.next())) - inherited - turnover;
     let committed = 0;
     const vets: {p: Player, years:number, used:number, market:number, ceiling:number}[] = [];
     for (const p of roster) {
@@ -119,11 +130,8 @@ export function openingBooks(state: GameState) {
       if (price(mid)>target) high=mid;
       else low=mid;
     }
-    const active = price(low);
-    // A roster stripped of expensive veterans inherits some of their
-    // remaining guarantees. Leave part of the savings available to rebuild.
-    const turnover = Math.round(Math.max(0, target-active) * .65 / 10000) * 10000;
+    price(low);
     postCharge(state, team.id, "dead", inherited, null, "opening");
-    postCharge(state, team.id, "dead", Math.min(.39 * cap - inherited, turnover), null, "inherited guarantees");
+    postCharge(state, team.id, "dead", turnover, null, "inherited guarantees");
   }
 }

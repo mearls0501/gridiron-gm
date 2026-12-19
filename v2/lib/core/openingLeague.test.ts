@@ -11,7 +11,24 @@ import { bookError, validateAccounting } from "./accounting";
 import { rosterIssues, teamCap } from "./select";
 import { applyFifthYearOption, cutPlayer, fifthYearOptionPlayers, rookieLock } from "./offseason/contracts";
 import { POSITIONS, ROSTER_LIMIT } from "./types";
+import { generateSchedule } from "./schedule";
+import { Rng } from "./rng";
 import { clubPreview } from "../view/clubPlan";
+
+// Seed 1697034193 needs more than a single improving week swap.
+for (const seed of [1697034193, 777]) {
+  const state = newGame({seed, economyVersion: 2});
+  for (const balanceTravel of [true, false]) {
+    state.settings = {...state.settings, balanceTravel};
+    const games = generateSchedule(state, new Rng(state.rngState));
+    for (const {id} of state.teams) {
+      const slate = games.filter(g => g.homeId === id || g.awayId === id).sort((a,b) => a.week-b.week);
+      assert.equal(new Set(slate.map(g => g.week)).size, 17);
+      const opponents = slate.map(g => g.homeId === id ? g.awayId : g.homeId);
+      assert.ok(opponents.every((opp,i) => opp !== opponents[i-1]));
+    }
+  }
+}
 
 for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
   const options = {seed, economyVersion: 2 as const, userTeamId:12};
@@ -32,6 +49,10 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
     assert.ok(teamCap(s,t.id,true).space >= 0);
     assert.equal(t.book?.rows.reduce((sum,row)=>sum+row.amount,0),t.deadCap);
     assert.equal(bookError(t),null);
+    assert.ok(t.deadCap <= teamCap(s,t.id).cap * .16);
+    const preview = clubPreview(s,t.id);
+    assert.equal(preview.finalYear, roster.filter(p => p.contract?.yearsRemaining === 1).length);
+    assert.ok(preview.expiring <= preview.finalYear);
     assert.equal(t.depthChart.P.length,1);
     mixes.add(POSITIONS.map(pos=>t.depthChart[pos].length).join(","));
     for (const p of roster) {
@@ -40,6 +61,7 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
       names.add(name);
       const c = p.contract!;
       assert.ok(p.age<=openingMaxAge[p.pos]);
+      if (!p.yearsPro) assert.ok(p.pot > p.ovr && p.ceiling > p.ovr);
       if (p.age>=p.peakAge) assert.equal(p.pot,p.ovr);
       if (!c.rookieOrigin) {
         assert.ok(c.baseSalary.every(base=>base>=veteranMinimum(p.yearsPro)));

@@ -421,20 +421,29 @@ export function assignWeeks(
 
 /** Reorder whole slates, keeping the two full boundary weeks and every
  * matchup intact. Score consecutive games across byes before assigning rest. */
-export function balanceTravel(games: (Pairing & { week: number })[]): void {
+export function balanceTravel(games: (Pairing & { week: number })[], separate = false, travel = true): void {
   const order = Array.from({length: REGULAR_SEASON_WEEKS}, (_,i) => i+1);
+  const opponents = new Map<number, number[]>();
   const venues = new Map<number, Int8Array>();
   for (const g of games) for (const id of [g.homeId, g.awayId]) {
+    if (!opponents.has(id)) opponents.set(id, []);
+    opponents.get(id)![g.week] = g.homeId === id ? g.awayId : g.homeId;
     if (!venues.has(id)) venues.set(id, new Int8Array(order.length+1));
     venues.get(id)![g.week] = id === g.homeId ? 1 : -1;
   }
   const score = () => {
     let total = 0;
-    for (const club of venues.values()) {
+    for (const [id, club] of venues) {
+      const slate = opponents.get(id)!;
+      let previous = -1;
       let last = 0, run = 0;
       for (const week of order) {
         const side = club[week];
         if (!side) continue;
+        // A bye does not count as an intervening opponent.
+        if (separate && previous === slate[week]) total += 1e9;
+        previous = slate[week];
+        if (!travel) continue;
         run = last === side ? run + 1 : 1;
         last = side;
         if (run >= 4) total += run === 4 ? 1 : run === 5 ? 1000 : 1000000;
@@ -455,6 +464,33 @@ export function balanceTravel(games: (Pairing & { week: number })[]): void {
     if (a < 0) break;
     swap(a,b);
   }
+  // A single swap can trade one rematch for another. If that happens,
+  // rebuild the interior order in the preferred order, pruning any prefix
+  // with a repeat. Both full boundary slates stay in their original slots.
+  if (separate && best >= 1e9) {
+    const preferred = order.slice();
+    let attempts = 0;
+    const place = (slot: number): boolean => {
+      if (++attempts > 20000) return false;
+      const final = slot === order.length - 1;
+      for (let i = slot; i < (final ? order.length : order.length - 1); i++) {
+        const next = order[i];
+        let valid = true;
+        for (const slate of opponents.values()) {
+          const opponent = slate[next];
+          if (opponent === undefined) continue;
+          const prior = slate[order[slot-1]] ?? slate[order[slot-2]];
+          if (opponent === prior) { valid = false; break; }
+        }
+        if (!valid) continue;
+        swap(slot,i);
+        if (final || place(slot+1)) return true;
+        swap(slot,i);
+      }
+      return false;
+    };
+    if (!place(1)) order.splice(0, order.length, ...preferred);
+  }
   for (const game of games) game.week = order.indexOf(game.week)+1;
 }
 
@@ -470,7 +506,8 @@ export function generateSchedule(state: GameState, rng: Rng): Game[] {
     throw new Error("Schedule generation failed after all retries");
   }
 
-  if (state.settings?.balanceTravel) balanceTravel(assigned);
+  if (state.economyVersion === 2) balanceTravel(assigned, true, !!state.settings?.balanceTravel);
+  else if (state.settings?.balanceTravel) balanceTravel(assigned);
 
   // Rest days: everyone plays weekly, so the only real variation is a bye.
   const lastPlayed = new Map<number, number>();

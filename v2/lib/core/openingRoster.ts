@@ -28,12 +28,16 @@ export const openingMaxAge: Record<Position, number> = {
   WR:38, RB:35, CB:36, S:36, LB:36,
 };
 
-export function openingAge(rng: Rng, starter: boolean, tilt: number, pos: Position) {
+export function openingAge(rng: Rng, starter: boolean, tilt: number, pos: Position, target: number) {
   const longCareer = pos === "QB" || pos === "P" || pos === "K";
   const bias = longCareer ? .14 : pos === "RB" || pos === "CB" || pos === "S" || pos === "WR" ? -.06 : 0;
+  // Match established stars to veteran cohorts. Giving an entire top
+  // unit rookie deals creates artificial room even on contending clubs.
+  const minimum = target >= 88 ? 4 : target >= 82 ? 1 : 0;
+  const role = starter ? (target >= 76 ? .10 : .055) : -.065;
   const years = rng.weighted(service, i =>
-    i + 21 > openingMaxAge[pos] ? 0 :
-    experience[i] * (i >= 14 && !longCareer ? .25 : 1) * Math.exp((tilt + bias + (starter ? .055 : -.04)) * Math.min(i,10)));
+    i < minimum || i + 21 > openingMaxAge[pos] ? 0 :
+    experience[i] * (i >= 14 && !longCareer ? .25 : 1) * Math.exp((tilt + bias + role) * Math.min(i,10)));
   const entry = clamp(Math.round(rng.normal(years < 3 ? 23 : 22.6, 1)), 21, Math.min(years === 0 ? 24 : 25, openingMaxAge[pos] - years));
   return { years, age: entry + years };
 }

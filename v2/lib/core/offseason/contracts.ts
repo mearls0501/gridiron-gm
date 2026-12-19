@@ -1114,11 +1114,49 @@ function yearsForAgeAndOvr(age: number, ovr: number): number {
   return 3;
 }
 
+/** Keep established starters before their walk year. Reserve room for
+ * next year's class and replacements without assuming another rollover.
+ * The contract office appends new years and leaves current pay intact. */
+export function retainCpuStarters(state: GameState, id: number): void {
+  if (state.economyVersion !== 2 || id === state.userTeamId || state.phase !== "preseason") return;
+  const team = state.teams[id];
+  const roster = teamRoster(state, id);
+  const nextCap = salaryCap(state.season + 1, startSeason(state));
+  const signed = roster.filter(p => nextSeasonCapHit(p.contract) > 0);
+  let available = nextCap * .87 - signed.reduce((s,p) => s + nextSeasonCapHit(p.contract), 0)
+    - Math.max(0, ROSTER_LIMIT - signed.length) * LEAGUE_MINIMUM;
+  const candidates = roster.filter(p => {
+    const c = p.contract;
+    if (!c || c.yearsRemaining !== 1 || c.signedSeason >= state.season || c.voidYears ||
+        !isActiveRoster(p) || p.injuryWeeks || p.age > 29 || p.ovr < 68 ||
+        !isOfficeExtensionEligible(state,p) || wantsRoleOnMarket(state,p)) return false;
+    const last = p.stats.find(l => l.season === state.season - 1);
+    return last && last.teamId === id && last.gamesStarted >= 8 && team.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
+  }).sort((a,b) => b.ovr-a.ovr || a.id-b.id);
+  let extended = 0;
+  for (const p of candidates) {
+    const {years,apy} = officeExtensionTerms(state,id,p);
+    const plan = cpuQbPlan(state,id,p,p.ovr);
+    if (!years || apy > available || apy > plan.ceiling || plan.moveOn) continue;
+    if (!applyOfficeExtension(state,id,p.id,apy).ok) continue;
+    available -= nextSeasonCapHit(p.contract);
+    if (++extended === 3) break;
+  }
+}
+
 /** Reasonable contract length for a player of this age and true overall. Sim paths stay here. */
 /** Observed 2020–25 UFA one-year shares by APY as a fraction of cap.
  * A stable player/club draw keeps refreshed offers consistent. */
 export function marketTerm(state: GameState, id: number, p: Player, apy: number, usual: number): number {
   if (state.economyVersion !== 2 || p.yearsPro < 4) return usual;
+  // Preserve a proven contributor when the club has room for continuity.
+  // Street depth and older players still use the ordinary UFA distribution.
+  if (id !== state.userTeamId && p.age <= 29 && p.ovr >= 67 && usual >= 2 &&
+      p.stats.some(l => l.season === state.season && l.snaps >= 400)) {
+    const cap = teamCap(state, id);
+    if (cap.space > cap.cap * .15 && cap.carryover > cap.cap * .05)
+      return Math.min(usual, p.ovr >= 75 ? 4 : 2);
+  }
   const share = apy / salaryCap(state.season,startSeason(state));
   const rate = share < 0.01 ? 0.93 : share < 0.05 ? 0.41 : 0.061;
   const draw = new Rng(Math.imul(p.id,0x9e3779b1) ^ Math.imul(id+1,0x85ebca6b) ^ state.season);
@@ -1740,6 +1778,10 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
         retention = clamp((cap.carryover / cap.cap - 0.10) * 0.5,0,0.12);
       }
     }
+    if (cash && p.age <= 29 && p.ovr >= 70 && continuity >= 1 &&
+        p.stats.some(l => l.season === state.season && l.gamesStarted >= 8)) {
+      retention = Math.max(retention, clamp((cap.carryover/cap.cap - .05) * .85, 0, .18));
+    }
     const premium = (core ? 1 + market * 0.02 : 0.94 + fo.loyalty * 0.12) + retention;
     const apy = negotiatedApy(state, teamId, p, premium);
     // A quarterback behind a paid starter is kept only at backup money.
@@ -1824,8 +1866,15 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
  * A reserve is held back for the roster spots still unfilled, otherwise one
  * star would eat the whole budget and strand the team at 40 players.
  */
+function activeLimit(state: GameState, teamId: number, pos: Position) {
+  if (state.economyVersion === 2 && teamId !== state.userTeamId && (pos === "P" || pos === "K") &&
+      !teamRoster(state, teamId).some(p => p.pos === pos && isActiveRoster(p) && p.injuryWeeks > 0))
+    return 1;
+  return POSITION_ACTIVE_MAX[pos];
+}
+
 function atActiveMax(state: GameState, teamId: number, pos: Position): boolean {
-  return positionCount(state, teamId, pos) >= POSITION_ACTIVE_MAX[pos];
+  return positionCount(state, teamId, pos) >= activeLimit(state, teamId, pos);
 }
 
 /**
@@ -1844,7 +1893,7 @@ function positionUnderMax(state: GameState, teamId: number, exclude: Position | 
   for (const pos of POSITIONS) {
     if (pos === exclude) continue;
     if (userSpareSpecialist(state, teamId, pos)) continue;
-    const gap = POSITION_ACTIVE_MAX[pos] - positionCount(state, teamId, pos);
+    const gap = activeLimit(state, teamId, pos) - positionCount(state, teamId, pos);
     if (gap > room) {
       room = gap;
       best = pos;
@@ -2486,7 +2535,7 @@ export function trimCpuRosterSanity(state: GameState): boolean {
       if (!cutWorstSurplus(state, t.id, null)) break;
     }
     for (const pos of POSITIONS) {
-      while (positionCount(state, t.id, pos) > POSITION_ACTIVE_MAX[pos] && guard++ < 120) {
+      while (positionCount(state, t.id, pos) > activeLimit(state, t.id, pos) && guard++ < 120) {
         if (!cutWorstActiveAt(state, t.id, pos)) break;
       }
     }
@@ -2520,7 +2569,7 @@ export function refillCpuRostersAfterWaivers(state: GameState, rng: Rng): void {
     if (t.id === state.userTeamId) continue;
     let guard = 0;
     for (const pos of POSITIONS) {
-      while (positionCount(state, t.id, pos) > POSITION_ACTIVE_MAX[pos] && guard++ < 120) {
+      while (positionCount(state, t.id, pos) > activeLimit(state, t.id, pos) && guard++ < 120) {
         if (!cutWorstActiveAt(state, t.id, pos)) break;
       }
     }
@@ -2732,10 +2781,11 @@ function cutWorstActiveAt(state: GameState, teamId: number, pos: Position): bool
     (p) => p.teamId === teamId && p.pos === pos && !p.retired && !p.prospect && isActiveRoster(p)
   );
   // The filter is already this position, so the length is the active tally.
-  if (roster.length <= POSITION_ACTIVE_MAX[pos]) return false;
+  if (roster.length <= activeLimit(state, teamId, pos)) return false;
   const { posture } = teamOutlook(state, teamId);
   roster.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
-  return cutPlayer(state, firstAffordable(state, roster)!.id).ok;
+  const target = firstAffordable(state, roster);
+  return !!target && cutPlayer(state, target.id).ok;
 }
 
 /**

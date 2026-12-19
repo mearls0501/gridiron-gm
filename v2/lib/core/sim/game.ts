@@ -1909,6 +1909,9 @@ function* runGameSim(
       const sacker = rng.weighted(sackPool, (p) =>
         Math.pow(Math.max(1, sc(p, "prs") - 38), 1.55)
           * (p.pos === "EDGE" ? 1.28 : opts?.openingHistory && p.pos === "DT" ? .52 : 1)
+          // Rotation snaps already determine eligibility. When a reserve
+          // rushes beside a starting lineman, favor the established rusher.
+          * (opts?.openingHistory && !d.openers.has(p.id) ? .45 : 1)
           * (d.script.targetBoost.get(p.id) ?? 1));
       if (sacker) {
         const ss = statFor(sacker, d);

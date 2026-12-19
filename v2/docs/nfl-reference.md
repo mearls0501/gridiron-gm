@@ -4159,12 +4159,21 @@ Draft class is stored against the preceding league season. The cash year is
 the first actual playing year. Veteran service limits elapsed years after the
 initial term. [Over The Cap](https://overthecap.com/salary-cap-space) separates
 dead money from active salary. Its current table is not a historical Week 1
-series. The opening scenarios reserve 1–21% of the cap for inherited charges.
-Target combined commitments run from 79% to 99.7%. Teams that cannot
-get there within individual market limits inherit 65% of the gap as
-modeled turnover costs, up to 39% total dead money (compare the three
-2022 examples in the retirement discussion above). These are scenario
-choices. No locked baseline or difficulty change.
+series. Opening scenarios reserve 1–12% for inherited charges with a
+squared uniform draw. Each player with less than three years of service
+above a count of 22 adds 0.4 percentage points, capped at four extra points.
+This is a proxy for roster turnover. The 79–99.7% combined commitment
+target can go unmet if veteran ceilings bind. Unused room stays available.
+
+Opening slot ratings of 82+ require experience, and 88+ require four
+years of service. Rookies receive development headroom subject to age and
+rating limits. In reconstructed history, reserve pass rushers receive
+45% weight after snap eligibility. Schedules penalize immediate rematches
+even across byes. CPU teams can extend up to three returning prime starters
+within a budget of 87% of next year's base cap after minimum replacements.
+They offer longer deals for proven contributors with surplus carryover,
+and bid up to 35% extra for vacancies as room rises above 15% of cap.
+These are simulation choices. Baselines and difficulty are unchanged.
 
 **Opening review follow-up.** From the same weekly roster rows, discard
 unknown births and group by position. The highest season minus birth year
