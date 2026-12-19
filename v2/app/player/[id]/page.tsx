@@ -280,6 +280,7 @@ export default function PlayerPage() {
           <span>Age {p.age}</span>
           {!p.prospect && !retired && <span>{p.yearsPro === 0 ? "Rookie" : `${p.yearsPro} year${p.yearsPro === 1 ? "" : "s"} pro`}</span>}
           {team && <span>{divisionName(team.division)}</span>}
+          {!p.prospect && p.draftedRound === null && p.draftClassSeason != null && <span>{p.draftClassSeason + 1} · Undrafted</span>}
           {p.draftedRound !== null && p.draftedPick !== null && <span>{p.draftClassSeason != null ? (p.draftClassSeason + 1) + " · " : ""}Rd {p.draftedRound}, pick {p.draftedPick}</span>}
           {future && <span>Not scoutable yet</span>}
           {retired && <Pill tone="bad">Retired</Pill>}

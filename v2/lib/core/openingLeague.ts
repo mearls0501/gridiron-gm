@@ -26,20 +26,34 @@ function assignOrigins(state: GameState, rng: Rng) {
     // specialists. A small cohort can leave an early pick unrepresented.
     const remaining = ranked.slice();
     const firstSpecialist = years === 0 ? 99 : 70;
+    // Recent classes largely remain on their original clubs. Prefer a
+    // different club within a round, allowing doubles for traded picks.
+    const byRound = Array.from({length:7},()=>new Map<number,number>());
     for (const slot of slots) {
-      const index = remaining.findIndex(({p}) => slot >= firstSpecialist || (p.pos !== "K" && p.pos !== "P"));
+      const clubs = byRound[Math.floor((slot-1)/32)];
+      let index = -1;
+      let best = -Infinity;
+      for (const [i,{p,score}] of remaining.entries()) {
+        if (score <= best) break;
+        if (slot < firstSpecialist && (p.pos === "K" || p.pos === "P")) continue;
+        const taken = clubs.get(p.teamId!) ?? 0;
+        if (years <= 3 && taken >= 2) continue;
+        const adjusted = score - taken * (years <= 3 ? 4 : 0);
+        if (adjusted > best) { best = adjusted; index = i; }
+      }
       if (index < 0) continue;
       const [{p}] = remaining.splice(index,1);
+      clubs.set(p.teamId!, (clubs.get(p.teamId!) ?? 0) + 1);
       p.draftedPick = slot;
       p.draftedRound = Math.ceil(slot/32);
     }
     ranked.forEach(({p}) => {
       // Our draft is recorded against the just-ended season, before rollover.
       p.draftClassSeason = state.season - years - 1;
-      if (years <= 2) {
+      if (years <= 3) {
         const pick = p.draftedPick ?? Infinity;
         const entry = pick <= 32 ? 22.1 : pick <= 96 ? 22.75 : Number.isFinite(pick) ? 23.1 : 23.73;
-        p.age = years + clamp(Math.round(ages.normal(entry, 1)), 21, pick <= 32 ? 24 : 25);
+        p.age = years + clamp(Math.round(ages.normal(entry, 1)), 21, pick <= 32 ? 23 : 25);
       }
     });
   }
@@ -119,13 +133,13 @@ export function openingBooks(state: GameState) {
         p.contract = elapsed(deal,p.yearsPro);
         committed += capHit(p.contract);
       } else {
-        const maxYears = p.age >= 34 || p.ovr < 60 ? 1 : p.age >= 32 || p.ovr < 65 ? 2 : p.age >= 30 ? 3 : 5;
+        const maxYears = p.age >= 34 || p.ovr < 58 ? 1 : p.age >= 32 || p.ovr < 65 ? 2 : p.age >= 30 ? 3 : 5;
         const years = clamp(Math.round(rng.normal(3.2,1.2)),1,maxYears);
         const used = rng.int(0,Math.min(years-1,p.yearsPro-term));
         // Veteran deals reflect the role and age when signed. A starting
         // job carries value even in a below-average position group.
         const starter = starters.has(p) && p.pos !== "K" && p.pos !== "P";
-        const grade = starter ? Math.max(p.ovr, Math.min(75, p.ovr + 6)) : p.ovr;
+        const grade = starter ? Math.max(p.ovr, Math.min(76, p.ovr + 6)) : p.ovr;
         const market = marketApy(grade,p.pos,p.age-used,state.season,state.season);
         // Do not spend the balance of a thin roster on replacement players.
         const individual = grade === p.ovr ? market : marketApy(p.ovr,p.pos,p.age-used,state.season,state.season);
@@ -152,7 +166,7 @@ export function openingBooks(state: GameState) {
       return total;
     }
     // Do not discount an entire roster just to create unused room.
-    const target = Math.max(budget, Math.min(price(1), cap * (.91 + .06 * spending) - inherited - turnover));
+    const target = Math.max(budget, Math.min(price(1), cap * (.935 + .05 * spending) - inherited - turnover));
     let low = 0, high = 2;
     for (let i=0;i<14;i++) {
       const mid = (low+high)/2;

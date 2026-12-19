@@ -67,7 +67,7 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
       if (!c.rookieOrigin) {
         assert.ok(c.baseSalary.every(base=>base>=veteranMinimum(p.yearsPro)));
         if (p.age>=32 || p.ovr<65) assert.ok(c.yearsRemaining<=2);
-        if (p.ovr<60) assert.equal(c.yearsRemaining,1);
+        if (p.ovr<58) assert.equal(c.yearsRemaining,1);
         const ageAtSigning = p.age - (c.years - c.yearsRemaining);
         const individual = marketApy(p.ovr,p.pos,ageAtSigning,s.season,s.season);
         const starter = t.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
@@ -78,7 +78,10 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
       assert.equal(c.cashYear,s.season-used);
       assert.equal(c.yearsRemaining,c.baseSalary.length);
       assert.equal(p.draftClassSeason,s.season-p.yearsPro-1);
-      if (p.yearsPro <= 2 && p.draftedRound === 1) assert.ok(p.age-p.yearsPro <= 24);
+      if (p.yearsPro <= 3 && p.draftedRound === 1) assert.ok(p.age-p.yearsPro <= 23);
+      if (p.yearsPro <= 3 && p.draftedRound) {
+        assert.ok(s.players.filter(q=>q.teamId===p.teamId && q.yearsPro===p.yearsPro && q.draftedRound===p.draftedRound).length<=2);
+      }
       if (p.draftedPick !== null) {
         if (p.pos === "K" || p.pos === "P") assert.ok(p.draftedPick >= (p.yearsPro ? 70 : 99));
         const key = p.draftClassSeason+"/"+p.draftedPick;
@@ -104,8 +107,10 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
     const order = edge();
     assert.deepEqual(order.slice(0,2),cle.depthChart.EDGE.slice(0,2));
     for (const _week of simulatePriorSeason(local)) { /* complete the isolated season */ }
-    const smith = local.players.find(p => p.teamId === team.id && p.pos === "EDGE" && p.lastName === "Smith")!;
-    assert.ok(smith.priorSeason!.gamesStarted >= 10 && order.slice(0,2).includes(smith.id));
+    const rushers = depthList(local,team,"EDGE");
+    const starter = rushers[1], backup = rushers[2];
+    assert.equal(starter.ovr,backup.ovr);
+    assert.ok(starter.priorSeason!.gamesStarted > backup.priorSeason!.gamesStarted);
     local.phase = "regular";
     assert.deepEqual(edge(),order);
   }

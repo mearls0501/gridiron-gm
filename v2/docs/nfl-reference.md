@@ -4228,12 +4228,12 @@ existing positional APY ceilings. The former square-root premium could more than
 a veteran’s market pay to reach the payroll target. Opening contracts now
 use age at signing and the current lineup as a proxy for the previous
 role. A starting non-specialist can be priced up to six rating points
-higher, stopping at 75, without changing his rating. Pay is bounded by both
+higher, stopping at 76, without changing his rating. Pay is bounded by both
 112% of that price plus $1.5M and 125% of the individual market plus $3M
 for a starter or $1.5M otherwise. Absolute position and service limits
 remain. The payroll solver discounts elite deals more slowly and only
-discounts below market when full prices would exceed a seeded 91–97%
-commitment threshold. It leaves unspent room available. Below 60 overall,
+discounts below market when full prices would exceed a seeded 93.5–98.5%
+commitment threshold. It leaves unspent room available. Below 58 overall,
 veteran deals last one year, and below 65 at most two. These are opening
 scenario assumptions. In-season market rates and difficulty are unchanged.
 
@@ -4241,10 +4241,12 @@ scenario assumptions. In-season market rates and difficulty are unchanged.
 For zero years of service with birth dates, season minus birth year averaged
 22.10 for picks 1–32 (121 players), 22.75 for 33–96 (235), 23.09 for later
 picks (497) and 23.73 for undrafted players (228). Use these means for the
-first three service cohorts with one year of standard deviation. Earliest
+first four service cohorts with one year of standard deviation and a 21–23 range for first-rounders. Earliest
 K/P selections in the sample were 99 for rookies and 70 for all players.
 These are scenario bounds for reconstructed origins, not draft rules.
 Opening draft rank blends ability and remaining upside with noise that
-increases with service. Starter and reserve service weights, half-strength
-team age tilt and the 79-point opening slot cutoff are modeling choices.
+increases with service. For the latest four classes we discount a second
+pick for a club in the same round by four ranking points and skip a third.
+Older veterans can have changed clubs. These limits and the 79-point
+opening slot cutoff are modeling choices.
 Existing saves retain their players, contracts and simulated history.
