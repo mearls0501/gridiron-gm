@@ -1907,8 +1907,8 @@ function* runGameSim(
       // In opening histories a blitz can reach the QB before the front four.
       const sackPool = opts?.openingHistory && lbs.length && rng.chance(.22) ? lbs : rushers;
       const sacker = rng.weighted(sackPool, (p) =>
-        Math.pow(Math.max(1, sc(p, "prs") - 38), 1.55)
-          * (p.pos === "EDGE" ? 1.28 : opts?.openingHistory && p.pos === "DT" ? .52 : 1)
+        Math.pow(Math.max(1, sc(p, "prs") - 38), opts?.openingHistory ? .85 : 1.55)
+          * (p.pos === "EDGE" ? 1.28 : opts?.openingHistory && p.pos === "DT" ? .55 : 1)
           // Rotation snaps already determine eligibility. When a reserve
           // rushes beside a starting lineman, favor the established rusher.
           * (opts?.openingHistory && !d.openers.has(p.id) ? .45 : 1)

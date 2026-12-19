@@ -68,7 +68,7 @@ const STAT_HEAD: Record<StatKind, string[]> = {
   passing: ["Cmp/Att", "Pct", "Yds", "TD", "INT", "Sk", "Rtg", "Rush", "RuYds"],
   rushing: ["Att", "Yds", "YPC", "TD", "Fum", "Rec", "ReYds", "ReTD"],
   receiving: ["Tgt", "Rec", "Yds", "YPR", "TD", "Fum"],
-  defense: ["Tkl", "Sacks", "INT", "PD", "FF"],
+  defense: ["Snaps", "Tkl", "Sacks", "INT", "PD", "FF"],
   kicking: ["FG", "Pct", "Long", "XP", "Punts", "Avg"],
   snaps: ["Snaps"],
 };
@@ -116,6 +116,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
     case "defense":
       return (
         <>
+          <Cell>{fmtInt(l.snaps)}</Cell>
           <Cell className="font-semibold">{l.tackles}</Cell>
           <Cell>{l.sacks.toFixed(1)}</Cell>
           <Cell>{l.ints}</Cell>
@@ -350,7 +351,7 @@ export default function PlayerPage() {
           </>
         ) : (
           <>
-            <Stat label="Overall" value={shownOvr} sub={tier?.label} />
+            <Stat label="Overall" value={shownOvr} sub={tier ? `Rating tier · ${tier.label}` : undefined} />
             <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} to grow` : "At ceiling"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
             <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />

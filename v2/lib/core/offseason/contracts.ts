@@ -1133,12 +1133,18 @@ export function retainCpuStarters(state: GameState, id: number): void {
     const last = p.stats.find(l => l.season === state.season - 1);
     return last && last.teamId === id && last.gamesStarted >= 8 && team.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
   }).sort((a,b) => b.ovr-a.ovr || a.id-b.id);
+  const cap = teamCap(state, id);
+  const surplus = Math.min(cap.space, cap.carryover) / cap.cap;
   let extended = 0;
   for (const p of candidates) {
-    const {years,apy} = officeExtensionTerms(state,id,p);
+    const {years,apy: offer} = officeExtensionTerms(state,id,p);
+    // Match a starter's asking price for a flat extension when the club
+    // has banked room. This avoids pushing pay into the last years.
+    const flat = surplus > .08;
+    const apy = flat ? Math.max(offer, extensionAskingApy(state,id,p)) : offer;
     const plan = cpuQbPlan(state,id,p,p.ovr);
     if (!years || apy > available || apy > plan.ceiling || plan.moveOn) continue;
-    if (!applyOfficeExtension(state,id,p.id,apy).ok) continue;
+    if (!applyOfficeExtension(state,id,p.id,apy,flat).ok) continue;
     available -= nextSeasonCapHit(p.contract);
     if (++extended === 3) break;
   }

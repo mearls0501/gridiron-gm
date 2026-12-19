@@ -4168,19 +4168,22 @@ target can go unmet if veteran ceilings bind. Unused room stays available.
 Opening slot ratings of 82+ require experience, and 88+ require four
 years of service. Rookies receive development headroom subject to age and
 rating limits. In reconstructed history, reserve pass rushers receive
-45% weight after snap eligibility. Schedules penalize immediate rematches
+45% weight after snap eligibility. A 0.85 exponent on pass rush and
+0.55 interior weight temper concentration on the leading edge defender.
+In the 2022–25 nflverse regular-season player files, 5, 5, 1 and 3 players
+reached 15 sacks. The opening model produced 78 over 20 leagues for LB,
+DT and EDGE, compared with 116 before the concentration adjustment. Schedules penalize immediate rematches
 even across byes. CPU teams can extend up to three returning prime starters
 within a budget of 87% of next year's base cap after minimum replacements.
-They offer longer deals for proven contributors with surplus carryover,
+When available room and banked carryover each exceed 8% of cap, they
+can meet a returning starter’s asking price on flat new years. This
+allocates more pay early within the same forward budget. They offer
+longer deals for proven contributors with surplus carryover,
 and bid up to 35% extra for vacancies as room rises above 15% of cap.
 Annual veteran repricing uses three times the median unused cap share
 above 3%, keeps 95% of the prior premium as a floor and retains the existing
 25% upper bound. This affects new veteran asks league-wide, including the
-human club. It leaves existing contracts and carryover intact. Across three
-ten-year saves, average available room as a share of base cap was 21.01%
-before the changes and 17.48% after. The largest annual mean dropped from
-40.2% to 28.5%. These parameters are simulation choices based on that
-small panel. Baselines and difficulty are unchanged.
+human club. It leaves existing contracts and carryover intact. These parameters are simulation choices informed by six ten-year saves. Baselines and difficulty are unchanged.
 
 **Opening review follow-up.** From the same weekly roster rows, discard
 unknown births and group by position. The highest season minus birth year

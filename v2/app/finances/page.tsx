@@ -285,7 +285,7 @@ export default function FinancesPage() {
       <Card
         id="contracts"
         title={`${team.city} ${team.name} contracts`}
-        subtitle={`${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Check guaranteed salary and release costs before signing.`}
+        subtitle={expiringOnly ? `Showing ${rows.length} final-year deals out of ${contracts.length} contracts. Select Final year again to clear the filter.` : `${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Check guaranteed salary and release costs before signing.`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" pressed={expiringOnly} onClick={() => setExpiringOnly((v) => !v)}>
@@ -311,7 +311,6 @@ export default function FinancesPage() {
           <Table
             head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base charged", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Room change if cut", ""]}
             cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
-            sticky="last"
           >
             {rows.map((p) => {
               const deal = screenContract(state,p);
@@ -327,7 +326,7 @@ export default function FinancesPage() {
               const voids = addVoidYearsPreview(state, teamId, p);
               return (
                 <Row key={p.id}>
-                  <Cell align="left">
+                  <Cell align="left" className="min-w-40 sm:min-w-48">
                     <PlayerIdentity player={p}>
                       <small className="sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR · {deal?.yearsRemaining ?? 0} yr</small>
                     </PlayerIdentity>
@@ -352,7 +351,7 @@ export default function FinancesPage() {
                     {formatMoney(savings)}
                   </Cell>
                   <Cell>
-                    <div className="flex gap-1 justify-end max-sm:flex-col max-sm:items-end">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 justify-items-stretch">
                       <ContractProposalButton
                         kind="offer"
                         playerId={p.id}
