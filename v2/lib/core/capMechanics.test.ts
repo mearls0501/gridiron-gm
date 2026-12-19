@@ -603,3 +603,14 @@ function rollToNextPreseason(st: ReturnType<typeof newGame>): void {
 }
 
 console.log("\ncapMechanics: all passed");
+
+{
+  const state = newGame({ seed: 777, economyVersion: 2 });
+  const amounts = state.teams.map(() => 50_000_000);
+  applyCapCarryover(state, amounts);
+  assert.equal(state.veteranPremium, .25);
+  assert.deepEqual(state.teams.map(t => t.capCarryover), amounts);
+  applyCapCarryover(state, amounts.map(() => 0));
+  assert.equal(state.veteranPremium, .25 * .95);
+  assert.ok(state.teams.every(t => t.capCarryover === 0));
+}

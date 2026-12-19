@@ -4173,7 +4173,14 @@ even across byes. CPU teams can extend up to three returning prime starters
 within a budget of 87% of next year's base cap after minimum replacements.
 They offer longer deals for proven contributors with surplus carryover,
 and bid up to 35% extra for vacancies as room rises above 15% of cap.
-These are simulation choices. Baselines and difficulty are unchanged.
+Annual veteran repricing uses three times the median unused cap share
+above 3%, keeps 95% of the prior premium as a floor and retains the existing
+25% upper bound. This affects new veteran asks league-wide, including the
+human club. It leaves existing contracts and carryover intact. Across three
+ten-year saves, average available room as a share of base cap was 21.01%
+before the changes and 17.48% after. The largest annual mean dropped from
+40.2% to 28.5%. These parameters are simulation choices based on that
+small panel. Baselines and difficulty are unchanged.
 
 **Opening review follow-up.** From the same weekly roster rows, discard
 unknown births and group by position. The highest season minus birth year

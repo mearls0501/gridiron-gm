@@ -409,7 +409,11 @@ export function applyCapCarryover(state: GameState, amounts: number[]): void {
   if (state.economyVersion === 2) {
     const ordered = [...amounts].sort((a,b)=>a-b);
     const median = ordered[Math.floor(ordered.length/2)] ?? 0;
-    state.veteranPremium = Math.min(0.25, Math.max(0, median/cap - 0.03));
+    // A thin market reacts to surplus room quickly, but comparable
+    // veteran deals age out gradually. Only future asks are repriced.
+    const demand = Math.max(0, median / cap - 0.03);
+    const prior = state.veteranPremium ?? 0;
+    state.veteranPremium = Math.min(0.25, Math.max(prior * 0.95, demand * 3));
   }
   for (let i = 0; i < state.teams.length; i++) {
     state.teams[i].capCarryover = state.economyVersion === 2
