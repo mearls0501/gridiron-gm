@@ -290,7 +290,7 @@ export interface Player {
 
   contract: Contract | null;
   /** Simulated before takeover. Never folded into franchise records. */
-  priorSeason?: SeasonStatLine;
+  priorSeason?: SeasonStatLine & { injuryAbsences?: number };
   yearsPro: number;
   retired: boolean;
 

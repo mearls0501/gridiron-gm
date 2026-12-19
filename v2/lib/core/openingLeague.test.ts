@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { openingMaxAge } from "./openingRoster";
+import { veteranMinimum } from "./openingLeague";
+import { comingBar } from "../view/jobSecurity";
+import { ownerJobView } from "./owner";
 import { positionalCeiling } from "./generate";
 import { newGame } from "./newGame";
 import { simulatePriorSeason } from "./priorSeason";
@@ -9,16 +13,20 @@ import { applyFifthYearOption, cutPlayer, fifthYearOptionPlayers, rookieLock } f
 import { POSITIONS, ROSTER_LIMIT } from "./types";
 import { clubPreview } from "../view/clubPlan";
 
-for (const seed of [0, 42, 2095580268, 2147483646]) {
+for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
   const options = {seed, economyVersion: 2 as const, userTeamId:12};
   const s = newGame(options);
   const actual = newGame({...options,settings:{difficulty:preset(2),balanceTravel:true}});
   validateAccounting(s);
+  assert.equal(comingBar(actual,12)?.bar,ownerJobView(actual,12)?.bar);
+  const unsigned = s.players.filter(p=>p.pos==="QB" && !p.prospect && p.teamId===null);
+  const bestFree = Math.max(...unsigned.map(p=>p.ovr));
   const slots = new Set<string>(), mixes = new Set<string>(), names = new Set<string>();
   for (const t of s.teams) {
     assert.deepEqual(clubPreview(s,t.id), clubPreview(actual,t.id));
     const roster = s.players.filter(p => p.teamId === t.id);
     assert.equal(roster.length,ROSTER_LIMIT);
+    assert.ok(bestFree < Math.max(...roster.filter(p=>p.pos==="QB").map(p=>p.ovr))+4);
     assert.equal(rosterIssues(s,t.id).length,0);
     assert.ok(teamCap(s,t.id,true).space >= 0);
     assert.equal(t.book?.rows[0].amount,t.deadCap);
@@ -30,6 +38,12 @@ for (const seed of [0, 42, 2095580268, 2147483646]) {
       assert.ok(!names.has(name));
       names.add(name);
       const c = p.contract!;
+      assert.ok(p.age<=openingMaxAge[p.pos]);
+      if (p.age>=p.peakAge) assert.equal(p.pot,p.ovr);
+      if (!c.rookieOrigin) {
+        assert.ok(c.baseSalary.every(base=>base>=veteranMinimum(p.yearsPro)));
+        if (p.age>=32) assert.ok(c.yearsRemaining<=2);
+      }
       const used = c.years-c.yearsRemaining;
       assert.ok(used>=0 && used<=p.yearsPro);
       assert.equal(c.cashYear,s.season-used);
@@ -56,6 +70,9 @@ for (const seed of [0, 42, 2095580268, 2147483646]) {
   assert.equal([...simulatePriorSeason(s)].length,18);
   const vets = s.players.filter(p => p.teamId!==null && p.yearsPro);
   assert.ok(vets.some(p=>p.priorSeason!.passYds>0));
+  assert.ok(vets.some(p=>p.priorSeason!.injuryAbsences));
+  assert.ok(vets.every(p=>p.priorSeason!.games+(p.priorSeason!.injuryAbsences ?? 0)<=17));
+  assert.ok(vets.every(p=>p.priorSeason!.passDef>=p.priorSeason!.ints));
   for (const p of s.players) {
     if (p.prospect || !p.yearsPro) assert.equal(p.priorSeason,undefined);
     else {

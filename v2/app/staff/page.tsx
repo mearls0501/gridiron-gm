@@ -316,6 +316,7 @@ export default function StaffPage() {
         >
           <details open={job.firingEnabled}>
           <summary className="cursor-pointer text-sm mb-2">How job security works</summary>
+          <p className="mb-3 text-sm">The win target is the owner’s goal. The firing threshold is the minimum performance you must beat to keep your job, subject to the protections below.</p>
           <div className="grid gap-2 sm:grid-cols-4 mb-3">
             <Stat label={<Term k="ownerPatience">Patience</Term>} value={job.owner.patience.toFixed(2)} sub={patienceScaleLabel()} />
             <Stat

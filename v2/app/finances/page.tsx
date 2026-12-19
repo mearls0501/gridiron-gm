@@ -142,12 +142,12 @@ export default function FinancesPage() {
       {state.economyVersion === 2 && (
         <section className="rounded-xl border border-[var(--color-line)] p-4 space-y-2 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <strong>Player cash · {cash.start}–{cash.end}</strong>
+            <strong>Player cash · {cash.assumedThrough === cash.year - 1 ? cash.year : `${cash.assumedThrough ? cash.assumedThrough + 1 : cash.start}–${cash.year}`}</strong>
             <span className="tnum">{formatMoney(cash.paid)} {cash.closed ? "paid" : "projected"} · {formatMoney(cash.minimum)} minimum through {cash.year}</span>
           </div>
           <progress aria-label="Cash spending against minimum" className="w-full h-2 accent-[var(--color-good)]" value={Math.min(cash.paid,cash.minimum)} max={cash.minimum || 1} />
           <p>{cash.shortfall > 0 ? formatMoney(cash.shortfall) + " below pace." : "On pace."} The club owes players 90% of the combined base caps over the period. Any final shortfall goes to players outside the salary cap.</p>
-          {cash.assumedThrough && <p className="text-xs text-[var(--color-muted)]">Prior seasons through {cash.assumedThrough} are assumed to have met the minimum. Totals start in {cash.assumedThrough+1}.</p>}
+          {cash.assumedThrough && <p className="text-xs text-[var(--color-muted)]">The {cash.start}–{cash.end} window assumes compliance through {cash.assumedThrough}. Only seasons from {cash.assumedThrough+1} count toward the figures above.</p>}
           {team.lastCashSettlement && <p>Last distribution · {team.lastCashSettlement.end} · {formatMoney(team.lastCashSettlement.distribution)}</p>}
           {cash.end > 2030 && <p className="text-xs">Future seasons continue the four-year rule.</p>}
           {["offseason-fa","offseason-draft"].includes(state.phase) && cash.year !== 2030 && <p>June 1 releases · {team.juneHolds?.length ?? 0}/2 used. Review eligible contracts under Roster → Release. Charges stay until camp opens.</p>}

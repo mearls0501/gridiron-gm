@@ -4159,10 +4159,36 @@ Draft class is stored against the preceding league season. The cash year is
 the first actual playing year. Veteran service limits elapsed years after the
 initial term. [Over The Cap](https://overthecap.com/salary-cap-space) separates
 dead money from active salary. Its current table is not a historical Week 1
-series. The inherited 1–21% scenario range, skew toward smaller charges and
-80–94% combined spend target are design assumptions, not NFL benchmarks.
-The market multiplier remains capped, so teams can spend below the target.
-No new locked baseline or difficulty change.
+series. The opening scenarios reserve 1–21% of the cap for inherited charges.
+Target combined commitments run from 79% to 99.7%. Teams that cannot
+get there within individual market limits inherit 65% of the gap as
+modeled turnover costs, up to 39% total dead money (compare the three
+2022 examples in the retirement discussion above). These are scenario
+choices. No locked baseline or difficulty change.
+
+**Opening review follow-up.** From the same weekly roster rows, discard
+unknown births and group by position. The highest season minus birth year
+was 45 QB, 41 K, 40 P and TE, 39 DL, 38 OL and WR, 36 DB and LB, 35 RB.
+Outside QB, K, P and long snapper, 11 players over four opening weeks were
+37 or older. These sample maxima bound opening generation only. Service
+weights, veteran term limits and the four-point QB upgrade rule are game
+design choices. For veteran deals after the initial term, use the 2024
+row of [base salary minima](https://overthecap.com/minimum-salaries)
+to match the game's $795k entry scale. Service 3, 4–6 and 7+ correspond
+to $1.055M, $1.125M and $1.210M. Service at takeover approximates credited
+seasons and supplies a fixed floor for the inherited deal.
+
+**Reconstructed stats.** [nflverse player stats](https://github.com/nflverse/nflverse-data/releases/tag/stats_player),
+stats_player_reg_YEAR.csv, 2022–25 in order. Sum rushing_fumbles and
+receiving_fumbles for RBs divided by carries plus receptions, giving
+0.77%, 0.75%, 0.86%, 0.69% (individual maxima 6, 5, 7, 6). Sum
+def_pass_defended across players for 2,293, 2,406, 2,286, 2,357
+(maxima 20, 23, 19, 19). Count DT with def_sacks >= 10 for 1, 2, 0, 1
+and WR with receiving_yards >= 1450 for 4, 5, 2, 2. The pre-takeover
+simulation models a lower RB fumble rate, shared coverage, fewer awarded
+breakups and less interior sack credit. These parameters apply only to the
+isolated history. Temporary rookie replacements without persistent
+profiles make sums from saved lines slightly incomplete.
 
 **Competitive balance.** [nflverse games](https://github.com/nflverse/nfldata/blob/master/data/games.csv),
 same four seasons, REG rows with nonblank result. Sum one per win, one half

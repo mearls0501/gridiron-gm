@@ -1,5 +1,5 @@
 import { Rng, clamp } from "./rng";
-import { Contract, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player, salaryCap } from "./types";
+import { Contract, GameState, MAX_CONTRACT_SHARE, Player, salaryCap } from "./types";
 import { defaultGuaranteedYears, leagueContract, marketApy, positionalCeiling } from "./generate";
 import { rookieContract, udfaContract } from "./offseason/draft";
 import { postCharge } from "./accounting";
@@ -36,8 +36,34 @@ function elapsed(c: Contract, n: number) {
   return c;
 }
 
+// Match clear veteran upgrades before assigning draft origins and pricing.
+// Every team competes on the same terms, regardless of the selected club.
+function placeQuarterbacks(state: GameState) {
+  const qbs = state.players.filter(p => p.pos === "QB").sort((a,b) => b.ovr-a.ovr);
+  const rooms = state.teams.map(t => qbs.filter(p => p.teamId === t.id))
+    .sort((a,b) => a[0].ovr-b[0].ovr);
+  for (const veteran of qbs.filter(p => p.teamId === null)) {
+    const room = rooms.shift();
+    if (!room || veteran.ovr < room[0].ovr + 4) break;
+    const backup = room[room.length-1];
+    veteran.teamId = backup.teamId;
+    veteran.number = backup.number;
+    backup.teamId = null;
+    delete backup.number;
+  }
+}
+
+// Opening veteran base salaries use the same 2024-dollar scale as the cap.
+export function veteranMinimum(serviceYears: number) {
+  return serviceYears >= 7 ? 1210000 : serviceYears >= 4 ? 1125000 : 1055000;
+}
+
 export function openingBooks(state: GameState) {
   const rng = new Rng(state.seed ^ 0x4d89213);
+  placeQuarterbacks(state);
+  for (const p of state.players) {
+    if (p.age >= p.peakAge) p.pot = p.ceiling = p.ovr;
+  }
   assignOrigins(state,rng);
   const cap = salaryCap(state.season,state.season);
   for (const team of state.teams) {
@@ -45,8 +71,8 @@ export function openingBooks(state: GameState) {
     // Budget inherited charges inside the original spending envelope. This is
     // a scenario spread, not an estimate of the NFL's opening dead-cap median.
     const inherited = Math.round(cap * (.01 + .20 * rng.next() ** 2) / 10000) * 10000;
-    postCharge(state, team.id, "dead", inherited, null, "opening");
-    const target = cap * rng.float(.80,.94) - team.deadCap;
+    // Some clubs have already spent nearly all of their allowance.
+    const target = cap * (.79 + .207 * Math.sqrt(rng.next())) - inherited;
     let committed = 0;
     const vets: {p: Player, years:number, used:number, market:number, ceiling:number}[] = [];
     for (const p of roster) {
@@ -57,10 +83,12 @@ export function openingBooks(state: GameState) {
         p.contract = elapsed(deal,p.yearsPro);
         committed += capHit(p.contract);
       } else {
-        const years = clamp(Math.round(rng.normal(3.2,1.2)),1,5);
+        const maxYears = p.age >= 34 ? 1 : p.age >= 32 ? 2 : p.age >= 30 ? 3 : 5;
+        const years = clamp(Math.round(rng.normal(3.2,1.2)),1,maxYears);
         const used = rng.int(0,Math.min(years-1,p.yearsPro-term));
         const market = marketApy(p.ovr,p.pos,p.age,state.season,state.season);
-        const limit = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap));
+        // Do not spend the balance of a thin roster on replacement players.
+        const limit = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap), market*2 + 1500000);
         vets.push({p, years, used, market, ceiling:Math.floor(limit/50000)*50000});
       }
     }
@@ -73,18 +101,23 @@ export function openingBooks(state: GameState) {
         // Spread a premium across middle contracts instead. The square
         // root dampens the premium on large deals around a $4M anchor.
         const adjusted = scale <= 1 ? market*scale : market + (scale-1)*Math.sqrt(market*4000000);
-        const apy = clamp(Math.round(adjusted/50000)*50000, LEAGUE_MINIMUM, ceiling);
-        p.contract = elapsed(leagueContract(state,rng,apy,years,state.season-used,defaultGuaranteedYears(apy,years)),used);
+        const minimum = veteranMinimum(p.yearsPro);
+        const apy = clamp(Math.round(adjusted/50000)*50000, minimum, ceiling);
+        p.contract = elapsed(leagueContract(state,rng,apy,years,state.season-used,defaultGuaranteedYears(apy,years),false,undefined,minimum),used);
         total += capHit(p.contract);
       }
       return total;
     }
-    let low = 0, high = 3;
-    for (let i=0;i<10;i++) {
+    let low = 0, high = 8;
+    for (let i=0;i<14;i++) {
       const mid = (low+high)/2;
       if (price(mid)>target) high=mid;
       else low=mid;
     }
-    price(low);
+    const active = price(low);
+    // A roster stripped of expensive veterans inherits some of their
+    // remaining guarantees. Leave part of the savings available to rebuild.
+    const turnover = Math.round(Math.max(0, target-active) * .65 / 10000) * 10000;
+    postCharge(state, team.id, "dead", Math.min(.39 * cap, inherited + turnover), null, "opening");
   }
 }

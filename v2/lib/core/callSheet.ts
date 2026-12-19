@@ -27,6 +27,8 @@ export interface SnapInfo {
 }
 
 export interface SimOpts {
+  /** Only the isolated season generated before takeover. */
+  openingHistory?: boolean;
   /**
    * Told of each coverage tackle as it is credited. Reads only. It draws
    * nothing and writes nothing, so a game plays the same with or without it.

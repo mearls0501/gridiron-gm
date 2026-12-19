@@ -21,8 +21,19 @@ export const drafted = [213,194,172,154,132,116,98,80,59,36,23,17,11,6,4,3,2,1,1
 export const first = [30,31,29,28,26,25,23,20,17,10,8,6,4,3,2,1,1,0,0];
 export const service = experience.map((_, i) => i);
 
-export function openingAge(rng: Rng, starter: boolean, tilt: number) {
-  const years = rng.weighted(service, i => experience[i] * Math.exp((tilt + (starter ? .055 : -.04)) * Math.min(i,10)));
-  const entry = clamp(Math.round(rng.normal(years < 3 ? 23 : 22.6, 1)), 21, 25);
+// Oldest Week 1 ages in the 2022–25 sample, grouped as in nflverse.
+// Draw from surviving classes rather than clipping older players to one age.
+export const openingMaxAge: Record<Position, number> = {
+  QB:45, K:41, P:40, TE:40, OT:38, OG:38, C:38, EDGE:39, DT:39,
+  WR:38, RB:35, CB:36, S:36, LB:36,
+};
+
+export function openingAge(rng: Rng, starter: boolean, tilt: number, pos: Position) {
+  const longCareer = pos === "QB" || pos === "P" || pos === "K";
+  const bias = longCareer ? .14 : pos === "RB" || pos === "CB" || pos === "S" || pos === "WR" ? -.06 : 0;
+  const years = rng.weighted(service, i =>
+    i + 21 > openingMaxAge[pos] ? 0 :
+    experience[i] * (i >= 14 && !longCareer ? .25 : 1) * Math.exp((tilt + bias + (starter ? .055 : -.04)) * Math.min(i,10)));
+  const entry = clamp(Math.round(rng.normal(years < 3 ? 23 : 22.6, 1)), 21, Math.min(25, openingMaxAge[pos] - years));
   return { years, age: entry + years };
 }

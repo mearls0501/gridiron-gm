@@ -38,8 +38,9 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
 
   // Blank means "surprise me". Anything numeric is used verbatim, so a friend
   // entering the same seed gets the identical league, draft classes and all.
-  const parsedSeed = /^\d{1,10}$/.test(seedText.trim())
-    ? Math.min(Number(seedText.trim()), 2147483646)
+  const startPanel = useRef<HTMLDivElement>(null);
+  const parsedSeed = /^\d{1,10}$/.test(seedText.trim()) && Number(seedText.trim()) <= 2147483646
+    ? Number(seedText.trim())
     : undefined;
   const seedInvalid = seedText.trim().length > 0 && parsedSeed === undefined;
 
@@ -124,6 +125,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
           </Card>
         )}
 
+        <div ref={startPanel} className="scroll-mt-3" />
         <Card
           title="New Franchise"
           subtitle="Pick the team you want to run."
@@ -167,7 +169,12 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
                         key={f.abbr}
                         type="button"
                         aria-pressed={teamId === i}
-                        onClick={() => setTeamId(i)}
+                        onClick={() => {
+                          setTeamId(i);
+                          if (window.matchMedia("(max-width: 639px)").matches) {
+                            startPanel.current?.scrollIntoView({ block: "start" });
+                          }
+                        }}
                         className={cx(
                           "flex items-center gap-2 px-2 py-2 rounded-lg border text-left transition-colors cursor-pointer",
                           teamId === i
@@ -216,7 +223,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             </button>
             {advanced && <label className="flex items-center gap-2 mt-3 text-sm">
               <input type="checkbox" checked={clevelandDome} onChange={e => setClevelandDome(e.target.checked)} />
-              Cleveland plays indoors at Foundry Field
+              League setting · Use Foundry Field for Cleveland home games (indoors)
             </label>}
             {advanced && (
               <label className="block mt-2">
@@ -235,7 +242,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
                 />
                 {seedInvalid && (
                   <span className="block text-xs text-[var(--color-bad)] mt-1">
-                    Seeds are plain numbers, up to 10 digits.
+                    Enter a whole number from 0 to 2,147,483,646 using up to 10 digits.
                   </span>
                 )}
               </label>

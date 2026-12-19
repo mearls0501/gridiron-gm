@@ -1782,7 +1782,7 @@ function* runGameSim(
     // and credits no tackle.
     const fumbleP = clamp(0.0330 - (att(carrier, "car") - 60) * 0.00032 + wx.fumble, 0.010, 0.085);
     let fumbleForcer: Player | undefined;
-    if (rng.chance(fumbleP)) {
+    if (rng.chance(opts?.openingHistory && carrier.pos === "RB" ? fumbleP * .25 : fumbleP)) {
       cs.fumbles++;
       const forcer = rng.pick([...dl, ...lbs]);
       if (forcer) {
@@ -1901,7 +1901,7 @@ function* runGameSim(
       o.stats.sackYardsAllowed += loss;
       const sacker = rng.weighted(rushers, (p) =>
         Math.pow(Math.max(1, sc(p, "prs") - 38), 1.55)
-          * (p.pos === "EDGE" ? 1.28 : 1)
+          * (p.pos === "EDGE" ? 1.28 : opts?.openingHistory && p.pos === "DT" ? .36 : 1)
           * (d.script.targetBoost.get(p.id) ?? 1));
       if (sacker) {
         const ss = statFor(sacker, d);
@@ -1990,6 +1990,15 @@ function* runGameSim(
         ? rng.weighted(coverPool, (p) =>
             Math.pow(Math.max(1, sc(p, "cov") - 30), 1.5) * (d.script.targetBoost.get(p.id) ?? 1))
         : null);
+    // In the reconstructed season allow help coverage and batted
+    // passes. Interceptions always stay with the actual interceptor.
+    function breakup(primary: Player) {
+      if (opts?.openingHistory && rng.chance(.55)) {
+        const help = rng.chance(.24) ? rushers : [...cbs, ...safeties, ...lbs];
+        if (help.length) primary = rng.pick(help);
+      }
+      statFor(primary, d).passDef++;
+    }
     const coverage = defender
       ? sc(defender, "cov") * 0.52 + att(defender, "spd") * 0.31 + att(defender, "awr") * 0.17
       : 55;
@@ -2049,8 +2058,12 @@ function* runGameSim(
         // Broken up, and occasionally picked off at the catch point.
         if (defender) {
           const ds = statFor(defender, d);
-          ds.passDef++;
-          if (rng.chance(0.065)) {
+          const intercepted = rng.chance(0.065);
+          // Contested misses include drops and overthrows. Only credit
+          // actual breakups and interceptions in reconstructed histories.
+          if (intercepted) ds.passDef++;
+          else if (!opts?.openingHistory || rng.chance(.68)) breakup(defender);
+          if (intercepted) {
             qbStat.passInt++;
             ds.ints++;
             o.stats.turnovers++;
@@ -2122,7 +2135,7 @@ function* runGameSim(
     }
 
     if (!rng.chance(completionP)) {
-      if (defender && rng.chance(0.30)) statFor(defender, d).passDef++;
+      if (defender && rng.chance(opts?.openingHistory ? .14 : .30)) breakup(defender);
       return {
         yards: 0, timeUsed: rng.int(3, 7), turnover: false, touchdown: false,
         scored: false, passerId: qb.id, scorerId: null, isPass: true,

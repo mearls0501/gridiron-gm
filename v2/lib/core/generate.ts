@@ -202,9 +202,9 @@ export function signingBonusFor(apy: number, years: number, drafted = false, rou
 /** Profile-less historical simulations keep their original price and rounding rules. */
 export function leagueContract(
   state: GameState, rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
-  drafted = false, round?: number,
+  drafted = false, round?: number, minimum = LEAGUE_MINIMUM,
 ): Contract {
-  const deal = makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion);
+  const deal = makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion, minimum);
   if (state.economyVersion === 2) deal.cashYear = state.season + Number(
     state.phase === "playoffs" || (state.phase.startsWith("offseason-") && state.phase !== "offseason-recap"));
   return deal;
@@ -212,12 +212,12 @@ export function leagueContract(
 
 export function makeContract(
   rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
-  drafted = false, round?: number, exact = true,
+  drafted = false, round?: number, exact = true, minimum = LEAGUE_MINIMUM,
 ): Contract {
   const quoted = signingBonusFor(apy, years, drafted, round);
-  if (exact) apy = Math.max(apy, LEAGUE_MINIMUM + (drafted ? Math.ceil(quoted / years) : 0));
+  if (exact) apy = Math.max(apy, minimum + (drafted ? Math.ceil(quoted / years) : 0));
   const total = apy * years;
-  const signingBonus = exact ? Math.min(quoted, total - years * LEAGUE_MINIMUM) : quoted;
+  const signingBonus = exact ? Math.min(quoted, total - years * minimum) : quoted;
   const prorationYears = Math.min(years, 5);
   const annualProration = signingBonus / prorationYears;
 
@@ -236,14 +236,14 @@ export function makeContract(
   let assigned = 0;
   for (let i = 0; i < years; i++) {
     let v = Math.round((baseTotal * weights[i]) / wSum / 10_000) * 10_000;
-    v = Math.max(LEAGUE_MINIMUM, v);
+    v = Math.max(minimum, v);
     baseSalary.push(v);
     assigned += v;
   }
   // A floor-bound final season can leave a residual in earlier years.
   let drift = baseTotal - assigned;
   for (let i = years - 1; i >= 0 && drift !== 0; i--) {
-    const change = Math.max(LEAGUE_MINIMUM - baseSalary[i], drift);
+    const change = Math.max(minimum - baseSalary[i], drift);
     baseSalary[i] += change;
     drift -= change;
     if (!exact) break;
@@ -426,7 +426,7 @@ function makeRosterForTeam(
     for (let i = 0; i < count; i++) {
       const target = rosterSlotOvr(rng, pos, i, teamStrength);
       // Age curve: starters skew prime, depth skews young.
-      const entry = modern ? openingAge(rng, i < STARTERS[pos], tilt) : null;
+      const entry = modern ? openingAge(rng, i < STARTERS[pos], tilt, pos) : null;
       const age = entry?.age ?? clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
         pos, targetOvr: target, age, season: state.season, usedNames, openingName: modern,

@@ -581,7 +581,9 @@ export default function PlayerPage() {
         <Card title="Career Statistics" subtitle={`${p.pos} splits`} padded={false}>
           {p.priorSeason && (
             <div data-prior-usage>
-              <p className="px-4 py-3 text-sm">Before takeover · Simulated prior season. Excluded from franchise totals.</p>
+              <p className="px-4 py-3 text-sm">Before takeover · Simulated prior season. Excluded from franchise totals.
+                {p.yearsPro > 1 && " Earlier seasons were not recorded."}
+                {!!p.priorSeason.injuryAbsences && ` Missed ${p.priorSeason.injuryAbsences} ${p.priorSeason.injuryAbsences === 1 ? "game" : "games"} through injury.`}</p>
               <Table head={["Season", L("Team"), "GP", "GS", ...STAT_HEAD[kind]]}>
                 <Row>
                   <Cell align="left">{p.priorSeason.season}</Cell>
@@ -626,7 +628,7 @@ export default function PlayerPage() {
                 );
               })}
               <Row>
-                <Cell align="left" className="font-semibold">Career</Cell>
+                <Cell align="left" className="font-semibold">{p.priorSeason ? "Since takeover" : "Career"}</Cell>
                 <Cell align="left" className="text-[var(--color-faint)]">
                   {seasons.length} season{seasons.length === 1 ? "" : "s"}
                 </Cell>

@@ -388,13 +388,19 @@ export function ownerSeasonGoal(state: GameState, teamId: number) {
   return { expectedWins, posture: postureOf(expectedWins) };
 }
 
+/** The inbox and Staff must use the same effective patience. */
+export function effectivePatience(state: GameState, teamId: number, patience: number) {
+  const modifier = teamId === state.userTeamId ? factor(state, "owner") : 0;
+  return Math.max(0, Math.min(1, patience + modifier));
+}
+
 export function ownerJobView(state: GameState, teamId: number): OwnerJobView | null {
   const team = state.teams[teamId];
   if (!team?.owner) return null;
   const rows = viewRows(state, teamId, gmHiredSeasonOf(state, teamId));
   const user = teamId === state.userTeamId;
   const firingEnabled = (state.settings?.firingEnabled ?? true) && !(user && commissioner(state));
-  const patience = Math.max(0, Math.min(1, team.owner.patience + (user ? factor(state, "owner") : 0)));
+  const patience = effectivePatience(state, teamId, team.owner.patience);
   const judged = ownerJudgment(
     patience,
     rows.map((r) => r.wins),
