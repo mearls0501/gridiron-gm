@@ -18,8 +18,9 @@ import { clubPreview } from "../view/clubPlan";
 // Seed 1697034193 needs more than a single improving week swap.
 for (const seed of [1697034193, 777]) {
   const state = newGame({seed, economyVersion: 2});
+  assert.ok(state.settings);
   for (const balanceTravel of [true, false]) {
-    state.settings = {...state.settings, balanceTravel};
+    state.settings.balanceTravel = balanceTravel;
     const games = generateSchedule(state, new Rng(state.rngState));
     for (const {id} of state.teams) {
       const slate = games.filter(g => g.homeId === id || g.awayId === id).sort((a,b) => a.week-b.week);
