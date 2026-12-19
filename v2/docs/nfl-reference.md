@@ -4165,7 +4165,7 @@ above a count of 22 adds 0.4 percentage points, capped at four extra points.
 This is a proxy for roster turnover. The 79–99.7% combined commitment
 target can go unmet if veteran ceilings bind. Unused room stays available.
 
-Opening slot ratings of 82+ require experience, and 88+ require four
+Opening slot ratings of 79+ require experience, and 88+ require four
 years of service. Rookies receive development headroom subject to age and
 rating limits. In reconstructed history, reserve pass rushers receive
 45% weight after snap eligibility. A 0.85 exponent on pass rush and
@@ -4224,7 +4224,27 @@ median and 90th percentile across the 32 clubs each year. For 2022 through
 2025 the median was 8.91 / 9.15 / 10.18 / 9.50 percent and the 90th
 percentile was 14.84 / 12.95 / 14.31 / 15.57 percent. These are reference
 ranges, not exact Week 1 snapshots. The opening budget solver respects
-existing positional APY ceilings. The square-root premium and $4M anchor
-are design choices to avoid concentrating the entire difference on stars.
-On 100 fixed starts the median and 90th percentile of largest cap hits fell
-from 11.69% and 18.99% to 9.53% and 15.36%. No in-season price rule changed.
+existing positional APY ceilings. The former square-root premium could more than double
+a veteran’s market pay to reach the payroll target. Opening contracts now
+use age at signing and the current lineup as a proxy for the previous
+role. A starting non-specialist can be priced up to six rating points
+higher, stopping at 75, without changing his rating. Pay is bounded by both
+112% of that price plus $1.5M and 125% of the individual market plus $3M
+for a starter or $1.5M otherwise. Absolute position and service limits
+remain. The payroll solver discounts elite deals more slowly and only
+discounts below market when full prices would exceed a seeded 91–97%
+commitment threshold. It leaves unspent room available. Below 60 overall,
+veteran deals last one year, and below 65 at most two. These are opening
+scenario assumptions. In-season market rates and difficulty are unchanged.
+
+**Recent draft classes.** Reuse the 2022–25 Week 1 ACT and INA files above.
+For zero years of service with birth dates, season minus birth year averaged
+22.10 for picks 1–32 (121 players), 22.75 for 33–96 (235), 23.09 for later
+picks (497) and 23.73 for undrafted players (228). Use these means for the
+first three service cohorts with one year of standard deviation. Earliest
+K/P selections in the sample were 99 for rookies and 70 for all players.
+These are scenario bounds for reconstructed origins, not draft rules.
+Opening draft rank blends ability and remaining upside with noise that
+increases with service. Starter and reserve service weights, half-strength
+team age tilt and the 79-point opening slot cutoff are modeling choices.
+Existing saves retain their players, contracts and simulated history.

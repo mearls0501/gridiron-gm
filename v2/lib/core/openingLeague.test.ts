@@ -3,14 +3,14 @@ import { openingMaxAge } from "./openingRoster";
 import { veteranMinimum } from "./openingLeague";
 import { comingBar } from "../view/jobSecurity";
 import { ownerJobView } from "./owner";
-import { positionalCeiling } from "./generate";
+import { depthList, marketApy, positionalCeiling } from "./generate";
 import { newGame } from "./newGame";
 import { simulatePriorSeason } from "./priorSeason";
 import { preset } from "./difficulty";
 import { bookError, validateAccounting } from "./accounting";
 import { rosterIssues, teamCap } from "./select";
 import { applyFifthYearOption, cutPlayer, fifthYearOptionPlayers, rookieLock } from "./offseason/contracts";
-import { POSITIONS, ROSTER_LIMIT } from "./types";
+import { POSITIONS, ROSTER_LIMIT, STARTERS } from "./types";
 import { generateSchedule } from "./schedule";
 import { Rng } from "./rng";
 import { clubPreview } from "../view/clubPlan";
@@ -66,14 +66,21 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
       if (p.age>=p.peakAge) assert.equal(p.pot,p.ovr);
       if (!c.rookieOrigin) {
         assert.ok(c.baseSalary.every(base=>base>=veteranMinimum(p.yearsPro)));
-        if (p.age>=32) assert.ok(c.yearsRemaining<=2);
+        if (p.age>=32 || p.ovr<65) assert.ok(c.yearsRemaining<=2);
+        if (p.ovr<60) assert.equal(c.yearsRemaining,1);
+        const ageAtSigning = p.age - (c.years - c.yearsRemaining);
+        const individual = marketApy(p.ovr,p.pos,ageAtSigning,s.season,s.season);
+        const starter = t.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
+        assert.ok(c.apy! <= individual * 1.25 + (starter ? 3000000 : 1500000));
       }
       const used = c.years-c.yearsRemaining;
       assert.ok(used>=0 && used<=p.yearsPro);
       assert.equal(c.cashYear,s.season-used);
       assert.equal(c.yearsRemaining,c.baseSalary.length);
       assert.equal(p.draftClassSeason,s.season-p.yearsPro-1);
+      if (p.yearsPro <= 2 && p.draftedRound === 1) assert.ok(p.age-p.yearsPro <= 24);
       if (p.draftedPick !== null) {
+        if (p.pos === "K" || p.pos === "P") assert.ok(p.draftedPick >= (p.yearsPro ? 70 : 99));
         const key = p.draftClassSeason+"/"+p.draftedPick;
         assert.ok(!slots.has(key));
         slots.add(key);
@@ -89,6 +96,19 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
     }
   }
   assert.ok(mixes.size>1);
+  if (seed === 777) {
+    const cle = s.teams.find(t => t.abbr === "CLE")!;
+    const local = newGame({...options,userTeamId:cle.id});
+    const team = local.teams[cle.id];
+    const edge = () => depthList(local,team,"EDGE").map(p => p.id);
+    const order = edge();
+    assert.deepEqual(order.slice(0,2),cle.depthChart.EDGE.slice(0,2));
+    for (const _week of simulatePriorSeason(local)) { /* complete the isolated season */ }
+    const smith = local.players.find(p => p.teamId === team.id && p.pos === "EDGE" && p.lastName === "Smith")!;
+    assert.ok(smith.priorSeason!.gamesStarted >= 10 && order.slice(0,2).includes(smith.id));
+    local.phase = "regular";
+    assert.deepEqual(edge(),order);
+  }
   if (seed !== 42) continue;
   const original = JSON.stringify(s);
   assert.equal([...simulatePriorSeason(s)].length,18);

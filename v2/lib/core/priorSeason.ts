@@ -27,11 +27,14 @@ export function* simulatePriorSeason(state: GameState) {
     replacement.teamId = p.teamId;
     return replacement;
   });
+  // Rank returning players on the same tie-break used for the opening
+  // lineup. Rolling ages back first can move one peer across an age cutoff.
+  if (past.economyVersion === 2) refreshDepthCharts(past, true);
   for (const p of past.players) {
     p.age--;
     p.yearsPro = Math.max(0, p.yearsPro - 1);
   }
-  refreshDepthCharts(past, true);
+  if (past.economyVersion !== 2) refreshDepthCharts(past, true);
   const missed = new Map<number, number>();
   const schedule = generateSchedule(past, rng);
   for (const week of new Set(schedule.map(g => g.week))) {

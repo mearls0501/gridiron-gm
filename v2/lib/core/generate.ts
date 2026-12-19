@@ -512,7 +512,11 @@ function rosterAt(state: GameState, team: Team, pos: Position): Player[] {
 
 function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
   const room = rosterAt(state, team, pos).sort(compareDepth);
-  if (state.economyVersion !== 2 || team.id === state.userTeamId ||
+  const user = team.id === state.userTeamId;
+  // Maintain the same starter tie-break through the takeover season.
+  // Manual positions bypass sortedAt, and user reserves keep their order.
+  const opening = state.history.length === 0;
+  if (state.economyVersion !== 2 || (user && !opening) ||
       pos === "QB" || pos === "K" || pos === "P") return room;
 
   // Current ability decides the starters. Break ties on development,
@@ -524,7 +528,7 @@ function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
   };
   room.sort((a,b) => depthSlot(a)-depthSlot(b) || b.ovr-a.ovr || upside(b)-upside(a) || a.id-b.id);
   const first = STARTERS[pos];
-  if (room.length <= first + 1) return room;
+  if (user || room.length <= first + 1) return room;
   const reserves = room.splice(first);
   reserves.sort((a,b) => depthSlot(a)-depthSlot(b) ||
     (b.ovr + upside(b)) - (a.ovr + upside(a)) || compareDepth(a,b));
