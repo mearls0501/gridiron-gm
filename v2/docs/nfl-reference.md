@@ -4171,7 +4171,7 @@ unknown births and group by position. The highest season minus birth year
 was 45 QB, 41 K, 40 P and TE, 39 DL, 38 OL and WR, 36 DB and LB, 35 RB.
 Outside QB, K, P and long snapper, 11 players over four opening weeks were
 37 or older. These sample maxima bound opening generation only. Service
-weights, veteran term limits and the four-point QB upgrade rule are game
+weights, veteran term limits and the four-point QB backup upgrade rule are game
 design choices. For veteran deals after the initial term, use the 2024
 row of [base salary minima](https://overthecap.com/minimum-salaries)
 to match the game's $795k entry scale. Service 3, 4–6 and 7+ correspond

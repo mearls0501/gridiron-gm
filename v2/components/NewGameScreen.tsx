@@ -223,7 +223,7 @@ export function NewGameScreen({ onDone }: { onDone?: () => void } = {}) {
             </button>
             {advanced && <label className="flex items-center gap-2 mt-3 text-sm">
               <input type="checkbox" checked={clevelandDome} onChange={e => setClevelandDome(e.target.checked)} />
-              League setting · Use Foundry Field for Cleveland home games (indoors)
+              League setting · Cleveland plays indoors at Foundry Field when checked, outdoors in local weather when unchecked.
             </label>}
             {advanced && (
               <label className="block mt-2">

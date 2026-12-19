@@ -11,7 +11,7 @@ function assignOrigins(state: GameState, rng: Rng) {
   for (const years of service) {
     const group = state.players.filter(p => p.teamId !== null && p.yearsPro === years);
     // A noisy preference for talent leaves room for both busts and late finds.
-    const ranked = group.map(p => ({ p, score: p.ovr + rng.normal(0, 10) -
+    const ranked = group.map(p => ({ p, score: p.ovr + rng.normal(0, years === 0 ? 6 : 10) -
       (p.pos === "P" || p.pos === "K" ? 24 : 0) })).sort((a,b)=>b.score-a.score);
     const count = Math.min(224, Math.round(group.length * drafted[years] / experience[years]));
     const top = Math.min(first[years], count);
@@ -40,16 +40,21 @@ function elapsed(c: Contract, n: number) {
 // Every team competes on the same terms, regardless of the selected club.
 function placeQuarterbacks(state: GameState) {
   const qbs = state.players.filter(p => p.pos === "QB").sort((a,b) => b.ovr-a.ovr);
-  const rooms = state.teams.map(t => qbs.filter(p => p.teamId === t.id))
-    .sort((a,b) => a[0].ovr-b[0].ovr);
-  for (const veteran of qbs.filter(p => p.teamId === null)) {
-    const room = rooms.shift();
-    if (!room || veteran.ovr < room[0].ovr + 4) break;
-    const backup = room[room.length-1];
-    veteran.teamId = backup.teamId;
-    veteran.number = backup.number;
-    backup.teamId = null;
-    delete backup.number;
+  const rooms = state.teams.map(t => qbs.filter(p => p.teamId === t.id));
+  // Resolve starters first. A backup only changes clubs for a clear upgrade.
+  for (const slot of [0, 1]) {
+    rooms.sort((a,b) => a[slot].ovr - b[slot].ovr);
+    for (const room of rooms) {
+      const available = qbs.find(p => p.teamId === null);
+      if (!available || available.ovr < room[slot].ovr + (slot === 0 ? 1 : 4)) break;
+      const outgoing = room.pop()!;
+      available.teamId = outgoing.teamId;
+      available.number = outgoing.number;
+      outgoing.teamId = null;
+      delete outgoing.number;
+      room.push(available);
+      room.sort((a,b) => b.ovr - a.ovr);
+    }
   }
 }
 
@@ -83,12 +88,12 @@ export function openingBooks(state: GameState) {
         p.contract = elapsed(deal,p.yearsPro);
         committed += capHit(p.contract);
       } else {
-        const maxYears = p.age >= 34 ? 1 : p.age >= 32 ? 2 : p.age >= 30 ? 3 : 5;
+        const maxYears = p.age >= 34 || p.ovr < 55 ? 1 : p.age >= 32 || p.ovr < 60 ? 2 : p.age >= 30 ? 3 : 5;
         const years = clamp(Math.round(rng.normal(3.2,1.2)),1,maxYears);
         const used = rng.int(0,Math.min(years-1,p.yearsPro-term));
         const market = marketApy(p.ovr,p.pos,p.age,state.season,state.season);
         // Do not spend the balance of a thin roster on replacement players.
-        const limit = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap), market*2 + 1500000);
+        const limit = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap), p.ovr < 55 ? 1250000 : market*2 + 1500000);
         vets.push({p, years, used, market, ceiling:Math.floor(limit/50000)*50000});
       }
     }
@@ -118,6 +123,7 @@ export function openingBooks(state: GameState) {
     // A roster stripped of expensive veterans inherits some of their
     // remaining guarantees. Leave part of the savings available to rebuild.
     const turnover = Math.round(Math.max(0, target-active) * .65 / 10000) * 10000;
-    postCharge(state, team.id, "dead", Math.min(.39 * cap, inherited + turnover), null, "opening");
+    postCharge(state, team.id, "dead", inherited, null, "opening");
+    postCharge(state, team.id, "dead", Math.min(.39 * cap - inherited, turnover), null, "inherited guarantees");
   }
 }

@@ -26,10 +26,11 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
     assert.deepEqual(clubPreview(s,t.id), clubPreview(actual,t.id));
     const roster = s.players.filter(p => p.teamId === t.id);
     assert.equal(roster.length,ROSTER_LIMIT);
-    assert.ok(bestFree < Math.max(...roster.filter(p=>p.pos==="QB").map(p=>p.ovr))+4);
+    const room = roster.filter(p=>p.pos==="QB").sort((a,b)=>b.ovr-a.ovr);
+    assert.ok(bestFree <= room[0].ovr && bestFree < room[1].ovr + 4);
     assert.equal(rosterIssues(s,t.id).length,0);
     assert.ok(teamCap(s,t.id,true).space >= 0);
-    assert.equal(t.book?.rows[0].amount,t.deadCap);
+    assert.equal(t.book?.rows.reduce((sum,row)=>sum+row.amount,0),t.deadCap);
     assert.equal(bookError(t),null);
     assert.equal(t.depthChart.P.length,1);
     mixes.add(POSITIONS.map(pos=>t.depthChart[pos].length).join(","));
@@ -71,6 +72,8 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
   const vets = s.players.filter(p => p.teamId!==null && p.yearsPro);
   assert.ok(vets.some(p=>p.priorSeason!.passYds>0));
   assert.ok(vets.some(p=>p.priorSeason!.injuryAbsences));
+  assert.ok(vets.some(p=>p.pos==="LB" && p.priorSeason!.sacks>0));
+  assert.ok(vets.every(p=>p.priorSeason!.sacks<=p.priorSeason!.tackles));
   assert.ok(vets.every(p=>p.priorSeason!.games+(p.priorSeason!.injuryAbsences ?? 0)<=17));
   assert.ok(vets.every(p=>p.priorSeason!.passDef>=p.priorSeason!.ints));
   for (const p of s.players) {

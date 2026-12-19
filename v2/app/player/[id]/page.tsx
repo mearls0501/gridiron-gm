@@ -346,14 +346,14 @@ export default function PlayerPage() {
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
             <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Still rising" : "Past peak"} />
+            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
         ) : (
           <>
             <Stat label="Overall" value={shownOvr} sub={tier?.label} />
             <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} to grow` : "At ceiling"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Still rising" : "Past peak"} />
+            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
         )}
       </div>

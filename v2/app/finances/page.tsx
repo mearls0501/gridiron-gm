@@ -146,7 +146,7 @@ export default function FinancesPage() {
             <span className="tnum">{formatMoney(cash.paid)} {cash.closed ? "paid" : "projected"} · {formatMoney(cash.minimum)} minimum through {cash.year}</span>
           </div>
           <progress aria-label="Cash spending against minimum" className="w-full h-2 accent-[var(--color-good)]" value={Math.min(cash.paid,cash.minimum)} max={cash.minimum || 1} />
-          <p>{cash.shortfall > 0 ? formatMoney(cash.shortfall) + " below pace." : "On pace."} The club owes players 90% of the combined base caps over the period. Any final shortfall goes to players outside the salary cap.</p>
+          <p>{cash.shortfall > 0 ? formatMoney(cash.shortfall) + " below pace." : "On pace."} The club owes players 90% of the combined base caps over the period. The club automatically pays any remaining shortfall at the end of the window. It costs no cap room and carries no GM penalty.</p>
           {cash.assumedThrough && <p className="text-xs text-[var(--color-muted)]">The {cash.start}–{cash.end} window assumes compliance through {cash.assumedThrough}. Only seasons from {cash.assumedThrough+1} count toward the figures above.</p>}
           {team.lastCashSettlement && <p>Last distribution · {team.lastCashSettlement.end} · {formatMoney(team.lastCashSettlement.distribution)}</p>}
           {cash.end > 2030 && <p className="text-xs">Future seasons continue the four-year rule.</p>}
@@ -160,7 +160,7 @@ export default function FinancesPage() {
           <summary className="cursor-pointer text-sm font-semibold">Salary and dead money journal · {team.book.rows.length} {team.book.rows.length === 1 ? "entry" : "entries"}</summary>
           <p className="my-2 text-xs text-[var(--color-muted)]">
             Salary paid before a departure stays here. Pending charges move to dead money when free agency opens.
-            {team.book.rows.some(row => row.reason === "opening") && " Opening balances include obligations inherited at takeover or carried from an earlier save."}
+            {team.book.rows.some(row => row.reason === "opening") && " Opening dead money represents earlier departures. Inherited guarantees are the remaining cost of roster turnover before takeover. Both are modeled at club level. Older saves may include carried balances."}
           </p>
           <div className="max-h-72 overflow-auto">
             <Table head={["Year", "Player", "Event", "Account", "Amount"]}>

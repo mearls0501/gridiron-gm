@@ -766,6 +766,11 @@ function* runGameSim(
    * at the traced rate for its family. The hit is separate and always lands.
    */
   const creditTackle = (p: Player | undefined, ctx: Ctx, kind: TackleCreditKind, scoring: boolean) => {
+    if (p && opts?.openingHistory && kind === "sack") {
+      statFor(p, ctx).tackles++;
+      gameTackles.set(ctx.team.id, (gameTackles.get(ctx.team.id) ?? 0) + 1);
+      return;
+    }
     if (!p || scoring) return;
     if (!tackleCreditRng.chance(tackleCreditRate(kind))) return;
     statFor(p, ctx).tackles++;
@@ -1899,9 +1904,11 @@ function* runGameSim(
       qbStat.sackYds += loss;
       o.stats.sacksAllowed++;
       o.stats.sackYardsAllowed += loss;
-      const sacker = rng.weighted(rushers, (p) =>
+      // In opening histories a blitz can reach the QB before the front four.
+      const sackPool = opts?.openingHistory && lbs.length && rng.chance(.22) ? lbs : rushers;
+      const sacker = rng.weighted(sackPool, (p) =>
         Math.pow(Math.max(1, sc(p, "prs") - 38), 1.55)
-          * (p.pos === "EDGE" ? 1.28 : opts?.openingHistory && p.pos === "DT" ? .36 : 1)
+          * (p.pos === "EDGE" ? 1.28 : opts?.openingHistory && p.pos === "DT" ? .52 : 1)
           * (d.script.targetBoost.get(p.id) ?? 1));
       if (sacker) {
         const ss = statFor(sacker, d);

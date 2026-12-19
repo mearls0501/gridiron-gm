@@ -34,6 +34,6 @@ export function openingAge(rng: Rng, starter: boolean, tilt: number, pos: Positi
   const years = rng.weighted(service, i =>
     i + 21 > openingMaxAge[pos] ? 0 :
     experience[i] * (i >= 14 && !longCareer ? .25 : 1) * Math.exp((tilt + bias + (starter ? .055 : -.04)) * Math.min(i,10)));
-  const entry = clamp(Math.round(rng.normal(years < 3 ? 23 : 22.6, 1)), 21, Math.min(25, openingMaxAge[pos] - years));
+  const entry = clamp(Math.round(rng.normal(years < 3 ? 23 : 22.6, 1)), 21, Math.min(years === 0 ? 24 : 25, openingMaxAge[pos] - years));
   return { years, age: entry + years };
 }
