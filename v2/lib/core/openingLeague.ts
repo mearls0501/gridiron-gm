@@ -1,8 +1,9 @@
 import { Rng, clamp } from "./rng";
 import { Contract, GameState, MAX_CONTRACT_SHARE, Player, POSITIONS, STARTERS, salaryCap } from "./types";
-import { defaultGuaranteedYears, depthList, leagueContract, marketApy, positionalCeiling } from "./generate";
+import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling } from "./generate";
 import { rookieContract, udfaContract } from "./offseason/draft";
 import { postCharge } from "./accounting";
+import { namePool } from "./playerNames";
 import { capHit } from "./select";
 
 import { service, experience, drafted, first } from "./openingRoster";
@@ -89,55 +90,137 @@ function placeQuarterbacks(state: GameState) {
   }
 }
 
-// Approximate the market before assigning historical picks or writing any
-// contracts. A veteran can win a job on a thin unit instead of sitting
-// behind better players on a crowded roster. Never displace a starter
-// from the supplying team or remove a developing player from the league.
-function placeVeterans(state: GameState) {
+// A player's quote depends only on his own attributes and signing date.
+// In particular, the same deal follows him to any club that can afford it.
+export function openingVeteranDeal(state: GameState, p: Player) {
+  const rng = new Rng(state.seed ^ Math.imul(p.id,0x45d9f3b));
+  const term = p.draftedRound ? 4 : 3;
+  const maxYears = p.age >= 34 || p.ovr < 58 ? 1 : p.age >= 32 || p.ovr < 65 ? 2 : p.age >= 30 ? 3 : 5;
+  const years = clamp(Math.round(rng.normal(3.2,1.2)),1,maxYears);
+  const used = rng.int(0,Math.min(years-1,p.yearsPro-term));
   const cap = salaryCap(state.season,state.season);
-  const value = (p: Player) => p.yearsPro < 4 ? 1800000 :
-    marketApy(p.ovr,p.pos,p.age,state.season,state.season);
+  const market = marketApy(p.ovr,p.pos,p.age-used,state.season,state.season);
+  const minimum = veteranMinimum(p.yearsPro);
+  const ceiling = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap),
+    p.ovr < 55 ? 1250000 : market * 1.25 + 1500000);
+  // Prior contracts include a depth premium for established contributors.
+  // Phase it out at star grades, where the positional ceiling already binds.
+  const depth = p.pos === "K" || p.pos === "P" ? 0 :
+    clamp((p.ovr-53)/7,0,1) * clamp((82-p.ovr)/10,0,1);
+  const quote = market * rng.float(.96,1.04) + depth * (1500000 + market*.14);
+  const apy = clamp(Math.round(quote/50000)*50000,minimum,Math.floor(ceiling/50000)*50000);
+  return elapsed(leagueContract(state,rng,apy,years,state.season-used,defaultGuaranteedYears(apy,years),
+    false,undefined,minimum),used);
+}
+
+// Match pre-priced veterans to openings. This constructs the inherited
+// league, so changing a placement is not a cut and creates no dead charge.
+function fitRosters(state: GameState, cap: number) {
+  const cost = (p: Player) => capHit(p.contract);
+  const movable = (p: Player) => p.yearsPro >= 4 && p.pos !== "QB" && p.pos !== "K" && p.pos !== "P";
   const clubs = state.teams.map(t => {
-    const roster = state.players.filter(p => p.teamId === t.id);
-    const bill = roster.reduce((n,p)=>n+value(p),0);
-    return { roster, bill };
+    const roster = state.players.filter(p=>p.teamId===t.id);
+    const room = cap - t.deadCap - roster.reduce((n,p)=>n+cost(p),0);
+    const reserve = cap * new Rng(state.seed ^ Math.imul(t.id+1,0x11db69)).float(.012,.06);
+    return {roster,room,reserve};
   });
-  const positions = POSITIONS.filter(pos => !["QB","K","P"].includes(pos));
-  const available = state.players.filter(p => p.teamId === null && p.yearsPro >= 4 && p.age <= 32);
-  const donors = clubs.flatMap(club => positions.flatMap(pos =>
-    club.roster.filter(p=>p.pos===pos).sort((a,b)=>b.ovr-a.ovr).slice(STARTERS[pos])
-      .filter(p=>p.yearsPro>=4 && p.age<=32 && p.ovr>=68)));
-  const pool = [...available,...donors].sort((a,b)=>b.ovr-a.ovr || a.id-b.id);
+  const unsigned = state.players.filter(p=>p.teamId===null && movable(p) && p.age<=32);
+  for (const p of unsigned) p.contract = openingVeteranDeal(state,p);
+  function exchange(out: Player, into: Player) {
+    const savings = cost(out)-cost(into);
+    const club = clubs[out.teamId!];
+    club.room += savings;
+    club.roster[club.roster.indexOf(out)] = into;
+    if (into.teamId !== null) {
+      const buyer = clubs[into.teamId];
+      buyer.room -= savings;
+      buyer.roster[buyer.roster.indexOf(into)] = out;
+    } else {
+      unsigned[unsigned.indexOf(into)] = out;
+      into.draftClassSeason = state.season-into.yearsPro-1;
+    }
+    [out.teamId,into.teamId] = [into.teamId,out.teamId];
+    [out.number,into.number] = [into.number,out.number];
+  }
+
+  // Keep a small injury reserve. Prefer shedding expensive depth to
+  // breaking up the starting lineup. A buyer has to gain a starter.
+
+  for (const seller of clubs.slice().sort((a,b)=>a.room-b.room)) {
+    while (seller.room < seller.reserve) {
+      let best: {out:Player, into:Player, score:number} | undefined;
+      for (const out of seller.roster) {
+        if (!movable(out) || cost(out)<=1250000) continue;
+        const next = seller.roster.filter(p=>p.pos===out.pos && p!==out)
+          .sort((a,b)=>b.ovr-a.ovr)[STARTERS[out.pos]-1]?.ovr ?? 0;
+        const consider = (into:Player, gain:number) => {
+          const savings = cost(out)-cost(into);
+          if (savings<=0) return;
+          const loss = Math.max(0,out.ovr-Math.max(next,into.ovr));
+          const room = into.teamId===null ? 0 : clubs[into.teamId].room;
+          const score = (Math.min(savings,seller.reserve-seller.room)/1e6 + gain*.5)
+            * (1+room/cap*3)/(2+loss);
+          if (!best || score>best.score) best = {out,into,score};
+        };
+        for (const buyer of clubs) {
+          if (buyer===seller || buyer.room<=buyer.reserve) continue;
+          const unit = buyer.roster.filter(p=>p.pos===out.pos).sort((a,b)=>b.ovr-a.ovr);
+          const gain = out.ovr-unit[STARTERS[out.pos]-1].ovr;
+          if (gain<2) continue;
+          const into = unit.slice(STARTERS[out.pos]-1).reverse().find(p=>
+            movable(p) && buyer.room-(cost(out)-cost(p))>=buyer.reserve);
+          if (into) consider(into,gain);
+        }
+        for (const p of unsigned) if (p.pos===out.pos) consider(p,0);
+      }
+      if (!best) {
+        // The finite pool might have no affordable player at a required
+        // position. Try a street veteran before sacrificing compliance.
+        if (seller.room>=0) break;
+        const out = seller.roster.filter(movable).sort((a,b)=>cost(b)-cost(a))[0];
+        if (!out || cost(out)<=1250000) break;
+        const rng = new Rng(state.seed ^ out.id);
+        const into = makePlayer(rng,state.nextPlayerId++,{pos:out.pos,age:27,targetOvr:47,
+          season:state.season,usedNames:namePool(state.players),openingName:true});
+        into.contract = openingVeteranDeal(state,into);
+        if (cost(into)>=cost(out)) break;
+        unsigned.push(into);
+        state.players.push(into);
+        best = {out,into,score:0};
+      }
+      exchange(best.out,best.into);
+    }
+  }
+
+  // Use available room on clear starting upgrades, including veterans
+  // blocked by a stronger starter elsewhere. Keep young players rostered.
+  const positions = POSITIONS.filter(pos=>!["QB","K","P"].includes(pos));
+  const pool = [...unsigned,...clubs.flatMap(c=>positions.flatMap(pos=>
+    c.roster.filter(p=>p.pos===pos).sort((a,b)=>b.ovr-a.ovr).slice(STARTERS[pos]).filter(movable)))]
+    .filter(p=>p.age<=32 && p.ovr>=65).sort((a,b)=>b.ovr-a.ovr || a.id-b.id);
   for (let pass=0;pass<6;pass++) {
-    for (const club of clubs.slice().sort((a,b)=>a.bill-b.bill)) {
-      if (club.bill >= cap*.75) continue;
-      const needs = positions.map(pos => {
+    for (const club of clubs.slice().sort((a,b)=>b.room-a.room)) {
+      if (club.room <= club.reserve) continue;
+      const needs = positions.map(pos=>{
         const unit = club.roster.filter(p=>p.pos===pos).sort((a,b)=>b.ovr-a.ovr);
         const starter = unit[STARTERS[pos]-1];
-        const incoming = pool.find(p=>p.pos===pos && p.ovr>=starter.ovr+3 &&
-          p.teamId!==starter.teamId && (p.teamId===null || clubs[p.teamId].bill>cap*.92));
-        if (!incoming) return;
-        const outgoing = unit.slice(STARTERS[pos]-1).reverse().find(p =>
-          p.ovr < incoming.ovr && (incoming.teamId!==null || p.yearsPro>=4));
-        if (outgoing) return { incoming, outgoing, gain:incoming.ovr-starter.ovr };
+        if (starter.ovr>=65 && club.room < cap*.12) return;
+        const out = unit.slice(STARTERS[pos]-1).reverse().find(movable);
+        if (!out) return;
+        const into = pool.find(p=>p.pos===pos && p.ovr>=starter.ovr+3 && p.teamId!==out.teamId &&
+          cost(p)-cost(out)<=club.room-club.reserve && (p.teamId===null ||
+            (clubs[p.teamId].room<club.room && clubs[p.teamId].room+cost(p)-cost(out)>=clubs[p.teamId].reserve)));
+        if (into) return {out,into,gain:into.ovr-starter.ovr + Math.max(0,65-starter.ovr)};
       }).filter(x=>x!==undefined);
       const move = needs.sort((a,b)=>b.gain-a.gain)[0];
       if (!move) continue;
-      const {incoming,outgoing} = move;
-      const supplier = incoming.teamId===null ? null : clubs[incoming.teamId];
-      const increase = value(incoming)-value(outgoing);
-      if (supplier) {
-        supplier.bill -= increase;
-        supplier.roster[supplier.roster.indexOf(incoming)] = outgoing;
-      }
-      club.bill += increase;
-      club.roster[club.roster.indexOf(outgoing)] = incoming;
-      [incoming.teamId,outgoing.teamId] = [outgoing.teamId,incoming.teamId];
-      [incoming.number,outgoing.number] = [outgoing.number,incoming.number];
-      pool.splice(pool.indexOf(incoming),1);
-      if (pool.includes(outgoing)) pool.splice(pool.indexOf(outgoing),1);
+      exchange(move.out,move.into);
+      pool.splice(pool.indexOf(move.into),1);
+      if (pool.includes(move.out)) pool.splice(pool.indexOf(move.out),1);
     }
   }
+  for (const p of unsigned) p.contract = null;
+  if (clubs.some(c=>c.room<0)) throw new Error("Opening cap shortfall");
 }
 
 // Opening veteran base salaries use the same 2024-dollar scale as the cap.
@@ -148,7 +231,6 @@ export function veteranMinimum(serviceYears: number) {
 export function openingBooks(state: GameState) {
   const rng = new Rng(state.seed ^ 0x4d89213);
   placeQuarterbacks(state);
-  placeVeterans(state);
   assignOrigins(state,rng);
   for (const p of state.players) {
     if (p.teamId !== null && !p.yearsPro) p.peakAge = Math.max(p.peakAge, p.age + 1);
@@ -171,62 +253,18 @@ export function openingBooks(state: GameState) {
     const inherited = Math.round(cap * (.01 + .11 * rng.next() ** 2) / 10000) * 10000;
     const young = roster.filter(p => p.yearsPro < 3).length;
     const turnover = Math.round(cap * clamp((young - 22) * .004, 0, .04) / 10000) * 10000;
-    const spending = Math.sqrt(rng.next());
-    const budget = cap * (.79 + .207 * spending) - inherited - turnover;
-    const starters = new Set(POSITIONS.flatMap(pos =>
-      depthList(state,team,pos).slice(0,STARTERS[pos])));
-    let committed = 0;
-    const vets: {p: Player, years:number, used:number, market:number, ceiling:number}[] = [];
     for (const p of roster) {
       const term = p.draftedRound ? 4 : 3;
       if (p.yearsPro < term) {
         const deal = p.draftedRound ? rookieContract(state,p.draftedRound,rng,p.draftedPick!) : udfaContract(state,rng);
         deal.signedSeason = p.draftClassSeason!;
         p.contract = elapsed(deal,p.yearsPro);
-        committed += capHit(p.contract);
       } else {
-        const maxYears = p.age >= 34 || p.ovr < 58 ? 1 : p.age >= 32 || p.ovr < 65 ? 2 : p.age >= 30 ? 3 : 5;
-        const years = clamp(Math.round(rng.normal(3.2,1.2)),1,maxYears);
-        const used = rng.int(0,Math.min(years-1,p.yearsPro-term));
-        // Veteran deals reflect the role and age when signed. A starting
-        // job carries value even in a below-average position group.
-        const starter = starters.has(p) && p.pos !== "K" && p.pos !== "P";
-        const grade = starter ? Math.max(p.ovr, Math.min(76, p.ovr + 6)) : p.ovr;
-        const market = marketApy(grade,p.pos,p.age-used,state.season,state.season);
-        // Do not spend the balance of a thin roster on replacement players.
-        const individual = grade === p.ovr ? market : marketApy(p.ovr,p.pos,p.age-used,state.season,state.season);
-        const limit = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap),
-          p.ovr < 55 ? 1250000 : individual * 1.25 + (starter ? 2250000 : 1500000), market * 1.12 + 1500000);
-        vets.push({p, years, used, market, ceiling:Math.floor(limit/50000)*50000});
+        p.contract = openingVeteranDeal(state,p);
       }
     }
-    // Only veteran prices can move. Price against actual first-year charges,
-    // including proration and floors. Keep the draft scale intact.
-    function price(scale: number) {
-      let total = committed;
-      for (const {p,years,used,market,ceiling} of vets) {
-        // Limit the effect of a club's budget on comparable contracts.
-        // Elite salaries are less elastic on a crowded cap sheet. The
-        // discount still reaches zero so even unusual rosters can fit.
-        const discount = scale ** (1 - .5 * clamp((p.ovr - 80) / 10, 0, 1));
-        const adjusted = scale <= 1 ? market*discount : market + (scale-1)*(market*.12 + 1500000);
-        const minimum = veteranMinimum(p.yearsPro);
-        const apy = clamp(Math.round(adjusted/50000)*50000, minimum, ceiling);
-        p.contract = elapsed(leagueContract(state,rng,apy,years,state.season-used,defaultGuaranteedYears(apy,years),false,undefined,minimum),used);
-        total += capHit(p.contract);
-      }
-      return total;
-    }
-    // Do not discount an entire roster just to create unused room.
-    const target = Math.max(budget, Math.min(price(1), cap * (.935 + .05 * spending) - inherited - turnover));
-    let low = 0, high = 2;
-    for (let i=0;i<14;i++) {
-      const mid = (low+high)/2;
-      if (price(mid)>target) high=mid;
-      else low=mid;
-    }
-    price(low);
     postCharge(state, team.id, "dead", inherited, null, "opening");
     postCharge(state, team.id, "dead", turnover, null, "inherited guarantees");
   }
+  fitRosters(state,cap);
 }

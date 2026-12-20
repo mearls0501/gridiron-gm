@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { openingMaxAge } from "./openingRoster";
-import { veteranMinimum } from "./openingLeague";
+import { openingVeteranDeal, veteranMinimum } from "./openingLeague";
 import { comingBar } from "../view/jobSecurity";
 import { ownerJobView } from "./owner";
 import { createNewGame, depthList, marketApy, positionalCeiling } from "./generate";
@@ -10,7 +10,7 @@ import { preset } from "./difficulty";
 import { bookError, validateAccounting } from "./accounting";
 import { rosterIssues, teamCap } from "./select";
 import { applyFifthYearOption, cutPlayer, fifthYearOptionPlayers, rookieLock } from "./offseason/contracts";
-import { POSITIONS, ROSTER_LIMIT, STARTERS } from "./types";
+import { POSITIONS, ROSTER_LIMIT } from "./types";
 import { generateSchedule } from "./schedule";
 import { Rng } from "./rng";
 import { clubPreview } from "../view/clubPlan";
@@ -84,8 +84,10 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
         if (p.ovr<58) assert.equal(c.yearsRemaining,1);
         const ageAtSigning = p.age - (c.years - c.yearsRemaining);
         const individual = marketApy(p.ovr,p.pos,ageAtSigning,s.season,s.season);
-        const starter = t.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
-        assert.ok(c.apy! <= individual * 1.25 + (starter ? 2250000 : 1500000));
+        assert.ok(c.apy! <= individual * 1.25 + 1500000);
+        // The signed terms must match the quote even under a different
+        // club's cap situation, including any players moved to fit.
+        assert.deepEqual(c,openingVeteranDeal(s,{...p,teamId:(t.id+1)%s.teams.length,contract:null}));
       }
       const used = c.years-c.yearsRemaining;
       assert.ok(used>=0 && used<=p.yearsPro);
@@ -118,8 +120,16 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
     const local = newGame({...options,userTeamId:cle.id});
     const team = local.teams[cle.id];
     const edge = () => depthList(local,team,"EDGE").map(p => p.id);
+    assert.deepEqual(edge().slice(0,2),cle.depthChart.EDGE.slice(0,2));
+    assert.deepEqual(local.players.filter(p=>p.teamId!==null).map(p=>[p.id,p.teamId,p.contract]),
+      s.players.filter(p=>p.teamId!==null).map(p=>[p.id,p.teamId,p.contract]));
+    // Pin a real tie at the starter boundary even when an affordable
+    // veteran now displaces both previously tied players.
+    const [a,b] = depthList(local,team,"EDGE").slice(1,3).sort((x,y)=>x.id-y.id);
+    Object.assign(a,{ovr:74,age:26,yearsPro:3,pot:74,peakAge:28});
+    Object.assign(b,{ovr:74,age:24,yearsPro:1,pot:82,peakAge:28});
     const order = edge();
-    assert.deepEqual(order.slice(0,2),cle.depthChart.EDGE.slice(0,2));
+    assert.equal(order[1],b.id);
     for (const _week of simulatePriorSeason(local)) { /* complete the isolated season */ }
     const rushers = depthList(local,team,"EDGE");
     const starter = rushers[1], backup = rushers[2];

@@ -4162,8 +4162,7 @@ dead money from active salary. Its current table is not a historical Week 1
 series. Opening scenarios reserve 1–12% for inherited charges with a
 squared uniform draw. Each player with less than three years of service
 above a count of 22 adds 0.4 percentage points, capped at four extra points.
-This is a proxy for roster turnover. The 79–99.7% combined commitment
-target can go unmet if veteran ceilings bind. Unused room stays available.
+This is a proxy for roster turnover. Clubs retain any unused room. No payroll target changes a player’s price.
 
 Opening slot ratings of 79+ require experience, and 88+ require four
 years of service. Rookies receive development headroom subject to age and
@@ -4223,19 +4222,18 @@ largest listed player cap charge divided by the league cap, then take the
 median and 90th percentile across the 32 clubs each year. For 2022 through
 2025 the median was 8.91 / 9.15 / 10.18 / 9.50 percent and the 90th
 percentile was 14.84 / 12.95 / 14.31 / 15.57 percent. These are reference
-ranges, not exact Week 1 snapshots. The opening budget solver respects
-existing positional APY ceilings. The former square-root premium could more than double
-a veteran’s market pay to reach the payroll target. Opening contracts now
-use age at signing and the current lineup as a proxy for the previous
-role. A starting non-specialist can be priced up to six rating points
-higher, stopping at 76, without changing his rating. Pay is bounded by both
-112% of that price plus $1.5M and 125% of the individual market plus $2.25M
-for a starter or $1.5M otherwise. Absolute position and service limits
-remain. The payroll solver discounts elite deals more slowly and only
-discounts below market when full prices would exceed a seeded 93.5–98.5%
-commitment threshold. It leaves unspent room available. Below 58 overall,
-veteran deals last one year, and below 65 at most two. These are opening
-scenario assumptions. In-season market rates and difficulty are unchanged.
+ranges, not exact Week 1 snapshots. Opening contracts use the
+position curve in §4 at signing age. Each player's seed fixes term,
+elapsed service and a 96–104% multiplier before the club looks at its
+budget. For non-specialists, the established depth premium rises from
+zero at 53 to $1.5M plus 14% of market at 60–72, then fades to zero at
+82. The existing service minimum, position and contract ceilings apply.
+The upper bound is also 125% of market plus $1.5M, or $1.25M below 55.
+Below 58 overall, veteran deals last one year, and below 65 at most two.
+The premium and variation are modeling assumptions. The historical data
+do not link player ratings to dollar amounts. The annual pay of an
+incumbent need not match an extension asking price for future seasons.
+In-season prices, difficulty, and deals in existing saves are unchanged.
 
 **Recent draft classes.** Reuse the 2022–25 Week 1 ACT and INA files above.
 For zero years of service with birth dates, season minus birth year averaged
@@ -4252,16 +4250,20 @@ opening slot cutoff are modeling choices.
 Existing saves retain their players, contracts and simulated history.
 
 
-**Opening veteran allocation.** Before assigning origins and contracts,
-estimate payroll from current veteran market rates and $1.8M per player
-with fewer than four seasons. Give clubs below 75% of the base cap up to
-six opportunities to improve a starting spot by at least three points.
-Look at unsigned veterans and reserves rated 68+ from clubs above 92%
-of the cap. Keep the same position counts and move only veterans aged
-32 or younger into these vacancies. QB placement is separate. These are
-generation assumptions, not transactions or in-season CPU spending rules.
-The opening solver still prices each actual deal independently of this
-estimate. No charge is posted for unused room.
+**Opening veteran allocation.** After resolving the QB pool and draft
+origins, use fixed first-year charges for all 53 players plus inherited
+charges. Reserve a seeded 1.2–6% of cap for in-season moves where feasible.
+A club short of room seeks a cheaper veteran in the same position, weighing
+cap relief against the loss in starter quality. A receiving club must have
+space and improve its last starter by at least two points. Unsigned players
+can fill vacancies. Players on their original contracts, quarterbacks and
+specialists are excluded from these exchanges. No placement creates a
+transaction or release charge.
+
+Clubs with 12% room or more can then pursue clear three-point upgrades
+from unsigned veterans and blocked reserves, up to six passes. Clubs
+with less space can do so to replace starters below 65. These are
+heuristics for new leagues, separate from live CPU transaction rules.
 
 To reduce extreme age/skill pairings outside QB, K and P, opening targets
 of 85+ receive exponentially less weight after seven seasons of service.
