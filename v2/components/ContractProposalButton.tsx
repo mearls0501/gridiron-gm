@@ -6,6 +6,7 @@ import { adoptPlannedState } from "@/lib/view/rosterRepair";
 import {
   CONTRACT_PROPOSAL_ACTION,
   pendingMessage,
+  guaranteeChange,
   planContractProposal,
   restructureReleaseNote,
   restructureSummary,
@@ -132,6 +133,7 @@ export function ContractProposalButton({
                   const elapsed = existing + 1;
                   const guaranteed = c.baseSalary.slice(existing, c.guaranteedYears).reduce((sum,v) => sum + v, 0)
                     + (existing ? 0 : c.signingBonus);
+                  const {total,change} = guaranteeChange(state, subject.contract, c);
                   const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - elapsed, weeksBefore: 0,
                     baseSalary: c.baseSalary.slice(elapsed), guaranteedYears: Math.max(0, c.guaranteedYears - elapsed) });
                   const chosen = kind === (flat ? "meet-asking" : "offer");
@@ -141,9 +143,9 @@ export function ContractProposalButton({
                     <b>{flat ? "Meet asking" : "Club offer"}{chosen ? " ✓" : ""}</b>
                     <strong>{formatMoney(price)} / yr</strong>
                     <span>{years} {keepsExistingDeal(state,subject) ? "added" : ""} {years === 1 ? "year" : "years"} · {formatMoney(price * years)} total</span>
-                    <span>{formatMoney(guaranteed)} guaranteed in new money</span>
+                    <span className="font-semibold">Guaranteed left · {formatMoney(total)} ({change < 0 ? "−" : "+"}{formatMoney(Math.abs(change))})</span>
+                    {existing > 0 && <span>{formatMoney(guaranteed)} guaranteed in added years</span>}
                     <span>Cut after {existing ? "first added year" : "year 1"} · {formatMoney(exit)} dead</span>
-                    {!flat && exit === 0 && <span>Already a clean exit</span>}
                   </button>;
                 })}
               </div>

@@ -442,7 +442,7 @@ export default function PlayerPage() {
                   value={formatMoney(remainingBonusProration(deal))}
                   sub={
                     deal.conversions?.length ? `${deal.conversions.length} separate conversion schedule${deal.conversions.length === 1 ? "" : "s"}` : deal.bonusProrationYears > 0
-                      ? `Prorated over ${deal.bonusProrationYears}y`
+                      ? `Original proration · ${deal.bonusProrationYears}y`
                       : "Fully accounted"
                   }
                 />

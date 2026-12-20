@@ -16,8 +16,9 @@ import { Contract, GameState, Player } from "../core/types";
 import { Rng } from "../core/rng";
 import { leagueYear } from "./leagueYear";
 import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
-import { chargedBase, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
+import { chargedBase, departureBonus, releaseDead, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
+  rolledContract,
   addVoidYearsPreview,
   applyFranchiseTag,
   applyRestructure,
@@ -218,6 +219,25 @@ export function contractTotals(c: Contract | null): ContractTotals | null {
   };
 }
 
+// Use the same cap year and paid-week adjustments on the choice cards
+// and the comparison table, including extensions during the tag window.
+export function remainingDeal(state: GameState, deal: Contract | null) {
+  if (!deal) return null;
+  const c = state.phase === "offseason-tag" && !deal.startsNextLeagueYear ? rolledContract(deal) : deal;
+  if (!c) return null;
+  const totals = {...contractTotals(c)!,deadNow:releaseDead(state,c),later:departureBonus(state,c).deferred};
+  if (!c.weeksBefore) return totals;
+  const prior = (c.baseSalary[0] ?? 0) - chargedBase(c);
+  return { ...totals, baseLeft: totals.baseLeft - prior, totalCash: totals.totalCash - prior,
+    guaranteed: totals.guaranteed - (c.guaranteedYears ? prior : 0) };
+}
+
+export function guaranteeChange(state: GameState, before: Contract | null, after: Contract) {
+  const prior = remainingDeal(state,before)?.guaranteed ?? 0;
+  const total = remainingDeal(state,after)?.guaranteed ?? 0;
+  return { total, change: total - prior };
+}
+
 /**
  * One line for the restructure review: how much base becomes bonus, and that
  * the value left on the deal does not change. Read from the two contracts the
@@ -252,21 +272,23 @@ export function bidGuaranteed(bid: { apy: number; years: number }, season: numbe
  * already guaranteed); the cost lands in the later years instead.
  */
 export function restructureReleaseNote(
-  before: Contract | null, after: Contract | null, state: Pick<GameState, "season" | "phase">,
+  before: Contract | null, after: Contract | null, state: GameState,
 ): string {
-  const a = contractTotals(before), b = contractTotals(after);
+  const a = remainingDeal(state,before), b = remainingDeal(state,after);
   if (!a || !b) return "";
-  const now = b.deadNow - a.deadNow;
+  const oldTotal = a.deadNow + a.later, newTotal = b.deadNow + b.later;
+  const now = newTotal - oldTotal;
   if (now > 0) {
-    return `Releasing him now would leave ${formatMoney(now)} more dead money (${formatMoney(a.deadNow)} → ${formatMoney(b.deadNow)}).`;
+    return `Releasing him now would leave ${formatMoney(now)} more dead money across all years (${formatMoney(oldTotal)} → ${formatMoney(newTotal)}).`;
   }
+  if (now < 0) return `Total dead money across all years falls from ${formatMoney(oldTotal)} to ${formatMoney(newTotal)}.`;
   const old = new Map(chargeSchedule(before, state).map((r) => [r.season, r.dead]));
   const later = chargeSchedule(after, state).slice(1).find((r) => r.dead > (old.get(r.season) ?? 0));
   if (later) {
-    return `Dead money if he is released now is unchanged (${formatMoney(b.deadNow)}). `
+    return `Total dead money across all years if he is released now is unchanged (${formatMoney(newTotal)}). `
       + `Releasing him from the ${later.season} league year on costs more, because the moved charges land as dead cap.`;
   }
-  return `Dead money if he is released is unchanged (${formatMoney(b.deadNow)} now).`;
+  return `Total dead money across all years if he is released is unchanged (${formatMoney(newTotal)} now).`;
 }
 
 export interface ContractProposalPlan {

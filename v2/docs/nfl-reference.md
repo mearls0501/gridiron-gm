@@ -4229,7 +4229,7 @@ a veteran’s market pay to reach the payroll target. Opening contracts now
 use age at signing and the current lineup as a proxy for the previous
 role. A starting non-specialist can be priced up to six rating points
 higher, stopping at 76, without changing his rating. Pay is bounded by both
-112% of that price plus $1.5M and 125% of the individual market plus $3M
+112% of that price plus $1.5M and 125% of the individual market plus $2.25M
 for a starter or $1.5M otherwise. Absolute position and service limits
 remain. The payroll solver discounts elite deals more slowly and only
 discounts below market when full prices would exceed a seeded 93.5–98.5%
@@ -4250,3 +4250,21 @@ pick for a club in the same round by four ranking points and skip a third.
 Older veterans can have changed clubs. These limits and the 79-point
 opening slot cutoff are modeling choices.
 Existing saves retain their players, contracts and simulated history.
+
+
+**Opening veteran allocation.** Before assigning origins and contracts,
+estimate payroll from current veteran market rates and $1.8M per player
+with fewer than four seasons. Give clubs below 75% of the base cap up to
+six opportunities to improve a starting spot by at least three points.
+Look at unsigned veterans and reserves rated 68+ from clubs above 92%
+of the cap. Keep the same position counts and move only veterans aged
+32 or younger into these vacancies. QB placement is separate. These are
+generation assumptions, not transactions or in-season CPU spending rules.
+The opening solver still prices each actual deal independently of this
+estimate. No charge is posted for unused room.
+
+To reduce extreme age/skill pairings outside QB, K and P, opening targets
+of 85+ receive exponentially less weight after seven seasons of service.
+Draft ranking noise starts at three points so some late picks can enter
+ready to play. Both are modeling assumptions, with no changes to player
+progression, scouting, difficulty or future draft classes.

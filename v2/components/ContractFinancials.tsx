@@ -1,8 +1,7 @@
-import { rolledContract } from "@/lib/view/resignStep";
-import { chargedBase, departingPaidOut, departureBonus, releaseDead } from "@/lib/core/select";
+import { departingPaidOut } from "@/lib/core/select";
 import { Contract, GameState } from "@/lib/core/types";
 import { formatMoney } from "@/lib/view/format";
-import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
+import { chargeSchedule, remainingDeal } from "@/lib/view/contractProposal";
 import { Cell, Row, Table } from "./ui";
 import { Term } from "./Term";
 import type { GlossaryKey } from "@/lib/view/glossary";
@@ -11,7 +10,7 @@ import type { GlossaryKey } from "@/lib/view/glossary";
 const LINE_TERM: Record<string, GlossaryKey | undefined> = {
   "Bonus still to charge": "signingBonus",
   "Guaranteed left": "guarantees",
-  "Dead money if released now": "deadMoney",
+  "Dead money if released now · current cap year": "deadMoney",
 };
 
 /**
@@ -29,18 +28,8 @@ export function ContractFinancials({
   roomAfter: number;
   roomLabel?: string;
 }) {
-  const remaining = (deal: Contract | null) => {
-    if (!deal) return null;
-    const c = state.phase === "offseason-tag" && !deal.startsNextLeagueYear ? rolledContract(deal) : deal;
-    if (!c) return null;
-    const totals = {...contractTotals(c)!,deadNow:releaseDead(state,c),later:departureBonus(state,c).deferred};
-    if (!c.weeksBefore) return totals;
-    const prior = (c.baseSalary[0] ?? 0) - chargedBase(c);
-    return { ...totals, baseLeft: totals.baseLeft - prior, totalCash: totals.totalCash - prior,
-      guaranteed: totals.guaranteed - (c.guaranteedYears ? prior : 0) };
-  };
-  const a = remaining(before);
-  const b = remaining(after);
+  const a = remainingDeal(state,before);
+  const b = remainingDeal(state,after);
   const alreadyPaid = before && after && !after.conversions?.length && (after.weeksBefore ?? 0) > (before.weeksBefore ?? 0)
     ? departingPaidOut(state, before) : 0;
   const oldRows = chargeSchedule(before, state);
@@ -57,7 +46,7 @@ export function ContractFinancials({
     ["Base salary left", cur?.baseLeft, b?.baseLeft],
     ["Bonus still to charge", cur?.signingBonus, b?.signingBonus],
     ["Guaranteed left", cur?.guaranteed, b?.guaranteed],
-    ["Dead money if released now", a?.deadNow, b?.deadNow],
+    ["Dead money if released now · current cap year", a?.deadNow, b?.deadNow],
   ];
   if (a?.later || b?.later) lines.push(["Dead next year if released",a?.later,b?.later]);
   return (

@@ -24,7 +24,7 @@ import { openFaBidding, runFreeAgencyOpen } from "../core/offseason";
 import { capHit, deadMoney } from "../core/select";
 import { adoptPlannedState } from "./rosterRepair";
 import {
-  chargeSchedule, contractTotals, planContractProposal, planFreeAgentOffer, restructureSummary,
+  chargeSchedule, contractTotals, guaranteeChange, planContractProposal, planFreeAgentOffer, restructureSummary,
 } from "./contractProposal";
 import { screenCap, screenContract, screenCapHit } from "./resignStep";
 
@@ -43,6 +43,21 @@ function confirmed(st: GameState, planned: GameState): GameState {
 }
 
 const st = newGame({ seed: 1344531619 });
+// An extension can newly guarantee existing base as well as new money.
+{
+  const old = { ...own(st)[0].contract!, years: 2, yearsRemaining: 2,
+    signingBonus: 0, baseSalary: [8000000,9000000], guaranteedYears: 0 };
+  const deal = { ...old, years: 4, yearsRemaining: 4,
+    baseSalary: [...old.baseSalary,7000000,8000000], guaranteedYears: 3 };
+  assert.deepEqual(guaranteeChange(st,old,deal),{ total:24000000,change:24000000 });
+  assert.deepEqual(guaranteeChange(st,{...old,guaranteedYears:1},deal),
+    { total:24000000,change:16000000 });
+  assert.deepEqual(guaranteeChange({...st,phase:"offseason-tag"},old,deal),
+    { total:16000000,change:16000000 });
+  assert.deepEqual(guaranteeChange(st,old,{...deal,guaranteedYears:0}),
+    { total:0,change:0 });
+}
+
 const before = JSON.stringify(st);
 const rngBefore = st.rngState;
 

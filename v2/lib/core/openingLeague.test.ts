@@ -3,7 +3,7 @@ import { openingMaxAge } from "./openingRoster";
 import { veteranMinimum } from "./openingLeague";
 import { comingBar } from "../view/jobSecurity";
 import { ownerJobView } from "./owner";
-import { depthList, marketApy, positionalCeiling } from "./generate";
+import { createNewGame, depthList, marketApy, positionalCeiling } from "./generate";
 import { newGame } from "./newGame";
 import { simulatePriorSeason } from "./priorSeason";
 import { preset } from "./difficulty";
@@ -35,6 +35,20 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
   const options = {seed, economyVersion: 2 as const, userTeamId:12};
   const s = newGame(options);
   const actual = newGame({...options,settings:{difficulty:preset(2),balanceTravel:true}});
+  // Market placement can sign free agents and move reserves. It must
+  // preserve developing players and the generated position mix.
+  const unplaced = createNewGame(options);
+  const assigned = new Map(s.players.map(p=>[p.id,p]));
+  for (const p of unplaced.players) {
+    if (p.teamId === null || p.pos === "QB") continue;
+    if (p.yearsPro < 4) assert.notEqual(assigned.get(p.id)!.teamId,null);
+    if (p.pos === "K" || p.pos === "P") assert.equal(assigned.get(p.id)!.teamId,p.teamId);
+  }
+  for (const t of s.teams) {
+    const positions = (players: typeof s.players) =>
+      players.filter(p=>p.teamId===t.id).map(p=>p.pos).sort();
+    assert.deepEqual(positions(s.players),positions(unplaced.players));
+  }
   validateAccounting(s);
   assert.equal(comingBar(actual,12)?.bar,ownerJobView(actual,12)?.bar);
   const unsigned = s.players.filter(p=>p.pos==="QB" && !p.prospect && p.teamId===null);
@@ -71,7 +85,7 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
         const ageAtSigning = p.age - (c.years - c.yearsRemaining);
         const individual = marketApy(p.ovr,p.pos,ageAtSigning,s.season,s.season);
         const starter = t.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
-        assert.ok(c.apy! <= individual * 1.25 + (starter ? 3000000 : 1500000));
+        assert.ok(c.apy! <= individual * 1.25 + (starter ? 2250000 : 1500000));
       }
       const used = c.years-c.yearsRemaining;
       assert.ok(used>=0 && used<=p.yearsPro);
