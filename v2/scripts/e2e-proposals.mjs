@@ -56,6 +56,8 @@ const nameOf = (p: { firstName: string; lastName: string }) => p.firstName + " "
 function loaded(st: ReturnType<typeof newGame>) {
   ensureCoaches(st); ensureOwners(st);
   const back = migrate(decodeSave(JSON.parse(JSON.stringify(encodeSave(st)))));
+  // Mirror publishedState on import before calculating expected offers.
+  back.economyVersion = 2;
   ensureCoaches(back); ensureOwners(back);
   return back;
 }
@@ -320,10 +322,10 @@ async function shoot(name) {
 try {
   // ---- /finances: Offer, Meet asking, Restructure, Add void years ----------
   for (const [key, label, confirm, expect] of [
-    ["offer", "Offer", "Confirm offer", [/Review offer/, /Cap room/, /Value left/, /Guaranteed/, /Dead money if released now/, /League year/]],
+    ["offer", "Offer", "Confirm offer", [/Review offer/, /Cap room/, /Value left/, /Guaranteed left · .*\(\+/, /guaranteed in added years/, /Dead money if released now · current cap year/, /League year/]],
     ["meet", "Meet asking", "Confirm meet asking", [/Review meet asking/, /asking price/, /Bonus still to charge/]],
     ["restructure", "Restructure", "Confirm restructure", [/Review restructure/, /later years/]],
-    ["void", "Add void years", "Confirm add void years", [/Review add void years/, /void acceleration/]],
+    ["void", "Convert + void", "Confirm convert salary with void years", [/Review convert salary with void years/, /void acceleration/]],
   ]) {
     const m = meta.finance[key];
     await load("finance");
