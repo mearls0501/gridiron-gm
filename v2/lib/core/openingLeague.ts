@@ -164,7 +164,10 @@ function fitRosters(state: GameState, cap: number) {
           if (savings<=0) return;
           const loss = Math.max(0,out.ovr-Math.max(next,into.ovr));
           const buyer = into.teamId===null ? null : clubs[into.teamId];
-          const priority = buyer ? (buyer.office.posBias[out.pos] ?? 1) *
+          // Compete harder for a starter when several acquisitions fit.
+          // This changes placement priority only, never the contract.
+          const urgency = buyer ? 1 + 9 * Math.max(0,buyer.room/cap-.20) : 1;
+          const priority = buyer ? (buyer.office.posBias[out.pos] ?? 1) * urgency *
             (buyer.posture==="contend" ? 1.5 : buyer.posture==="rebuild" ? .75 : 1) : .6;
           const score = (Math.min(savings,seller.reserve-seller.room)/1e6 + Math.min(8,gain)*.5)
             * priority/(2+loss);
@@ -210,7 +213,7 @@ function fitRosters(state: GameState, cap: number) {
   for (let pass=0;pass<6;pass++) {
     for (const club of clubs.slice().sort((a,b)=>b.room-a.room)) {
       if (club.room <= club.reserve) continue;
-      if (club.posture==="rebuild" && pass>=2 && club.room<cap*.30) continue;
+      if (club.posture==="rebuild" && pass>=2 && club.room<cap*.22) continue;
       const needs = positions.map(pos=>{
         const unit = club.roster.filter(p=>p.pos===pos).sort((a,b)=>b.ovr-a.ovr);
         const starter = unit[STARTERS[pos]-1];
@@ -218,7 +221,7 @@ function fitRosters(state: GameState, cap: number) {
         const out = unit.slice(STARTERS[pos]-1).reverse().find(movable);
         if (!out) return;
         const into = pool.find(p=>p.pos===pos && p.ovr>=starter.ovr+3 && p.teamId!==out.teamId &&
-          (club.posture!=="rebuild" || p.age<30 || club.room>=cap*.30) &&
+          (club.posture!=="rebuild" || p.age<30 || club.room>=cap*.22) &&
           cost(p)-cost(out)<=club.room-club.reserve && (p.teamId===null ||
             (clubs[p.teamId].room<club.room && clubs[p.teamId].room+cost(p)-cost(out)>=clubs[p.teamId].reserve)));
         if (into) return {out,into,gain:(into.ovr-starter.ovr + Math.max(0,65-starter.ovr)) * (club.office.posBias[pos] ?? 1)};

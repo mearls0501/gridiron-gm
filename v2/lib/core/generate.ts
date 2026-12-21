@@ -424,9 +424,16 @@ function makeRosterForTeam(
   for (const pos of POSITIONS) {
     const count = counts[pos];
     for (let i = 0; i < count; i++) {
-      const target = rosterSlotOvr(rng, pos, i, teamStrength);
+      // WR3 and the nickel corner are regular starters. Partially offset
+      // the second depth penalty without raising the top of either unit.
+      const slot = modern && i === 2 && STARTERS[pos] === 3;
+      const target = Math.min(99, rosterSlotOvr(rng, pos, i, teamStrength) + (slot ? 3 : 0));
       // Age curve: starters skew prime, depth skews young.
-      const entry = modern ? openingAge(rng, i < STARTERS[pos], tilt, pos, target) : null;
+      // A successful pipeline puts recent picks in starting jobs and
+      // frees room for veteran depth. Other clubs rely more on stopgaps.
+      const starter = i < STARTERS[pos];
+      const serviceTilt = tilt - teamStrength * .12 * (starter ? 1 : -.35);
+      const entry = modern ? openingAge(rng, starter, serviceTilt, pos, target) : null;
       const age = entry?.age ?? clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
         pos, targetOvr: target, age, season: state.season, usedNames, openingName: modern,

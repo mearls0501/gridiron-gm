@@ -4277,7 +4277,18 @@ rebuilders reserve 1.2%, 4.5% and 11% of cap respectively, plus up to
 four points for a conservative cap manager. Opening buyers weigh position
 preferences and window, with diminishing priority for the largest rating
 gaps. Rebuilders limit older acquisitions and extra passes unless holding
-30% or more in room. These choices represent competing priorities in a
+30% or more in room during initial placement, or 22% during the later
+search for available starters. Above 20% unused cap, each additional ten
+points increases a buyer’s priority by 0.9 times its base weight. These choices represent competing priorities in a
 fictional opening market. The win distribution above is an independent
 diagnostic. No difficulty preset, contract quote or game result is changed
 by the allocation rules directly.
+
+Opening WR3 and nickel CB receive three points of relief from the second
+5.1-point depth penalty because both are in the starting formation. The
+shuffled franchise strength also influences service mix. Stronger clubs
+more often start recent picks and carry veteran reserves, while weaker
+clubs rely more on veteran starters. The log weights change by −0.12 per
+strength unit for starters and +0.042 for depth, leaving the position and
+age bounds intact. These are new-league modeling choices, not measured
+NFL coefficients. Draft slots still set rookie contracts.
