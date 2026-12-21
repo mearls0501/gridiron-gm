@@ -40,7 +40,7 @@ function assignOrigins(state: GameState, rng: Rng) {
         if (slot < firstSpecialist && (p.pos === "K" || p.pos === "P")) continue;
         const taken = clubs.get(p.teamId!) ?? 0;
         if (years <= 3 && taken >= 2) continue;
-        const adjusted = score - taken * (years <= 3 ? 4 : 0);
+        const adjusted = score - taken * (years <= 3 ? (slot <= 32 ? 7 : 4) : 0);
         if (adjusted > best) { best = adjusted; index = i; }
       }
       if (index < 0) continue;
@@ -271,6 +271,9 @@ export function openingBooks(state: GameState) {
       const term = p.draftedRound ? 4 : 3;
       if (p.yearsPro < term) {
         const deal = p.draftedRound ? rookieContract(state,p.draftedRound,rng,p.draftedPick!) : udfaContract(state,rng);
+        // Recent first-round contracts carry full base guarantees.
+        // Age the guarantee with the salary schedule, before any option.
+        if (p.draftedRound === 1) deal.guaranteedYears = deal.years;
         deal.signedSeason = p.draftClassSeason!;
         p.contract = elapsed(deal,p.yearsPro);
       } else {

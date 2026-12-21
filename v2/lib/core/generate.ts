@@ -420,6 +420,7 @@ function makeRosterForTeam(
 
   const modern = state.economyVersion === 2;
   const counts = modern ? openingCounts(rng) : POSITION_TARGET;
+  let rookies = 0;
   const tilt = modern ? rng.float(-.075,.075) : 0;
   for (const pos of POSITIONS) {
     const count = counts[pos];
@@ -433,7 +434,11 @@ function makeRosterForTeam(
       // frees room for veteran depth. Other clubs rely more on stopgaps.
       const starter = i < STARTERS[pos];
       const serviceTilt = tilt - teamStrength * .12 * (starter ? 1 : -.35);
-      const entry = modern ? openingAge(rng, starter, serviceTilt, pos, target) : null;
+      // A club with a large incoming class has fewer spots left for
+      // other rookies. Keep this a soft preference so classes can vary.
+      const rookieWeight = Math.exp(.08 * (created.length * (8.34 / 53) - rookies));
+      const entry = modern ? openingAge(rng, starter, serviceTilt, pos, target, rookieWeight) : null;
+      if (entry?.years === 0) rookies++;
       const age = entry?.age ?? clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
         pos, targetOvr: target, age, season: state.season, usedNames, openingName: modern,

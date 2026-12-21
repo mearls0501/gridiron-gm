@@ -107,6 +107,7 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
       }
       if (!c.rookieOrigin) assert.ok(c.apy! <= positionalCeiling(p.pos,p.age,teamCap(s,t.id).cap));
       if (c.rookieOrigin) {
+        if (p.draftedRound === 1) assert.equal(c.guaranteedYears,c.yearsRemaining);
         assert.equal(c.signedSeason,p.draftClassSeason);
         assert.equal(c.years,p.draftedRound ? 4 : 3);
         assert.equal(used,p.yearsPro);

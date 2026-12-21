@@ -4244,7 +4244,8 @@ K/P selections in the sample were 99 for rookies and 70 for all players.
 These are scenario bounds for reconstructed origins, not draft rules.
 Opening draft rank blends ability and remaining upside with noise that
 increases with service. For the latest four classes we discount a second
-pick for a club in the same round by four ranking points and skip a third.
+pick for a club in the same round by seven ranking points in round one
+and four thereafter, and skip a third.
 Older veterans can have changed clubs. These limits and the 79-point
 opening slot cutoff are modeling choices.
 Existing saves retain their players, contracts and simulated history.
@@ -4292,3 +4293,16 @@ clubs rely more on veteran starters. The log weights change by −0.12 per
 strength unit for starters and +0.042 for depth, leaving the position and
 age bounds intact. These are new-league modeling choices, not measured
 NFL coefficients. Draft slots still set rookie contracts.
+
+**Inherited draft classes.** The same 128 Week 1 team samples have a
+5th–95th percentile range of 5–12 players with zero experience and 1–6
+top-32 selections with fewer than four seasons. Opening rookie weights use
+the running difference from 8.34 rookies per 53 roster spots with a log
+weight of 0.08 per missing rookie. This and the second-pick discount are
+soft preferences. No specific team or seed receives a prescribed class.
+
+[NFL signing tracker](https://www.nfl.com/news/2024-nfl-draft-first-round-pick-signing-tracker)
+and [NBC Sports on the extension of guarantees into round two](https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/fully-guaranteed-rookie-deals-now-go-at-least-16-picks-into-second-round)
+support full guarantees for recent opening first-round deals. Age the
+guarantee along with the four-year salary schedule. This model stops at
+pick 32. It preserves the slot amounts, later draft engine and option rules.
