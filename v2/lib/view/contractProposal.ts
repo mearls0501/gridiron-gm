@@ -12,11 +12,11 @@
  * `officeExtensionTerms().apy`; Meet asking sends `max(ask, club number)`.
  * Both go through `submitOfficeOffer`. There is no editable amount.
  */
-import { Contract, GameState, Player } from "../core/types";
+import { Contract, GameState, Player, MAX_CONTRACT_SHARE, salaryCap } from "../core/types";
 import { Rng } from "../core/rng";
 import { leagueYear } from "./leagueYear";
 import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
-import { chargedBase, departureBonus, releaseDead, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
+import { startSeason, chargedBase, departureBonus, releaseDead, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
   rolledContract,
   addVoidYearsPreview,
@@ -236,6 +236,26 @@ export function guaranteeChange(state: GameState, before: Contract | null, after
   const prior = remainingDeal(state,before)?.guaranteed ?? 0;
   const total = remainingDeal(state,after)?.guaranteed ?? 0;
   return { total, change: total - prior };
+}
+
+/** Compare the same added term. Use the live guarantee calculation, which
+ * excludes base already paid and rolls the tag window forward. */
+export function extensionComparison(state: GameState, old: Contract, club: Contract, asking: Contract) {
+  const added = club.yearsRemaining - old.yearsRemaining;
+  const newPay = (deal: Contract) => deal.baseSalary.slice(old.yearsRemaining).reduce((a,b) => a+b,0);
+  const askTotal = newPay(asking);
+  const annualAsk = askTotal / added;
+  // The stored season rolls at cutdown, contracts roll at free agency.
+  const left = remainingDeal(state,old)?.yearsRemaining ?? 0;
+  const firstYear = capLeagueYear(state) + left;
+  const cap = salaryCap(state.season, startSeason(state));
+  return {
+    firstYear,
+    askShare: annualAsk / salaryCap(state.season + left, startSeason(state)),
+    atLimit: annualAsk === Math.round(cap * MAX_CONTRACT_SHARE),
+    savings: askTotal - newPay(club),
+    extraRisk: guaranteeChange(state,old,club).total - guaranteeChange(state,old,asking).total,
+  };
 }
 
 /**

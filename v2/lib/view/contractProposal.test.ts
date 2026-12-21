@@ -24,7 +24,7 @@ import { openFaBidding, runFreeAgencyOpen } from "../core/offseason";
 import { capHit, deadMoney } from "../core/select";
 import { adoptPlannedState } from "./rosterRepair";
 import {
-  chargeSchedule, contractTotals, guaranteeChange, planContractProposal, planFreeAgentOffer, restructureSummary,
+  chargeSchedule, contractTotals, extensionComparison, guaranteeChange, planContractProposal, planFreeAgentOffer, restructureSummary,
 } from "./contractProposal";
 import { screenCap, screenContract, screenCapHit } from "./resignStep";
 
@@ -49,6 +49,15 @@ const st = newGame({ seed: 1344531619 });
     signingBonus: 0, baseSalary: [8000000,9000000], guaranteedYears: 0 };
   const deal = { ...old, years: 4, yearsRemaining: 4,
     baseSalary: [...old.baseSalary,7000000,8000000], guaranteedYears: 3 };
+  const risk = extensionComparison(st,old,{...deal,apy:7500000},
+    {...deal,apy:8000000,baseSalary:[8000000,9000000,8000000,8000000],guaranteedYears:0});
+  assert.equal(risk.firstYear,st.season+2);
+  assert.equal(extensionComparison({...st,phase:"offseason-tag"},old,deal,deal).firstYear,st.season+2);
+  assert.equal(extensionComparison({...st,phase:"offseason-fa"},old,deal,deal).firstYear,st.season+3);
+  assert.equal(risk.savings,1000000);
+  assert.equal(risk.extraRisk,24000000);
+  assert.equal(risk.atLimit,false);
+  assert.equal(extensionComparison(st,old,deal,deal).extraRisk,0);
   assert.deepEqual(guaranteeChange(st,old,deal),{ total:24000000,change:24000000 });
   assert.deepEqual(guaranteeChange(st,{...old,guaranteedYears:1},deal),
     { total:24000000,change:16000000 });

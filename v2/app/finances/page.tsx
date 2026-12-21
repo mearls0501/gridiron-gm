@@ -18,7 +18,7 @@ import { leagueYear } from "@/lib/view/leagueYear";
 import {
   addVoidYearsPreview,
   extensionAskingApy,
-  isOfficeExtensionEligible, rookieLock,
+  isOfficeExtensionEligible, rookieLock, extensionResponse,
   officeExtensionTerms,
   restructurePreview,
 } from "@/lib/core/offseason/contracts";
@@ -319,9 +319,17 @@ export default function FinancesPage() {
               const later = departureBonus(state,deal).deferred;
               const savings = releaseRoom(state,p,deal);
               const lock = rookieLock(state, p);
-              const canExtend = isOfficeExtensionEligible(state, p);
+              const eligible = isOfficeExtensionEligible(state, p);
+              const testing = eligible && extensionResponse(state,teamId,p) === "market";
+              const canExtend = eligible && !testing;
               const ext = canExtend ? officeExtensionTerms(state, teamId, p) : null;
               const ask = canExtend ? extensionAskingApy(state, teamId, p) : null;
+              const extensionTitle = testing ? "He plans to test free agency. Check tag eligibility in the offseason." : lock ?? (ext && ask
+                ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(Math.max(ask, ext.apy))}.`
+                : (p.contract?.yearsRemaining ?? 0) >= 6 ? "Already under contract for six seasons."
+                : state.phase === "offseason-final"
+                  ? "A tagged tender is extended on the Hub."
+                  : "A tagged tender is extended on the July 15 desk in camp.");
               const holding = !!p.psychology?.holdout;
               const rest = restructurePreview(state, teamId, p);
               const voids = addVoidYearsPreview(state, teamId, p);
@@ -331,6 +339,7 @@ export default function FinancesPage() {
                     <PlayerIdentity player={p}>
                       <small className="sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR · {deal?.yearsRemaining ?? 0} yr</small>
                     </PlayerIdentity>
+                    {testing && <small className="block text-[var(--color-warning)]">Testing free agency</small>}
                     {holding && (
                       <div className="text-[11px] uppercase tracking-wider text-[var(--color-bad)]">Holding out · inactive</div>
                     )}
@@ -358,21 +367,14 @@ export default function FinancesPage() {
                         playerId={p.id}
                         label="Offer"
                         disabled={!canExtend}
-                        title={
-                          lock ?? (ext && ask
-                            ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(Math.max(ask, ext.apy))}.`
-                            : (p.contract?.yearsRemaining ?? 0) >= 6 ? "Already under contract for six seasons."
-                            : state.phase === "offseason-final"
-                              ? "A tagged tender is extended on the Hub."
-                              : "A tagged tender is extended on the July 15 desk in camp.")
-                        }
+                        title={extensionTitle}
                       />
                       <ContractProposalButton
                         kind="meet-asking"
                         playerId={p.id}
                         label="Meet asking"
                         disabled={!canExtend}
-                        title={ask && ext ? `Meet the ${formatMoney(Math.max(ask, ext.apy))} ask` : undefined}
+                        title={extensionTitle}
                       />
                       <ContractProposalButton
                         kind="restructure"
