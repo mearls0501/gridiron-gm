@@ -3,6 +3,7 @@ import { Contract, GameState, MAX_CONTRACT_SHARE, Player, POSITIONS, STARTERS, s
 import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling } from "./generate";
 import { rookieContract, udfaContract } from "./offseason/draft";
 import { postCharge } from "./accounting";
+import { frontOffice, teamOutlook } from "./frontOffice";
 import { namePool } from "./playerNames";
 import { capHit } from "./select";
 
@@ -121,8 +122,13 @@ function fitRosters(state: GameState, cap: number) {
   const clubs = state.teams.map(t => {
     const roster = state.players.filter(p=>p.teamId===t.id);
     const room = cap - t.deadCap - roster.reduce((n,p)=>n+cost(p),0);
-    const reserve = cap * new Rng(state.seed ^ Math.imul(t.id+1,0x11db69)).float(.012,.06);
-    return {roster,room,reserve};
+    // Freeze the outlook before placement so a single signing cannot
+    // change the plan mid-market. Every club uses its own front office.
+    const {posture} = teamOutlook(state,t.id);
+    const office = frontOffice(state,t.id);
+    const cushion = posture==="rebuild" ? .11 : posture==="retool" ? .045 : .012;
+    const reserve = cap * (cushion + .04*(1-office.capAggression));
+    return {roster,room,reserve,posture,office};
   });
   const unsigned = state.players.filter(p=>p.teamId===null && movable(p) && p.age<=32);
   for (const p of unsigned) p.contract = openingVeteranDeal(state,p);
@@ -157,13 +163,16 @@ function fitRosters(state: GameState, cap: number) {
           const savings = cost(out)-cost(into);
           if (savings<=0) return;
           const loss = Math.max(0,out.ovr-Math.max(next,into.ovr));
-          const room = into.teamId===null ? 0 : clubs[into.teamId].room;
-          const score = (Math.min(savings,seller.reserve-seller.room)/1e6 + gain*.5)
-            * (1+room/cap*3)/(2+loss);
+          const buyer = into.teamId===null ? null : clubs[into.teamId];
+          const priority = buyer ? (buyer.office.posBias[out.pos] ?? 1) *
+            (buyer.posture==="contend" ? 1.5 : buyer.posture==="rebuild" ? .75 : 1) : .6;
+          const score = (Math.min(savings,seller.reserve-seller.room)/1e6 + Math.min(8,gain)*.5)
+            * priority/(2+loss);
           if (!best || score>best.score) best = {out,into,score};
         };
         for (const buyer of clubs) {
           if (buyer===seller || buyer.room<=buyer.reserve) continue;
+          if (buyer.posture==="rebuild" && out.age>=30 && buyer.room<cap*.30) continue;
           const unit = buyer.roster.filter(p=>p.pos===out.pos).sort((a,b)=>b.ovr-a.ovr);
           const gain = out.ovr-unit[STARTERS[out.pos]-1].ovr;
           if (gain<2) continue;
@@ -201,6 +210,7 @@ function fitRosters(state: GameState, cap: number) {
   for (let pass=0;pass<6;pass++) {
     for (const club of clubs.slice().sort((a,b)=>b.room-a.room)) {
       if (club.room <= club.reserve) continue;
+      if (club.posture==="rebuild" && pass>=2 && club.room<cap*.30) continue;
       const needs = positions.map(pos=>{
         const unit = club.roster.filter(p=>p.pos===pos).sort((a,b)=>b.ovr-a.ovr);
         const starter = unit[STARTERS[pos]-1];
@@ -208,9 +218,10 @@ function fitRosters(state: GameState, cap: number) {
         const out = unit.slice(STARTERS[pos]-1).reverse().find(movable);
         if (!out) return;
         const into = pool.find(p=>p.pos===pos && p.ovr>=starter.ovr+3 && p.teamId!==out.teamId &&
+          (club.posture!=="rebuild" || p.age<30 || club.room>=cap*.30) &&
           cost(p)-cost(out)<=club.room-club.reserve && (p.teamId===null ||
             (clubs[p.teamId].room<club.room && clubs[p.teamId].room+cost(p)-cost(out)>=clubs[p.teamId].reserve)));
-        if (into) return {out,into,gain:into.ovr-starter.ovr + Math.max(0,65-starter.ovr)};
+        if (into) return {out,into,gain:(into.ovr-starter.ovr + Math.max(0,65-starter.ovr)) * (club.office.posBias[pos] ?? 1)};
       }).filter(x=>x!==undefined);
       const move = needs.sort((a,b)=>b.gain-a.gain)[0];
       if (!move) continue;

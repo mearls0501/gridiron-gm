@@ -4270,3 +4270,14 @@ of 85+ receive exponentially less weight after seven seasons of service.
 Draft ranking noise starts at three points so some late picks can enter
 ready to play. Both are modeling assumptions, with no changes to player
 progression, scouting, difficulty or future draft classes.
+
+**Section 1 opening team plans.** Before fitting veteran contracts, freeze
+the existing front office's outlook. Contenders, retooling clubs and
+rebuilders reserve 1.2%, 4.5% and 11% of cap respectively, plus up to
+four points for a conservative cap manager. Opening buyers weigh position
+preferences and window, with diminishing priority for the largest rating
+gaps. Rebuilders limit older acquisitions and extra passes unless holding
+30% or more in room. These choices represent competing priorities in a
+fictional opening market. The win distribution above is an independent
+diagnostic. No difficulty preset, contract quote or game result is changed
+by the allocation rules directly.
