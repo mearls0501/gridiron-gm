@@ -3,8 +3,38 @@ import { teamOutlook } from "../core/frontOffice";
 import { projectedRoomAfterRookies, extensionStructure, officeExtensionTerms } from "../core/offseason/contracts";
 import { bidCapHit, userBids } from "../core/offseason/freeAgency";
 import { annualCapHit, isActiveRoster, teamCap, teamRoster } from "../core/select";
-import { GameState, POSITION_MIN, POSITIONS } from "../core/types";
+import { positionOrders } from "../core/depthChart";
+import { presentedOvr } from "../core/ratings";
+import { DEFENSE, GameState, OFFENSE, POSITION_MIN, POSITIONS, STARTERS } from "../core/types";
 import { resignStepRows } from "./resignStep";
+
+/** An owner target describes expectations. Rank the actual starting units
+ * separately, using the same nominal depth order and displayed ratings. */
+export function openingLineup(state: GameState, id: number) {
+  const order = positionOrders(state);
+  const positions = [...OFFENSE, ...DEFENSE];
+  const clubs = state.teams.map(team => {
+    const units = positions.map(pos => {
+      const players = order(team,pos).filter(isActiveRoster).slice(0,STARTERS[pos]);
+      const total = players.reduce((n,p) => n + presentedOvr(p.pos,p.ovr),0);
+      return {pos,total,rookies:players.filter(p => !p.yearsPro).length};
+    });
+    const total = units.reduce((n,u) => n + u.total,0);
+    return {units,total,rookies:units.reduce((n,u) => n + u.rookies,0)};
+  });
+  const club = clubs[id];
+  const gaps = club.units.map(({pos,total},i) => {
+    const mean = clubs.reduce((n,c) => n + c.units[i].total,0) / clubs.length;
+    return {pos,delta:(total - mean) / STARTERS[pos]};
+  }).sort((a,b) => a.delta-b.delta);
+  return {
+    rank: 1 + clubs.filter(c => c.total > club.total).length,
+    average: club.total / positions.reduce((n,pos) => n + STARTERS[pos],0),
+    rookies: club.rookies,
+    weakest: gaps[0],
+    strongest: gaps[gaps.length - 1],
+  };
+}
 
 export function clubPreview(state: GameState, id: number) {
   const { starters: first, final, expiring } = contractYearSummary(state, id);

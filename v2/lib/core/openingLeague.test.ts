@@ -13,7 +13,7 @@ import { applyFifthYearOption, cutPlayer, fifthYearOptionPlayers, rookieLock } f
 import { POSITIONS, ROSTER_LIMIT } from "./types";
 import { generateSchedule } from "./schedule";
 import { Rng } from "./rng";
-import { clubPreview } from "../view/clubPlan";
+import { clubPreview, openingLineup } from "../view/clubPlan";
 
 // Seed 1697034193 needs more than a single improving week swap.
 for (const seed of [1697034193, 777]) {
@@ -120,6 +120,11 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
     const cle = s.teams.find(t => t.abbr === "CLE")!;
     const local = newGame({...options,userTeamId:cle.id});
     const team = local.teams[cle.id];
+    const lineup = openingLineup(local,team.id);
+    assert.deepEqual(lineup,openingLineup(s,cle.id));
+    assert.ok(lineup.rank >= 1 && lineup.rank <= local.teams.length);
+    assert.ok(lineup.weakest.delta <= lineup.strongest.delta);
+    assert.ok(lineup.average > 0 && lineup.average <= 99);
     const edge = () => depthList(local,team,"EDGE").map(p => p.id);
     assert.deepEqual(edge().slice(0,2),cle.depthChart.EDGE.slice(0,2));
     assert.deepEqual(local.players.filter(p=>p.teamId!==null).map(p=>[p.id,p.teamId,p.contract]),

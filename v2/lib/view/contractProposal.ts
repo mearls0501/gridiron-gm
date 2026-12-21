@@ -238,6 +238,13 @@ export function guaranteeChange(state: GameState, before: Contract | null, after
   return { total, change: total - prior };
 }
 
+/** Isolate the new exposure on years the team already had under contract.
+ * Only use for extensions that preserve the prior salary schedule. */
+export function newlyGuaranteedBalance(state: GameState, before: Contract, after: Contract) {
+  const guaranteedYears = Math.min(before.yearsRemaining,after.guaranteedYears);
+  return Math.max(0,guaranteeChange(state,before,{...before,guaranteedYears}).change);
+}
+
 /** Compare the same added term. Use the live guarantee calculation, which
  * excludes base already paid and rolls the tag window forward. */
 export function extensionComparison(state: GameState, old: Contract, club: Contract, asking: Contract) {

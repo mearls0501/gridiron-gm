@@ -11,6 +11,14 @@ import { service, experience, drafted, first } from "./openingRoster";
 
 function assignOrigins(state: GameState, rng: Rng) {
   const ages = new Rng(state.seed ^ 0x2a17fc);
+  // Reconstruct the latest draft against the returning roster. Thin clubs
+  // are more likely to have picked early, even if an incoming rookie is
+  // not among the ten best players today. Prior classes can change teams.
+  const returning = state.teams.map(t => {
+    const roster = state.players.filter(p => p.teamId === t.id && p.yearsPro > 0);
+    return roster.reduce((total,p) => total+p.ovr,0) / roster.length;
+  });
+  const mean = returning.reduce((a,b) => a+b,0) / returning.length;
   for (const years of service) {
     const group = state.players.filter(p => p.teamId !== null && p.yearsPro === years);
     // Current ability better reflects recent draft grades than it does
@@ -32,15 +40,19 @@ function assignOrigins(state: GameState, rng: Rng) {
     // different club within a round, allowing doubles for traded picks.
     const byRound = Array.from({length:7},()=>new Map<number,number>());
     for (const slot of slots) {
+      // Fade the signal within round one. Do not push a potential
+      // first-rounder down the whole board because his team is strong.
+      const weight = years === 0 ? clamp((32-slot)/20,0,1) : 0;
       const clubs = byRound[Math.floor((slot-1)/32)];
       let index = -1;
       let best = -Infinity;
       for (const [i,{p,score}] of remaining.entries()) {
-        if (score <= best) break;
+        if (score + 6 * weight <= best) break;
         if (slot < firstSpecialist && (p.pos === "K" || p.pos === "P")) continue;
         const taken = clubs.get(p.teamId!) ?? 0;
         if (years <= 3 && taken >= 2) continue;
-        const adjusted = score - taken * (years <= 3 ? (slot <= 32 ? 7 : 4) : 0);
+        const order = weight * clamp(1.5 * (mean - returning[p.teamId!]), -6, 6);
+        const adjusted = score + order - taken * (years <= 3 ? (slot <= 32 ? 7 : 4) : 0);
         if (adjusted > best) { best = adjusted; index = i; }
       }
       if (index < 0) continue;

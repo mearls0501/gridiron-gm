@@ -4306,3 +4306,19 @@ and [NBC Sports on the extension of guarantees into round two](https://www.nbcsp
 support full guarantees for recent opening first-round deals. Age the
 guarantee along with the four-year salary schedule. This model stops at
 pick 32. It preserves the slot amounts, later draft engine and option rules.
+
+**Returning rosters and draft order.** Join the 2022–25 Week 1 ACT and
+INA rows above to same-season regular-season wins by team and season.
+Group by the earliest draft number among players with zero experience.
+For picks 1–10, 11–32, and no first-rounder, the samples are 35, 70 and
+23 teams with 7.20, 9.25 and 8.15 wins on average. This describes players
+present, not original ownership of a pick or a simulated trade.
+
+Use the pre-placement roster excluding rookies as a proxy for prior
+quality. In the latest reconstructed class only, adjust selection priority
+by 1.5 points per point below the league mean, bounded at ±6. Keep that
+weight through pick 12 and fade it to zero by pick 32. This is a model
+choice, not a measured coefficient. Ratings, quotes, future picks and
+win targets are unaffected by this priority directly. The preview ranks
+the 22 offensive and defensive starters by their mean displayed rating.
+The position comparison uses the mean of starters at the same position.

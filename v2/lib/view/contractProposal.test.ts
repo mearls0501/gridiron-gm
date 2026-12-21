@@ -24,7 +24,7 @@ import { openFaBidding, runFreeAgencyOpen } from "../core/offseason";
 import { capHit, deadMoney } from "../core/select";
 import { adoptPlannedState } from "./rosterRepair";
 import {
-  chargeSchedule, contractTotals, extensionComparison, guaranteeChange, planContractProposal, planFreeAgentOffer, restructureSummary,
+  chargeSchedule, contractTotals, extensionComparison, guaranteeChange, newlyGuaranteedBalance, planContractProposal, planFreeAgentOffer, restructureSummary,
 } from "./contractProposal";
 import { screenCap, screenContract, screenCapHit } from "./resignStep";
 
@@ -49,6 +49,10 @@ const st = newGame({ seed: 1344531619 });
     signingBonus: 0, baseSalary: [8000000,9000000], guaranteedYears: 0 };
   const deal = { ...old, years: 4, yearsRemaining: 4,
     baseSalary: [...old.baseSalary,7000000,8000000], guaranteedYears: 3 };
+  assert.equal(newlyGuaranteedBalance(st,old,deal),17000000);
+  assert.equal(newlyGuaranteedBalance(st,{...old,guaranteedYears:1},deal),9000000);
+  assert.equal(newlyGuaranteedBalance({...st,phase:"offseason-tag"},old,deal),9000000);
+  assert.equal(newlyGuaranteedBalance(st,old,{...deal,guaranteedYears:0}),0);
   const risk = extensionComparison(st,old,{...deal,apy:7500000},
     {...deal,apy:8000000,baseSalary:[8000000,9000000,8000000,8000000],guaranteedYears:0});
   assert.equal(risk.firstYear,st.season+2);

@@ -8,6 +8,7 @@ import {
   pendingMessage,
   guaranteeChange,
   extensionComparison,
+  newlyGuaranteedBalance,
   planContractProposal,
   restructureReleaseNote,
   restructureSummary,
@@ -82,6 +83,9 @@ export function ContractProposalButton({
   const kind = proposal?.plan.kind ?? initialKind;
   const action = CONTRACT_PROPOSAL_ACTION[kind];
   const subject = proposal ? state.players.find((p) => p.id === proposal.plan.playerId) ?? null : null;
+  const existingRisk = proposal?.plan.ok && proposal.plan.before && proposal.plan.after && subject &&
+    keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind) && !stale
+    ? newlyGuaranteedBalance(state,proposal.plan.before,proposal.plan.after) : 0;
   return (
     <>
       <Button writes size="sm" variant={variant} disabled={disabled || busy} title={title} onClick={() => open(initialKind)}>
@@ -196,7 +200,10 @@ export function ContractProposalButton({
             <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>
           )}
           </div>
-          <div className="dialog-footer flex justify-end gap-2">
+          <div className="dialog-footer flex flex-wrap items-center justify-end gap-2">
+            {existingRisk > 0 && <p role="status" className="mr-auto text-xs text-[var(--color-warning)]">
+              {formatMoney(existingRisk)} newly guaranteed on the existing deal
+            </p>}
             <Button onClick={close}>Cancel</Button>
             <Button writes
               variant="primary"
