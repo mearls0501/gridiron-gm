@@ -432,6 +432,10 @@ function makeRosterForTeam(
 
   const modern = state.economyVersion === 2;
   const counts = modern ? openingCounts(rng) : POSITION_TARGET;
+  // A market that redistributes expensive veterans compresses the
+  // opening spread. Allow a little more variation in inherited talent
+  // before placement. Use the same shuffled strengths for every GM.
+  const inheritedStrength = modern ? teamStrength * 1.10 : teamStrength;
   let rookies = 0;
   const tilt = modern ? rng.float(-.075,.075) : 0;
   for (const pos of POSITIONS) {
@@ -440,7 +444,7 @@ function makeRosterForTeam(
       // WR3 and the nickel corner are regular starters. Partially offset
       // the second depth penalty without raising the top of either unit.
       const slot = modern && i === 2 && STARTERS[pos] === 3;
-      const target = Math.min(99, rosterSlotOvr(rng, pos, i, teamStrength) + (slot ? 3 : 0));
+      const target = Math.min(99, rosterSlotOvr(rng, pos, i, inheritedStrength) + (slot ? 4 : 0));
       // Age curve: starters skew prime, depth skews young.
       // A successful pipeline puts recent picks in starting jobs and
       // frees room for veteran depth. Other clubs rely more on stopgaps.

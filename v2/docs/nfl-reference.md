@@ -4285,7 +4285,7 @@ fictional opening market. The win distribution above is an independent
 diagnostic. No difficulty preset, contract quote or game result is changed
 by the allocation rules directly.
 
-Opening WR3 and nickel CB receive three points of relief from the second
+Opening WR3 and nickel CB receive four points of relief from the second
 5.1-point depth penalty because both are in the starting formation. The
 shuffled franchise strength also influences service mix. Stronger clubs
 more often start recent picks and carry veteran reserves, while weaker
@@ -4348,3 +4348,10 @@ below −0.85 rebuilding. These are model choices anchored to an observed
 opening mean of 75.15. Keep forced rebuilds, owner rules, difficulty and
 the record-based outlook once a team has played intact. Opening buyers
 also use this assessment before committing their veteran budgets.
+
+**Market-era parity.** Scale the shuffled strength input by 1.10 before
+placing veterans on current-economy opening rosters. Give the third WR
+and nickel CB four points of relief. This restores some of the variation
+lost when clubs share a market. Check first-season win spread and both
+tails against the 2022–25 sample. Do not change outcomes, difficulty
+settings or legacy roster generation.
