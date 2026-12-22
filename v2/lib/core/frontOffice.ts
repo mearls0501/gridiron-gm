@@ -1,5 +1,5 @@
 import { Rng, clamp } from "./rng";
-import { FrontOffice, GameState, Player, Position, POSITIONS } from "./types";
+import { FrontOffice, GameState, Player, Position, POSITIONS, STARTERS } from "./types";
 import { computeRecords, teamCap, capHit, teamRoster } from "./select";
 
 export type { FrontOffice };
@@ -235,6 +235,18 @@ export function teamOutlook(state: GameState, teamId: number): TeamOutlook {
 
   let posture: Posture =
     contendScore > 0.75 ? "contend" : contendScore < -0.75 ? "rebuild" : "retool";
+  if (state.economyVersion === 2 && state.phase === "preseason" && !state.history.length) {
+    // No prior record yet. Evaluate the best actual starters by position.
+    // A second high-rated RB should not hide two replacement-level WRs.
+    const starters = POSITIONS.flatMap(pos => pos === "K" || pos === "P" ? [] :
+      roster.filter(p => p.pos === pos).sort((a,b) => b.ovr-a.ovr).slice(0,STARTERS[pos]));
+    if (starters.length === 22) {
+      const average = starters.reduce((n,p) => n+p.ovr,0) / starters.length;
+      const holes = starters.filter(p => p.ovr < 65).length;
+      const readiness = (average-75) * .40 - holes * .12 + (fo.winNow-.5) * .65;
+      posture = readiness > .65 ? "contend" : readiness < -.85 ? "rebuild" : "retool";
+    }
+  }
   const forcedUntil = state.teams[teamId]?.forcedRebuildUntil;
   if (forcedUntil != null && state.season <= forcedUntil) posture = "rebuild";
 

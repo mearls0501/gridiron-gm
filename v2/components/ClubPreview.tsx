@@ -23,6 +23,7 @@ export function ClubPreview({ league, id }: { league: GameState; id: number }) {
       <span><b>{finalYear}</b> Expiring · {expiring} starters</span>
       <span><b>{old}</b> Starters 30+</span>
     </div>
+    <small>Starter counts include K and P. Ratings below cover offense and defense.</small>
     <p><b>Starting 22 · #{lineup.rank} of {league.teams.length}</b> · {lineup.average.toFixed(1)} average OVR · {lineup.rookies} {lineup.rookies === 1 ? "rookie" : "rookies"}</p>
     <p>Position groups vs. league average · {[lineup.strongest,lineup.weakest].map(({pos,delta}) =>
       `${pos} ${delta > 0 ? "+" : ""}${delta.toFixed(1)}`).join(" · ")} OVR</p>

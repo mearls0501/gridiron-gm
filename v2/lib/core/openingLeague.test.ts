@@ -177,3 +177,19 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
   assert.ok(!applyFifthYearOption(actual,pick.teamId!,pick.id).ok);
 }
 console.log("PASS opening rosters, contracts, journal, previews, history isolation, repeat cuts and options");
+
+// At takeover, high-rated depth must not substitute for vacant starting
+// roles. No preset or selected team changes these football assessments.
+{
+  const s = newGame({seed:42,economyVersion:2});
+  const id = s.userTeamId;
+  const roster = s.players.filter(p => p.teamId === id);
+  for (const p of roster) p.ovr = 71;
+  assert.equal(clubPreview(s,id).posture,"rebuild");
+  for (const p of roster) if (p.pos === "RB") p.ovr = 79;
+  assert.notEqual(clubPreview(s,id).posture,"contend");
+  for (const p of roster) p.ovr = 80;
+  assert.equal(clubPreview(s,id).posture,"contend");
+  s.teams[id].forcedRebuildUntil = s.season;
+  assert.equal(clubPreview(s,id).posture,"rebuild");
+}

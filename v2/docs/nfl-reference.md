@@ -4339,3 +4339,12 @@ club still applies its normal contract factor. Compare whole added years
 at average salary so an escalator cannot unlock a larger guarantee than
 the flat offer. Existing contracts, live free-agent bids and specialist
 ceiling shares are unchanged.
+
+**Opening team direction.** On the current economy's first preseason only,
+rate the best 22 offensive and defensive starters by position. Weight each
+point above 75 by 0.40, subtract 0.12 per starter below 65 and add up to
+±0.325 for front-office urgency. Scores over 0.65 signal contention and
+below −0.85 rebuilding. These are model choices anchored to an observed
+opening mean of 75.15. Keep forced rebuilds, owner rules, difficulty and
+the record-based outlook once a team has played intact. Opening buyers
+also use this assessment before committing their veteran budgets.
