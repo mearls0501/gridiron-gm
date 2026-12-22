@@ -4387,3 +4387,13 @@ sensitive $12M jump with a linear increase from 45% at 5.2% of cap to
 other non-specialist terms to four for this model. Exclude K and P from
 the renewal markup over the signed specialist ceiling. Use the existing
 veteran minimum bands for current-economy restructures and voids.
+
+**Inherited rookie scale update.** Supersede the pick-32 cutoff for
+openings. Use the existing OTC-shaped rookieSlotShare for rounds one
+and two, priced in the original cohort's cap units. In the December
+2026 nflverse extract, 2025 picks 1, 10, 32 and 64 averaged 4.373%,
+2.385%, 1.314% and 0.641% of cap respectively. [NBC Sports](https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/fully-guaranteed-rookie-deals-now-go-at-least-16-picks-into-second-round)
+reports full protection through 48 in 2026 and through 40 in 2025.
+Model declining protection after that boundary including the bonus.
+The gradients are estimates. These terms apply only to pre-takeover
+contracts in the new league, leaving the playable draft unchanged.

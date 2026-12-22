@@ -1,7 +1,7 @@
 import { Rng, clamp } from "./rng";
 import { Contract, GameState, MAX_CONTRACT_SHARE, Player, POSITIONS, STARTERS, salaryCap } from "./types";
 import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling, establishedDepthPremium, veteranMinimum } from "./generate";
-import { rookieContract, udfaContract } from "./offseason/draft";
+import { rookieSlotShare, rookieContract, udfaContract } from "./offseason/draft";
 import { postCharge } from "./accounting";
 import { frontOffice, teamOutlook } from "./frontOffice";
 import { namePool } from "./playerNames";
@@ -74,7 +74,33 @@ function assignOrigins(state: GameState, rng: Rng) {
   }
 }
 
+// Price the signed class at its original cap, before running down its
+// salary schedule. Live draft offers use the separate draft desk.
+function inheritedRookie(state: GameState, p: Player, rng: Rng): Contract {
+  const round = p.draftedRound!;
+  const slot = p.draftedPick!;
+  if (round > 2) return rookieContract(state,round,rng,slot);
+  const cap = salaryCap(state.season-p.yearsPro,state.season);
+  const apy = Math.round(cap * rookieSlotShare(slot) / 10000) * 10000;
+  const c = leagueContract(state,rng,apy,4,state.season,4,true,round);
+  c.rookieOrigin = "draft";
+  if (round === 2) {
+    // Total protection includes the signing bonus. The 2026 observed
+    // boundary is pick 48. Earlier classes had less protection.
+    const through = p.yearsPro === 0 ? 48 : p.yearsPro === 1 ? 40 : 32;
+    const share = 1 - Math.max(0,slot-through) * (p.yearsPro === 1 ? .025 : .02);
+    let cash = Math.max(0,Math.round(4*apy*share)-c.signingBonus);
+    c.guaranteedYears = 0;
+    while (c.guaranteedYears < c.years && cash >= c.baseSalary[c.guaranteedYears]) {
+      cash -= c.baseSalary[c.guaranteedYears++];
+    }
+    if (cash) c.partialGuarantee = cash;
+  }
+  return c;
+}
+
 function elapsed(c: Contract, n: number) {
+  if (n > c.guaranteedYears) delete c.partialGuarantee;
   if (c.cashYear != null) c.cashYear -= n;
   c.baseSalary = c.baseSalary.slice(n);
   c.yearsRemaining -= n;
@@ -276,10 +302,7 @@ export function openingBooks(state: GameState) {
     for (const p of roster) {
       const term = p.draftedRound ? 4 : 3;
       if (p.yearsPro < term) {
-        const deal = p.draftedRound ? rookieContract(state,p.draftedRound,rng,p.draftedPick!) : udfaContract(state,rng);
-        // Recent first-round contracts carry full base guarantees.
-        // Age the guarantee with the salary schedule, before any option.
-        if (p.draftedRound === 1) deal.guaranteedYears = deal.years;
+        const deal = p.draftedRound ? inheritedRookie(state,p,rng) : udfaContract(state,rng);
         deal.signedSeason = p.draftClassSeason!;
         p.contract = elapsed(deal,p.yearsPro);
       } else {
