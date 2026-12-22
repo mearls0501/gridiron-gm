@@ -435,7 +435,11 @@ function makeRosterForTeam(
   // A market that redistributes expensive veterans compresses the
   // opening spread. Allow a little more variation in inherited talent
   // before placement. Use the same shuffled strengths for every GM.
-  const inheritedStrength = modern ? teamStrength * 1.10 : teamStrength;
+  // The shuffled strengths are uniform ranks, not normal draws. Keep
+  // middle rosters unchanged and spread the ends a little more. This acts
+  // before payroll fitting, without inspecting the user or any results.
+  const tail = Math.sign(teamStrength) * Math.max(0, Math.abs(teamStrength) - .95);
+  const inheritedStrength = modern ? teamStrength * 1.10 + tail * .18 : teamStrength;
   let rookies = 0;
   const tilt = modern ? rng.float(-.075,.075) : 0;
   for (const pos of POSITIONS) {

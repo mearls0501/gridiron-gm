@@ -4407,3 +4407,12 @@ weights and do not change player ratings. Report actual rostered rookie
 picks in the preview. Do not invent trade records. In 100 leagues,
 teams without a first averaged 7.52 wins, previously 6.60, vs 8.15 for
 the small 23-team historical group.
+
+**Opening parity check.** Keep the existing 1.10 multiplier and add
+0.18 times the signed excess beyond 0.95 in the shuffled strength
+input. This acts only during current-economy roster generation. The
+first-season spread over 100 matched leagues was 3.2435 and a separate
+100 had 3.219 vs 3.212 in the NFL sample. In that second panel 180
+teams won at most three and 216 won at least fourteen out of 3,200.
+Check the weak tail independently of the overall spread. The slope is
+a model choice. No game outcomes or regression thresholds are prescribed.
