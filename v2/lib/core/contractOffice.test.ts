@@ -236,3 +236,20 @@ function ok(label: string) { console.log("ok   ", label); }
   assert.equal(added.guaranteedYears,2);
   assert.equal(added.baseSalary[0],p.contract.baseSalary[0]);
 }
+
+// A discounted extension used to guarantee all four outstanding years
+// just to secure one new season. Price the incremental exposure instead.
+{
+  const s = newGame({seed:777,economyVersion:2});
+  const p = clubActive(s,s.userTeamId)[0];
+  p.contract = {...p.contract!,years:4,yearsRemaining:4,guaranteedYears:0,
+    baseSalary:[7000000,7000000,7000000,7000000]};
+  for (const flat of [false,true]) {
+    const c = officeDeal(s,p,2,8000000,flat);
+    assert.equal(c.guaranteedYears,1);
+    assert.deepEqual(c.baseSalary.slice(0,4),p.contract.baseSalary);
+    p.contract.guaranteedYears = 3;
+    assert.equal(officeDeal(s,p,1,1000000,flat).guaranteedYears,3);
+    p.contract.guaranteedYears = 0;
+  }
+}

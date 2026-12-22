@@ -1324,22 +1324,32 @@ export function extensionStructure(state: GameState, years: number, apy: number,
 }
 
 /** Preserve the old salary schedule, elapsed bonus years, paid weeks and
- * guarantees. The club rate locks in the first new year. The higher flat
- * rate buys flexibility. Existing void slots become real years first. */
+ * guarantees. Existing void slots become real years first. */
 export function officeDeal(state: GameState, p: Player, years: number, apy: number, flexible: boolean): Contract {
   if (!keepsExistingDeal(state,p)) return extensionStructure(state,years,apy,flexible);
   const old = p.contract!;
   const step = flexible ? 0 : Math.min(Math.round(apy * 0.02),
     Math.floor((apy - LEAGUE_MINIMUM) / Math.max(1,years - 1)));
   const added = Array.from({length:years}, (_,i) => apy + (2*i - years + 1)*step);
+  const baseSalary = [...old.baseSalary, ...added];
+  let guaranteedYears = old.guaranteedYears;
+  if (state.economyVersion === 2) {
+    // Guarantees are consecutive from the front of the schedule. Price
+    // every newly protected year, including previously unprotected base.
+    // Never spend the entire old balance just to reach an added season.
+    const share = defaultGuaranteedYears(apy,2) === 2 ? .60 : .45;
+    let budget = Math.round(apy * years * share);
+    while (guaranteedYears < baseSalary.length && baseSalary[guaranteedYears] <= budget) {
+      budget -= baseSalary[guaranteedYears++];
+    }
+  } else if (!flexible) {
+    guaranteedYears = Math.max(guaranteedYears,old.yearsRemaining+1);
+  }
   return {
     ...old, years: old.years + years, yearsRemaining: old.yearsRemaining + years,
-    baseSalary: [...old.baseSalary, ...added], apy,
+    baseSalary, apy,
     voidYears: Math.max(0,(old.voidYears ?? 0) - years),
-    // With new money at the top guarantee tier, secure the first added
-    // season. The old schedule and any existing guarantees remain intact.
-    guaranteedYears: flexible && !(state.economyVersion === 2 && defaultGuaranteedYears(apy, 2) === 2)
-      ? old.guaranteedYears : Math.max(old.guaranteedYears, old.yearsRemaining + 1),
+    guaranteedYears,
   };
 }
 
@@ -1353,6 +1363,11 @@ export function securityTerms(state: GameState, teamId: number, p: Player) {
   const deal = officeDeal(state, p, years, apy, false);
   if (counter.guaranteedYears >= deal.yearsRemaining) return null;
   deal.guaranteedYears = Math.max(2, counter.guaranteedYears + 1);
+  if (state.economyVersion === 2 && keepsExistingDeal(state,p)) {
+    const extra = deal.baseSalary.slice(p.contract!.guaranteedYears,deal.guaranteedYears)
+      .reduce((sum,v) => sum + v,0);
+    if (extra > .75 * years * apy) return null;
+  }
   const cash = (c: Contract) => c.signingBonus + c.baseSalary.slice(0,c.guaranteedYears).reduce((a,b) => a+b, 0);
   return cash(deal) > cash(counter) ? deal : null;
 }

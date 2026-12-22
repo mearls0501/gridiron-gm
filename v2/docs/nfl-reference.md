@@ -4322,3 +4322,11 @@ choice, not a measured coefficient. Ratings, quotes, future picks and
 win targets are unaffected by this priority directly. The preview ranks
 the 22 offensive and defensive starters by their mean displayed rating.
 The position comparison uses the mean of starters at the same position.
+
+**Section 1 extension review.** The 2020–25 sample of 396 extensions had
+a 45.7% median guarantee share. In the current economy use 45% of new
+value for ordinary deals and 60% for the top guarantee tier on either offer,
+including existing unprotected seasons. Already guaranteed money stays
+protected. Whole-year coverage can fall below that budget. An explicit
+security counter may reach 75%. These are modeling choices, not CBA
+limits. No existing agreement is rewritten by loading a save.

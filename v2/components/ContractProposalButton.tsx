@@ -105,7 +105,7 @@ export function ContractProposalButton({
             {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
               ? <>{state.phase === "offseason-recap"
                 ? "The year just played counts in the remaining term. New pay begins in " + (state.season + subject.contract!.yearsRemaining) + "."
-                : "The existing " + subject.contract!.yearsRemaining + "-year balance stays in place."} The club rate guarantees remaining base salaries through the first added year. Meeting the asking price can also require this guarantee. {kind === "security" && "This offer also guarantees the second added year."}</>
+                : "The existing " + subject.contract!.yearsRemaining + "-year balance stays in place."} Existing guarantees stay in place. New guarantees cover unpaid base salaries in order, starting with the earliest unprotected season.</>
               : kind === "tag-extension" && state.settings?.difficulty
                 ? "The entire tag salary remains guaranteed this year. New pay begins next season."
                 : EXPLAIN[kind]}
@@ -160,7 +160,10 @@ export function ContractProposalButton({
                     <strong>{formatMoney(price)} / yr</strong>
                     <span>{years} {keepsExistingDeal(state,subject) ? "added" : ""} {years === 1 ? "year" : "years"} · {formatMoney(price * years)} total</span>
                     <span className="font-semibold">Guaranteed left · {formatMoney(total)} ({change < 0 ? "−" : "+"}{formatMoney(Math.abs(change))})</span>
-                    {existing > 0 && <span>{formatMoney(guaranteed)} guaranteed in added years</span>}
+                    {existing > 0 && <>
+                      <span>{formatMoney(newlyGuaranteedBalance(state, subject.contract!, c))} newly guaranteed on existing years</span>
+                      <span>{formatMoney(guaranteed)} guaranteed in added years</span>
+                    </>}
                     <span>Cut after {existing ? "first added year" : "year 1"} · {formatMoney(exit)} dead</span>
                   </button>;
                 })}
