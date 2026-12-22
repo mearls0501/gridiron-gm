@@ -309,7 +309,7 @@ export default function FinancesPage() {
           />
         ) : (
           <Table
-            className="[&_td]:px-1.5 [&_th]:px-1.5"
+            className="[&_td]:px-1 [&_th]:px-1"
             head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base charged", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Room change if cut", ""]}
             cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
           >
