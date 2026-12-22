@@ -1282,8 +1282,21 @@ export function officeExtensionTerms(
   state: GameState, teamId: number, p: Player
 ): { years: number; apy: number } {
   const left = p.contract?.yearsRemaining ?? 1;
+  const renewal = state.economyVersion === 2 && keepsExistingDeal(state,p);
+  const firstAge = p.age + left;
+  // Price and term start in the same season. Short bridges for fringe
+  // depth and older backs, with a longer runway for starting quarterbacks.
+  const term = !renewal ? suggestedYears(p)
+    : p.ovr < 60 ? 1
+    : p.pos === "K" || p.pos === "P"
+      ? firstAge >= 38 ? 1 : firstAge >= 35 || p.ovr < 67 ? 2 : p.ovr >= 75 ? 4 : 3
+    : p.pos === "QB" && p.ovr >= 80 && firstAge <= 33 ? 4
+    : p.pos === "RB" ? (firstAge >= 31 || p.ovr < 67 ? 1
+      : firstAge >= 29 ? (p.ovr >= 80 ? 2 : 1) : p.ovr >= 85 ? 4 : 3)
+    : p.ovr < 67 ? Math.min(2,yearsForAgeAndOvr(firstAge,p.ovr))
+    : yearsForAgeAndOvr(firstAge,p.ovr);
   const years = keepsExistingDeal(state,p)
-    ? Math.max(0, Math.min(suggestedYears(p), 6 - left))
+    ? Math.max(0, Math.min(term, 6 - left))
     : clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
   if (state.economyVersion === 2 && keepsExistingDeal(state,p)) {
     return {years,apy:renewalPrice(state,teamId,p,false)};

@@ -37,10 +37,13 @@ export function openingAge(rng: Rng, starter: boolean, tilt: number, pos: Positi
   const role = starter ? (target >= 76 ? .10 : .055) : -.065;
   // Exceptional skill at advanced ages is rarer outside QB and specialists.
   const elite = !longCareer && target >= 85;
+  // Surviving a decade is much less common for replacement depth.
+  // The sparse 14+ cohort already has a separate survival weight.
+  const veteranWeight = target < 67 ? .30 : .85;
   const years = rng.weighted(service, i =>
     i < minimum || i + 21 > openingMaxAge[pos] ? 0 :
     experience[i] * (i === 0 ? rookieWeight : 1) * (elite ? Math.exp(-.65 * Math.max(0,i-7)) : 1) *
-    (i >= 14 && !longCareer ? .25 : 1) * Math.exp((tilt + bias + role) * Math.min(i,10)));
-  const entry = clamp(Math.round(rng.normal(years < 3 ? 23 : 22.6, 1)), 21, Math.min(years === 0 ? 24 : 25, openingMaxAge[pos] - years));
+    (longCareer ? 1 : i >= 14 ? .25 : i >= 10 ? veteranWeight : 1) * Math.exp((tilt + bias + role) * Math.min(i,10)));
+  const entry = clamp(Math.round(rng.normal(years < 3 ? 23 : longCareer ? 22.6 : 22.45, 1)), 21, Math.min(years === 0 ? 24 : 25, openingMaxAge[pos] - years));
   return { years, age: entry + years };
 }

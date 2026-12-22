@@ -4355,3 +4355,18 @@ and nickel CB four points of relief. This restores some of the variation
 lost when clubs share a market. Check first-season win spread and both
 tails against the 2022–25 sample. Do not change outcomes, difficulty
 settings or legacy roster generation.
+
+**Renewal terms and veteran survival.** Use the age at the first added
+season for modern extensions. Favor short depth bridges and limit RB
+terms near age 30. Allow up to four years for established specialists
+and starting quarterbacks through their early thirties. The 2020–25
+sample of signed extensions averaged 2.74 years for 27 RBs, 3.73 for
+15 kickers, 3.58 for 12 punters and 3.71 for 28 QBs. These are selected
+signings. All possible proposals cover a wider population.
+
+Outside QB, K and P, 187 of 6,248 age-known NFL Week 1 players were
+at least 33. Reduce the service-year 10–13 sampling weight to 0.30
+for targets below 67 and 0.85 otherwise, keeping separate 14+ weights.
+Reduce the entry-age mean by 0.18 years for previous drafted cohorts
+rebuilt from recent draft history. These are sampling choices for new
+rosters and leave existing players' recorded ages alone.

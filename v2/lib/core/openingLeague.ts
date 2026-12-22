@@ -67,7 +67,8 @@ function assignOrigins(state: GameState, rng: Rng) {
       if (years <= 3) {
         const pick = p.draftedPick ?? Infinity;
         const entry = pick <= 32 ? 22.1 : pick <= 96 ? 22.75 : Number.isFinite(pick) ? 23.1 : 23.73;
-        p.age = years + clamp(Math.round(ages.normal(entry, 1)), 21, pick <= 32 ? 23 : 25);
+        const cohort = years > 0 && Number.isFinite(pick) ? entry - .18 : entry;
+        p.age = years + clamp(Math.round(ages.normal(cohort, 1)), 21, pick <= 32 ? 23 : 25);
       }
     });
   }

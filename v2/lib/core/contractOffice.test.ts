@@ -274,3 +274,25 @@ function ok(label: string) { console.log("ok   ", label); }
     }
   }
 }
+
+// Term limits apply when the new pay starts, after existing seasons.
+{
+  const s = newGame({seed:42,economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p => p.pos==="RB")!;
+  p.contract = {...p.contract!,years:2,yearsRemaining:2,baseSalary:[8000000,8000000]};
+  p.ovr=82;
+  p.age=29;
+  assert.equal(officeExtensionTerms(s,id,p).years,1);
+  p.age=24;
+  assert.equal(officeExtensionTerms(s,id,p).years,3);
+  p.ovr=55;
+  assert.equal(officeExtensionTerms(s,id,p).years,1);
+  const k = clubActive(s,id).find(p => p.pos==="K")!;
+  k.contract = {...p.contract!};
+  k.ovr=78;
+  k.age=30;
+  assert.equal(officeExtensionTerms(s,id,k).years,4);
+  k.age=36;
+  assert.equal(officeExtensionTerms(s,id,k).years,1);
+}

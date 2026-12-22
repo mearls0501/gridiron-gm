@@ -7,6 +7,7 @@ import {
   CONTRACT_PROPOSAL_ACTION,
   pendingMessage,
   guaranteeChange,
+  remainingDeal,
   extensionComparison,
   newlyGuaranteedBalance,
   planContractProposal,
@@ -17,6 +18,7 @@ import {
 } from "@/lib/view/contractProposal";
 import { securityTerms, counterApy, extensionResponse, officeDeal, keepsExistingDeal, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
 import { MAX_CONTRACT_SHARE } from "@/lib/core/types";
+import { screenCapHit } from "@/lib/view/resignStep";
 import { deadMoney } from "@/lib/core/select";
 import { formatMoney } from "@/lib/view/format";
 import { ContractFinancials } from "./ContractFinancials";
@@ -123,10 +125,19 @@ export function ContractProposalButton({
             const secured = securityTerms(state, state.userTeamId, subject);
             const hasCounter = extensionResponse(state, state.userTeamId, subject) === "counter" && counter > apy;
             const offers = [officeDeal(state,subject,years,apy,false), officeDeal(state,subject,years,ask,true)];
+            const current = remainingDeal(state,subject.contract);
             const comparison = keepsExistingDeal(state,subject) && subject.contract && years > 0
               ? extensionComparison(state,subject.contract,offers[0],offers[1]) : null;
             return (<>
               {comparison && <div className="rounded-lg border border-[var(--color-line)] p-3 text-sm space-y-1">
+                {current && current.yearsRemaining > 0 && <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3 tabular-nums">
+                  <div><dt className="text-xs text-[var(--color-muted)]">Current cap hit</dt>
+                    <dd className="font-semibold">{formatMoney(screenCapHit(state,subject))}</dd></div>
+                  <div><dt className="text-xs text-[var(--color-muted)]">Value left per year</dt>
+                    <dd className="font-semibold">{formatMoney(current.totalCash / current.yearsRemaining)}</dd></div>
+                  <div><dt className="text-xs text-[var(--color-muted)]">Ask per added year</dt>
+                    <dd className="font-semibold">{formatMoney(ask)}</dd></div>
+                </dl>}
                 <p>New pay starts in <b>{comparison.firstYear}</b>. The annual asking price equals {(100 * comparison.askShare).toFixed(1)}% of that year’s projected base cap.
                   {comparison.atLimit && <> The ask reached the game limit of {Math.round(100 * MAX_CONTRACT_SHARE)}% of the current base cap.</>}</p>
                 {comparison.extraRisk > 0 && <p className="font-semibold text-[var(--color-warning)]">
