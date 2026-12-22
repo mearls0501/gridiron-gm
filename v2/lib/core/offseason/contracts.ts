@@ -64,7 +64,7 @@ export function cpuVoidYearsFor(state: GameState, teamId: number, p: Player): nu
   for (let n = MAX_VOID_YEARS - have; n >= 1; n--) {
     if (state.economyVersion) {
       if (c.yearsRemaining + have + n > 5) continue;
-      const deal = convertedDeal(state, teamId, c, n);
+      const deal = convertedDeal(state, teamId, c, n, p.yearsPro);
       if (deal && remainingBonusProration({...deal, yearsRemaining:0}) <= ceiling) return n;
       continue;
     }
@@ -1275,7 +1275,10 @@ function renewalPrice(state: GameState, teamId: number, p: Player, asking: boole
   const premium = market === LEAGUE_MINIMUM ? 0 : state.veteranPremium ?? 0;
   const value = market * (1 + premium) + establishedDepthPremium(p.pos,rating,market,cap);
   const floor = veteranMinimum(p.yearsPro+wait) * (cap / salaryCap(0,0));
-  const limit = Math.min(positionalCeiling(p.pos,age,cap) * PREMIUM_OVER_CEILING,
+  // Keep the negotiated ask inside the specialist ceiling, including
+  // agent markup. The premium above the curve belongs to other positions.
+  const markup = p.pos === "K" || p.pos === "P" ? 1 : PREMIUM_OVER_CEILING;
+  const limit = Math.min(positionalCeiling(p.pos,age,cap) * markup,
     teamCap(state,teamId).cap * MAX_CONTRACT_SHARE);
   const club = Math.max(floor, Math.min(value * extensionRate(state,teamId),limit / EXTENSION_ASK_PREMIUM));
   return Math.round(Math.min(limit,asking ? club * EXTENSION_ASK_PREMIUM : club));
@@ -1297,7 +1300,7 @@ export function officeExtensionTerms(
     : p.pos === "RB" ? (firstAge >= 31 || p.ovr < 67 ? 1
       : firstAge >= 29 ? (p.ovr >= 80 ? 2 : 1) : p.ovr >= 85 ? 4 : 3)
     : p.ovr < 67 ? Math.min(2,yearsForAgeAndOvr(firstAge,p.ovr))
-    : yearsForAgeAndOvr(firstAge,p.ovr);
+    : Math.min(firstAge >= 26 && p.ovr < 80 ? 3 : 4, yearsForAgeAndOvr(firstAge,p.ovr));
   const years = keepsExistingDeal(state,p)
     ? Math.max(0, Math.min(term, 6 - left))
     : clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
@@ -1375,7 +1378,10 @@ export function officeDeal(state: GameState, p: Player, years: number, apy: numb
   if (state.economyVersion === 2) {
     // Protect the outstanding partial year first. Count only new dollars
     // against the budget, and price each year at its actual scheduled base.
-    const share = defaultGuaranteedYears(apy,2) === 2 ? .60 : .45;
+    // A fixed dollar cutoff eventually classifies ordinary starters as
+    // premium deals. Use signing-year cap share and a gradual increase.
+    const rate = apy / salaryCap(state.season,startSeason(state));
+    const share = .45 + .15 * clamp((rate - .052) / .028,0,1);
     partialGuarantee += Math.round(apy * years * share);
     while (guaranteedYears < baseSalary.length && partialGuarantee >= baseSalary[guaranteedYears]) {
       partialGuarantee -= baseSalary[guaranteedYears++];
@@ -1544,7 +1550,7 @@ function restructureConversion(
   return { convert, newBase };
 }
 
-function convertedDeal(state: GameState, teamId: number, c: Contract, add: number): Contract | null {
+function convertedDeal(state: GameState, teamId: number, c: Contract, add: number, service: number): Contract | null {
   const start = c.years - c.yearsRemaining;
   if (c.conversions?.some(part => part.start === start)) return null;
   const voidYears = (c.voidYears ?? 0) + add;
@@ -1553,17 +1559,22 @@ function convertedDeal(state: GameState, teamId: number, c: Contract, add: numbe
   const paid = Math.max(before, regularWeeksPaid(state));
   if (years < 2 || paid >= REGULAR_SEASON_WEEKS || c.startsNextLeagueYear) return null;
   const earned = departingPaidOut(state,c);
-  const rest = Math.round(LEAGUE_MINIMUM * (REGULAR_SEASON_WEEKS - paid) / REGULAR_SEASON_WEEKS);
+  // Use the same service bands as opening deals and renewals. The
+  // post-recap desk is already pricing the next league year.
+  const season = state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
+  const minimum = state.economyVersion === 2 && service > 0
+    ? Math.round(veteranMinimum(service) * salaryCap(season,startSeason(state)) / salaryCap(0,0))
+    : LEAGUE_MINIMUM;
+  const rest = Math.round(minimum * (REGULAR_SEASON_WEEKS - paid) / REGULAR_SEASON_WEEKS);
   const amount = chargedBase(c) - earned - rest;
   if (amount <= 0) return null;
-  const season = state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
-  return { ...stampApy({ ...c }), baseSalary: [LEAGUE_MINIMUM, ...c.baseSalary.slice(1)],
-    partialGuarantee: c.guaranteedYears ? c.partialGuarantee : Math.max(0,(c.partialGuarantee ?? 0) - (c.baseSalary[0] - LEAGUE_MINIMUM)) || undefined,
+  return { ...stampApy({ ...c }), baseSalary: [minimum, ...c.baseSalary.slice(1)],
+    partialGuarantee: c.guaranteedYears ? c.partialGuarantee : Math.max(0,(c.partialGuarantee ?? 0) - (c.baseSalary[0] - minimum)) || undefined,
     voidYears, weeksBefore: paid, earningsSettled:false, conversions: [...(c.conversions ?? []), {start, amount, years, teamId, season, earned}] };
 }
 
 function commitConversion(state: GameState, teamId: number, p: Player, add: number): SignResult {
-  const next = convertedDeal(state, teamId, transactionContract(state,p)!, add);
+  const next = convertedDeal(state, teamId, transactionContract(state,p)!, add, p.yearsPro);
   if (!next) return {ok:false, reason:"No convertible salary remaining."};
   if (state.phase === "offseason-tag") next.startsNextLeagueYear = true;
   p.contract = next;
@@ -1591,7 +1602,7 @@ export function restructurePreview(
     return { ok: false, reason: "Need at least two years left to restructure.", ...empty };
   }
   if (state.economyVersion) {
-    const deal = convertedDeal(state,teamId,c,0);
+    const deal = convertedDeal(state,teamId,c,0,p.yearsPro);
     if (!deal) return {ok:false, reason:"No convertible salary remaining.", ...empty};
     const oldHit = capHit(c), newHit = capHit(deal);
     if (newHit >= oldHit) return {ok:false, reason:"No cap savings.", ...empty};
@@ -1672,7 +1683,7 @@ export function addVoidYearsPreview(
   if (state.economyVersion) {
     const add = Math.min(n, 5 - c.yearsRemaining - have);
     if (!Number.isInteger(n) || add <= 0) return {ok:false,reason:"No additional years fit the five-year limit.",...empty};
-    const deal = convertedDeal(state,teamId,c,add);
+    const deal = convertedDeal(state,teamId,c,add,p.yearsPro);
     if (!deal) return {ok:false,reason:"Void years require a new salary conversion.",...empty};
     const oldHit = capHit(c), newHit = capHit(deal);
     if (newHit >= oldHit) return {ok:false, reason:"No cap savings.", ...empty};

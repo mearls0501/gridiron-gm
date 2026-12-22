@@ -4379,3 +4379,11 @@ using incremental guaranteed salary over new money. This proxy excludes
 old guarantees and is narrower than reported guarantees. Store the residual
 after whole years as a protected amount on the next salary. Keep the
 existing 45% and 60% budgets for the first comparison.
+
+**Second comparison.** 1,520 signed CPU extensions across three saves
+had 60% median new guarantees and 3.74 mean years. Replace the inflation-
+sensitive $12M jump with a linear increase from 45% at 5.2% of cap to
+60% at 8%. Limit ordinary prime-age starter terms to three years and
+other non-specialist terms to four for this model. Exclude K and P from
+the renewal markup over the signed specialist ceiling. Use the existing
+veteran minimum bands for current-economy restructures and voids.

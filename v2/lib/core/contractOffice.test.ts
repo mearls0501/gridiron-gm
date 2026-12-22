@@ -313,3 +313,23 @@ import { rolledContract } from "./offseason/contracts";
   assert.equal(deadMoney(rolledContract(longer)),700000);
   assert.equal(p.contract.partialGuarantee,500000);
 }
+
+import { positionalCeiling, veteranMinimum } from "./generate";
+import { salaryCap } from "./types";
+{
+  const s = newGame({seed:777,economyVersion:2,settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  for (const p of clubActive(s,id).filter(p=>p.pos==="K" || p.pos==="P")) {
+    p.yearsPro=8;
+    p.age=26;
+    p.ovr=95;
+    p.contract=makeContract(new Rng(7),7000000,2,s.season-1);
+    const cap=salaryCap(s.season+2,startSeason(s));
+    assert.ok(extensionAskingApy(s,id,p)<=Math.round(positionalCeiling(p.pos,28,cap)));
+    const preview=restructurePreview(s,id,p);
+    assert.ok(preview.ok);
+    assert.ok(applyRestructure(s,id,p.id).ok);
+    assert.equal(p.contract.baseSalary[0],veteranMinimum(8));
+    assert.equal(capHit(p.contract),preview.newHit);
+  }
+}
