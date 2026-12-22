@@ -4416,3 +4416,11 @@ first-season spread over 100 matched leagues was 3.2435 and a separate
 teams won at most three and 216 won at least fourteen out of 3,200.
 Check the weak tail independently of the overall spread. The slope is
 a model choice. No game outcomes or regression thresholds are prescribed.
+
+### Opening needs and renewal decisions
+In the current economy the CPU ranks preseason renewals by current
+ability, the next returning starter at the position, the club's age
+horizon and position preferences. Each acceptance fills one future job
+before the next comparison. The existing QB plan retains its own veto.
+These are model choices. Compare signed terms and roster holes against
+the same seeds and historical tables used in the previous audit.

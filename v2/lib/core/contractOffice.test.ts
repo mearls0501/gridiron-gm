@@ -333,3 +333,15 @@ import { salaryCap } from "./types";
     assert.equal(capHit(p.contract),preview.newHit);
   }
 }
+
+import { renewalPriority } from "./offseason/contracts";
+{
+  const s = newGame({seed:777,economyVersion:2});
+  const rb = clubActive(s,0).find(p=>p.pos==="RB")!;
+  const ot = clubActive(s,0).find(p=>p.pos==="OT")!;
+  const successor = {...rb,id:-1,ovr:79};
+  assert.ok(renewalPriority({...ot,ovr:77},[successor],"contend",1) >
+    renewalPriority({...rb,ovr:80},[successor],"contend",1));
+  const young = {...rb,age:23};
+  assert.ok(renewalPriority(young,[],"rebuild",1)>renewalPriority(young,[],"contend",1));
+}

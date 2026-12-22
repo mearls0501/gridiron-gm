@@ -1117,6 +1117,18 @@ function yearsForAgeAndOvr(age: number, ovr: number): number {
   return 3;
 }
 
+/** Cost of losing a starter after the season. Count only teammates
+ * already under contract next year. A guard behind two locked-in
+ * starters has a different market inside the club than its only tackle. */
+export function renewalPriority(p: Player, returning: Player[], posture: Posture, bias: number) {
+  const next = returning.filter(q => q.id !== p.id && q.pos === p.pos && !q.retired)
+    .sort((a,b) => b.ovr-a.ovr)[STARTERS[p.pos]-1];
+  const gap = clamp(p.ovr - (next?.ovr ?? 58), -10, 16);
+  const horizon = posture === "rebuild" ? 1 : posture === "retool" ? .5 : 0;
+  const runway = clamp(26-p.age,-3,3) * horizon;
+  return p.ovr + gap * .7 + runway + (bias-1)*6;
+}
+
 /** Keep established starters before their walk year. Reserve room for
  * next year's class and replacements without assuming another rollover.
  * The contract office appends new years and leaves current pay intact. */
@@ -1135,11 +1147,19 @@ export function retainCpuStarters(state: GameState, id: number): void {
         !isOfficeExtensionEligible(state,p) || wantsRoleOnMarket(state,p)) return false;
     const last = p.stats.find(l => l.season === state.season - 1);
     return last && last.teamId === id && last.gamesStarted >= 8 && team.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
-  }).sort((a,b) => b.ovr-a.ovr || a.id-b.id);
+  });
+  if (!candidates.length) return;
+  const {posture} = teamOutlook(state,id);
+  const office = frontOffice(state,id);
+  const priority = (p: Player) => renewalPriority(p,signed,posture,office.posBias[p.pos] ?? 1);
   const cap = teamCap(state, id);
   const surplus = Math.min(cap.space, cap.carryover) / cap.cap;
   let extended = 0;
-  for (const p of candidates) {
+  while (candidates.length) {
+    candidates.sort((a,b) => priority(b)-priority(a) || a.id-b.id);
+    const p = candidates.shift()!;
+    // A successor already better than the incumbent can take the job.
+    if (p.pos !== "QB" && signed.filter(q=>q.pos===p.pos && q.ovr>=p.ovr).length >= STARTERS[p.pos]) continue;
     const {years,apy: offer} = officeExtensionTerms(state,id,p);
     // Match a starter's asking price for a flat extension when the club
     // has banked room. This avoids pushing pay into the last years.
@@ -1148,6 +1168,7 @@ export function retainCpuStarters(state: GameState, id: number): void {
     const plan = cpuQbPlan(state,id,p,p.ovr);
     if (!years || apy > available || apy > plan.ceiling || plan.moveOn) continue;
     if (!applyOfficeExtension(state,id,p.id,apy,flat).ok) continue;
+    signed.push(p);
     available -= nextSeasonCapHit(p.contract);
     if (++extended === 3) break;
   }
