@@ -6,7 +6,7 @@ import { namePool } from "../playerNames";
 import { capCredit, commissioner, factor } from "../difficulty";
 import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
-import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling } from "../generate";
+import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling, establishedDepthPremium, veteranMinimum } from "../generate";
 import {
   CAMP_ROSTER_LIMIT, Contract, DraftPick, ROOKIE_WINDOW_SEASONS, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
@@ -1260,6 +1260,24 @@ function extensionPremium(state: GameState, teamId: number, p: Player): number {
   return rate * growth * (1 + demand * 0.16 + (p.age <= 25 && wait > 0 ? 0.06 : 0));
 }
 
+// Value the player at the start of the added term. The general market
+// already prices ability. Do not compound another star premium on top.
+function renewalPrice(state: GameState, teamId: number, p: Player, asking: boolean) {
+  const wait = keepsExistingDeal(state,p) ? p.contract!.yearsRemaining : 0;
+  const age = p.age + wait;
+  const year = state.season + wait;
+  const cap = salaryCap(year,startSeason(state));
+  const rating = believedOvr(state,teamId,p);
+  const market = marketApy(rating,p.pos,age,year,startSeason(state));
+  const premium = market === LEAGUE_MINIMUM ? 0 : state.veteranPremium ?? 0;
+  const value = market * (1 + premium) + establishedDepthPremium(p.pos,rating,market,cap);
+  const floor = veteranMinimum(p.yearsPro+wait) * (cap / salaryCap(0,0));
+  const limit = Math.min(positionalCeiling(p.pos,age,cap) * PREMIUM_OVER_CEILING,
+    teamCap(state,teamId).cap * MAX_CONTRACT_SHARE);
+  const club = Math.max(floor, Math.min(value * extensionRate(state,teamId),limit / EXTENSION_ASK_PREMIUM));
+  return Math.round(Math.min(limit,asking ? club * EXTENSION_ASK_PREMIUM : club));
+}
+
 export function officeExtensionTerms(
   state: GameState, teamId: number, p: Player
 ): { years: number; apy: number } {
@@ -1267,10 +1285,14 @@ export function officeExtensionTerms(
   const years = keepsExistingDeal(state,p)
     ? Math.max(0, Math.min(suggestedYears(p), 6 - left))
     : clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
+  if (state.economyVersion === 2 && keepsExistingDeal(state,p)) {
+    return {years,apy:renewalPrice(state,teamId,p,false)};
+  }
   return { years, apy: beliefNegotiatedApy(state, teamId, p, extensionPremium(state,teamId,p)) };
 }
 
 export function extensionAskingApy(state: GameState, teamId: number, p: Player): number {
+  if (state.economyVersion === 2 && keepsExistingDeal(state,p)) return renewalPrice(state,teamId,p,true);
   const ask = askingPrice(state, p, teamId);
   const ceiling = teamCap(state, teamId).cap * MAX_CONTRACT_SHARE;
   return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM * extensionPremium(state,teamId,p)), Math.round(ceiling)));
@@ -1339,8 +1361,13 @@ export function officeDeal(state: GameState, p: Player, years: number, apy: numb
     // Never spend the entire old balance just to reach an added season.
     const share = defaultGuaranteedYears(apy,2) === 2 ? .60 : .45;
     let budget = Math.round(apy * years * share);
-    while (guaranteedYears < baseSalary.length && baseSalary[guaranteedYears] <= budget) {
-      budget -= baseSalary[guaranteedYears++];
+    while (guaranteedYears < baseSalary.length) {
+      // Compare the two payment shapes on equal terms. An escalator's
+      // cheaper first installment must not unlock an extra protected year.
+      const cost = guaranteedYears < old.yearsRemaining ? baseSalary[guaranteedYears] : apy;
+      if (cost > budget) break;
+      budget -= cost;
+      guaranteedYears++;
     }
   } else if (!flexible) {
     guaranteedYears = Math.max(guaranteedYears,old.yearsRemaining+1);

@@ -1,6 +1,6 @@
 import { Rng, clamp } from "./rng";
 import { Contract, GameState, MAX_CONTRACT_SHARE, Player, POSITIONS, STARTERS, salaryCap } from "./types";
-import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling } from "./generate";
+import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling, establishedDepthPremium, veteranMinimum } from "./generate";
 import { rookieContract, udfaContract } from "./offseason/draft";
 import { postCharge } from "./accounting";
 import { frontOffice, teamOutlook } from "./frontOffice";
@@ -116,11 +116,7 @@ export function openingVeteranDeal(state: GameState, p: Player) {
   const minimum = veteranMinimum(p.yearsPro);
   const ceiling = Math.min(cap*MAX_CONTRACT_SHARE, positionalCeiling(p.pos,p.age,cap),
     p.ovr < 55 ? 1250000 : market * 1.25 + 1500000);
-  // Prior contracts include a depth premium for established contributors.
-  // Phase it out at star grades, where the positional ceiling already binds.
-  const depth = p.pos === "K" || p.pos === "P" ? 0 :
-    clamp((p.ovr-53)/7,0,1) * clamp((82-p.ovr)/10,0,1);
-  const quote = market * rng.float(.96,1.04) + depth * (1500000 + market*.14);
+  const quote = market * rng.float(.96,1.04) + establishedDepthPremium(p.pos,p.ovr,market,cap);
   const apy = clamp(Math.round(quote/50000)*50000,minimum,Math.floor(ceiling/50000)*50000);
   return elapsed(leagueContract(state,rng,apy,years,state.season-used,defaultGuaranteedYears(apy,years),
     false,undefined,minimum),used);
@@ -249,10 +245,7 @@ function fitRosters(state: GameState, cap: number) {
   if (clubs.some(c=>c.room<0)) throw new Error("Opening cap shortfall");
 }
 
-// Opening veteran base salaries use the same 2024-dollar scale as the cap.
-export function veteranMinimum(serviceYears: number) {
-  return serviceYears >= 7 ? 1210000 : serviceYears >= 4 ? 1125000 : 1055000;
-}
+export { veteranMinimum } from "./generate";
 
 export function openingBooks(state: GameState) {
   const rng = new Rng(state.seed ^ 0x4d89213);

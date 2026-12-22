@@ -4330,3 +4330,12 @@ including existing unprotected seasons. Already guaranteed money stays
 protected. Whole-year coverage can fall below that budget. An explicit
 security counter may reach 75%. These are modeling choices, not CBA
 limits. No existing agreement is rewritten by loading a save.
+
+**Renewal market.** Compare the first added season to the same role and
+position at that age. Apply the opening depth premium in that year's cap
+units, avoid a second blanket premium for star ratings, and preserve room
+for the standard 8% asking spread below existing limits. The incumbent
+club still applies its normal contract factor. Compare whole added years
+at average salary so an escalator cannot unlock a larger guarantee than
+the flat offer. Existing contracts, live free-agent bids and specialist
+ceiling shares are unchanged.

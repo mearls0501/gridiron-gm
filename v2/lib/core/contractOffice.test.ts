@@ -253,3 +253,24 @@ function ok(label: string) { console.log("ok   ", label); }
     p.contract.guaranteedYears = 0;
   }
 }
+
+{
+  const s = newGame({seed:777,economyVersion:2,settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos==="QB")!;
+  p.contract = {...p.contract!,years:4,yearsRemaining:4,baseSalary:Array(4).fill(8000000),guaranteedYears:0};
+  p.age=27;
+  p.ovr=81;
+  const terms = officeExtensionTerms(s,id,p);
+  const ask = extensionAskingApy(s,id,p);
+  assert.ok(terms.apy < ask && ask < teamCap(s,id).cap * .22);
+  p.age=31;
+  assert.ok(extensionAskingApy(s,id,p) < ask);
+  for (const salary of [1000000,4000000,12000000,18000000]) {
+    for (const years of [1,2,3,4]) {
+      const club = officeDeal(s,p,years,salary,false);
+      const flat = officeDeal(s,p,years,Math.round(salary*1.08),true);
+      assert.ok(club.guaranteedYears<=flat.guaranteedYears);
+    }
+  }
+}

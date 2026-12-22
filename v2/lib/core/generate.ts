@@ -156,6 +156,18 @@ export function marketApy(ovr: number, pos: Position, age: number, season: numbe
   return Math.max(LEAGUE_MINIMUM, Math.round(apy / 50_000) * 50_000);
 }
 
+// Quote depth on the same basis at signing and renewal. Keep the fixed
+// dollar component in the same cap-year units as the rest of the quote.
+export function establishedDepthPremium(pos: Position, rating: number, market: number, cap: number) {
+  if (pos === "K" || pos === "P") return 0;
+  const depth = clamp((rating-53)/7,0,1) * clamp((82-rating)/10,0,1);
+  return depth * (1500000 * (cap / salaryCap(0,0)) + market*.14);
+}
+
+export function veteranMinimum(serviceYears: number) {
+  return serviceYears >= 7 ? 1210000 : serviceYears >= 4 ? 1125000 : 1055000;
+}
+
 /** Guarantees scale with the size of the deal, not a flat two years. */
 export function defaultGuaranteedYears(apy: number, years: number): number {
   const g = apy > 12_000_000 ? 2 : apy > 4_000_000 ? 1 : 0;
