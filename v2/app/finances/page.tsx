@@ -356,7 +356,7 @@ export default function FinancesPage() {
                   <Cell className="text-[var(--color-muted)]">{formatMoney(screenCapHit(state,p) - chargedBase(deal))}</Cell>
                   <Cell>{deal?.yearsRemaining ?? 0}</Cell>
                   <Cell>{deal?.voidYears ?? 0}</Cell>
-                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}{later > 0 && <small className="block">+{formatMoney(later)} next year</small>}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}{deal?.partialGuarantee ? <small className="block text-[var(--color-muted)]">{formatMoney(deal.partialGuarantee)} partial base guarantee · {leagueYear(state) + deal.guaranteedYears}</small> : null}{later > 0 && <small className="block">+{formatMoney(later)} next year</small>}</Cell>
                   <Cell className={cx(savings > 0 ? "text-[var(--color-good)]" : savings < 0 && "text-[var(--color-bad)]")}>
                     {formatMoney(savings)}
                   </Cell>

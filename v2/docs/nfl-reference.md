@@ -4397,3 +4397,13 @@ reports full protection through 48 in 2026 and through 40 in 2025.
 Model declining protection after that boundary including the bonus.
 The gradients are estimates. These terms apply only to pre-takeover
 contracts in the new league, leaving the playable draft unchanged.
+
+**Opening pick distribution.** Keep the first ten slots driven by
+scouting and returning talent. For later firsts, add up to four points
+of selection priority for thin rosters still without a pick. In rounds
+two and three, give unrepresented teams eight points. Reduce the
+duplicate first-round penalty to 5.25 for this class. These are soft
+weights and do not change player ratings. Report actual rostered rookie
+picks in the preview. Do not invent trade records. In 100 leagues,
+teams without a first averaged 7.52 wins, previously 6.60, vs 8.15 for
+the small 23-team historical group.

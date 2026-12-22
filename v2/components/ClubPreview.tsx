@@ -9,6 +9,8 @@ export function ClubPreview({ league, id }: { league: GameState; id: number }) {
   const club = league.teams[id];
   const { posture, wins, qb, old, expiring, finalYear, space } = clubPreview(league, id);
   const lineup = openingLineup(league,id);
+  const picks = league.players.filter(p => p.teamId === id && !p.yearsPro && p.draftedPick)
+    .map(p => p.draftedPick!).sort((a,b) => a-b);
   const labels = { rebuild: "Rebuild", retool: "Retool", contend: "Contend" };
   const qbYears = qb?.contract?.yearsRemaining ?? 0;
   const testing = qb && isOfficeExtensionEligible(league,qb) && extensionResponse(league,id,qb) === "market";
@@ -25,6 +27,9 @@ export function ClubPreview({ league, id }: { league: GameState; id: number }) {
     </div>
     <small>Starter counts include K and P. Ratings below cover offense and defense.</small>
     <p><b>Starting 22 · #{lineup.rank} of {league.teams.length}</b> · {lineup.average.toFixed(1)} average OVR · {lineup.rookies} {lineup.rookies === 1 ? "rookie" : "rookies"}</p>
+    {league.economyVersion === 2 && <p>Rookie class · {picks.length
+      ? picks.map(n => "#" + n).join(", ")
+      : "No drafted rookies on the roster"}</p>}
     <p>Position groups vs. league average · {[lineup.strongest,lineup.weakest].map(({pos,delta}) =>
       `${pos} ${delta > 0 ? "+" : ""}${delta.toFixed(1)}`).join(" · ")} OVR</p>
     <p>{!qb ? "Find a starting quarterback."

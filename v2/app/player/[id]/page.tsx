@@ -468,8 +468,10 @@ export default function PlayerPage() {
                   </span>
                 </div>
                 <div className="text-xs text-[var(--color-muted)] mt-1.5">
-                  Base salary guaranteed for {deal.guaranteedYears} of {deal.yearsRemaining} remaining {deal.yearsRemaining === 1 ? "season" : "seasons"}.
-                  {deal.guaranteedYears > 0 && <> Guaranteed base ends in {state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears - 1}.</>}
+                  Base salary guaranteed for {deal.guaranteedYears} of {deal.yearsRemaining} full remaining {deal.yearsRemaining === 1 ? "season" : "seasons"}.
+                  {deal.partialGuarantee ? <> An additional {formatMoney(deal.partialGuarantee)} of the
+                    {" "}{state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears} base salary is guaranteed and counts toward release costs.</> : null}
+                  {!deal.partialGuarantee && deal.guaranteedYears > 0 && <> Guaranteed base ends in {state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears - 1}.</>}
                   {" "}{departureBonus(state,deal).deferred > 0
                     ? `A release also leaves ${formatMoney(departureBonus(state,deal).deferred)} of dead money next year.`
                     : "Remaining bonus proration also counts as dead money."}

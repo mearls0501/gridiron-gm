@@ -39,24 +39,32 @@ function assignOrigins(state: GameState, rng: Rng) {
     // Recent classes largely remain on their original clubs. Prefer a
     // different club within a round, allowing doubles for traded picks.
     const byRound = Array.from({length:7},()=>new Map<number,number>());
+    const represented = new Set<number>();
     for (const slot of slots) {
       // Fade the signal within round one. Do not push a potential
       // first-rounder down the whole board because his team is strong.
       const weight = years === 0 ? clamp((32-slot)/20,0,1) : 0;
+      // A thin returning roster with no pick yet has more reason to
+      // keep its first selection. Give clubs missing round one a chance
+      // to replenish depth on day two, without assigning phantom trades.
+      const opportunity = years !== 0 || slot <= 10 || slot > 96 ? 0 : slot <= 32 ? 4 : 8;
       const clubs = byRound[Math.floor((slot-1)/32)];
       let index = -1;
       let best = -Infinity;
       for (const [i,{p,score}] of remaining.entries()) {
-        if (score + 6 * weight <= best) break;
+        if (score + 6 * weight + opportunity <= best) break;
         if (slot < firstSpecialist && (p.pos === "K" || p.pos === "P")) continue;
         const taken = clubs.get(p.teamId!) ?? 0;
         if (years <= 3 && taken >= 2) continue;
         const order = weight * clamp(1.5 * (mean - returning[p.teamId!]), -6, 6);
-        const adjusted = score + order - taken * (years <= 3 ? (slot <= 32 ? 7 : 4) : 0);
+        const need = represented.has(p.teamId!) ? 0 : opportunity *
+          (slot <= 32 ? clamp((mean-returning[p.teamId!])/3,0,1) : 1);
+        const adjusted = score + order + need - taken * (years <= 3 ? (slot <= 32 ? (years === 0 ? 5.25 : 7) : 4) : 0);
         if (adjusted > best) { best = adjusted; index = i; }
       }
       if (index < 0) continue;
       const [{p}] = remaining.splice(index,1);
+      represented.add(p.teamId!);
       clubs.set(p.teamId!, (clubs.get(p.teamId!) ?? 0) + 1);
       p.draftedPick = slot;
       p.draftedRound = Math.ceil(slot/32);
