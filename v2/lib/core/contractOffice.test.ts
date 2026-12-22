@@ -345,3 +345,22 @@ import { renewalPriority } from "./offseason/contracts";
   const young = {...rb,age:23};
   assert.ok(renewalPriority(young,[],"rebuild",1)>renewalPriority(young,[],"contend",1));
 }
+
+import { counterApy, extensionLeverage } from "./offseason/contracts";
+{
+  const s = newGame({seed:777,economyVersion:2});
+  const id=s.userTeamId;
+  const p=clubActive(s,id).find(p=>p.id===s.teams[id].depthChart.OT[0])!;
+  p.age=25;
+  p.contract=makeContract(new Rng(17),10000000,1,s.season);
+  const strong=extensionLeverage(s,id,p);
+  const offer=officeExtensionTerms(s,id,p).apy;
+  const ask=extensionAskingApy(s,id,p);
+  const counter=counterApy(s,id,p);
+  assert.ok(offer < counter && counter < ask);
+  assert.equal(counterApy(structuredClone(s),id,p),counter);
+  p.contract=makeContract(new Rng(17),10000000,3,s.season);
+  assert.ok(extensionLeverage(s,id,p).spread < strong.spread);
+  s.teams[id].depthChart.OT=[];
+  assert.ok(extensionLeverage(s,id,p).counterShare < strong.counterShare);
+}

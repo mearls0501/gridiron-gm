@@ -1284,6 +1284,24 @@ function extensionPremium(state: GameState, teamId: number, p: Player): number {
   return rate * growth * (1 + demand * 0.16 + (p.age <= 25 && wait > 0 ? 0.06 : 0));
 }
 
+/** Leverage affects the negotiation, never the underlying market quote.
+ * Use facts visible to the incumbent GM. No extra roll on reopening. */
+export function extensionLeverage(state: GameState, teamId: number, p: Player) {
+  const left = p.contract?.yearsRemaining ?? 0;
+  const starter = state.teams[teamId].depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
+  const nearMarket = left <= 1;
+  const prime = p.age + left <= (p.pos === "RB" ? 28 : p.pos === "QB" ? 34 : 30);
+  const quality = clamp((presentedOvr(p.pos,p.ovr)-65)/25,0,1);
+  const level = clamp(.35 * quality + (starter ? .25 : 0) +
+    (nearMarket ? .25 : left === 2 ? .12 : 0) + (prime ? .15 : 0),0,1);
+  return {
+    spread: .03 + level * .09,
+    counterShare: .28 + level * .48,
+    factors: [starter ? "Starting role" : "Reserve role", nearMarket ? "Final year" : "Multiple years left",
+      prime ? "Prime earning years" : "Age at renewal"].join(" · "),
+  };
+}
+
 // Value the player at the start of the added term. The general market
 // already prices ability. Do not compound another star premium on top.
 function renewalPrice(state: GameState, teamId: number, p: Player, asking: boolean) {
@@ -1301,8 +1319,9 @@ function renewalPrice(state: GameState, teamId: number, p: Player, asking: boole
   const markup = p.pos === "K" || p.pos === "P" ? 1 : PREMIUM_OVER_CEILING;
   const limit = Math.min(positionalCeiling(p.pos,age,cap) * markup,
     teamCap(state,teamId).cap * MAX_CONTRACT_SHARE);
-  const club = Math.max(floor, Math.min(value * extensionRate(state,teamId),limit / EXTENSION_ASK_PREMIUM));
-  return Math.round(Math.min(limit,asking ? club * EXTENSION_ASK_PREMIUM : club));
+  const premiumAsk = 1 + extensionLeverage(state,teamId,p).spread;
+  const club = Math.max(floor, Math.min(value * extensionRate(state,teamId),limit / premiumAsk));
+  return Math.round(Math.min(limit,asking ? club * premiumAsk : club));
 }
 
 export function officeExtensionTerms(
@@ -1371,7 +1390,9 @@ export function extensionResponse(state: GameState, teamId: number, p: Player) {
 export function counterApy(state: GameState, teamId: number, p: Player): number {
   const club = officeExtensionTerms(state, teamId, p).apy;
   const ask = extensionAskingApy(state, teamId, p);
-  return Math.max(club, Math.round((club + ask) / 2));
+  const share = state.economyVersion === 2 && keepsExistingDeal(state,p)
+    ? extensionLeverage(state,teamId,p).counterShare : .5;
+  return Math.max(club, Math.round(club + (ask-club) * share));
 }
 
 /** Flat pay removes bonus acceleration. Larger deals still guarantee salary. */

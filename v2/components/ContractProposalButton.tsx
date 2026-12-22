@@ -16,7 +16,7 @@ import {
   type ContractProposalKind,
   type ContractProposalPlan,
 } from "@/lib/view/contractProposal";
-import { securityTerms, counterApy, extensionResponse, officeDeal, keepsExistingDeal, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
+import { extensionLeverage, securityTerms, counterApy, extensionResponse, officeDeal, keepsExistingDeal, extensionAskingApy, officeExtensionTerms } from "@/lib/core/offseason/contracts";
 import { MAX_CONTRACT_SHARE } from "@/lib/core/types";
 import { screenCapHit } from "@/lib/view/resignStep";
 import { deadMoney } from "@/lib/core/select";
@@ -57,7 +57,7 @@ export function ContractProposalButton({
   const busy = useGame((s) => s.busy || s.simming);
   const apply = useGame((s) => s.apply);
   const setError = useGame((s) => s.setError);
-  const [proposal, setProposal] = useState<{ plan: ContractProposalPlan; rev: number } | null>(null);
+  const [proposal, setProposal] = useState<{ plan: ContractProposalPlan; rev: number; counter?: ContractProposalPlan } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -71,7 +71,12 @@ export function ContractProposalButton({
   function open(choice: ContractProposalKind) {
     if (!state) return;
     try {
-      setProposal({ plan: planContractProposal(state, choice, playerId), rev });
+      const plan = planContractProposal(state, choice, playerId);
+      const player = state.players.find(p=>p.id === playerId);
+      const counter = choice === "offer" && !plan.ok && player &&
+        extensionResponse(state,state.userTeamId,player) === "counter"
+        ? planContractProposal(state,"counter",playerId) : undefined;
+      setProposal({ plan, counter, rev });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not prepare that proposal.");
     }
@@ -138,6 +143,9 @@ export function ContractProposalButton({
                   <div><dt className="text-xs text-[var(--color-muted)]">Ask per added year</dt>
                     <dd className="font-semibold">{formatMoney(ask)}</dd></div>
                 </dl>}
+                {state.economyVersion === 2 && <p className="text-xs text-[var(--color-muted)]">
+                  <b>Negotiating leverage</b> · {extensionLeverage(state,state.userTeamId,subject).factors}
+                </p>}
                 <p>New pay starts in <b>{comparison.firstYear}</b>. The annual asking price equals {(100 * comparison.askShare).toFixed(1)}% of that year’s projected base cap.
                   {comparison.atLimit && <> The ask reached the game limit of {Math.round(100 * MAX_CONTRACT_SHARE)}% of the current base cap.</>}</p>
                 {comparison.extraRisk > 0 && <p className="font-semibold text-[var(--color-warning)]">
@@ -209,7 +217,14 @@ export function ContractProposalButton({
               )}
             </>
           ) : (
-            <p role="status" className="text-sm text-[var(--color-bad)]">{proposal.plan.message}</p>
+            <>
+              <p role="status" className="text-sm text-[var(--color-bad)]">{proposal.plan.message}</p>
+              {proposal.counter?.ok && !stale && <>
+                <h3 className="text-sm font-semibold">Counteroffer preview · Select the counteroffer to confirm</h3>
+                <ContractFinancials state={state} before={proposal.counter.before} after={proposal.counter.after}
+                  roomBefore={proposal.counter.roomBefore} roomAfter={proposal.counter.roomAfter} />
+              </>}
+            </>
           )}
           {stale && (
             <p role="status" className="text-sm text-[var(--color-bad)]">The franchise changed. Cancel and review again.</p>

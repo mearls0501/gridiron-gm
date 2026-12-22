@@ -4424,3 +4424,11 @@ horizon and position preferences. Each acceptance fills one future job
 before the next comparison. The existing QB plan retains its own veto.
 These are model choices. Compare signed terms and roster holes against
 the same seeds and historical tables used in the previous audit.
+
+**Renewal leverage.** For modern extensions the agent's opening premium
+runs from 3% to 12% and the counter lands 28% to 76% of the way from
+club offer to ask. The inputs are starting status, time remaining,
+position-specific age at renewal and displayed rating. The ranges are
+game assumptions, not reported NFL counteroffers. Refusals, acceptance
+rolls, salary ceilings and difficulty presets are unchanged. A counter
+preview uses the same transaction planner as the confirmation step.
