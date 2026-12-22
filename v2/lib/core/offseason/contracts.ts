@@ -280,6 +280,7 @@ export function transactionContract(state: GameState, p: Player): Contract | nul
 export function rolledContract(c: Contract): Contract | null {
   if (c.yearsRemaining <= 1) return null;
   return { ...c, yearsRemaining: c.yearsRemaining - 1, baseSalary: c.baseSalary.slice(1),
+    partialGuarantee: c.guaranteedYears ? c.partialGuarantee : undefined,
     guaranteedYears: Math.max(0, c.guaranteedYears - 1), weeksBefore: 0 };
 }
 
@@ -487,6 +488,7 @@ export function applyFifthYearOption(
   p.contract.years += 1;
   p.contract.yearsRemaining += 1;
   p.contract.baseSalary = [...p.contract.baseSalary, tender];
+  delete p.contract.partialGuarantee;
   p.contract.guaranteedYears = p.contract.yearsRemaining;
   // New money: the option year is a raise, so the deal's APY is re-read from
   // what is now left on it (the #310 value left, as before).
@@ -744,6 +746,7 @@ export function expireContracts(state: GameState): Player[] {
     // bonusProrationYears is the TERM of the proration, fixed at signing. How
     // much of it is left is derived from `years - yearsRemaining`; decrementing
     // it here made the annual bonus charge grow every season.
+    if (!p.contract.guaranteedYears) delete p.contract.partialGuarantee;
     p.contract.guaranteedYears = Math.max(0, p.contract.guaranteedYears - 1);
 
     if (p.contract.yearsRemaining <= 0 || p.contract.baseSalary.length === 0) {
@@ -1368,26 +1371,21 @@ export function officeDeal(state: GameState, p: Player, years: number, apy: numb
   const added = Array.from({length:years}, (_,i) => apy + (2*i - years + 1)*step);
   const baseSalary = [...old.baseSalary, ...added];
   let guaranteedYears = old.guaranteedYears;
+  let partialGuarantee = old.partialGuarantee ?? 0;
   if (state.economyVersion === 2) {
-    // Guarantees are consecutive from the front of the schedule. Price
-    // every newly protected year, including previously unprotected base.
-    // Never spend the entire old balance just to reach an added season.
+    // Protect the outstanding partial year first. Count only new dollars
+    // against the budget, and price each year at its actual scheduled base.
     const share = defaultGuaranteedYears(apy,2) === 2 ? .60 : .45;
-    let budget = Math.round(apy * years * share);
-    while (guaranteedYears < baseSalary.length) {
-      // Compare the two payment shapes on equal terms. An escalator's
-      // cheaper first installment must not unlock an extra protected year.
-      const cost = guaranteedYears < old.yearsRemaining ? baseSalary[guaranteedYears] : apy;
-      if (cost > budget) break;
-      budget -= cost;
-      guaranteedYears++;
+    partialGuarantee += Math.round(apy * years * share);
+    while (guaranteedYears < baseSalary.length && partialGuarantee >= baseSalary[guaranteedYears]) {
+      partialGuarantee -= baseSalary[guaranteedYears++];
     }
   } else if (!flexible) {
     guaranteedYears = Math.max(guaranteedYears,old.yearsRemaining+1);
   }
   return {
     ...old, years: old.years + years, yearsRemaining: old.yearsRemaining + years,
-    baseSalary, apy,
+    baseSalary, apy, partialGuarantee: partialGuarantee || undefined,
     voidYears: Math.max(0,(old.voidYears ?? 0) - years),
     guaranteedYears,
   };
@@ -1402,13 +1400,14 @@ export function securityTerms(state: GameState, teamId: number, p: Player) {
   const counter = officeDeal(state, p, years, counterApy(state, teamId, p), false);
   const deal = officeDeal(state, p, years, apy, false);
   if (counter.guaranteedYears >= deal.yearsRemaining) return null;
+  delete deal.partialGuarantee;
   deal.guaranteedYears = Math.max(2, counter.guaranteedYears + 1);
   if (state.economyVersion === 2 && keepsExistingDeal(state,p)) {
     const extra = deal.baseSalary.slice(p.contract!.guaranteedYears,deal.guaranteedYears)
-      .reduce((sum,v) => sum + v,0);
+      .reduce((sum,v) => sum + v,0) - (p.contract!.partialGuarantee ?? 0);
     if (extra > .75 * years * apy) return null;
   }
-  const cash = (c: Contract) => c.signingBonus + c.baseSalary.slice(0,c.guaranteedYears).reduce((a,b) => a+b, 0);
+  const cash = (c: Contract) => c.signingBonus + (c.partialGuarantee ?? 0) + c.baseSalary.slice(0,c.guaranteedYears).reduce((a,b) => a+b, 0);
   return cash(deal) > cash(counter) ? deal : null;
 }
 
@@ -1559,6 +1558,7 @@ function convertedDeal(state: GameState, teamId: number, c: Contract, add: numbe
   if (amount <= 0) return null;
   const season = state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
   return { ...stampApy({ ...c }), baseSalary: [LEAGUE_MINIMUM, ...c.baseSalary.slice(1)],
+    partialGuarantee: c.guaranteedYears ? c.partialGuarantee : Math.max(0,(c.partialGuarantee ?? 0) - (c.baseSalary[0] - LEAGUE_MINIMUM)) || undefined,
     voidYears, weeksBefore: paid, earningsSettled:false, conversions: [...(c.conversions ?? []), {start, amount, years, teamId, season, earned}] };
 }
 

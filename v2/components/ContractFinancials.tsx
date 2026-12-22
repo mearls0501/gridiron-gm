@@ -82,7 +82,7 @@ export function ContractFinancials({
                 <Cell align="left">{season}{n?.acceleration ? " · void acceleration" : ""}</Cell>
                 <Cell>{o ? formatMoney(o.cap) : "—"}</Cell>
                 <Cell>{n ? formatMoney(n.cap + (season === state.season ? alreadyPaid : 0)) : "—"}</Cell>
-                <Cell>{n ? `${formatMoney(n.base)}${n.guaranteed ? " · gtd" : ""}` : "—"}</Cell>
+                <Cell>{n ? `${formatMoney(n.base)}${n.guaranteed ? " · gtd" : n.partialGuarantee ? " · " + formatMoney(n.partialGuarantee) + " gtd" : ""}` : "—"}</Cell>
                 <Cell>{n ? formatMoney(n.dead) : "—"}</Cell>
               </Row>
             );

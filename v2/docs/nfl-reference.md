@@ -4370,3 +4370,12 @@ for targets below 67 and 0.85 otherwise, keeping separate 14+ weights.
 Reduce the entry-age mean by 0.18 years for previous drafted cohorts
 rebuilt from recent draft history. These are sampling choices for new
 rosters and leave existing players' recorded ages alone.
+
+### Section 1 · Extension guarantee accounting
+The December 16 economics sample has 396 extensions from 2020–25,
+median reported guarantee share 45.7%, mean term 3.16 and median annual
+pay 6.089% of signing-year cap. Compare signed CPU deals after commitment
+using incremental guaranteed salary over new money. This proxy excludes
+old guarantees and is narrower than reported guarantees. Store the residual
+after whole years as a protected amount on the next salary. Keep the
+existing 45% and 60% budgets for the first comparison.

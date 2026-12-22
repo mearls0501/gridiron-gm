@@ -247,7 +247,7 @@ export function startContractNow<C extends Contract>(state: GameState, c: C): C 
  */
 export function deadMoney(c: Contract | null): number {
   if (!c || c.yearsRemaining <= 0) return 0;
-  let guaranteed = 0;
+  let guaranteed = (c.partialGuarantee ?? 0) * (c.guaranteedYears || c.startsNextLeagueYear ? 1 : holderShare(c));
   for (let i = 0; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     // This year's guarantee is only the holder's weeks; a deal that starts
     // next league year owes its first year in full.

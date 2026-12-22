@@ -159,9 +159,10 @@ export function ContractProposalButton({
                   const existing = keepsExistingDeal(state,subject) ? subject.contract!.yearsRemaining : 0;
                   const elapsed = existing + 1;
                   const guaranteed = c.baseSalary.slice(existing, c.guaranteedYears).reduce((sum,v) => sum + v, 0)
-                    + (existing ? 0 : c.signingBonus);
+                    + (existing ? 0 : c.signingBonus) + (c.guaranteedYears >= existing ? c.partialGuarantee ?? 0 : 0);
                   const {total,change} = guaranteeChange(state, subject.contract, c);
                   const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - elapsed, weeksBefore: 0,
+                    partialGuarantee: c.guaranteedYears >= elapsed ? c.partialGuarantee : undefined,
                     baseSalary: c.baseSalary.slice(elapsed), guaranteedYears: Math.max(0, c.guaranteedYears - elapsed) });
                   const chosen = kind === (flat ? "meet-asking" : "offer");
                   const choice = flat ? "meet-asking" : "offer";

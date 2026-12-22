@@ -296,3 +296,20 @@ function ok(label: string) { console.log("ok   ", label); }
   k.age=36;
   assert.equal(officeExtensionTerms(s,id,k).years,1);
 }
+
+import { deadMoney } from "./select";
+import { rolledContract } from "./offseason/contracts";
+{
+  const state = newGame({seed:777,economyVersion:2});
+  const p = clubActive(state,state.userTeamId)[0];
+  p.contract = {...p.contract!,years:1,yearsRemaining:1,baseSalary:[7000000],guaranteedYears:0,
+    signingBonus:0,bonusProrationYears:0,partialGuarantee:500000};
+  const deal = officeDeal(state,p,1,8000000,true);
+  assert.equal(deal.partialGuarantee,4100000);
+  assert.equal(deadMoney(deal),4100000);
+  assert.equal(deadMoney(rolledContract(deal)),0);
+  const longer = officeDeal(state,p,2,8000000,true);
+  assert.equal(longer.guaranteedYears,1);
+  assert.equal(deadMoney(rolledContract(longer)),700000);
+  assert.equal(p.contract.partialGuarantee,500000);
+}

@@ -165,6 +165,8 @@ export interface Contract {
   /** Newly extended players stay through this negotiation window. */
   marketRefusal?: { season: number; teamId: number };
   extensionWindow?: { season: number; week: number; offseason: boolean };
+  /** Protected annual salary in the first year after the fully guaranteed prefix. */
+  partialGuarantee?: number;
   guaranteedYears: number; // leading years that cannot be cut without full cost
   /**
    * Average per year as signed: new money over the real years of the deal,

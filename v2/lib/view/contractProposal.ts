@@ -125,6 +125,7 @@ export interface ChargeRow {
   cap: number;
   /** Dead cap if released at the start of that league year. */
   dead: number;
+  partialGuarantee?: number;
   guaranteed: boolean;
   /** Void-year remainder that accelerates when the playing term ends. */
   acceleration: boolean;
@@ -167,6 +168,7 @@ export function chargeSchedule(c: Contract | null, state: Pick<GameState, "seaso
       base: chargedBase(k),
       cap: capHit(k),
       dead: deadMoney(k),
+      ...(k.partialGuarantee && !k.guaranteedYears ? {partialGuarantee: Math.round(k.partialGuarantee * chargedBase(k) / k.baseSalary[0])} : {}),
       guaranteed: k.guaranteedYears > 0,
       acceleration: false,
     });
@@ -184,6 +186,7 @@ function rollContract(k: Contract): void {
   k.yearsRemaining -= 1;
   k.baseSalary = k.baseSalary.slice(1);
   delete k.weeksBefore;
+  if (!k.guaranteedYears) delete k.partialGuarantee;
   k.guaranteedYears = Math.max(0, k.guaranteedYears - 1);
 }
 
@@ -207,7 +210,7 @@ export interface ContractTotals {
 export function contractTotals(c: Contract | null): ContractTotals | null {
   if (!c) return null;
   const base = c.baseSalary.reduce((a, b) => a + b, 0);
-  const gBase = c.baseSalary.slice(0, c.guaranteedYears).reduce((a, b) => a + b, 0);
+  const gBase = (c.partialGuarantee ?? 0) + c.baseSalary.slice(0, c.guaranteedYears).reduce((a, b) => a + b, 0);
   const bonusLeft = Math.round(remainingBonusProration(c));
   return {
     yearsRemaining: c.yearsRemaining,
@@ -229,7 +232,7 @@ export function remainingDeal(state: GameState, deal: Contract | null) {
   if (!c.weeksBefore) return totals;
   const prior = (c.baseSalary[0] ?? 0) - chargedBase(c);
   return { ...totals, baseLeft: totals.baseLeft - prior, totalCash: totals.totalCash - prior,
-    guaranteed: totals.guaranteed - (c.guaranteedYears ? prior : 0) };
+    guaranteed: totals.guaranteed - (c.guaranteedYears ? prior : Math.round((c.partialGuarantee ?? 0) * prior / Math.max(1,c.baseSalary[0]))) };
 }
 
 export function guaranteeChange(state: GameState, before: Contract | null, after: Contract) {
@@ -242,7 +245,7 @@ export function guaranteeChange(state: GameState, before: Contract | null, after
  * Only use for extensions that preserve the prior salary schedule. */
 export function newlyGuaranteedBalance(state: GameState, before: Contract, after: Contract) {
   const guaranteedYears = Math.min(before.yearsRemaining,after.guaranteedYears);
-  return Math.max(0,guaranteeChange(state,before,{...before,guaranteedYears}).change);
+  return Math.max(0,guaranteeChange(state,before,{...before,guaranteedYears,partialGuarantee: guaranteedYears < before.yearsRemaining ? after.partialGuarantee : undefined}).change);
 }
 
 /** Compare the same added term. Use the live guarantee calculation, which
