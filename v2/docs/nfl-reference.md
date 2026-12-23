@@ -4494,3 +4494,14 @@ within four points can take over. For players outside the separate RB
 and specialist plans, high grades can justify three added seasons at
 30–32 and two at 33–35. These are modeled preferences. The 2020–25
 comparison has only 22 known players aged 33+.
+
+**Recent draft pedigree by position.** Using the 2022–25 nflverse
+weekly roster source and Week 1 ACT/INA filters above, split players by
+years_exp = 0 versus 1–3. Group draft_number 1–10 and 11–32 by position.
+QBs were 8/39 and 28/119 of top-ten players respectively. At picks
+11–32, 2/82 rookies were RB and 3/82 TE. These are roster observations
+and may include the same veteran across years. In 100 initial leagues
+27/924 top-ten rookies were QBs. The modeled first four draft classes
+now add 11 or 6 ranking points to QBs by first-round band and subtract
+5 then 2 from RB/TE through round two. Ratings and live scouting stay
+unchanged. Test the resulting roster and price distribution together.

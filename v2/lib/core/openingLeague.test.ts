@@ -120,6 +120,12 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
     }
   }
   assert.ok(mixes.size>1);
+  if (seed === 2095580268) {
+    // A lower current grade can still carry premium quarterback pedigree.
+    const early = s.players.filter(p => p.yearsPro === 0 && p.pos === "QB" &&
+      p.draftedPick != null && p.draftedPick <= 10);
+    assert.ok(early.some(p => p.ovr < 75));
+  }
   if (seed === 777) {
     const cle = s.teams.find(t => t.abbr === "CLE")!;
     // Previously two weak starters while RB and TE alone consumed 18%.

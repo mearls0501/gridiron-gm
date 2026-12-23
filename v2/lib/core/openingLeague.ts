@@ -53,21 +53,25 @@ function assignOrigins(state: GameState, rng: Rng) {
       // keep its first selection. Give clubs missing round one a chance
       // to replenish depth on day two, without assigning phantom trades.
       const opportunity = years !== 0 || slot <= 10 || slot > 96 ? 0 : slot <= 32 ? 4 : 8;
+      // Recent classes reflect the draft market. A QB premium can lift a
+      // lower-ranked candidate, so include it in the search upper bound.
+      const qbPremium = years > 3 ? 0 : slot <= 10 ? 11 : slot <= 32 ? 6 : 0;
+      const discount = years > 3 ? 0 : slot <= 32 ? 5 : slot <= 64 ? 2 : 0;
       const clubs = byRound[Math.floor((slot-1)/32)];
       let index = -1;
       let best = -Infinity;
       for (const [i,{p,score}] of remaining.entries()) {
-        if (score + 6 * weight + opportunity <= best) break;
+        if (score + 6 * weight + opportunity + qbPremium <= best) break;
         if (slot < firstSpecialist && (p.pos === "K" || p.pos === "P")) continue;
         const taken = clubs.get(p.teamId!) ?? 0;
         if (years <= 3 && taken >= 2) continue;
         const order = weight * clamp(1.5 * (mean - returning[p.teamId!]), -6, 6);
         const need = represented.has(p.teamId!) ? 0 : opportunity *
           (slot <= 32 ? clamp((mean-returning[p.teamId!])/3,0,1) : 1);
-        // Only discounts here. The early exit above assumes no added bonus.
         const blocked = covered.has(p.teamId + ":" + p.pos) ? 4 : 0;
-        const positional = p.pos === "RB" || p.pos === "TE" ? 4 : 0;
-        const adjusted = score + order + need - weight * (blocked + positional) - taken * (years <= 3 ? (slot <= 32 ? (years === 0 ? 5.25 : 7) : 4) : 0);
+        const positional = p.pos === "QB" ? qbPremium
+          : p.pos === "RB" || p.pos === "TE" ? -discount : 0;
+        const adjusted = score + order + need + positional - weight * blocked - taken * (years <= 3 ? (slot <= 32 ? (years === 0 ? 5.25 : 7) : 4) : 0);
         if (adjusted > best) { best = adjusted; index = i; }
       }
       if (index < 0) continue;
