@@ -23,6 +23,7 @@ import {
   quoteMoveUp,
   rookieContract,
   signUdfa,
+  udfaContract,
   udfaSignedCount,
   userPicks,
 } from "@/lib/core/offseason/draft";
@@ -319,6 +320,7 @@ export default function DraftPage() {
   const myTurn = isUserOnClock(state);
   const needs = positionsOfNeed(state, teamId);
   const remaining = d ? availableProspects(state, d.season).length : pool.length;
+  const udfaPrice = d?.complete && !d.udfaDone ? formatMoney(udfaContract(state, new Rng(state.rngState)).apy!) : "";
   const udfaTaken = udfaSignedCount(state, teamId);
   const udfaFull = udfaTaken >= UDFA_SIGNINGS_MAX;
 
@@ -1725,7 +1727,7 @@ export default function DraftPage() {
                           title={
                             udfaFull
                               ? `Priority UDFA cap reached (${udfaTaken}/${UDFA_SIGNINGS_MAX})`
-                              : `Sign ${playerName(p)} to a three-year minimum deal (${udfaTaken}/${UDFA_SIGNINGS_MAX})`
+                              : `Sign ${playerName(p)} for ${udfaPrice} per year over three years (${udfaTaken}/${UDFA_SIGNINGS_MAX})`
                           }
                         >
                           Sign
@@ -1804,7 +1806,7 @@ export default function DraftPage() {
           }
         >
           <p className="text-xs text-[var(--color-faint)] mb-1">
-            Three-year league-minimum deals. Entering camp ends priority access and lets other teams sign the rest. <a className="text-link" href="#big-board">Review available rookies →</a>
+            Three years at {udfaPrice} per year with no signing bonus. Entering camp ends priority access and lets other teams sign the rest. <a className="text-link" href="#big-board">Review available rookies →</a>
           </p>
         </Card>
       )}

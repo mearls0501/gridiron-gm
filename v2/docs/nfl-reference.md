@@ -1211,6 +1211,15 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   already the tightest — with more veterans cap-stuck on the wire.
   Four-year term unchanged. Pick 1 is no longer pick 32. Ungated
   published rule — not a careers composition target.
+  In economy v2, new live draft contracts and priority undrafted offers
+  scale with the current cap divided by the opening cap. The schedule
+  uses opening dollars to choose guarantee years, scales base amounts
+  and assigns rounding differences to the signing bonus. Priority
+  undrafted offers remain bonus-free. This preserves the game’s opening
+  price shares as a simulation assumption. It does not reproduce future
+  NFL slot tables or reprice existing deals. Compare matched stress runs
+  with `python3 lab/economy.py BEFORE AFTER` to trace the bank, rookie
+  charges and subsequent free agency activity.
 - **Compensatory draft picks (UFA net / tiers).** Added 2026-09-05. Not
   in T/D/S/P. The NFL awards extra Day-3 slots to clubs that lose more
   qualifying unrestricted free agents than they sign. Over The Cap's

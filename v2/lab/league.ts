@@ -9,6 +9,7 @@ import {teamCap,capHit,isActiveRoster} from "../lib/core/select";
 import {STARTERS,GameState} from "../lib/core/types";
 import {presentedOvr} from "../lib/core/ratings";
 import {validateAccounting} from "../lib/core/accounting";
+import {rookieSlotApy} from "../lib/core/offseason/draft";
 import {extensionResponse,isOfficeExtensionEligible} from "../lib/core/offseason/contracts";
 
 const avg=(a:number[])=>a.reduce((x,y)=>x+y,0)/a.length;
@@ -50,7 +51,11 @@ function snapshot(s: GameState, year:number) {
         }
       } finally {s.userTeamId=user;}
     }
-    return {team:t.abbr,user:t.id===s.userTeamId,players:roster.length,space:c.space,
+    const rookieDeals=all.filter(p=>p.contract?.rookieOrigin && !p.contract.extensionWindow);
+    const rookieHit=rookieDeals.reduce((sum,p)=>sum+capHit(p.contract),0);
+    return {team:t.abbr,cap:c.cap,bank:c.carryover,closing:0,rookieHit,
+      rookieDeals:rookieDeals.length,marketPremium:s.veteranPremium??0,
+      pickOne:rookieSlotApy(s,1),openingBids:0,faAdds:0,faCost:0,user:t.id===s.userTeamId,players:roster.length,space:c.space,
       dead:100*c.dead/c.cap,carry:100*c.carryover/c.cap,spending:100*c.committed/c.cap,
       age:avg(roster.map(p=>p.age)),veterans:avg(roster.filter(p=>p.yearsPro).map(p=>presentedOvr(p.pos,p.ovr))),
       rookies:rookies.length,starting:rookies.filter(starter).length,middle:middle.length,
@@ -70,8 +75,26 @@ function run(seed:number,n:number){
     for(let step=0;;step++){
       assert.ok(step<65,seed+"/"+s.phase);
       const phase=s.phase;
+      const available=phase==="offseason-fa" ? s.players.filter(p=>p.teamId===null&&!p.retired&&!p.prospect) : [];
       if(isOffseason(phase)) advanceOffseason(s); else advance(s);
+      if(phase==="offseason-tag"){
+        for(const b of s.fa?.bids??[])teams[b.teamId].openingBids++;
+      }
+      if(phase==="offseason-fa")for(const p of available){
+        if(p.teamId===null||!p.contract) continue;
+        teams[p.teamId].faAdds++;
+        teams[p.teamId].faCost+=capHit(p.contract);
+      }
+      if(phase==="offseason-recap")for(const t of s.teams){
+        assert.equal(t.capCarryover,teams[t.id].closing,seed+"/"+season+"/"+t.abbr);
+      }
       if(phase==="regular"&&s.phase!==phase){
+        for(const t of s.teams){
+          const c=teamCap(s,t.id,true);
+          const amount=s.closingRoom!.amounts[t.id];
+          assert.equal(amount,Math.max(0,c.space-capCredit(s,t.id)),seed+"/"+season+"/"+t.abbr);
+          teams[t.id].closing=amount;
+        }
         for(const g of s.games.filter(g=>g.season===season&&!g.playoffRound&&g.played)){
           const win=g.homeScore===g.awayScore?.5:Number(g.homeScore>g.awayScore);
           teams[g.homeId].wins+=win;

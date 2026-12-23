@@ -323,7 +323,7 @@ function midRoundOverall(round: number): number {
  */
 const ROOKIE_SLOT_AMPLITUDE = 0.32;
 
-export function rookieSlotApy(state: GameState, overallPick: number, round?: number): number {
+function baseSlotApy(state: GameState, overallPick: number, round?: number): number {
   const cap = salaryCap(state.season, startSeason(state));
   const rd = rookieRoundBand(overallPick, round);
   const slot = slotInBand(overallPick, rd);
@@ -343,12 +343,30 @@ export function rookieSlotApy(state: GameState, overallPick: number, round?: num
   }
 }
 
+// The slot curve is dimensionless. Scale the whole opening-year schedule
+// once, so inflation changes neither the guarantee tier nor the bonus share.
+// startSeason accounts for the history row pushed before the draft.
+function rookieScale(state: GameState): number {
+  return state.economyVersion === 2 ? salaryCap(state.season, startSeason(state)) / salaryCap(0,0) : 1;
+}
+
+export function rookieSlotApy(state: GameState, overallPick: number, round?: number): number {
+  return Math.round(baseSlotApy(state,overallPick,round) * rookieScale(state));
+}
+
 export function rookieContract(
   state: GameState, round: number, rng: Rng, overallPick?: number
 ) {
   const slot = overallPick ?? midRoundOverall(round);
-  const apy = rookieSlotApy(state, slot, round);
-  return { ...leagueContract(state, rng, apy, 4, state.season, defaultGuaranteedYears(apy, 4), true, round), rookieOrigin: "draft" as const };
+  const base = baseSlotApy(state,slot,round);
+  const deal = leagueContract(state,rng,base,4,state.season,defaultGuaranteedYears(base,4),true,round);
+  const scale = rookieScale(state);
+  if (scale !== 1) {
+    deal.apy = Math.round(base * scale);
+    deal.baseSalary = deal.baseSalary.map(v=>Math.round(v * scale));
+    deal.signingBonus = deal.apy * deal.years - deal.baseSalary.reduce((a,b)=>a+b,0);
+  }
+  return { ...deal, rookieOrigin: "draft" as const };
 }
 
 // ---------------------------------------------------------------------------
@@ -880,7 +898,8 @@ export const UDFA_SIGNINGS_MAX = 4;
 
 /** The three-year league-minimum deal every real UDFA signs. */
 export function udfaContract(state: GameState, rng: Rng) {
-  return { ...leagueContract(state, rng, LEAGUE_MINIMUM, 3, state.season, 0), rookieOrigin: "udfa" as const };
+  const minimum = Math.round(LEAGUE_MINIMUM * rookieScale(state));
+  return { ...leagueContract(state, rng, minimum, 3, state.season, 0, false, undefined, minimum), rookieOrigin: "udfa" as const };
 }
 
 /** How many priority UDFAs this club has already signed from the live class. */

@@ -12,7 +12,7 @@ import { newGame } from "./newGame";
 import { makeContract } from "./generate";
 import { Rng } from "./rng";
 import { applyGameStats, blankPlayerGameStat, blankSeasonLine, blankTeamGameStats } from "./season/stats";
-import { Game, LEAGUE_MINIMUM, PickOwnership, Player } from "./types";
+import { Game, salaryCap, LEAGUE_MINIMUM, PickOwnership, Player } from "./types";
 import {
   awardCompensatoryPicks,
   buildDraftPicks,
@@ -26,6 +26,7 @@ import {
   rookieContract,
   rookieSlotApy,
   rookieSlotShare,
+  udfaContract,
 } from "./offseason/draft";
 import { enterDraft } from "./offseason";
 
@@ -254,3 +255,26 @@ console.log("ok    two starting guards, expiring job and signed successor");
   assert.ok(draftContinuity(st, 5).size > 0);
 }
 console.log("ok    an economy upgrade cannot change the board mid-draft");
+
+for (const economyVersion of [1, 2] as const) {
+  const opening = newGame({seed: 394, economyVersion});
+  const late = {...opening, season: opening.season + 29, history: Array(29).fill({})};
+  const scale = economyVersion === 2 ? salaryCap(29, 0) / salaryCap(0, 0) : 1;
+  const minimum = Math.round(LEAGUE_MINIMUM * scale);
+  const rng = new Rng(394);
+  for (let pick = 1; pick <= 256; pick++) {
+    const round = Math.min(7, Math.ceil(pick / 32));
+    const first = rookieContract(opening, round, rng, pick);
+    const deal = rookieContract(late, round, rng, pick);
+    assert.equal(deal.apy, Math.round(first.apy! * scale));
+    assert.equal(deal.apy, rookieSlotApy(late, pick, round));
+    assert.equal(deal.guaranteedYears, first.guaranteedYears);
+    assert.ok(deal.baseSalary.every(v => v >= minimum));
+    assert.ok(Math.abs(deal.signingBonus - first.signingBonus * scale) <= 4);
+    assert.equal(deal.baseSalary.reduce((a,b) => a+b, deal.signingBonus), 4 * deal.apy!);
+  }
+  const udfa = udfaContract(late, rng);
+  assert.deepEqual(udfa.baseSalary, [minimum, minimum, minimum]);
+  assert.equal(udfa.signingBonus, 0);
+}
+console.log("ok    year 30 rookie quotes, guarantees and cash follow the economy version");
