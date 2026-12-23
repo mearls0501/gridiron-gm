@@ -1123,10 +1123,11 @@ function yearsForAgeAndOvr(age: number, ovr: number): number {
 export function renewalPriority(p: Player, returning: Player[], posture: Posture, bias: number) {
   const next = returning.filter(q => q.id !== p.id && q.pos === p.pos && !q.retired)
     .sort((a,b) => b.ovr-a.ovr)[STARTERS[p.pos]-1];
-  const gap = clamp(p.ovr - (next?.ovr ?? 58), -10, 16);
+  const grade = presentedOvr(p.pos,p.ovr);
+  const gap = clamp(grade - (next ? presentedOvr(p.pos,next.ovr) : 58), -10, 16);
   const horizon = posture === "rebuild" ? 1 : posture === "retool" ? .5 : 0;
   const runway = clamp(26-p.age,-3,3) * horizon;
-  return p.ovr + gap * .7 + runway + (bias-1)*6;
+  return grade + gap * .7 + runway + (bias-1)*6;
 }
 
 /** Keep established starters before their walk year. Reserve room for
@@ -1143,7 +1144,8 @@ export function retainCpuStarters(state: GameState, id: number): void {
   const candidates = roster.filter(p => {
     const c = p.contract;
     if (!c || c.yearsRemaining !== 1 || c.signedSeason >= state.season || c.voidYears ||
-        !isActiveRoster(p) || p.injuryWeeks || p.age > 29 || p.ovr < 68 ||
+        !isActiveRoster(p) || p.injuryWeeks || p.age > 33 ||
+        presentedOvr(p.pos,p.ovr) < 60 ||
         !isOfficeExtensionEligible(state,p) || wantsRoleOnMarket(state,p)) return false;
     const last = p.stats.find(l => l.season === state.season - 1);
     return last && last.teamId === id && last.gamesStarted >= 8 && team.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
@@ -1335,15 +1337,16 @@ export function officeExtensionTerms(
   const firstAge = p.age + left;
   // Price and term start in the same season. Short bridges for fringe
   // depth and older backs, with a longer runway for starting quarterbacks.
+  const grade = presentedOvr(p.pos,p.ovr);
   const term = !renewal ? suggestedYears(p)
-    : p.ovr < 60 ? 1
+    : grade < 60 ? 1
     : p.pos === "K" || p.pos === "P"
-      ? firstAge >= 38 ? 1 : firstAge >= 35 || p.ovr < 67 ? 2 : p.ovr >= 75 ? 4 : 3
-    : p.pos === "QB" && p.ovr >= 80 && firstAge <= 33 ? 4
-    : p.pos === "RB" ? (firstAge >= 31 || p.ovr < 67 ? 1
-      : firstAge >= 29 ? (p.ovr >= 80 ? 2 : 1) : p.ovr >= 85 ? 4 : 3)
-    : p.ovr < 67 ? Math.min(2,yearsForAgeAndOvr(firstAge,p.ovr))
-    : Math.min(firstAge >= 26 && p.ovr < 80 ? 3 : 4, yearsForAgeAndOvr(firstAge,p.ovr));
+      ? firstAge >= 38 ? 1 : firstAge >= 35 || grade < 67 ? 2 : grade >= 75 ? 4 : 3
+    : p.pos === "QB" && grade >= 80 && firstAge <= 33 ? 4
+    : p.pos === "RB" ? (firstAge >= 31 || grade < 67 ? 1
+      : firstAge >= 29 ? (grade >= 80 ? 2 : 1) : grade >= 85 ? 4 : 3)
+    : grade < 68 ? 1
+    : Math.min(firstAge >= 26 && grade < 80 ? 3 : 4, yearsForAgeAndOvr(firstAge,grade));
   const years = keepsExistingDeal(state,p)
     ? Math.max(0, Math.min(term, 6 - left))
     : clamp(Math.max(suggestedYears(p), left + 1), 2, 6);

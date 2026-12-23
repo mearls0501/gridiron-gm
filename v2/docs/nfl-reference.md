@@ -4475,3 +4475,13 @@ counter. Explicit refusals and role demands take precedence. For generic
 negotiations the outside-option multiplier ramps from zero at displayed
 59 to full strength at 68. This is a game assumption, independent of
 the selected user preset. No historical refusal rate is implied.
+
+**Veteran extension eligibility.** In the same 2020–25 nflverse sample,
+grouping by signing year minus birth year gives 70 of 396 deals at
+30–32 and 22 at 33+. One-year shares are 20.0% and 27.3% respectively.
+The original age-29 cutoff effectively excluded both groups. The new
+CPU shortlist considers established starters through 33, down to a
+displayed grade of 60. Ordinary non-specialist depth below 68 gets a
+one-year bridge. Specialist term and ranking use the grade on the card.
+These cutoffs are design assumptions. Eligibility still requires prior
+starts, a current job, health, and a contract that can be extended.

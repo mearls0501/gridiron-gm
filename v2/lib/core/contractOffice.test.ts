@@ -290,8 +290,11 @@ function ok(label: string) { console.log("ok   ", label); }
   assert.equal(officeExtensionTerms(s,id,p).years,1);
   const k = clubActive(s,id).find(p => p.pos==="K")!;
   k.contract = {...p.contract!};
-  k.ovr=78;
+  k.ovr=78; // Displayed 66 after the specialist roster adjustment.
   k.age=30;
+  assert.equal(officeExtensionTerms(s,id,k).years,2);
+  k.ovr=90; // Displayed 78.
+
   assert.equal(officeExtensionTerms(s,id,k).years,4);
   k.age=36;
   assert.equal(officeExtensionTerms(s,id,k).years,1);
