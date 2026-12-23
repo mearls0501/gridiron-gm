@@ -3,7 +3,7 @@ import { openingMaxAge } from "./openingRoster";
 import { openingVeteranDeal, veteranMinimum } from "./openingLeague";
 import { comingBar } from "../view/jobSecurity";
 import { ownerJobView } from "./owner";
-import { createNewGame, depthList, marketApy, positionalCeiling } from "./generate";
+import { openingRookieTarget, createNewGame, depthList, marketApy, positionalCeiling } from "./generate";
 import { newGame } from "./newGame";
 import { simulatePriorSeason } from "./priorSeason";
 import { preset } from "./difficulty";
@@ -14,6 +14,12 @@ import { POSITIONS, ROSTER_LIMIT, STARTERS } from "./types";
 import { generateSchedule } from "./schedule";
 import { Rng } from "./rng";
 import { clubPreview, openingLineup } from "../view/clubPlan";
+
+// The same incoming grade should survive the club modifier in either direction.
+assert.equal(openingRookieTarget(75, 1), openingRookieTarget(69, -1));
+assert.equal(openingRookieTarget(72, 0), 72);
+assert.equal(openingRookieTarget(78, -1), 78);
+assert.equal(openingRookieTarget(47, 1), 47);
 
 // Seed 1697034193 needs more than a single improving week swap.
 for (const seed of [1697034193, 777]) {

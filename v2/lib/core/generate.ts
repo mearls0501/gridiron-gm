@@ -402,6 +402,15 @@ export function makeCoach(rng: Rng): Coach {
  * OVR targets for the Nth-best player at a position on a given team.
  * Produces starters in the 70s-80s, real stars, and replacement-level depth.
  */
+const strengthPoints = (strength: number) => strength * 3.15;
+
+// Veterans reflect the inherited team's quality. A rookie arrives from
+// the common draft pool, before that club can develop him. Keep the same
+// entry range used for zero years of service in openingAge.
+export function openingRookieTarget(target: number, strength: number) {
+  return clamp(target - Math.round(strengthPoints(strength)), 47, 78);
+}
+
 function rosterSlotOvr(rng: Rng, pos: Position, depthIndex: number, teamStrength: number): number {
   // teamStrength ~ N(0,1): good franchises get better players.
   // The multiplier controls league parity. At 4.5 the best and worst teams were
@@ -416,7 +425,7 @@ function rosterSlotOvr(rng: Rng, pos: Position, depthIndex: number, teamStrength
   // starting league being wrong. So the opening roster is generated at the
   // level the league settles at: a slightly fatter star tail, and depth that
   // sits at the replacement level the roster filler actually signs.
-  const starterBase = 76.2 + teamStrength * 3.15;
+  const starterBase = 76.2 + strengthPoints(teamStrength);
   const decay = pos === "QB" ? 11 : 5.1;
   const base = starterBase - depthIndex * decay;
   // Wider at the top of the chart: stars are the tail of the distribution, and
@@ -461,7 +470,8 @@ function makeRosterForTeam(
       if (entry?.years === 0) rookies++;
       const age = entry?.age ?? clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
-        pos, targetOvr: target, age, season: state.season, usedNames, openingName: modern,
+        pos, targetOvr: entry?.years === 0 ? openingRookieTarget(target, inheritedStrength) : target,
+        age, season: state.season, usedNames, openingName: modern,
       });
       if (entry) p.yearsPro = entry.years;
       p.teamId = team.id;
