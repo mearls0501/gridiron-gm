@@ -4432,3 +4432,15 @@ position-specific age at renewal and displayed rating. The ranges are
 game assumptions, not reported NFL counteroffers. Refusals, acceptance
 rolls, salary ceilings and difficulty presets are unchanged. A counter
 preview uses the same transaction planner as the confirmation step.
+
+**Draft continuity.** Modern boards weigh every starting job at the
+position. A good starter nearing free agency or age 30 gets a succession
+premium only without a credible replacement. A young, covered room
+discounts need. The adjustment scales with the front office's existing
+need preference. QB and specialist plans are separate. Reconstructed
+first-round histories discount blocked jobs and early RB/TE prices.
+These preferences are design assumptions, with no change to rookie grades.
+
+**Counter selection.** A rejected club offer carries no selection
+checkmark. The counter preview includes the new-money total and
+remaining guarantees. Confirmation still requires explicit selection.

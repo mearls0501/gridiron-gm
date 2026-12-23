@@ -19,6 +19,7 @@ import {
   COMP_PICK_ORIGIN,
   computeCompensatoryAwards,
   cpuPick,
+  draftContinuity,
   initDraft,
   makePick,
   qualifyingUfaMoves,
@@ -222,3 +223,23 @@ for (const manual of [false, true]) {
   assert.equal((manual ? receiver : punter).teamId, null);
 }
 console.log("ok    draftRules — delegated user pick skips a spare specialist");
+
+{
+  const st = newGame({ seed: 916 });
+  st.economyVersion = 2;
+  const guards = st.players.filter(p => p.teamId === 0 && p.pos === "OG");
+  assert.ok(guards.length >= 3);
+  for (const [i,p] of guards.entries()) {
+    p.age = 25;
+    p.ovr = i < 2 ? 78 : 60;
+    p.contract!.yearsRemaining = i === 1 ? 1 : 3;
+  }
+  const need = () => draftContinuity(st, 0).get("OG")!;
+  assert.ok(need() > 0);
+  guards[2].ovr = 69;
+  assert.ok(need() < 0);
+  guards[2].age = 31;
+  assert.ok(need() > 0);
+  assert.equal(draftContinuity(st, 0).has("QB"), false);
+}
+console.log("ok    two starting guards, expiring job and signed successor");

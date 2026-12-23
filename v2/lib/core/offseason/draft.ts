@@ -583,13 +583,32 @@ export function availableProspects(state: GameState, season: number): Player[] {
   );
 }
 
+/** Signed depth behind this season's jobs. Rebuild once per selection. */
+export function draftContinuity(state: GameState, teamId: number) {
+  const weights = new Map<Position, number>();
+  if (state.economyVersion !== 2) return weights;
+  const roster = teamPool(state, teamId).filter(p => p.teamId === teamId && !p.retired && !p.prospect);
+  for (const pos of POSITIONS) {
+    if (pos === "QB" || pos === "K" || pos === "P") continue;
+    const group = roster.filter(p => p.pos === pos && p.ovr >= 65);
+    if (group.length < STARTERS[pos]) {
+      // Marginal upgrade already rewards the immediate vacancy.
+      weights.set(pos, 0.12);
+      continue;
+    }
+    const future = group.filter(p => p.age < 30 && (p.contract?.yearsRemaining ?? 0) > 1);
+    weights.set(pos, future.length < STARTERS[pos] ? 0.24 : -0.18);
+  }
+  return weights;
+}
+
 /**
  * CPU board value. Uses the CPU's own noisy read of a prospect, positional
  * value, and roster need — so CPU teams draft plausibly without perfect
  * information and without a position-vocabulary bug locking out whole groups.
  */
 function cpuBoardValue(
-  state: GameState, teamId: number, p: Player, posture: Posture
+  state: GameState, teamId: number, p: Player, posture: Posture, continuity: Map<Position, number>
 ): number {
   const fo = frontOffice(state, teamId);
 
@@ -640,7 +659,7 @@ function cpuBoardValue(
   const jobOvr = p.pos === "QB" && !successor ? grown : view.ovr;
   const marginal = clamp((view.ovr - incumbent) / 20, -0.6, 1);
   const thin = positionCount(state, teamId, p.pos) < POSITION_TARGET[p.pos] ? 0.35 : 0;
-  const need = clamp(marginal + thin, -0.6, 1);
+  const need = clamp(marginal + thin + (continuity.get(p.pos) ?? 0), -0.6, 1);
 
   // bpaBias is literally how much the need term is allowed to move the board.
   // A pure best-player-available desk ignores the roster; a need drafter will
@@ -696,6 +715,7 @@ export function cpuBoardShortlist(
   state: GameState, teamId: number, pool: Player[], sample = 40
 ): { p: Player; v: number }[] {
   const { posture } = teamOutlook(state, teamId);
+  const continuity = draftContinuity(state, teamId);
   // Pre-filter by the public consensus so the market check stays cheap; a
   // club's private crush deep down the board is a real thing this misses, and
   // that is acceptable at 32 clubs x 224 picks.
@@ -703,7 +723,7 @@ export function cpuBoardShortlist(
     .map((p) => ({ p, c: consensusScore(state, p) }))
     .sort((a, b) => b.c - a.c)
     .slice(0, sample)
-    .map((x) => ({ p: x.p, v: cpuBoardValue(state, teamId, x.p, posture) }))
+    .map((x) => ({ p: x.p, v: cpuBoardValue(state, teamId, x.p, posture, continuity) }))
     .sort((a, b) => b.v - a.v);
 }
 
@@ -796,13 +816,14 @@ export function cpuPick(state: GameState, rng: Rng): void {
   }
 
   const { posture } = teamOutlook(state, pick.teamId);
+  const continuity = draftContinuity(state, pick.teamId);
   // A delegated user pick does not take a second kicker or punter. A board
   // with nothing else on it still picks.
   const delegated = pick.teamId === state.userTeamId
     ? pool.filter((p) => (p.pos !== "K" && p.pos !== "P") || positionCount(state, pick.teamId, p.pos) === 0)
     : pool;
   const scored = (delegated.length > 0 ? delegated : pool)
-    .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture) }))
+    .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture, continuity) }))
     .sort((a, b) => b.v - a.v);
 
   // Slight randomness among the top of the board so drafts aren't deterministic.

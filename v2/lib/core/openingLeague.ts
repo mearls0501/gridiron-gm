@@ -14,8 +14,13 @@ function assignOrigins(state: GameState, rng: Rng) {
   // Reconstruct the latest draft against the returning roster. Thin clubs
   // are more likely to have picked early, even if an incoming rookie is
   // not among the ten best players today. Prior classes can change teams.
+  const covered = new Set<string>();
   const returning = state.teams.map(t => {
     const roster = state.players.filter(p => p.teamId === t.id && p.yearsPro > 0);
+    for (const pos of POSITIONS) {
+      if (roster.filter(p => p.pos === pos && p.age < 29 && p.ovr >= 73).length >= STARTERS[pos])
+        covered.add(t.id + ":" + pos);
+    }
     return roster.reduce((total,p) => total+p.ovr,0) / roster.length;
   });
   const mean = returning.reduce((a,b) => a+b,0) / returning.length;
@@ -59,7 +64,10 @@ function assignOrigins(state: GameState, rng: Rng) {
         const order = weight * clamp(1.5 * (mean - returning[p.teamId!]), -6, 6);
         const need = represented.has(p.teamId!) ? 0 : opportunity *
           (slot <= 32 ? clamp((mean-returning[p.teamId!])/3,0,1) : 1);
-        const adjusted = score + order + need - taken * (years <= 3 ? (slot <= 32 ? (years === 0 ? 5.25 : 7) : 4) : 0);
+        // Only discounts here. The early exit above assumes no added bonus.
+        const blocked = covered.has(p.teamId + ":" + p.pos) ? 4 : 0;
+        const positional = p.pos === "RB" || p.pos === "TE" ? 4 : 0;
+        const adjusted = score + order + need - weight * (blocked + positional) - taken * (years <= 3 ? (slot <= 32 ? (years === 0 ? 5.25 : 7) : 4) : 0);
         if (adjusted > best) { best = adjusted; index = i; }
       }
       if (index < 0) continue;

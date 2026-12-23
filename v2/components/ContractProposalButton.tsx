@@ -129,6 +129,7 @@ export function ContractProposalButton({
             const counter = counterApy(state, state.userTeamId, subject);
             const secured = securityTerms(state, state.userTeamId, subject);
             const hasCounter = extensionResponse(state, state.userTeamId, subject) === "counter" && counter > apy;
+            const counterDeal = hasCounter ? officeDeal(state,subject,years,counter,false) : null;
             const offers = [officeDeal(state,subject,years,apy,false), officeDeal(state,subject,years,ask,true)];
             const current = remainingDeal(state,subject.contract);
             const comparison = keepsExistingDeal(state,subject) && subject.contract && years > 0
@@ -155,6 +156,9 @@ export function ContractProposalButton({
               {hasCounter && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "counter"}
                 disabled={busy || stale} onClick={() => open("counter")}>
                 <b>{kind === "counter" ? "Counteroffer selected ✓" : "Review counteroffer"}</b> · {formatMoney(counter)} / yr · {years} {years === 1 ? "year" : "years"} · club structure
+                {counterDeal && <span className="block font-semibold">
+                  {formatMoney(counter * years)} total · Guaranteed left · {formatMoney(guaranteeChange(state,subject.contract,counterDeal).total)}
+                </span>}
               </button>}
               {secured && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "security"}
                 disabled={busy || stale} onClick={() => open("security")}>
@@ -172,11 +176,11 @@ export function ContractProposalButton({
                   const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - elapsed, weeksBefore: 0,
                     partialGuarantee: c.guaranteedYears >= elapsed ? c.partialGuarantee : undefined,
                     baseSalary: c.baseSalary.slice(elapsed), guaranteedYears: Math.max(0, c.guaranteedYears - elapsed) });
-                  const chosen = kind === (flat ? "meet-asking" : "offer");
+                  const chosen = proposal.plan.ok && kind === (flat ? "meet-asking" : "offer");
                   const choice = flat ? "meet-asking" : "offer";
                   return <button key={choice} type="button" aria-pressed={chosen}
-                    disabled={stale || busy} onClick={() => { if (!chosen) open(choice); }}>
-                    <b>{flat ? "Meet asking" : "Club offer"}{chosen ? " ✓" : ""}</b>
+                    disabled={stale || busy || (!flat && hasCounter)} onClick={() => { if (!chosen) open(choice); }}>
+                    <b>{flat ? "Meet asking" : hasCounter ? "Club offer declined" : "Club offer"}{chosen ? " ✓" : ""}</b>
                     <strong>{formatMoney(price)} / yr</strong>
                     <span>{years} {keepsExistingDeal(state,subject) ? "added" : ""} {years === 1 ? "year" : "years"} · {formatMoney(price * years)} total</span>
                     <span className="font-semibold">Guaranteed left · {formatMoney(total)} ({change < 0 ? "−" : "+"}{formatMoney(Math.abs(change))})</span>
