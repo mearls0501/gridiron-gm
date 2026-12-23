@@ -387,3 +387,18 @@ import { counterApy, extensionLeverage } from "./offseason/contracts";
   assert.equal(applyOfficeExtension(s,id,p.id,counterApy(s,id,p)).ok,true);
   ok("agents enforce the same neutral-market response for CPU and user clubs");
 }
+
+{
+  const s = newGame({seed:42,economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos==="OT")!;
+  p.contract = makeContract(new Rng(7),8_000_000,1,s.season);
+  p.ovr = 79;
+  p.age = 31;
+  assert.equal(officeExtensionTerms(s,id,p).years,3);
+  p.age = 33;
+  assert.equal(officeExtensionTerms(s,id,p).years,2);
+  p.ovr = 70;
+  assert.equal(officeExtensionTerms(s,id,p).years,1);
+  ok("veteran protection reflects quality and age at first new season");
+}

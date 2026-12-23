@@ -4485,3 +4485,12 @@ displayed grade of 60. Ordinary non-specialist depth below 68 gets a
 one-year bridge. Specialist term and ranking use the grade on the card.
 These cutoffs are design assumptions. Eligibility still requires prior
 starts, a current job, health, and a contract that can be extended.
+
+**Retention and succession.** With the broad shortlist, 649 of 1,929
+signed extensions went to players aged 30+, and 95% of deals for ages
+33+ lasted one year. Ordinary veterans aged 30+ now need a clear job
+and a stronger grade for a rebuilding team. A young signed replacement
+within four points can take over. For players outside the separate RB
+and specialist plans, high grades can justify three added seasons at
+30–32 and two at 33–35. These are modeled preferences. The 2020–25
+comparison has only 22 known players aged 33+.

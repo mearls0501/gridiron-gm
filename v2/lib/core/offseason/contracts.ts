@@ -1161,7 +1161,16 @@ export function retainCpuStarters(state: GameState, id: number): void {
     candidates.sort((a,b) => priority(b)-priority(a) || a.id-b.id);
     const p = candidates.shift()!;
     // A successor already better than the incumbent can take the job.
-    if (p.pos !== "QB" && signed.filter(q=>q.pos===p.pos && q.ovr>=p.ovr).length >= STARTERS[p.pos]) continue;
+    if (p.pos !== "QB") {
+      const returning = signed.filter(q=>q.pos===p.pos).sort((a,b)=>b.ovr-a.ovr)[STARTERS[p.pos]-1];
+      if (returning && returning.ovr >= p.ovr) continue;
+      // A short bridge should protect an exposed job. Avoid tying up
+      // future room when a younger replacement is already close.
+      if (p.age >= 30 && p.pos !== "K" && p.pos !== "P") {
+        const floor = posture === "contend" ? 72 : posture === "retool" ? 74 : 77;
+        if (p.ovr < floor || (returning && returning.age < 30 && returning.ovr >= p.ovr-4)) continue;
+      }
+    }
     const {years,apy: offer} = officeExtensionTerms(state,id,p);
     // Match a starter's asking price for a flat extension when the club
     // has banked room. This avoids pushing pay into the last years.
@@ -1346,6 +1355,8 @@ export function officeExtensionTerms(
     : p.pos === "RB" ? (firstAge >= 31 || grade < 67 ? 1
       : firstAge >= 29 ? (grade >= 80 ? 2 : 1) : grade >= 85 ? 4 : 3)
     : grade < 68 ? 1
+    : firstAge >= 33 && firstAge <= 35 && grade >= 76 ? 2
+    : firstAge >= 30 && firstAge <= 32 && grade >= 75 ? 3
     : Math.min(firstAge >= 26 && grade < 80 ? 3 : 4, yearsForAgeAndOvr(firstAge,grade));
   const years = keepsExistingDeal(state,p)
     ? Math.max(0, Math.min(term, 6 - left))
