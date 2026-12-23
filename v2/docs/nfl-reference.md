@@ -4505,3 +4505,53 @@ and may include the same veteran across years. In 100 initial leagues
 now add 11 or 6 ranking points to QBs by first-round band and subtract
 5 then 2 from RB/TE through round two. Ratings and live scouting stay
 unchanged. Test the resulting roster and price distribution together.
+
+### Section 1 laboratory • opening cohorts and signed extensions
+
+The offline snapshot in `lab/reference.json` contains season/club summaries
+and hashes of source files. Rebuild with `lab/reference.py`. Inputs are
+[nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/tag/weekly_rosters)
+(`roster_weekly_YYYY.csv.gz`) and [games](https://github.com/nflverse/nflverse-data/releases/tag/schedules)
+(`games.csv`). The cache names are YYYY.gz and games.csv. Use 2011–25
+Week 1 ACT and INA. Normalize relocations and legacy franchise codes.
+Years of experience equal to zero identify rookies. Unknown experience
+does not qualify. Age is season minus birth year for known birth dates.
+Count rookie rows with draft_number 33–96 per club, including zeros.
+These are survivors with that pedigree. They do not measure draft-day
+pick ownership or identify who originally selected a player.
+
+Use 2018–25 for the roster comparison. In 2011–15 there are only
+1,401–1,445 qualifying rows per year. In 2016 there are 2,471 with 205
+missing service values. In 2017 only 30 teams are present. Keep these
+years in the archive and exclude them from the comparison. The next
+eight seasons contain 61, 59, 58, 59, 56, 60, 60 and 59 middle picks on
+256 team rosters. Mean per club = 472 / 256 = 1.84375. Weekly elevations
+can add players. Normalize overall rookie counts to 53 per club.
+
+Use completed regular-season games. A tie is half a win, scale each
+record to 17 games. For each season subtract the mean middle-pick count
+of the bottom eight from the top eight. At either boundary divide the
+remaining places evenly among tied teams. The eight-season mean is
+−0.018 per team (individual seasons −0.875 to +0.500). A second split
+uses the mean displayed grade of returning players in the game only.
+Neither split establishes causality. Annual extremes are descriptive
+flags, never new locked tolerances. Incoming player targets remove the
+club strength component after the age draw, within the existing 47–78
+rookie target range. This is a modeling decision, not an NFL grade.
+
+The economics snapshot imports the December 16 financial audit
+`historical.json` and `inputs.json`. The latter identifies the exact
+[nflverse contract](https://github.com/nflverse/nflverse-data/releases/tag/contracts),
+[draft](https://github.com/nflverse/nflverse-data/releases/tag/draft_picks),
+[trade](https://github.com/nflverse/nflverse-data/releases/tag/trades)
+and roster releases. Use 2011–25 annual totals and the 2020–25 extension
+cohort described above. Expand one nested history per OTC ID. Within
+player, signing year and transaction type, prefer the longest positive
+term and APY, then higher APY and guarantees. Divide annual salary by
+[base cap in the year signed](https://operations.nfl.com/calendar-events/nfl-free-agency/nfl-salary-cap).
+Compare the median across deals separately from the mean of league medians.
+Age and position are separate slices, not matches for performance or role.
+An appended tag extension excludes the original one-year tender. A CPU
+preseason extension excludes the previous signed term. Use the actual
+signing season's cap in each case. The game includes specialists and
+short bridges. Do not infer a price correction from the pooled median.
