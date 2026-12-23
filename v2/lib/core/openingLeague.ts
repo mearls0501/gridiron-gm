@@ -6,6 +6,7 @@ import { postCharge } from "./accounting";
 import { frontOffice, teamOutlook } from "./frontOffice";
 import { namePool } from "./playerNames";
 import { capHit } from "./select";
+import { BACKUP_QB_APY_SHARE } from "./qbPlan";
 
 import { service, experience, drafted, first } from "./openingRoster";
 
@@ -167,6 +168,38 @@ export function openingVeteranDeal(state: GameState, p: Player) {
   const apy = clamp(Math.round(quote/50000)*50000,minimum,Math.floor(ceiling/50000)*50000);
   return elapsed(leagueContract(state,rng,apy,years,state.season-used,defaultGuaranteedYears(apy,years),
     false,undefined,minimum),used);
+}
+
+// Before fitting the rest of the roster, place surplus starter contracts
+// with clubs whose current QB room is cheaper. Keep rookie cohorts intact.
+function placeVeteranQuarterbacks(state: GameState, cap: number) {
+  const qbs = state.players.filter(p => p.pos === "QB");
+  const pay = (p: Player) => p.contract?.apy ?? 0;
+  const paid = (p: Player) => pay(p) > cap * BACKUP_QB_APY_SHARE;
+  const bestFree = Math.max(...qbs.filter(p => p.teamId === null).map(p => p.ovr));
+  const rooms = state.teams.map(t => qbs.filter(p => p.teamId === t.id)
+    .sort((a,b) => b.ovr-a.ovr || a.id-b.id));
+  const extras = rooms.flatMap(room => room.filter(paid).slice(1))
+    .sort((a,b) => pay(b)-pay(a) || a.id-b.id);
+  for (const veteran of extras) {
+    const home = rooms[veteran.teamId!];
+    // A modest bridge can coexist with a starter. Prefer clubs without
+    // even that commitment, then the largest upgrade at the position.
+    const choices = rooms.filter(room => room !== home && room[0].ovr < veteran.ovr &&
+      (!room.some(paid) || (pay(veteran) >= .05*cap && room.every(p => pay(p) < .05*cap))))
+      .sort((a,b) => Number(a.some(paid))-Number(b.some(paid)) || a[0].ovr-b[0].ovr);
+    for (const room of choices) {
+      const outgoing = room.slice().reverse().find(p => p.yearsPro >= 4 &&
+        (p.ovr + 4 > bestFree || home.filter(q => q !== veteran && q.ovr + 4 > bestFree).length >= 2));
+      if (!outgoing) continue;
+      room[room.indexOf(outgoing)] = veteran;
+      room.sort((a,b) => b.ovr-a.ovr || a.id-b.id);
+      home[home.indexOf(veteran)] = outgoing;
+      [veteran.teamId,outgoing.teamId] = [outgoing.teamId,veteran.teamId];
+      [veteran.number,outgoing.number] = [outgoing.number,veteran.number];
+      break;
+    }
+  }
 }
 
 // Match pre-priced veterans to openings. This constructs the inherited
@@ -367,5 +400,6 @@ export function openingBooks(state: GameState) {
     postCharge(state, team.id, "dead", inherited, null, "opening");
     postCharge(state, team.id, "dead", turnover, null, "inherited guarantees");
   }
+  placeVeteranQuarterbacks(state,cap);
   fitRosters(state,cap);
 }

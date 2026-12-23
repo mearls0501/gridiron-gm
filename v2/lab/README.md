@@ -73,3 +73,27 @@ It rejects overlapping seeds, differing runtimes, mismatched code and failed
 simulation checks. It reports the same metrics for both samples and splits
 history into 2018–21 and 2022–25 because the latter informed opening roster
 generation. Never combine the same seeds from repeated runtime checks.
+
+## Tracing retention and cap charges
+
+For panels recorded with the renewal observer, run
+`python3 lab/retention.py DIR` for CPU shortlist outcomes, following-season
+locations, opening offers to expiring reserves, cheap extension terms and
+journal totals. The last season has no subsequent roster transition for
+its renewal decisions. An agent declining to negotiate is distinct from
+a club declining the price. The full roster outcome combines trade,
+waiver and contract decisions. The opening bids are only the first wave.
+
+Use `python3 lab/roles.py BEFORE AFTER` for age and production comparisons.
+Use `python3 lab/economy.py BEFORE AFTER` for paired carryover and cash
+checks. An archived panel without a required field cannot establish that
+the event was absent. Rerun it with the observer. Keep reports and the
+reference files together with the per-league evidence.
+
+Paired reports preserve each comparison in `report-vs-<engine prefix>.md`.
+The latest report and checks identify both builds by full hash. The user
+club's unattended openings after year one are reported separately. For
+renewal decisions, missing and zero targets or attempts share a separate
+row because the observer stores both as zero. Count only known positive
+volume for the QB2 role. The signed-deal sample records missing usage
+explicitly and also includes tag extensions.

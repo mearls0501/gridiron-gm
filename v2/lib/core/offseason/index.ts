@@ -415,6 +415,7 @@ export function coverAutomatedCutdown(state: GameState): void {
 }
 
 export interface FinalizeOptions {
+  onRenewal?: Parameters<typeof retainCpuStarters>[2];
   /**
    * Run the user's cutdown and post-carryover cap cover. True for headless
    * runs, where nobody else will. The hub passes false: the user has
@@ -551,7 +552,7 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   if (state.economyVersion === 2) {
     for (const t of state.teams) if (t.id !== state.userTeamId) {
       refreshTeamDepthChart(state, t);
-      retainCpuStarters(state, t.id);
+      retainCpuStarters(state, t.id, opts.onRenewal);
     }
   }
   state.rngState = rng.state;

@@ -38,7 +38,7 @@ def report(before, after=None):
     panel, rows = read(before)
     data = Path(__file__).with_name('roles.json').read_bytes()
     groups = [json.loads(data)['rows']]
-    labels = ['NFL', 'Control']
+    labels = ['NFL', 'Control' if after else 'Simulation']
     if after:
         other, new = read(after)
         if any(panel[k]!=other[k] for k in ['seeds','years','reference','node']):
@@ -49,7 +49,7 @@ def report(before, after=None):
     print('# Signed extensions by previous regular season\n')
     print(f"{len(rows)} leagues × {panel['years']} seasons per build. NFL signing years 2020–25. "
           "Each cell shows count / median new annual pay as a share of signing cap.\n")
-    print(f"Reference {hashlib.sha256(data).hexdigest()[:12]} · control {panel['engine'][:12]}"
+    print(f"Reference {hashlib.sha256(data).hexdigest()[:12]} · simulation {panel['engine'][:12]}"
           + (f" · candidate {other['engine'][:12]}" if after else '') + '\n')
     print('|Position|Usage|'+'|'.join(labels)+'|')
     print('|---|---|'+'---:|'*len(labels))

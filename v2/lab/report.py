@@ -75,14 +75,17 @@ def report(out,control=None):
         prior,baseline=read(control)
         if any(prior[k]!=panel[k] for k in ['years','seeds','node','reference']):raise ValueError('Panels differ')
         before=list(map(opening,baseline))
+    comparison=prior['engine'] if control else None
+    label=f"Comparison {comparison[:12]}" if comparison else "No comparison"
     current=list(map(opening,rows))
     history=[measures(y['teams']) for y in db['history'] if 2018<=y['season']<=2025]
     if len(history)!=8:raise ValueError('Incomplete reference')
     bad=sum(t['players']!=53 or t['space']<0 for r in rows for y in r['years'] for t in y['teams'] if not t['user'])
     status='FAIL' if bad else 'PASS'
-    lines=['# Section 1 • League laboratory','',f"{len(rows)} leagues × {panel['years']} seasons. Engine {panel['engine'][:12]}.",
+    lines=['# Section 1 • League laboratory','',f"{len(rows)} leagues × {panel['years']} seasons. Engine {panel['engine']}.",
+      f"Compared with {comparison}." if comparison else "Single build.",
       '',f'**Simulation checks {status}.** Section acceptance is tracked separately on the master dashboard.',
-      '','## Opening season','','|Measure|Current|Control|Paired change (approx. 95% interval)|2018–25 NFL mean (annual range)|',
+      '','## Opening season','',f"|Measure|Simulation {panel['engine'][:12]}|{label}|Paired change (approx. 95% interval)|2018–25 NFL mean (annual range)|",
       '|---|---:|---:|---:|---:|']
     for key in current[0]:
         vals=[r[key] for r in current]
@@ -101,6 +104,7 @@ def report(out,control=None):
     lines+=['','Gaps are top eight minus bottom eight. Ties are shared. Wins include half a win per tie and scale to 17 games. The win split is descriptive and cannot isolate draft effects. Veteran grades exclude rookies. Both cohorts use the regular season following roster construction. Intervals use paired seed differences with Student t critical values. Outside counts compare individual leagues with the eight NFL seasons and are advisory.',
       '',f"Neutral response checks {sum(t['eligible'] for t in teams):,}. With generic pressure fixed at zero by design, expiring reserves below 60 accepted {sum(t['accepted'] for t in teams):,} of {sum(t['fringe'] for t in teams):,}.",
       '','## CPU roster and cap trends','','|Year|Club samples|Age|Rookies|Committed %|Dead %|Carry %|Over cap|Non-53|','|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+    unattended=[t for r in rows for y in r['years'][1:] for t in y['teams'] if t['user']]
     anomalies=[]
     for i in range(panel['years']):
         sample=[(r['seed'],t) for r in rows for t in r['years'][i]['teams'] if not t['user']]
@@ -111,6 +115,10 @@ def report(out,control=None):
         for seed,t in sample:
             if t['space']<0 or t['players']!=53 or t['middle']>=4:
                 anomalies.append(dict(seed=seed,year=i+1,**t))
+    if unattended:
+        lines+=['',f"Unattended user club after year one, excluded from CPU checks. Of {len(unattended)} openings, "
+                  f"{sum(t['space']<0 for t in unattended)} over cap and {sum(t['players']!=53 for t in unattended)} outside 53. "
+                  "No human roster management was simulated."]
     if panel['years']>1:
         lines+=['','## Carryover concentration','','|Year|Median %|Highest %|Seed|Club|','|---|---:|---:|---|---|']
         for i in sorted({0,1,panel['years']-1,*range(4,panel['years'],5)}):
@@ -119,7 +127,7 @@ def report(out,control=None):
             lines.append(f'|{i+1}|{median(v[0] for v in clubs):.2f}|{high:.2f}|{seed}|{team}|')
     lines+=['','Spending, dead money and carryover use the base cap as denominator. Committed spending can exceed 100% when a team has carryover. The cap check uses actual adjusted room.']
     if panel['years']>1:
-        lines+=['','## Change from first to final opening','','|CPU measure|Change|Approx. 95% interval|Control change|Difference in changes|',
+        lines+=['','## Change from first to final opening','','|CPU measure|Change|Approx. 95% interval|Comparison change|Difference in changes|',
                 '|---|---:|---:|---:|---:|']
         for key in ('age','rookies','spending','dead','carry'):
             def movement(r):
@@ -158,15 +166,20 @@ def report(out,control=None):
         lines.append(f"|{seed}|{t['team']}|{picks}|{t['starting']}|${t['space']/1e6:.2f}M|")
     lines+=['','See flags.json for clubs with four or more middle picks, negative room or unusual roster size. Per-seed files include pick and extension player IDs. Historical sources and limitations are in docs/nfl-reference.md.']
     (out/'flags.json').write_text(json.dumps(anomalies,indent=2))
-    (out/'report.md').write_text('\n'.join(lines)+'\n')
+    content='\n'.join(lines)+'\n'
+    name=f'report-vs-{comparison[:12]}.md' if comparison else 'report.md'
+    (out/'report.md').write_text(content)
+    if comparison:
+        (out/name).write_text(content)
     failed=[t for t in anomalies if t['space']<0 or t['players']!=53]
     if len(failed)!=bad:raise ValueError('Missing failure detail')
-    checks=dict(leagues=len(rows),seasons=panel['years']*len(rows),cpuFailures=len(failed),
+    checks=dict(engine=panel['engine'],comparison=comparison,reference=panel['reference'],
+                leagues=len(rows),seasons=panel['years']*len(rows),cpuFailures=len(failed),
                 negotiations=sum(t['eligible'] for t in teams),extensions=len(deals),
                 simulation=status,acceptance=None,
                 review=['Frontend','Independent review','Historical fit','Manual sign-off'])
     (out/'checks.json').write_text(json.dumps(checks,indent=2))
     if failed:sys.exit('CPU roster or cap failure')
-    print(out/'report.md')
+    print(out/name)
 
 if __name__=='__main__': report(*map(Path,sys.argv[1:]))

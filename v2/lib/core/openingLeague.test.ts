@@ -216,3 +216,18 @@ console.log("PASS opening rosters, contracts, journal, previews, history isolati
   s.teams[id].forcedRebuildUntil = s.season;
   assert.equal(clubPreview(s,id).posture,"rebuild");
 }
+
+// Both veterans originally sat in Cincinnati at 20.47% and 17.24% of
+// the base cap. The second passer has an available starting job.
+{
+  const s = newGame({seed:1281505947, economyVersion:2});
+  const pair = [319,320].map(id=>s.players.find(p=>p.id===id)!);
+  assert.notEqual(pair[0].teamId,pair[1].teamId);
+  for (const qb of pair) {
+    assert.equal(qb.pos,"QB");
+    assert.equal(s.teams[qb.teamId!].depthChart.QB[0],qb.id);
+    assert.deepEqual(qb.contract,openingVeteranDeal(s,qb));
+    assert.ok(qb.contract!.apy! > .17 * teamCap(s,qb.teamId!).cap);
+  }
+  validateAccounting(s);
+}

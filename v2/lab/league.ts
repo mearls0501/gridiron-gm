@@ -51,9 +51,13 @@ function snapshot(s: GameState, year:number) {
         }
       } finally {s.userTeamId=user;}
     }
+    const charges: Record<string,number> = {};
+    for (const row of t.book?.rows ?? []) if (row.account==="dead")
+      charges[row.reason]=(charges[row.reason]??0)+row.amount;
+    assert.equal(Object.values(charges).reduce((a,b)=>a+b,0),c.dead,tag);
     const rookieDeals=all.filter(p=>p.contract?.rookieOrigin && !p.contract.extensionWindow);
     const rookieHit=rookieDeals.reduce((sum,p)=>sum+capHit(p.contract),0);
-    return {team:t.abbr,cap:c.cap,bank:c.carryover,closing:0,rookieHit,
+    return {team:t.abbr,charges,cap:c.cap,bank:c.carryover,closing:0,rookieHit,
       rookieDeals:rookieDeals.length,marketPremium:s.veteranPremium??0,
       pickOne:rookieSlotApy(s,1),openingBids:0,faAdds:0,faCost:0,user:t.id===s.userTeamId,players:roster.length,space:c.space,
       dead:100*c.dead/c.cap,carry:100*c.carryover/c.cap,spending:100*c.committed/c.cap,
@@ -71,14 +75,33 @@ function run(seed:number,n:number){
   const years=[];
   for(let y=1;y<=n;y++){
     const teams=snapshot(s,y), season=s.season, deals=[];
+    const decisions: Array<{id:number,club:number,pos:string,age:number,grade:number,reason:string,
+      volume:number,yards:number,starts:number,rank:number,room:number,price?:number,other?:number}>=[];
+    const fringe=s.players.filter(p=>p.teamId!==null && p.teamId!==s.userTeamId && isActiveRoster(p)
+      && p.contract?.yearsRemaining===1 && presentedOvr(p.pos,p.ovr)<60 && isOfficeExtensionEligible(s,p)
+      && !s.teams[p.teamId].depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id))
+      .map(p=>({p,club:p.teamId!,offers:0}));
+    const watch=new Map(fringe.map(x=>[x.p.id,x]));
     let games=0;
     for(let step=0;;step++){
       assert.ok(step<65,seed+"/"+s.phase);
       const phase=s.phase;
       const available=phase==="offseason-fa" ? s.players.filter(p=>p.teamId===null&&!p.retired&&!p.prospect) : [];
-      if(isOffseason(phase)) advanceOffseason(s); else advance(s);
+      if(isOffseason(phase)) advanceOffseason(s,{onRenewal(p,reason,room,price){
+        if(p.pos!=="QB"&&p.pos!=="WR")return;
+        const club=p.teamId!, chart=s.teams[club].depthChart[p.pos];
+        const prior=p.stats.find(l=>l.season===season);
+        decisions.push({id:p.id,club,pos:p.pos,age:p.age,grade:p.ovr,reason,room,price,
+          volume:(p.pos==="QB"?prior?.passAtt:prior?.targets)??0,
+          yards:(p.pos==="QB"?prior?.passYds:prior?.recYds)??0,starts:prior?.gamesStarted??0,
+          rank:chart.indexOf(p.id)+1,other:chart.find(id=>id!==p.id)});
+      }}); else advance(s);
       if(phase==="offseason-tag"){
-        for(const b of s.fa?.bids??[])teams[b.teamId].openingBids++;
+        for(const b of s.fa?.bids??[]){
+          teams[b.teamId].openingBids++;
+          const x=watch.get(b.playerId);
+          if(x&&x.club!==b.teamId)x.offers++;
+        }
       }
       if(phase==="offseason-fa")for(const p of available){
         if(p.teamId===null||!p.contract) continue;
@@ -128,7 +151,11 @@ function run(seed:number,n:number){
       if(s.season>season&&s.phase==="preseason")break;
     }
     assert.equal(games,272,String(seed));
-    years.push({season,teams,deals});
+    const outside=fringe.map(({p,club,offers})=>({id:p.id,club,offers,team:p.teamId,
+      starts:p.stats.find(l=>l.season===season)?.gamesStarted??0,retired:p.retired}));
+    const next=s.players.filter(p=>p.teamId!==null && isActiveRoster(p) && (p.pos==="QB"||p.pos==="WR"))
+      .map(p=>[p.id,p.teamId,p.contract?.apy??0,p.stats.find(l=>l.season===season)?.gamesStarted??0]);
+    years.push({season,teams,deals,decisions,outside,next});
   }
   return {seed,years};
 }

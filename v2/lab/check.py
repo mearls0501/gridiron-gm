@@ -24,6 +24,17 @@ with tempfile.TemporaryDirectory() as temp:
     sample.write_text(json.dumps(rows[0]))
     read(d)
     if len(rows)>1:reject(lambda:report(folder,d))
+    baseline=d/'comparison'
+    baseline.mkdir()
+    (baseline/sample.name).write_bytes(sample.read_bytes())
+    for engine in ['a'*64,'b'*64]:
+        (baseline/'panel.json').write_text(json.dumps(dict(panel,seeds=[first],engine=engine)))
+        report(d,baseline)
+        checks=json.loads((d/'checks.json').read_text())
+        assert checks['engine']==panel['engine'] and checks['comparison']==engine
+    for engine in ['a'*64,'b'*64]:
+        text=(d/f'report-vs-{engine[:12]}.md').read_text()
+        assert engine in text and panel['engine'] in text
     y=rows[0]['years'][0]
     y['deals'].append(y['deals'][0])
     sample.write_text(json.dumps(rows[0]))
@@ -50,3 +61,11 @@ for pos, count, price in [('QB',21,20.79),('WR',30,10.91)]:
     assert not similar(ref, dict(ref,usage=dict(ref['usage'],yards=ref['usage']['yards']+801)))
     assert role(dict(ref,usage=None))=='Unmatched'
 print('PASS • historical extension coverage, role medians and matching limits')
+
+from retention import group
+for volume in (None,0):
+    assert group(dict(pos='QB',rank=2,volume=volume))=='QB zero or unavailable volume'
+    assert group(dict(pos='WR',volume=volume))=='WR zero or unavailable volume'
+for volume in (1,199,200):
+    assert (group(dict(pos='QB',rank=2,volume=volume))=='QB2 with 1–199 attempts')==(volume<200)
+print('PASS • backup usage boundaries and unavailable volume')

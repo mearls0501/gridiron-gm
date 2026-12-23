@@ -15,6 +15,7 @@ def confirm(control,chosen,alternate,repeat):
         raise ValueError('Both panels must compare the same two distinct builds')
     if len({m['node'] for m in panels})!=1:raise ValueError('Mismatched runtime')
     if min(len(m['seeds']) for m in panels)<2:raise ValueError('Insufficient pairs')
+    print(f"Simulation {b['engine']} minus comparison {a['engine']}")
     for previous,current in [(control,chosen),(alternate,repeat)]:
         report(previous)
         report(current,previous)
@@ -28,7 +29,7 @@ def confirm(control,chosen,alternate,repeat):
     key='Picks 33–96 gap by wins'
     for start,end in [(2018,2021),(2022,2025)]:
         vals=[measures(y['teams'])[key] for y in db['history'] if start<=y['season']<=end]
-        print(f'Historical comparison {start}–{end}: {mean(vals):+.3f} ({len(vals)} seasons)')
+        print(f'Historical picks 33–96 gap by wins {start}–{end}: {mean(vals):+.3f} ({len(vals)} seasons)')
     print('Section acceptance requires separate UI, regression and football review.')
 
 if __name__=='__main__':confirm(*map(Path,sys.argv[1:]))

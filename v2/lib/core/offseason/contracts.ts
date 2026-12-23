@@ -1133,7 +1133,8 @@ export function renewalPriority(p: Player, returning: Player[], posture: Posture
 /** Keep established starters before their walk year. Reserve room for
  * next year's class and replacements without assuming another rollover.
  * The contract office appends new years and leaves current pay intact. */
-export function retainCpuStarters(state: GameState, id: number): void {
+export function retainCpuStarters(state: GameState, id: number,
+  observe?: (p: Player, reason: string, budget: number, apy?: number) => void): void {
   if (state.economyVersion !== 2 || id === state.userTeamId || state.phase !== "preseason") return;
   const team = state.teams[id];
   const roster = teamRoster(state, id);
@@ -1144,11 +1145,27 @@ export function retainCpuStarters(state: GameState, id: number): void {
   const candidates = roster.filter(p => {
     const c = p.contract;
     if (!c || c.yearsRemaining !== 1 || c.signedSeason >= state.season || c.voidYears ||
-        !isActiveRoster(p) || p.injuryWeeks || p.age > 33 ||
-        presentedOvr(p.pos,p.ovr) < 60 ||
-        !isOfficeExtensionEligible(state,p) || wantsRoleOnMarket(state,p)) return false;
+        !isActiveRoster(p) || p.injuryWeeks) return false;
+    const skip = (reason: string) => { observe?.(p,reason,available); return false; };
     const last = p.stats.find(l => l.season === state.season - 1);
-    return last && last.teamId === id && last.gamesStarted >= 8 && team.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
+    // A productive QB can earn another bridge even after the usual age
+    // cutoff. He still has to hold the job and clear the succession plan.
+    if (p.age > 33 && !(p.pos === "QB" && last && last.passAtt >= 400 &&
+        last.passYds >= 3000 && p.ovr >= 70)) return skip("age");
+    if (presentedOvr(p.pos,p.ovr) < 60) return skip("grade");
+    if (!isOfficeExtensionEligible(state,p)) return skip("ineligible");
+    if (wantsRoleOnMarket(state,p)) return skip("role");
+    if (!last || last.teamId !== id) return skip("no prior club season");
+    // Consider a proven QB2 only behind a returning starter and when
+    // another signed reserve cannot provide comparable cover.
+    if (p.pos === "QB" && team.depthChart.QB[1] === p.id && p.ovr >= 65 &&
+        last.passAtt > 0 && last.passAtt < 200 && p.age <= 33 &&
+        signed.some(q => q.id === team.depthChart.QB[0] && q.ovr > p.ovr) &&
+        !signed.some(q => q.pos === "QB" && q.id !== team.depthChart.QB[0] && q.ovr >= p.ovr-2))
+      return true;
+    if (last.gamesStarted < 8 || !team.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id))
+      return skip("not established starter");
+    return true;
   });
   if (!candidates.length) return;
   const {posture} = teamOutlook(state,id);
@@ -1160,15 +1177,16 @@ export function retainCpuStarters(state: GameState, id: number): void {
   while (candidates.length) {
     candidates.sort((a,b) => priority(b)-priority(a) || a.id-b.id);
     const p = candidates.shift()!;
+    const decline = (reason: string, price?: number) => observe?.(p,reason,available,price);
     // A successor already better than the incumbent can take the job.
     if (p.pos !== "QB") {
       const returning = signed.filter(q=>q.pos===p.pos).sort((a,b)=>b.ovr-a.ovr)[STARTERS[p.pos]-1];
-      if (returning && returning.ovr >= p.ovr) continue;
+      if (returning && returning.ovr >= p.ovr) { decline("successor"); continue; }
       // A short bridge should protect an exposed job. Avoid tying up
       // future room when a younger replacement is already close.
       if (p.age >= 30 && p.pos !== "K" && p.pos !== "P") {
         const floor = posture === "contend" ? 72 : posture === "retool" ? 74 : 77;
-        if (p.ovr < floor || (returning && returning.age < 30 && returning.ovr >= p.ovr-4)) continue;
+        if (p.ovr < floor || (returning && returning.age < 30 && returning.ovr >= p.ovr-4)) { decline("bridge"); continue; }
       }
     }
     const {years,apy: offer} = officeExtensionTerms(state,id,p);
@@ -1176,15 +1194,20 @@ export function retainCpuStarters(state: GameState, id: number): void {
     // has banked room. This avoids pushing pay into the last years.
     const flat = surplus > .08;
     const response = extensionResponse(state,id,p);
-    if (response === "market") continue;
+    if (response === "market") { decline("market",offer); continue; }
     const apy = flat ? Math.max(offer, extensionAskingApy(state,id,p))
       : response === "counter" ? counterApy(state,id,p) : offer;
     const plan = cpuQbPlan(state,id,p,p.ovr);
-    if (!years || apy > available || apy > plan.ceiling || plan.moveOn) continue;
-    if (!applyOfficeExtension(state,id,p.id,apy,flat).ok) continue;
+    if (!years || apy > available) { decline("budget",apy); continue; }
+    if (apy > plan.ceiling || plan.moveOn) { decline("QB plan",apy); continue; }
+    if (!applyOfficeExtension(state,id,p.id,apy,flat).ok) { decline("rejected",apy); continue; }
+    observe?.(p,"signed",available,apy);
     signed.push(p);
     available -= nextSeasonCapHit(p.contract);
-    if (++extended === 3) break;
+    if (++extended === 3) {
+      if (observe) for (const q of candidates) observe(q,"club limit",available);
+      break;
+    }
   }
 }
 

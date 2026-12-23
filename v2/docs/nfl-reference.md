@@ -4615,3 +4615,41 @@ the full-group median at 29 to the older median at 34. Reduce that
 component beyond 34 as a model precaution. The ordinary age ceiling
 still bounds the rating component. Keep the overall 22% cap. The eight
 cases support relaxing the cliff, not a precise age-by-age pay curve.
+
+### Preseason retention and short contracts
+
+In the same 2020–25 histories as the role comparison, five of the 21
+high-volume QB extensions were signed at 34 or older. Seven QBs had fewer
+than 200 prior attempts, with a median of 2.73% of the signing cap. Limited
+attempts can also reflect injury or succession. They do not establish that
+all seven signed to remain reserves. Keep the existing 3.9% QB2 ceiling
+(§2.7d). For the CPU shortlist allow a current starting QB over 33 to
+qualify with 400 passes, 3,000 yards and grade 70. A current QB2 through 33
+can qualify with grade 65, one to 199 passes and a better returning starter
+when there is no signed alternative within two grades or better. These
+eligibility choices are game assumptions. All other offer checks still apply.
+
+For the same 396 deduplicated extensions, group APY below 1% of the signing
+cap by position and term. Nine of 25 were long snappers, all multi-year.
+No K or P qualified. The other 16 included 14 one-year deals. The game
+does not roster a separate LS. Compare non-specialists separately and avoid
+using that pooled rate to prescribe kicker and punter terms. The 12 punter
+and 15 kicker extensions above the threshold had 9 four-year deals each.
+The existing specialist ceilings remain unchanged.
+
+### Matching opening veteran quarterbacks to open starting jobs
+
+Use §2.7d above on dual QB salaries (2015–25, 352 club-years) and the
+QB2 ceiling. Compare annual pay as signed against the opening base cap,
+using the second-highest salary among the club's quarterbacks regardless
+of depth order. Historical deals use the cap at signing. Opening veteran
+quotes use a common opening-year cap even on elapsed deals. This is a
+comparison of commitment size, not a reconstruction of the past cap curve.
+In reconstructed rosters, initial placement checked free
+agents, but could leave two large veteran deals on a single club. Place
+the most costly surplus passers first. Prefer an upgrade where no QB
+earns over 3.9%, then allow a veteran at 5% or higher to displace a bridge
+below 5%. Keep the original scale, role competition, roster counts, recent
+draft origins and signed terms. A move must return a veteran with at least
+four seasons and preserve viable cover. If no match exists, retain the
+original deal. The historical maximum is descriptive, not a hard limit.

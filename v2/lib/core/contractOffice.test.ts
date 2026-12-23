@@ -457,3 +457,46 @@ ok("completed QB and WR production informs new extension years only in the curre
   assert.ok(extensionAskingApy(s,id,p) < later);
   ok("a productive veteran QB avoids the age cliff without bypassing the contract cap");
 }
+
+import { retainCpuStarters } from "./offseason/contracts";
+import { BACKUP_QB_APY_SHARE } from "./qbPlan";
+
+{
+  const original = newGame({seed:396, economyVersion:2, userTeamId:0});
+  const id = original.teams.find(t=>t.id!==0 && t.depthChart.QB.length>=2)!.id;
+  function renewal(backup:boolean, grade:number, attempts:number, returning=true, successor=50) {
+    const s = structuredClone(original);
+    const chart = s.teams[id].depthChart.QB;
+    const players = clubActive(s,id);
+    const qb = players.find(p=>p.id===chart[Number(backup)])!;
+    const other = players.find(p=>p.id===chart[Number(!backup)])!;
+    const rng = new Rng(396);
+    for (const p of players) {
+      p.contract = makeContract(rng,LEAGUE_MINIMUM,2,s.season-1);
+      if (p.pos==="QB") p.ovr = 50;
+    }
+    qb.age = backup ? 27 : 35;
+    qb.ovr = grade;
+    qb.yearsPro = 6;
+    qb.contract = makeContract(rng,3_000_000,1,s.season-1);
+    other.ovr = backup ? 86 : successor;
+    if (!returning) other.contract = makeContract(rng,LEAGUE_MINIMUM,1,s.season-1);
+    qb.stats = [{...blankSeasonLine(s.season-1,id),gamesStarted:backup?1:17,
+      passAtt:attempts,passYds:attempts*8}];
+    const current = capHit(qb.contract);
+    let outcome = "";
+    retainCpuStarters(s,id,(p,reason)=>{if(p.id===qb.id)outcome=reason;});
+    assert.equal(capHit(qb.contract),current);
+    if (outcome==="signed" && backup)
+      assert.ok(qb.contract.apy!<=teamCap(s,id).cap * BACKUP_QB_APY_SHARE);
+    return outcome;
+  }
+  assert.equal(renewal(false,80,500),"signed");
+  assert.equal(renewal(false,80,250),"age");
+  assert.equal(renewal(false,80,500,true,84),"QB plan");
+  assert.equal(renewal(true,65,35),"signed");
+  assert.equal(renewal(true,65,35,false),"not established starter");
+  assert.equal(renewal(true,65,0),"not established starter");
+  assert.equal(renewal(true,78,35),"QB plan");
+  ok("older starting QBs and affordable QB2s must fit the returning room and its budget");
+}
