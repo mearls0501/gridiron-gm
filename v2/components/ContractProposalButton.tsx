@@ -132,6 +132,18 @@ export function ContractProposalButton({
             const hasCounter = extensionResponse(state, state.userTeamId, subject) === "counter" && counter > apy;
             const counterDeal = hasCounter ? officeDeal(state,subject,years,counter,false) : null;
             const offers = [officeDeal(state,subject,years,apy,false), officeDeal(state,subject,years,ask,true)];
+            const existing = keepsExistingDeal(state,subject) ? subject.contract!.yearsRemaining : 0;
+            const details = (c: typeof offers[number]) => {
+              const elapsed = existing + 1;
+              const guaranteed = c.baseSalary.slice(existing, c.guaranteedYears).reduce((sum,v) => sum + v, 0)
+                + (existing ? 0 : c.signingBonus) + (c.guaranteedYears >= existing ? c.partialGuarantee ?? 0 : 0);
+              const {total,change} = guaranteeChange(state, subject.contract, c);
+              const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - elapsed, weeksBefore: 0,
+                partialGuarantee: c.guaranteedYears >= elapsed ? c.partialGuarantee : undefined,
+                baseSalary: c.baseSalary.slice(elapsed), guaranteedYears: Math.max(0, c.guaranteedYears - elapsed) });
+              return {total, change, guaranteed, exit};
+            };
+            const counterDetails = counterDeal && details(counterDeal);
             const current = remainingDeal(state,subject.contract);
             const comparison = keepsExistingDeal(state,subject) && subject.contract && years > 0
               ? extensionComparison(state,subject.contract,offers[0],offers[1]) : null;
@@ -157,9 +169,15 @@ export function ContractProposalButton({
               {hasCounter && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "counter"}
                 disabled={busy || stale} onClick={() => open("counter")}>
                 <b>{kind === "counter" ? "Counteroffer selected ✓" : "Review counteroffer"}</b> · {formatMoney(counter)} / yr · {years} {years === 1 ? "year" : "years"} · club structure
-                {counterDeal && <span className="block font-semibold">
-                  {formatMoney(counter * years)} total · Guaranteed left · {formatMoney(guaranteeChange(state,subject.contract,counterDeal).total)}
-                </span>}
+                {counterDeal && counterDetails && <>
+                  <span className="block font-semibold">
+                    {formatMoney(counter * years)} total · Guaranteed left · {formatMoney(counterDetails.total)}
+                  </span>
+                  {existing > 0 && <span className="block">
+                    {formatMoney(newlyGuaranteedBalance(state,subject.contract!,counterDeal))} newly guaranteed on existing years · {formatMoney(counterDetails.guaranteed)} guaranteed in added years
+                  </span>}
+                  <span className="block">Cut after {existing ? "first added year" : "year 1"} · {formatMoney(counterDetails.exit)} dead</span>
+                </>}
               </button>}
               {secured && <button type="button" className="w-full rounded-lg border p-3 text-sm text-left" aria-pressed={kind === "security"}
                 disabled={busy || stale} onClick={() => open("security")}>
@@ -169,14 +187,7 @@ export function ContractProposalButton({
                 {[false, true].map((flat) => {
                   const price = flat ? ask : apy;
                   const c = offers[flat ? 1 : 0];
-                  const existing = keepsExistingDeal(state,subject) ? subject.contract!.yearsRemaining : 0;
-                  const elapsed = existing + 1;
-                  const guaranteed = c.baseSalary.slice(existing, c.guaranteedYears).reduce((sum,v) => sum + v, 0)
-                    + (existing ? 0 : c.signingBonus) + (c.guaranteedYears >= existing ? c.partialGuarantee ?? 0 : 0);
-                  const {total,change} = guaranteeChange(state, subject.contract, c);
-                  const exit = deadMoney({ ...c, yearsRemaining: c.yearsRemaining - elapsed, weeksBefore: 0,
-                    partialGuarantee: c.guaranteedYears >= elapsed ? c.partialGuarantee : undefined,
-                    baseSalary: c.baseSalary.slice(elapsed), guaranteedYears: Math.max(0, c.guaranteedYears - elapsed) });
+                  const {total, change, guaranteed, exit} = details(c);
                   const chosen = proposal.plan.ok && kind === (flat ? "meet-asking" : "offer");
                   const choice = flat ? "meet-asking" : "offer";
                   return <button key={choice} type="button" aria-pressed={chosen}
@@ -226,7 +237,7 @@ export function ContractProposalButton({
             <>
               <p role="status" className="text-sm text-[var(--color-bad)]">{proposal.plan.message}</p>
               {proposal.counter?.ok && !stale && <>
-                <h3 className="text-sm font-semibold">Counteroffer preview · Select the counteroffer to confirm</h3>
+                <h3 className="text-sm font-semibold">Counteroffer preview · The table shows the player’s terms</h3>
                 <ContractFinancials counter state={state} before={proposal.counter.before} after={proposal.counter.after}
                   roomBefore={proposal.counter.roomBefore} roomAfter={proposal.counter.roomAfter} />
               </>}
@@ -255,7 +266,7 @@ export function ContractProposalButton({
                 });
               }}
             >
-              {previewCounter ? "Select counteroffer to confirm" : "Confirm " + action.toLowerCase()}
+              {previewCounter ? "Select the counteroffer above" : "Confirm " + action.toLowerCase()}
             </Button>
           </div>
         </dialog>
