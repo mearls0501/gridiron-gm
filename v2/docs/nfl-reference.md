@@ -4458,3 +4458,11 @@ against the live lineup again before the deal closes.
 When a counter is pending, the dialog title, charge schedule and
 disabled confirmation now identify the counter. The original offer
 remains visible for comparison with its declined status.
+
+**Opening roster allocation.** A veteran upgrade must justify displacing
+another costly player. Before shopping for luxury upgrades, clubs with
+thin starting units make established reserves available to teams with
+real openings. The buyer still pays the original contract and both teams
+stay under the cap. Rebuilders with at least three exposed units can
+use up to 4.5% of the cap from the discretionary cushion to fill them,
+keeping at least 6.5% in reserve. No franchise or seed gets special treatment.

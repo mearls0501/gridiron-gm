@@ -8,9 +8,9 @@ import { newGame } from "./newGame";
 import { simulatePriorSeason } from "./priorSeason";
 import { preset } from "./difficulty";
 import { bookError, validateAccounting } from "./accounting";
-import { rosterIssues, teamCap } from "./select";
+import { capHit, rosterIssues, teamCap } from "./select";
 import { applyFifthYearOption, cutPlayer, fifthYearOptionPlayers, rookieLock } from "./offseason/contracts";
-import { POSITIONS, ROSTER_LIMIT } from "./types";
+import { POSITIONS, ROSTER_LIMIT, STARTERS } from "./types";
 import { generateSchedule } from "./schedule";
 import { Rng } from "./rng";
 import { clubPreview, openingLineup } from "../view/clubPlan";
@@ -122,6 +122,13 @@ for (const seed of [0, 42, 777, 2095580268, 2147483646]) {
   assert.ok(mixes.size>1);
   if (seed === 777) {
     const cle = s.teams.find(t => t.abbr === "CLE")!;
+    // Previously two weak starters while RB and TE alone consumed 18%.
+    const club = s.players.filter(p => p.teamId === cle.id);
+    const backfield = club.filter(p => p.pos === "RB" || p.pos === "TE");
+    assert.ok(backfield.reduce((n,p) => n + capHit(p.contract),0) < teamCap(s,cle.id).cap * .15);
+    const weak = club.filter(p => p.ovr < 65 && !["QB","K","P"].includes(p.pos) &&
+      cle.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id));
+    assert.ok(weak.length < 2);
     const local = newGame({...options,userTeamId:cle.id});
     const team = local.teams[cle.id];
     const lineup = openingLineup(local,team.id);

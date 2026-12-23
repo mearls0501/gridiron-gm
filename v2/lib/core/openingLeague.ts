@@ -200,6 +200,10 @@ function fitRosters(state: GameState, cap: number) {
     [out.number,into.number] = [into.number,out.number];
   }
 
+  // Do not turn an expensive starter into a backup for a marginal gain.
+  const fits = (incumbent: Player, incoming: Player) =>
+    cost(incumbent) <= .02 * cap || incoming.ovr >= incumbent.ovr + 7;
+
   // Keep a small injury reserve. Prefer shedding expensive depth to
   // breaking up the starting lineup. A buyer has to gain a starter.
 
@@ -229,7 +233,7 @@ function fitRosters(state: GameState, cap: number) {
           if (buyer.posture==="rebuild" && out.age>=30 && buyer.room<cap*.30) continue;
           const unit = buyer.roster.filter(p=>p.pos===out.pos).sort((a,b)=>b.ovr-a.ovr);
           const gain = out.ovr-unit[STARTERS[out.pos]-1].ovr;
-          if (gain<2) continue;
+          if (gain<2 || !fits(unit[STARTERS[out.pos]-1],out)) continue;
           const into = unit.slice(STARTERS[out.pos]-1).reverse().find(p=>
             movable(p) && buyer.room-(cost(out)-cost(p))>=buyer.reserve);
           if (into) consider(into,gain);
@@ -258,24 +262,55 @@ function fitRosters(state: GameState, cap: number) {
   // Use available room on clear starting upgrades, including veterans
   // blocked by a stronger starter elsewhere. Keep young players rostered.
   const positions = POSITIONS.filter(pos=>!["QB","K","P"].includes(pos));
+  // Route expensive veteran depth to a real opening before shopping for
+  // upgrades. Only exchange reserves for reserves on the seller's side.
+  // The buyer must improve a weak job and be able to carry the full cost.
+  const unitAt = (club: typeof clubs[number], pos: Player["pos"]) =>
+    club.roster.filter(p => p.pos === pos).sort((a,b) => b.ovr-a.ovr);
+  for (const seller of clubs) {
+    if (!positions.some(pos => unitAt(seller,pos)[STARTERS[pos]-1].ovr < 65)) continue;
+    const spare = positions.flatMap(pos => unitAt(seller,pos).slice(STARTERS[pos]))
+      .filter(p => movable(p) && cost(p) > .02 * cap).sort((a,b) => cost(b)-cost(a));
+    for (const veteran of spare) {
+      const jobs = STARTERS[veteran.pos];
+      let best: {out:Player, score:number} | undefined;
+      for (const buyer of clubs) {
+        if (seller === buyer || (buyer.posture === "rebuild" && veteran.age >= 30)) continue;
+        const group = unitAt(buyer,veteran.pos);
+        const starter = group[jobs-1];
+        if (starter.ovr >= 65 || veteran.ovr < starter.ovr + 3) continue;
+        const out = group.slice(jobs-1).reverse().find(p => movable(p) && cost(p) < cost(veteran) &&
+          buyer.room - cost(veteran) + cost(p) >= buyer.reserve);
+        if (!out) continue;
+        const score = (veteran.ovr-starter.ovr) * (buyer.office.posBias[veteran.pos] ?? 1);
+        if (!best || score > best.score) best = {out, score};
+      }
+      if (best) exchange(veteran, best.out);
+    }
+  }
   const pool = [...unsigned,...clubs.flatMap(c=>positions.flatMap(pos=>
     c.roster.filter(p=>p.pos===pos).sort((a,b)=>b.ovr-a.ovr).slice(STARTERS[pos]).filter(movable)))]
     .filter(p=>p.age<=32 && p.ovr>=65).sort((a,b)=>b.ovr-a.ovr || a.id-b.id);
   for (let pass=0;pass<6;pass++) {
     for (const club of clubs.slice().sort((a,b)=>b.room-a.room)) {
-      if (club.room <= club.reserve) continue;
-      if (club.posture==="rebuild" && pass>=2 && club.room<cap*.22) continue;
+      // A rebuilding team can use part of its discretionary cushion on
+      // young starters if several units lack even a bridge starter.
+      const exposed = positions.filter(pos => unitAt(club,pos)[STARTERS[pos]-1].ovr < 65).length;
+      const bridge = club.posture === "rebuild" && exposed >= 3;
+      const floor = bridge ? Math.max(.065 * cap, club.reserve - .045 * cap) : club.reserve;
+      if (club.room <= floor) continue;
+      const pauseUpgrades = club.posture==="rebuild" && pass>=2 && club.room<cap*.22;
       const needs = positions.map(pos=>{
         const unit = club.roster.filter(p=>p.pos===pos).sort((a,b)=>b.ovr-a.ovr);
         const starter = unit[STARTERS[pos]-1];
-        if (starter.ovr>=65 && club.room < cap*.12) return;
+        if (starter.ovr>=65 && (bridge || pauseUpgrades || club.room < cap*.12)) return;
         const out = unit.slice(STARTERS[pos]-1).reverse().find(movable);
         if (!out) return;
-        const into = pool.find(p=>p.pos===pos && p.ovr>=starter.ovr+3 && p.teamId!==out.teamId &&
+        const into = pool.find(p=>p.pos===pos && p.ovr>=starter.ovr+3 && fits(starter,p) && p.teamId!==out.teamId &&
           (club.posture!=="rebuild" || p.age<30 || club.room>=cap*.22) &&
-          cost(p)-cost(out)<=club.room-club.reserve && (p.teamId===null ||
-            (clubs[p.teamId].room<club.room && clubs[p.teamId].room+cost(p)-cost(out)>=clubs[p.teamId].reserve)));
-        if (into) return {out,into,gain:(into.ovr-starter.ovr + Math.max(0,65-starter.ovr)) * (club.office.posBias[pos] ?? 1)};
+          cost(p)-cost(out)<=club.room-floor && (p.teamId===null ||
+            ((starter.ovr < 65 || clubs[p.teamId].room<club.room) && clubs[p.teamId].room+cost(p)-cost(out)>=clubs[p.teamId].reserve)));
+        if (into) return {out,into,gain:(into.ovr-starter.ovr + Math.max(0,65-starter.ovr) + (starter.ovr<65 ? 8 : 0)) * (club.office.posBias[pos] ?? 1)};
       }).filter(x=>x!==undefined);
       const move = needs.sort((a,b)=>b.gain-a.gain)[0];
       if (!move) continue;
