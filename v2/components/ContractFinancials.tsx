@@ -74,7 +74,7 @@ export function ContractFinancials({
       </Table>
       {alreadyPaid > 0 && <p className="text-xs">The new deal covers the remaining weeks. The first year includes {formatMoney(alreadyPaid)} already paid under the old deal in the club charge. Base shown covers the new deal only.</p>}
       {seasons.length > 0 && (
-        <Table head={["League year", "Current cap", counter ? "Counter cap hit" : "After club charge", "Base charged", "Dead if released that year"]}>
+        <Table head={["League year", "Current cap", counter ? "Counter cap hit" : "After club charge", "Base charged", "Release cost"]}>
           {seasons.map((season) => {
             const o = oldRows.find((r) => r.season === season);
             const n = newRows.find((r) => r.season === season);
@@ -96,7 +96,8 @@ export function ContractFinancials({
         </p>
       )}
       <p className="text-xs text-[var(--color-muted)]">
-        Player cap charges only, assuming the deal is kept to term. A void-acceleration row is the
+        Release cost is the dead cap if you release the player in the listed year.
+        Other charges assume you keep the deal to term. A void-acceleration row is the
         leftover bonus that lands as dead cap when the playing years run out.
       </p>
     </div>
