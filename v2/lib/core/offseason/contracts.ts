@@ -1316,6 +1316,30 @@ export function extensionLeverage(state: GameState, teamId: number, p: Player) {
   };
 }
 
+// Signed 2020–25 extension medians, see docs/nfl-reference.md § Section 1.
+// Use only a completed season. A short hot streak or a depth-chart edit
+// cannot turn an unproven player into a high-volume comparable.
+function provenRenewal(state: GameState, p: Player, value: number, signingCap: number): number {
+  if (p.pos !== "QB" && p.pos !== "WR") return value;
+  const complete = state.phase === "playoffs" || state.phase.startsWith("offseason-") ||
+    (state.phase === "regular" && regularWeeksPaid(state) === REGULAR_SEASON_WEEKS);
+  const year = state.season - Number(!complete);
+  const line = p.stats.find(l => l.season === year) ??
+    (p.priorSeason?.season === year ? p.priorSeason : undefined);
+  if (!line) return value;
+  const qb = p.pos === "QB";
+  const usage = qb
+    ? Math.min((line.passAtt - 300) / 150, (line.passYds - 2300) / 1000,
+        (line.passYds / Math.max(1, line.passAtt) - 6) / 1.5)
+    : Math.min((line.targets - 70) / 40, (line.recYds - 650) / 400);
+  // The club opens below the signed comparable, leaving room for the
+  // agent's counter. Preserve the rating curve for stronger offers.
+  const qbShare = (.2079 - (.2079 - .1801) * clamp((p.age - 29) / 5, 0, 1))
+    * clamp(1 - .05 * Math.max(0, p.age - 34), .5, 1);
+  const comparable = signingCap * (qb ? qbShare : .1091) * .95;
+  return value + .8 * clamp(usage, 0, 1) * Math.max(0, comparable - value);
+}
+
 // Value the player at the start of the added term. The general market
 // already prices ability. Do not compound another star premium on top.
 function renewalPrice(state: GameState, teamId: number, p: Player, asking: boolean) {
@@ -1326,14 +1350,21 @@ function renewalPrice(state: GameState, teamId: number, p: Player, asking: boole
   const rating = believedOvr(state,teamId,p);
   const market = marketApy(rating,p.pos,age,year,startSeason(state));
   const premium = market === LEAGUE_MINIMUM ? 0 : state.veteranPremium ?? 0;
-  const value = market * (1 + premium) + establishedDepthPremium(p.pos,rating,market,cap);
+  const signingCap = teamCap(state,teamId).cap;
+  const base = market * (1 + premium) + establishedDepthPremium(p.pos,rating,market,cap);
   const floor = veteranMinimum(p.yearsPro+wait) * (cap / salaryCap(0,0));
   // Keep the negotiated ask inside the specialist ceiling, including
   // agent markup. The premium above the curve belongs to other positions.
   const markup = p.pos === "K" || p.pos === "P" ? 1 : PREMIUM_OVER_CEILING;
-  const limit = Math.min(positionalCeiling(p.pos,age,cap) * markup,
-    teamCap(state,teamId).cap * MAX_CONTRACT_SHARE);
   const premiumAsk = 1 + extensionLeverage(state,teamId,p).spread;
+  const ceiling = positionalCeiling(p.pos,age,cap) * markup;
+  // The ordinary age ceiling still binds the rating component. Only a
+  // demonstrated QB workload can support a quote above that ceiling.
+  const bounded = p.pos === "QB" ? Math.min(base,ceiling / premiumAsk) : base;
+  const supported = provenRenewal(state,p,bounded,signingCap);
+  const value = Math.max(base,supported);
+  const limit = Math.min(p.pos === "QB" ? Math.max(ceiling,supported * premiumAsk) : ceiling,
+    signingCap * MAX_CONTRACT_SHARE);
   const club = Math.max(floor, Math.min(value * extensionRate(state,teamId),limit / premiumAsk));
   return Math.round(Math.min(limit,asking ? club * premiumAsk : club));
 }

@@ -4564,3 +4564,54 @@ An appended tag extension excludes the original one-year tender. A CPU
 preseason extension excludes the previous signed term. Use the actual
 signing season's cap in each case. The game includes specialists and
 short bridges. Do not infer a price correction from the pooled median.
+
+### Section 1 · Extension prices by prior workload
+
+Use the [nflverse OTC histories](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet),
+[nflverse regular-season player totals](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+and [weekly rosters](https://github.com/nflverse/nflverse-data/releases/tag/weekly_rosters).
+Run `python lab/role_reference.py STATS_DIR CACHE/historical_contracts.parquet > lab/roles.json`
+with offline DuckDB 2.0.1. Save stats_player_reg_YEAR.csv as YEAR.csv and use the
+league lab's YEAR.gz roster files next to the parquet, 2019–24. The archived
+parquet hash differs from the older financial aggregate. The counts and medians
+reconcile for both positions. File hashes are in roles.json. No game dependency.
+
+The 2020–25 positive-value, positive-term Extension rows are deduplicated by
+OTC ID and signing year, taking longest then highest APY as in the financial
+audit. Divide new-money APY in millions by the signing year's cap in millions
+(198.2, 182.5, 208.2, 224.8, 255.4, 279.2, from the financial audit).
+Use GSIS ID to join the preceding regular season and birth year. All 72 match.
+QB median is 19.56% across 28, **20.79%** for 21 with at least 400 passes and
+3,000 yards. WR median is 9.85% across 44, **10.91%** for 30 with at least 100
+targets and 1,000 yards. These are workload proxies chosen for this audit.
+The other seven QBs had fewer than 200 attempts. There is no corresponding
+historical benchmark for part-time starters between 200 and 399 attempts.
+Age at signing is signing year minus birth year. No high-usage WR was over 30.
+These observations describe selected extensions, not free agency or a pay floor.
+All interpolation, age constraints, negotiation discounts and blend weights are
+model choices. Run `python3 lab/roles.py BEFORE AFTER` on paired lab runs.
+
+For closer comparisons, restrict the high-production rows to common support.
+Match each historical deal within two years of age and, for quarterbacks,
+100 attempts, 800 passing yards and one yard per attempt. For receivers
+use 30 targets and 300 receiving yards. Require a match in both panels.
+Take a median per historical deal in each panel before taking the median
+across historical deals. This controls the historical mix without giving
+the most common simulated players extra weight. Matches may overlap.
+These tolerances are analysis choices. The same historical sample informed
+the curve, so this is calibration rather than a held-out historical test.
+
+The game blends up to 80% of the gap to a club opening offer of 95% of
+the comparable. QB weight ramps over 300–450 attempts, 2,300–3,300 yards
+and 6–7.5 yards per attempt. WR weight ramps over 70–110 targets and
+650–1,050 yards. Use the weakest dimension. Retain the overall contract cap and never reduce a higher existing valuation. No bonus for missing
+prior stats. These settings apply only to v2 extension negotiations.
+
+For the eight high-volume quarterbacks aged 31+ the median is 18.01%
+(16.81% and 19.21% rounded central values), with a range of 13.43–23.54%.
+A generic ceiling of 12.24% at signing age 33 excluded every one. Let
+the production component support a higher quote for QBs, blending from
+the full-group median at 29 to the older median at 34. Reduce that
+component beyond 34 as a model precaution. The ordinary age ceiling
+still bounds the rating component. Keep the overall 22% cap. The eight
+cases support relaxing the cliff, not a precise age-by-age pay curve.

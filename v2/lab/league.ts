@@ -117,7 +117,13 @@ function run(seed:number,n:number){
         assert.ok(term>0&&term<=5,JSON.stringify({seed,id:p.id,phase,tag,office,c}));
         const apy=c.baseSalary.slice(-term).reduce((a,b)=>a+b,0)/term;
         assert.equal(apy,c.apy);
-        deals.push({id:p.id,club:p.teamId,pos:p.pos,age:p.age,term,pct:100*apy/teamCap(s,p.teamId).cap,phase:s.phase});
+        const prior=p.stats.find(l=>l.season===season);
+        const usage=prior && (p.pos==="QB" || p.pos==="WR") ? {
+          volume:p.pos==="QB" ? prior.passAtt : prior.targets,
+          yards:p.pos==="QB" ? prior.passYds : prior.recYds,
+          starts:prior.gamesStarted,grade:presentedOvr(p.pos,p.ovr)
+        } : null;
+        deals.push({id:p.id,club:p.teamId,pos:p.pos,age:p.age,usage,term,pct:100*apy/teamCap(s,p.teamId).cap,phase:s.phase});
       }
       if(s.season>season&&s.phase==="preseason")break;
     }

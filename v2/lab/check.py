@@ -34,3 +34,19 @@ with tempfile.TemporaryDirectory() as temp:
     meta.write_text(json.dumps(dict(panel,seeds=[first,first])))
     reject(lambda:read(d))
 print('PASS • tie handling, missing record, incompatible panels, missing or duplicate deals and repeated seed')
+
+from roles import role, similar
+from statistics import median
+
+historical = json.loads(Path(__file__).with_name('roles.json').read_text())['rows']
+assert len(historical)==len({(r['id'],r['year']) for r in historical})==72
+assert all(r['usage'] for r in historical)
+for pos, count, price in [('QB',21,20.79),('WR',30,10.91)]:
+    high = [r for r in historical if r['pos']==pos and role(r)=='High volume and production']
+    assert len(high)==count and round(median(r['pct'] for r in high),2)==price
+    ref = high[0]
+    assert similar(ref, ref)
+    assert not similar(ref, dict(ref,age=ref['age']+3))
+    assert not similar(ref, dict(ref,usage=dict(ref['usage'],yards=ref['usage']['yards']+801)))
+    assert role(dict(ref,usage=None))=='Unmatched'
+print('PASS • historical extension coverage, role medians and matching limits')

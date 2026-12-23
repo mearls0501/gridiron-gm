@@ -402,3 +402,58 @@ import { counterApy, extensionLeverage } from "./offseason/contracts";
   assert.equal(officeExtensionTerms(s,id,p).years,1);
   ok("veteran protection reflects quality and age at first new season");
 }
+
+import { blankSeasonLine } from "./season/stats";
+
+for (const pos of ["QB", "WR", "TE"] as const) {
+  const s = newGame({seed:395, economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos===pos)!;
+  p.contract = makeContract(new Rng(395), 6_000_000, 1, s.season-1);
+  p.ovr = 74;
+  p.age = 27;
+  p.stats = [];
+  s.phase = "regular";
+  s.week = 9;
+  const quote = () => officeExtensionTerms(s,id,p).apy;
+  const original = quote();
+  const strong = {...blankSeasonLine(s.season,id),passAtt:520,passYds:4100,targets:140,recYds:1250};
+  p.stats = [strong];
+  assert.equal(quote(),original,"partial regular season excluded");
+  p.priorSeason = {...strong,season:s.season-1};
+  const proven = quote();
+  if (pos === "TE") assert.equal(proven,original);
+  else assert.ok(proven>original);
+  assert.ok(extensionAskingApy(s,id,p)<=Math.round(teamCap(s,id).cap*MAX_CONTRACT_SHARE));
+  p.stats.push({...blankSeasonLine(s.season-1,id),passAtt:170,passYds:1300,targets:55,recYds:580});
+  assert.equal(quote(),original,"low volume prior season overrides reconstructed stats");
+  s.phase = "playoffs";
+  assert.equal(quote(),proven,"completed season replaces previous year");
+  const old = JSON.stringify(s);
+  assert.equal(quote(),proven);
+  assert.equal(JSON.stringify(s),old);
+  s.economyVersion = 1;
+  const legacy = quote();
+  p.stats = [];
+  assert.equal(quote(),legacy);
+}
+ok("completed QB and WR production informs new extension years only in the current economy");
+
+{
+  const s = newGame({seed:395, economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos==="QB")!;
+  p.contract = makeContract(new Rng(395), 6_000_000, 1, s.season-1);
+  p.ovr = 78;
+  p.stats = [{...blankSeasonLine(s.season-1,id),passAtt:520,passYds:4100}];
+  const cap = teamCap(s,id).cap;
+  p.age = 32;
+  const earlier = extensionAskingApy(s,id,p);
+  p.age = 33;
+  const later = extensionAskingApy(s,id,p);
+  assert.ok(later <= earlier && earlier-later < .02*cap);
+  assert.ok(later <= MAX_CONTRACT_SHARE*cap);
+  p.stats = [];
+  assert.ok(extensionAskingApy(s,id,p) < later);
+  ok("a productive veteran QB avoids the age cliff without bypassing the contract cap");
+}
