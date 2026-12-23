@@ -243,3 +243,14 @@ console.log("ok    draftRules — delegated user pick skips a spare specialist")
   assert.equal(draftContinuity(st, 0).has("QB"), false);
 }
 console.log("ok    two starting guards, expiring job and signed successor");
+
+{
+  const st = newGame({ seed: 42 });
+  st.draft = initDraft(st, new Rng(st.rngState));
+  assert.equal(draftContinuity(st, 5).size, 0);
+  st.economyVersion = 2;
+  assert.equal(draftContinuity(st, 5).size, 0);
+  st.draft = initDraft(st, new Rng(st.rngState));
+  assert.ok(draftContinuity(st, 5).size > 0);
+}
+console.log("ok    an economy upgrade cannot change the board mid-draft");

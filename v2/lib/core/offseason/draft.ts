@@ -574,7 +574,7 @@ export function initDraft(state: GameState, rng: Rng): DraftState {
     generateDraftClass(state, rng, season);
     initialScoutingPass(state, season, rng);
   }
-  return { season, picks: buildDraftPicks(state, season), onClock: 0, complete: false };
+  return { season, continuityBoard: state.economyVersion === 2, picks: buildDraftPicks(state, season), onClock: 0, complete: false };
 }
 
 export function availableProspects(state: GameState, season: number): Player[] {
@@ -586,7 +586,7 @@ export function availableProspects(state: GameState, season: number): Player[] {
 /** Signed depth behind this season's jobs. Rebuild once per selection. */
 export function draftContinuity(state: GameState, teamId: number) {
   const weights = new Map<Position, number>();
-  if (state.economyVersion !== 2) return weights;
+  if (state.draft ? !state.draft.continuityBoard : state.economyVersion !== 2) return weights;
   const roster = teamPool(state, teamId).filter(p => p.teamId === teamId && !p.retired && !p.prospect);
   for (const pos of POSITIONS) {
     if (pos === "QB" || pos === "K" || pos === "P") continue;

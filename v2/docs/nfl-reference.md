@@ -4444,3 +4444,6 @@ These preferences are design assumptions, with no change to rookie grades.
 **Counter selection.** A rejected club offer carries no selection
 checkmark. The counter preview includes the new-money total and
 remaining guarantees. Confirmation still requires explicit selection.
+
+The draft snapshots the board rules at initialization. Already-open
+legacy drafts keep the old board through store updates and reloads.

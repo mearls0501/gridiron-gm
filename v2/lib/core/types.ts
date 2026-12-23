@@ -1044,6 +1044,8 @@ export interface PreseasonState {
 }
 
 export interface DraftState {
+  /** Freeze board rules through save migrations and intermediate renders. */
+  continuityBoard?: boolean;
   season: number;
   picks: DraftPick[];
   onClock: number;       // index into picks
