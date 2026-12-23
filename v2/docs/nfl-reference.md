@@ -4466,3 +4466,12 @@ real openings. The buyer still pays the original contract and both teams
 stay under the cap. Rebuilders with at least three exposed units can
 use up to 4.5% of the cap from the discretionary cushion to fill them,
 keeping at least 6.5% in reserve. No franchise or seed gets special treatment.
+
+### Opening market review
+The original 32-seed control swap found 7,490 different base-offer
+responses in 18,183 final-year negotiations at neutral settings. Modern
+CPU clubs now face neutral agent responses and budget for the actual
+counter. Explicit refusals and role demands take precedence. For generic
+negotiations the outside-option multiplier ramps from zero at displayed
+59 to full strength at 68. This is a game assumption, independent of
+the selected user preset. No historical refusal rate is implied.

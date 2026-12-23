@@ -364,3 +364,23 @@ import { counterApy, extensionLeverage } from "./offseason/contracts";
   s.teams[id].depthChart.OT=[];
   assert.ok(extensionLeverage(s,id,p).counterShare < strong.counterShare);
 }
+
+{
+  const s = newGame({seed:2095580268,userTeamId:5,economyVersion:2,settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  const players = clubActive(s,id).filter(p => p.contract?.yearsRemaining === 1 && isOfficeExtensionEligible(s,p));
+  const expected = players.map(p => extensionResponse(s,id,p));
+  assert.ok(expected.includes("market") && expected.includes("counter"));
+  for (const name of ["Burke","Horton"]) {
+    const p = players.find(p => p.lastName === name)!;
+    assert.equal(extensionResponse(s,id,p),"accept");
+  }
+  s.userTeamId = 4;
+  assert.deepEqual(players.map(p => extensionResponse(s,id,p)),expected);
+  const rejects = players[expected.indexOf("market")];
+  assert.equal(applyOfficeExtension(s,id,rejects.id,extensionAskingApy(s,id,rejects)).ok,false);
+  const p = players[expected.indexOf("counter")];
+  assert.equal(applyOfficeExtension(s,id,p.id).ok,false);
+  assert.equal(applyOfficeExtension(s,id,p.id,counterApy(s,id,p)).ok,true);
+  ok("agents enforce the same neutral-market response for CPU and user clubs");
+}

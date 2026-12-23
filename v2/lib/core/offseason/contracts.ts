@@ -1164,7 +1164,10 @@ export function retainCpuStarters(state: GameState, id: number): void {
     // Match a starter's asking price for a flat extension when the club
     // has banked room. This avoids pushing pay into the last years.
     const flat = surplus > .08;
-    const apy = flat ? Math.max(offer, extensionAskingApy(state,id,p)) : offer;
+    const response = extensionResponse(state,id,p);
+    if (response === "market") continue;
+    const apy = flat ? Math.max(offer, extensionAskingApy(state,id,p))
+      : response === "counter" ? counterApy(state,id,p) : offer;
     const plan = cpuQbPlan(state,id,p,p.ovr);
     if (!years || apy > available || apy > plan.ceiling || plan.moveOn) continue;
     if (!applyOfficeExtension(state,id,p.id,apy,flat).ok) continue;
@@ -1370,7 +1373,8 @@ export function wantsRoleOnMarket(state: GameState, p: Player): boolean {
  * independent of the parent simulation stream. */
 export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const level = state.settings?.difficulty?.contract ?? 0;
-  if (!level || teamId !== state.userTeamId || commissioner(state)) return "accept";
+  const cpu = teamId !== state.userTeamId;
+  if (!level || (cpu && state.economyVersion !== 2) || commissioner(state)) return "accept";
   if (wantsRoleOnMarket(state, p)) return "market";
   const refusal = p.contract?.marketRefusal;
   if (refusal?.season === state.season && refusal.teamId === teamId) return "market";
@@ -1380,7 +1384,11 @@ export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const roll = new Rng(seed).next();
   const demand = clamp((presentedOvr(p.pos, p.ovr) - 68) / 22, 0, 1);
   const expiring = p.contract?.yearsRemaining === 1;
-  const pressure = [0, 0.52, 1, 1.22, 1.42][level];
+  // CPU agents use neutral pressure. Preserve the user's preset and
+  // existing commitments, including an explicit request for a new role.
+  const grade = presentedOvr(p.pos,p.ovr);
+  const outsideOptions = state.economyVersion === 2 ? clamp((grade-59)/9,0,1) : 1;
+  const pressure = (cpu ? 1 : [0, 0.52, 1, 1.22, 1.42][level]) * outsideOptions;
   if (expiring && roll < pressure * (0.06 + demand * 0.31)) return "market";
   if (roll < Math.min(0.94, pressure * (0.24 + demand * 0.55 + (expiring ? 0.10 : 0))) &&
       counterApy(state, teamId, p) > officeExtensionTerms(state, teamId, p).apy) return "counter";
