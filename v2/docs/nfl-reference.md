@@ -4447,3 +4447,14 @@ remaining guarantees. Confirmation still requires explicit selection.
 
 The draft snapshots the board rules at initialization. Already-open
 legacy drafts keep the old board through store updates and reloads.
+
+**Free agency.** For modern CPU clubs the ordinary wave shortlist now
+admits up to twelve bids that fit after pending commitments, rookie
+reserve, team budget and the existing non-star limit. The contract
+builder consumes no random draws. Weak starting units get priority
+when a scout sees a viable starter. A paid non-QB starter is checked
+against the live lineup again before the deal closes.
+
+When a counter is pending, the dialog title, charge schedule and
+disabled confirmation now identify the counter. The original offer
+remains visible for comparison with its declined status.

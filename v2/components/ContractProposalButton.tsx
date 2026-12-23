@@ -89,6 +89,7 @@ export function ContractProposalButton({
 
   const kind = proposal?.plan.kind ?? initialKind;
   const action = CONTRACT_PROPOSAL_ACTION[kind];
+  const previewCounter = proposal?.counter?.ok && !stale;
   const subject = proposal ? state.players.find((p) => p.id === proposal.plan.playerId) ?? null : null;
   const existingRisk = proposal?.plan.ok && proposal.plan.before && proposal.plan.after && subject &&
     keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind) && !stale
@@ -106,7 +107,7 @@ export function ContractProposalButton({
           className="fixed inset-0 m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-2xl dialog-h contract-review text-left whitespace-normal"
         >
           <div className="space-y-4 overflow-y-auto min-h-0 px-5 py-4">
-          <h2 id={titleId} className="font-semibold">Review {action.toLowerCase()} · {proposal.plan.name}</h2>
+          <h2 id={titleId} className="font-semibold">Review {previewCounter ? "counteroffer" : action.toLowerCase()} · {proposal.plan.name}</h2>
           {subject && <ReviewIdentity state={state} player={subject} />}
           <p className="text-sm text-[var(--color-muted)]">
             {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
@@ -180,7 +181,7 @@ export function ContractProposalButton({
                   const choice = flat ? "meet-asking" : "offer";
                   return <button key={choice} type="button" aria-pressed={chosen}
                     disabled={stale || busy || (!flat && hasCounter)} onClick={() => { if (!chosen) open(choice); }}>
-                    <b>{flat ? "Meet asking" : hasCounter ? "Club offer declined" : "Club offer"}{chosen ? " ✓" : ""}</b>
+                    <b>{flat ? "Meet asking" : "Club offer"}{chosen ? " ✓" : ""}</b>
                     <strong>{formatMoney(price)} / yr</strong>
                     <span>{years} {keepsExistingDeal(state,subject) ? "added" : ""} {years === 1 ? "year" : "years"} · {formatMoney(price * years)} total</span>
                     <span className="font-semibold">Guaranteed left · {formatMoney(total)} ({change < 0 ? "−" : "+"}{formatMoney(Math.abs(change))})</span>
@@ -189,6 +190,7 @@ export function ContractProposalButton({
                       <span>{formatMoney(guaranteed)} guaranteed in added years</span>
                     </>}
                     <span>Cut after {existing ? "first added year" : "year 1"} · {formatMoney(exit)} dead</span>
+                    {!flat && hasCounter && <span>Declined by player</span>}
                   </button>;
                 })}
               </div>
@@ -206,7 +208,7 @@ export function ContractProposalButton({
                   roomAfter={proposal.plan.roomAfter}
                 />
               ) : (
-                <ContractFinancials
+                <ContractFinancials counter={kind === "counter"}
                   state={state}
                   before={proposal.plan.before}
                   after={proposal.plan.after}
@@ -225,7 +227,7 @@ export function ContractProposalButton({
               <p role="status" className="text-sm text-[var(--color-bad)]">{proposal.plan.message}</p>
               {proposal.counter?.ok && !stale && <>
                 <h3 className="text-sm font-semibold">Counteroffer preview · Select the counteroffer to confirm</h3>
-                <ContractFinancials state={state} before={proposal.counter.before} after={proposal.counter.after}
+                <ContractFinancials counter state={state} before={proposal.counter.before} after={proposal.counter.after}
                   roomBefore={proposal.counter.roomBefore} roomAfter={proposal.counter.roomAfter} />
               </>}
             </>
@@ -253,7 +255,7 @@ export function ContractProposalButton({
                 });
               }}
             >
-              Confirm {action.toLowerCase()}
+              {previewCounter ? "Select counteroffer to confirm" : "Confirm " + action.toLowerCase()}
             </Button>
           </div>
         </dialog>

@@ -19,7 +19,7 @@ const LINE_TERM: Record<string, GlossaryKey | undefined> = {
  * `after` is the deal the real writer produced on a copy.
  */
 export function ContractFinancials({
-  state, before, after, roomBefore, roomAfter, roomLabel = "Cap room",
+  state, before, after, roomBefore, roomAfter, roomLabel = "Cap room", counter = false,
 }: {
   state: GameState;
   before: Contract | null;
@@ -27,6 +27,7 @@ export function ContractFinancials({
   roomBefore: number;
   roomAfter: number;
   roomLabel?: string;
+  counter?: boolean;
 }) {
   const a = remainingDeal(state,before);
   const b = remainingDeal(state,after);
@@ -48,7 +49,7 @@ export function ContractFinancials({
     ["Guaranteed left", cur?.guaranteed, b?.guaranteed],
     ["Dead money if released now · current cap year", a?.deadNow, b?.deadNow],
   ];
-  if (a?.later || b?.later) lines.push(["Dead next year if released",a?.later,b?.later]);
+  if (a?.later || b?.later) lines.push(["Next year’s share if released now",a?.later,b?.later]);
   return (
     <div className="space-y-3 text-sm">
       <p>
@@ -73,7 +74,7 @@ export function ContractFinancials({
       </Table>
       {alreadyPaid > 0 && <p className="text-xs">The new deal covers the remaining weeks. The first year includes {formatMoney(alreadyPaid)} already paid under the old deal in the club charge. Base shown covers the new deal only.</p>}
       {seasons.length > 0 && (
-        <Table head={["League year", "Current cap", "After club charge", "Base charged", "Dead if released"]}>
+        <Table head={["League year", "Current cap", counter ? "Counter cap hit" : "After club charge", "Base charged", "Dead if released that year"]}>
           {seasons.map((season) => {
             const o = oldRows.find((r) => r.season === season);
             const n = newRows.find((r) => r.season === season);
