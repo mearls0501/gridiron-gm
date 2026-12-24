@@ -493,6 +493,18 @@ export function shareSaturation(
 
 export const targetShareSaturation = shareSaturation;
 
+// §5.13, targeted player-games in 2018–24. On high-volume passing days
+// catches can pile up even when target share stays below its own knee.
+// Use the stronger signal for coverage attention, never charge both.
+const RECEPTION_P999 = 13;
+const RECEPTION_SAMPLE_MAX = 18;
+export function gameTargetWeight(targets: number, teamTargets: number, catches: number): number {
+  const share = shareSaturation(targets, teamTargets, GAME_TARGET_SHARE_KNEE, GAME_TARGET_SHARE_LAMBDA);
+  if (catches <= RECEPTION_P999) return share;
+  const attention = Math.exp(-(catches - RECEPTION_P999) / (RECEPTION_SAMPLE_MAX - RECEPTION_P999));
+  return Math.min(share, attention);
+}
+
 /**
  * Rotational snap share by depth-chart slot.
  *
@@ -1973,12 +1985,13 @@ function* runGameSim(
       const matchup = clamp(1 + (sepOf(p) - covOf(p)) / 68, 0.40, 1.75);
       const raw = Math.max(1, (base - 30 + roleBonus + rzBonus) * boost * matchup);
       const played = gameTargets.get(o.team.id) ?? 0;
-      const mine = pstats.get(p.id)?.targets ?? 0;
+      const line = pstats.get(p.id);
+      const mine = line?.targets ?? 0;
       const prior = priorTargets.get(o.team.id) ?? { team: 0, byPlayer: new Map<number, number>() };
       // Game share and season share each bend on their own tail. The product
       // is still strictly positive, so a hot receiver can be thrown to.
       return raw
-        * shareSaturation(mine, played, GAME_TARGET_SHARE_KNEE, GAME_TARGET_SHARE_LAMBDA)
+        * gameTargetWeight(mine, played, line?.rec ?? 0)
         * shareSaturation(
           (prior.byPlayer.get(p.id) ?? 0) + mine,
           prior.team + played,

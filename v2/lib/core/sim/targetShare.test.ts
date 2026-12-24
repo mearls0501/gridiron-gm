@@ -15,6 +15,7 @@ import {
   GAME_TARGET_SHARE_LAMBDA,
   SEASON_TARGET_SHARE_KNEE,
   SEASON_TARGET_SHARE_LAMBDA,
+  gameTargetWeight,
   simulateGame,
   targetShareSaturation,
 } from "./game";
@@ -49,6 +50,17 @@ assert.ok(buried > 0 && buried < nabers, `buried ${buried}`);
 const justOver = targetShareSaturation(atKnee + 1, 40, GAME_TARGET_SHARE_KNEE, GAME_TARGET_SHARE_LAMBDA);
 const twoOver = targetShareSaturation(atKnee + 2, 40, GAME_TARGET_SHARE_KNEE, GAME_TARGET_SHARE_LAMBDA);
 assert.ok(justOver < 1 && twoOver < justOver);
+
+// A busy passing day can hide repeated completions behind an ordinary
+// target share. Before the 13-catch knee the existing behaviour is exact.
+assert.equal(gameTargetWeight(20, 45, 13), 1);
+assert.equal(gameTargetWeight(20, 45, 14), Math.exp(-1 / 5));
+assert.equal(gameTargetWeight(23, 47, 18), Math.exp(-1));
+assert.ok(gameTargetWeight(25, 53, 19) > 0);
+assert.ok(gameTargetWeight(25, 53, 19) < gameTargetWeight(25, 53, 18));
+// A defence already reacting to a dominant share does not penalise it twice.
+assert.equal(gameTargetWeight(18, 27, 16), nabers);
+assert.equal(gameTargetWeight(18, 27, 0), nabers);
 
 /**
  * Expected share if each throw is taken with probability proportional to a
