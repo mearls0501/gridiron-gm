@@ -50,6 +50,11 @@ function leaksRating(text: string, p: Player): string | null {
   assert.equal(draft.includes("OvrBadge"), false);
 
   const player = readFileSync(new URL("../../app/player/[id]/page.tsx", import.meta.url), "utf8");
+  const front = readFileSync(new URL("../../app/front-office/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(front, /\.ceiling\b/);
+  const rival = player.split("fog && scouted ? (")[1]?.split("</>")[0];
+  assert.ok(rival?.includes("visibleOvr") && rival.includes("visiblePot"));
+  assert.doesNotMatch(rival, /p\.(peakAge|durability|ceiling|ovr|pot)\b/);
   assert.ok(player.includes("prospectTesting"));
   assert.ok(player.includes("testing.eraLabel"));
   assert.equal(player.includes("profile.combine"), false);

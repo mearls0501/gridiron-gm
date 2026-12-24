@@ -8,6 +8,7 @@ import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
 import { ownerSeasonGoal } from "@/lib/core/owner";
 import { capOutlook } from "@/lib/view/capOutlook";
 import { formatMoney } from "@/lib/view/format";
+import { playedSnaps } from "@/lib/core/season/stats";
 import { teamRoster } from "@/lib/core/select";
 import {
   MAX_FOCUS,
@@ -141,10 +142,7 @@ export default function FrontOfficePage() {
         .filter((p) => p.age < p.peakAge)
         .map((p) => {
           const room = presentedPot(p.pos, p.ovr, p.pot) - presentedOvr(p.pos, p.ovr);
-          const trueRoom = Math.max(0, p.pot - p.ovr);
-          const lockedTrue = Math.max(0, p.pot - p.ceiling);
-          const locked = trueRoom === 0 ? 0 : Math.min(room, Math.round(lockedTrue * room / trueRoom));
-          return { p, room, locked };
+          return { p, room };
         })
         .sort((a, b) => b.room - a.room || a.p.id - b.p.id),
     [roster]
@@ -382,14 +380,14 @@ export default function FrontOfficePage() {
         ) : (
           <>
             {priorities.length > 0 && <p className="text-sm mb-2">Selected · {priorities.map(p => p.firstName + " " + p.lastName).join(", ")}</p>}
-            <p className="text-xs text-[var(--color-muted)]">Locked points are growth a player could miss without focused coaching.</p>
+            <p className="text-xs text-[var(--color-muted)]">Compare projected upside with snaps played this season. Growth is not guaranteed.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
-              <p className="mt-2">Unrealised is the gap to a player’s potential. Locked is the part he would otherwise miss. Focused coaching can recover it, up to his potential.</p>
+              <p className="mt-2">Upside is the difference between projected potential and overall. Regular season and playoff snaps both help development, up to 700 snaps. Focused coaching can help a player reach more of his potential.</p>
             </details>
-            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}
+            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Upside", "Snaps"]}
               cols={["key", "sm", "key", "sm", "key", "sm", "key"]}>
-              {projects.filter(({p}, index) => index < 18 || focus.includes(p.id)).map(({ p, room, locked }) => {
+              {projects.map(({ p, room }) => {
                 const on = focus.includes(p.id);
                 return (
                   <Row key={p.id} highlight={on}>
@@ -405,13 +403,11 @@ export default function FrontOfficePage() {
                       </Button>
                     </Cell>
                     <Cell align="left"><PosBadge pos={p.pos} /></Cell>
-                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr · {room > 0 ? `+${room}` : "0"} unrealised</span></Cell>
+                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr · {room > 0 ? `+${room}` : "0"} upside</span></Cell>
                     <Cell>{p.age}</Cell>
                     <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
                     <Cell>{room > 0 ? `+${room}` : "—"}</Cell>
-                    <Cell>
-                      {locked > 0 ? <Pill tone="accent">{`+${locked}`}</Pill> : <span className="text-[var(--color-faint)]">—</span>}
-                    </Cell>
+                    <Cell>{playedSnaps(p, state.season)}</Cell>
                   </Row>
                 );
               })}

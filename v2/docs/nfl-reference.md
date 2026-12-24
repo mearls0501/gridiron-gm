@@ -4653,3 +4653,25 @@ below 5%. Keep the original scale, role competition, roster counts, recent
 draft origins and signed terms. A move must return a veteran with at least
 four seasons and preserve viable cover. If no match exists, retain the
 original deal. The historical maximum is descriptive, not a hard limit.
+
+### Section 2 · Player ratings and observed production
+
+The [nflverse player statistics files](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+for 2021 through 2024 supply regular-season player totals. See the
+[loader documentation](https://nflreadr.nflverse.com/reference/load_player_stats.html).
+Use season totals with season_type REG, split by listed position. Divide each
+player's yards by his opportunities or field goals made by attempts. Give each
+qualifying player-season one vote and take the median across all four years.
+
+| Position | Minimum workload | Player-seasons | Median |
+| --- | --- | ---: | ---: |
+| QB | 300 pass attempts | 117 | 7.16 yards per attempt |
+| RB | 100 carries | 187 | 4.27 yards per carry |
+| WR | 60 targets | 290 | 8.10 yards per target |
+| TE | 40 targets | 145 | 7.44 yards per target |
+| K | 20 field goal attempts | 122 | 86.13% made |
+
+The workload cutoffs are analysis choices to limit small samples. Compare
+the same workloads in the simulation. These descriptive checks cannot
+establish a target for any overall grade or isolate a player's contribution
+from his scheme, teammates or opponents.

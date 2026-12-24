@@ -45,6 +45,9 @@
  * 2026-12-13 re-lock, Matt ("sign off and merge", 2026-12-13), sim calibration batch 2: APY as signed, retirement dead money, sit-out retirement, practice-squad deals, QB draft succession: tag 2765981528, FA 1166536897.
  * 2026-12-14 combined replay (#268 blocked punts, #322 jersey limits), measured twice on Node 22.23.4: tag 2126569558, FA 967137006.
  *
+ * 2026-12-24 Matt approved both replays after rating and coaching limit corrections.
+ * Tag 3988440571, FA 2133231152 twice. Both builds agreed on each incoming save.
+ *
  * Run: npx tsx lib/core/userOffers.test.ts
  */
 import assert from "node:assert/strict";
@@ -149,11 +152,11 @@ console.log("ok    userOffers — successful inquiries add no parent RNG draws (
     }
   }
   assert.equal(st.phase, "offseason-tag");
-  assert.equal(st.rngState, 2126569558);
+  assert.equal(st.rngState, 3988440571);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 967137006, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 2133231152, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);

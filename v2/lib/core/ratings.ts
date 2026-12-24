@@ -34,9 +34,10 @@ export function computeOvr(attrs: Attributes, pos: Position): number {
   let total = 0;
   for (const k in w) {
     const key = k as AttrKey;
-    total += attrs[key] * (w[key] as number);
+    // Sum whole hundredths so an exact half cannot drift below the tie.
+    total += attrs[key] * Math.round(w[key]! * 100);
   }
-  return clamp(Math.round(total), 1, 99);
+  return clamp(Math.round(total / 100), 1, 99);
 }
 
 export function refreshOvr(p: Player): void {

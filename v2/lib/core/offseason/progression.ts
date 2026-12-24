@@ -160,27 +160,21 @@ export function developPlayer(
 
   refreshOvr(p);
 
-  // Potential is a wall, and until now it wasn't one.
-  //
-  // Growth is capped at `room = ceiling - ovr`, so the INTENDED delta can never
-  // break the ceiling. The realised one could: the delta is spread across the
-  // position's attributes, each is stochastically rounded to an integer and
-  // clamped to 15..99, and the recomposed OVR lands a little either side of
-  // what was asked for. Every one of those steps is correct on its own and the
-  // error is unbiased, but half the time it lands high, and nothing walked it
-  // back — `pot` was only reconciled at peak age, where the line
-  // `p.pot = Math.max(p.ovr, ...)` silently RAISED potential to meet whatever
-  // the player had already become. Potential quietly followed ability upward
-  // instead of bounding it.
-  //
-  // Measured at ~5% of all player-seasons in a league with no staff investment
-  // at all, so this predates the budget system. It matters much more now: the
-  // entire argument that development spending cannot manufacture a roster of
-  // late-round Pro Bowlers rests on `pot` being a hard stop.
-  if (p.ovr > p.pot) {
-    const overshoot = p.ovr - p.pot;
-    const rel2 = relevantAttrs(p.pos);
-    for (const k of rel2) p.attrs[k] = clamp(p.attrs[k] - overshoot, 15, 99);
+  // Independent rounding can overshoot the intended growth. Respect the
+  // post-coaching limit without demoting a player from a legacy save who
+  // already exceeded it. Projected potential remains an absolute cap.
+  const limit = Math.min(p.pot, Math.max(before, Math.floor(p.ceiling)));
+  while (p.ovr > limit) {
+    const overshoot = p.ovr - limit;
+    let changed = false;
+    for (const k of rel) {
+      const next = Math.max(15, p.attrs[k] - overshoot);
+      if (next < p.attrs[k]) {
+        p.attrs[k] = next;
+        changed = true;
+      }
+    }
+    if (!changed) break;
     refreshOvr(p);
   }
 

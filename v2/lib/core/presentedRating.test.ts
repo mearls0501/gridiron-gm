@@ -5,9 +5,11 @@
  * npx tsx lib/core/presentedRating.test.ts
  */
 import assert from "node:assert/strict";
+import { developPlayer } from "./offseason/progression";
+import { Rng } from "./rng";
 import { newGame } from "./newGame";
 import {
-  computeOvr, presentOvrText, presentPotText, presentedAttr, presentedOvr, presentedPot, relevantAttrs,
+  POSITION_WEIGHTS, computeOvr, presentOvrText, presentPotText, presentedAttr, presentedOvr, presentedPot, relevantAttrs,
 } from "./ratings";
 import { visibleOvr, visiblePot, veteranIntel } from "./scouting";
 import { isActiveRoster } from "./select";
@@ -44,6 +46,19 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   const rngBefore = st.rngState;
   const ownK = st.players.find((p) => p.teamId === st.userTeamId && p.pos === "K");
   assert.ok(ownK);
+  // Seed 777, WR 915. Decimal arithmetic once returned 50.49999999999999.
+  const wr = { ...ownK.attrs, rte:43, cth:52, spd:55, acc:54, agi:56, jmp:49, awr:42, elu:58 };
+  assert.equal(computeOvr(wr, "WR"), 51);
+  assert.equal(computeOvr({ ...wr, elu:57 }, "WR"), 50);
+  assert.equal(computeOvr({ ...wr, elu:59 }, "WR"), 51);
+  for (const pos of Object.keys(POSITION_WEIGHTS) as Player["pos"][]) {
+    const weights = Object.values(POSITION_WEIGHTS[pos]);
+    assert.ok(weights.every(w => Math.round(w*100)/100 === w));
+    assert.equal(weights.reduce((sum,w) => sum+Math.round(w*100),0), 100);
+  }
+  // The same tie must round up on both the raw and roster scales.
+  assert.equal(computeOvr({ ...ownK.attrs, kac:65, kpw:81, dsc:83 }, "K"), 72);
+  assert.equal(computeOvr({ ...ownK.attrs, kac:53, kpw:69, dsc:71 }, "K"), 60);
   const shifted = { ...ownK.attrs };
   for (const key of relevantAttrs("K")) shifted[key] = presentedAttr("K", key, ownK.attrs[key]);
   assert.equal(computeOvr(shifted, "K"), presentedOvr("K", ownK.ovr));
@@ -124,6 +139,27 @@ function active(players: Player[], teamId: number): Player[] {
   }
   assert.ok(spec / slots < 0.04, `specialists still take ${(100 * spec / slots).toFixed(1)}% of top-10 slots`);
   assert.ok(pot99 / n < 0.005, `99 POT is ${(100 * pot99 / n).toFixed(2)}% of rostered players`);
+}
+
+
+// A rounded attribute change may exceed the intended gain. Hold the
+// realised grade to the development limit, including after coaching.
+{
+  const st = newGame({ seed:777, userTeamId:12, economyVersion:2 });
+  let trials = 0;
+  for (const player of st.players) {
+    if (player.teamId === null || player.age >= player.peakAge || player.ceiling >= player.pot) continue;
+    for (const seed of [1, 12, 55, 100]) {
+      const p = { ...player, attrs:{ ...player.attrs } };
+      if (seed === 12) p.ceiling += 0.75; // Partial progress from staff investment.
+      developPlayer(st, p, new Rng(seed));
+      assert.ok(Object.values(p.attrs).every(Number.isInteger));
+      assert.equal(p.ovr, computeOvr(p.attrs,p.pos));
+      assert.ok(p.ovr <= p.ceiling && p.ceiling <= player.pot, `${p.id} passed his development limit`);
+      trials++;
+    }
+  }
+  assert.ok(trials > 0);
 }
 
 console.log("ok    presentedRating — specialists leave the top of the roster, 99 POT is rare");

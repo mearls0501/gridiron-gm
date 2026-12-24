@@ -256,6 +256,8 @@ export default function PlayerPage() {
   const testing = p.prospect && p.profile ? prospectTesting(state, p) : null;
   const scheme = p.prospect && !future ? scoutedSchemeFit(state, p) : null;
   const deal = screenContract(state, p);
+  const previous = p.stats.find(line => line.season === state.season - 1)
+    ?? (p.priorSeason?.season === state.season - 1 ? p.priorSeason : undefined);
   const scouted = fog ? veteranIntel(state, p) : null;
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
   const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
@@ -347,13 +349,13 @@ export default function PlayerPage() {
           <>
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
             <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />
-            <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
+            <Stat label="Availability" value={injured ? "Injured" : "Healthy"} sub={injured ? p.injuryDesc ?? "Injury report" : "No current injury"} tone={injured ? "bad" : undefined} />
+            <Stat label="Last Season" value={previous ? `${previous.games} GP` : "—"} sub={previous ? `${previous.gamesStarted} starts` : "No prior season on file"} />
           </>
         ) : (
           <>
             <Stat label="Overall" value={shownOvr} sub={tier ? `Rating tier · ${tier.label}` : undefined} />
-            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} to grow` : "At ceiling"} />
+            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} projected` : "No projected gain"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
             <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
@@ -492,8 +494,8 @@ export default function PlayerPage() {
             future
               ? "Public sheet only. Traits open the year of the draft."
               : p.prospect || fog
-                ? "Estimated by your scouting department"
-                : "Weighted heaviest for this position"
+                ? "Scouting estimates · ? indicates greater uncertainty"
+                : "Listed in order of weight in the overall grade"
           }
           className="profile-attributes max-lg:order-first lg:col-span-2"
           actions={
@@ -504,6 +506,21 @@ export default function PlayerPage() {
             )
           }
         >
+          {known && !retired && (
+            <details className="mb-4 text-xs text-[var(--color-muted)]">
+              <summary className="cursor-pointer font-medium">How overall is calculated</summary>
+              <p className="mt-2">Overall is a weighted average rounded to the nearest point. Individual attributes affect play even when the overall grade stays the same.</p>
+              {(p.pos === "K" || p.pos === "P") && (
+                <p className="mt-2">Specialists use a lower roster scale. Compare these grades with other {p.pos === "K" ? "kickers" : "punters"}. The adjustment does not change kick performance.</p>
+              )}
+              {p.pos === "P" && (
+                <p className="mt-2">Power affects punt distance. Accuracy counts toward overall but currently has no effect on punt placement.</p>
+              )}
+              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                {key.map(k => <li key={k}>{ATTR_LABEL[k]} <strong className="tnum">{Math.round(weights[k]! * 100)}%</strong></li>)}
+              </ul>
+            </details>
+          )}
           {p.prospect && p.profile && (
             <div className="mb-4 pb-3 border-b border-[var(--color-line-soft)] flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--color-muted)]">
               <span>{p.profile.college}</span>
