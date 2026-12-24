@@ -1,4 +1,5 @@
 import { DevelopmentReview, DevelopmentReviewRow, GameState, Player } from "../core/types";
+import { eligibleFocus } from "../core/staff";
 import { outcomeReports } from "../core/developmentOutcomes";
 import { presentedOvr } from "../core/ratings";
 import { computeRecords, formatMoney, recordString } from "../core/select";
@@ -92,7 +93,7 @@ function sortRows(rows: DevelopmentReviewRow[]): DevelopmentReviewRow[] {
 
 function retainedRows(state: GameState, season: number): RetainedRowView[] {
   const user = state.userTeamId;
-  const focus = state.teams[user].devFocus ?? [];
+  const focus = eligibleFocus(state, state.teams[user]);
   return state.players
     .filter((p) => p.stats.some((l) => l.season === season && l.teamId === user))
     .sort((a, b) => Number(focus.includes(b.id)) - Number(focus.includes(a.id)) || a.id - b.id)

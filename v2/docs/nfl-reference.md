@@ -4675,3 +4675,33 @@ The workload cutoffs are analysis choices to limit small samples. Compare
 the same workloads in the simulation. These descriptive checks cannot
 establish a target for any overall grade or isolate a player's contribution
 from his scheme, teammates or opponents.
+
+### Section 2 follow-up to §5.13 · 2026-12-24
+
+Using the [nflverse weekly releases](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+and years in §5.13, keep REG rows with targets > 0. Across 29,836 player-games,
+sort each column separately and take zero-based index round((n−1) × quantile).
+
+| Measure | p99 | p99.9 | Maximum |
+| --- | ---: | ---: | ---: |
+| Targets | 14 | 18 | 23 |
+| Receptions | 10 | 13 | 18 |
+| Receiving yards | 140 | 194 | 269 |
+
+Count once per row strictly above each threshold. There were 29 games above
+13 catches, 37 above 17 targets, 3 above 20 targets, 20 above 200 yards and
+4 above 250 yards. These are observed frequencies. A sample maximum does
+not establish a physical limit. The 120-season f634c73 sample had
+1,489 / 517,972 above 13 catches (28.75 per 10,000 vs 9.72 in the NFL).
+Use the p99 to p99.9 spans as soft coverage scales, taking the strongest
+signal so that the same catches and targets do not compound.
+
+For punts, remove the targets filter. Sum pt_att, pt_inside_20 and
+pt_touchback over the same regular seasons. The totals were 14,779,
+5,614 (38.0%) and 1,009 (6.8%). These contextual rates include field
+position and coverage. They cannot isolate a punter's accuracy effect.
+
+The [NFL Guide for Statisticians, Punts](https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf#page=19)
+credits inside-20 punts at the end of a return or the dead-ball spot on
+unreturned punts. A finish at the 20 does not qualify. Measure a touchback
+at the goal line.

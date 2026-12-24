@@ -1,6 +1,6 @@
 import { postCharge, settlePending } from "../accounting";
 import { Rng, clamp } from "../rng";
-import { refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
+import { growthRate, refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
 import { AttrKey, Contract, GameState, Player, Team, ROOKIE_WINDOW_SEASONS, SeasonHistory } from "../types";
 export { ROOKIE_WINDOW_SEASONS } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
@@ -9,7 +9,7 @@ import { leagueStandings, stampDivisionPlaces } from "../season/standings";
 import { computeRecords, bonusCharge, remainingBonusProration } from "../select";
 import { REPLACEMENT_OVR } from "../frontOffice";
 import {
-  ceilingRecovery, declineMultiplier, developmentMultiplier, schemeDevelopmentMultiplier,
+  eligibleFocus, ceilingRecovery, declineMultiplier, developmentMultiplier, schemeDevelopmentMultiplier,
 } from "../staff";
 import { applySecondScenes } from "../secondScene";
 import { rosterMoved } from "../rosterIndex";
@@ -21,19 +21,6 @@ import { rosterMoved } from "../rosterIndex";
  * so rosters were frozen forever and there was no franchise arc. Here it runs
  * every offseason and moves the underlying ATTRIBUTES, not a cosmetic overall.
  */
-
-/**
- * Growth: the share of a player's remaining room to his ceiling that he closes
- * in one offseason, by distance from his personal peak age.
- */
-function growthRate(age: number, peakAge: number): number {
-  const d = age - peakAge;
-  if (d >= 0) return 0;
-  if (d <= -6) return 0.30;
-  if (d <= -4) return 0.28;
-  if (d <= -2) return 0.22;
-  return 0.13;
-}
 
 /**
  * Decline: OVR points lost per season, by years past peak. Accelerating.
@@ -357,6 +344,9 @@ export function runProgression(
 
   applySecondScenes(state);
 
+  // Freeze the split before anyone ages, improves or retires.
+  for (const team of state.teams) team.devFocus = eligibleFocus(state, team);
+
   for (const p of state.players) {
     if (p.retired || p.prospect) continue;
 
@@ -383,6 +373,7 @@ export function runProgression(
     }
   }
 
+  for (const team of state.teams) team.devFocus = eligibleFocus(state, team);
   report.risers.sort((a, b) => b.delta - a.delta);
   report.fallers.sort((a, b) => a.delta - b.delta);
   report.retirements.sort((a, b) => b.player.ovr - a.player.ovr);

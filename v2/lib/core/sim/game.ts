@@ -493,6 +493,20 @@ export function shareSaturation(
 
 export const targetShareSaturation = shareSaturation;
 
+// §5.13 follow-up. High-volume games can hide a star's workload in a low share.
+// One e-fold from p99 to p99.9, with no hard cutoff or stacking.
+export function coverageWeight(targets: number, teamTargets: number, catches: number): number {
+  const volume = Math.max(0, (targets - 14) / 4, (catches - 10) / 3);
+  return Math.min(gameTargetWeight(targets, teamTargets, catches), Math.exp(-volume));
+}
+
+// A punter with better control can take distance off a kick headed for
+// the end zone. A deep miss can still go through for a touchback.
+export function placedPunt(yardLine: number, distance: number, accuracy: number): number {
+  const excess = Math.max(0, yardLine + distance - 95);
+  return distance - Math.min(excess, Math.round(clamp((accuracy - 50) / 10, 0, 5)));
+}
+
 // §5.13, targeted player-games in 2018–24. On high-volume passing days
 // catches can pile up even when target share stays below its own knee.
 // Use the stronger signal for coverage attention, never charge both.
@@ -1580,11 +1594,12 @@ function* runGameSim(
       return;
     }
 
-    const gross = Math.round(clamp(
+    const distance = Math.round(clamp(
       (45 + (p ? (att(p, "kpw") - 50) * 0.16 : 0) + rng.normal(0, 7)) * wx.puntDistance
         + vacantStcPuntDelta(ctx.team),
       22, 70,
     ));
+    const gross = Math.min(100 - yardLine, p ? placedPunt(yardLine, distance, att(p, "kac")) : distance);
     const landing = yardLine + gross;
     burn(rng.int(9, 14));
 
@@ -1594,7 +1609,6 @@ function* runGameSim(
       st.snaps++;
       st.puntYds += Math.round(gross);
       st.puntLong = Math.max(st.puntLong, Math.round(gross));
-      if (landing < 100 && landing >= 80) st.puntsInside20++;
     }
 
     if (landing >= 100) {
@@ -1639,6 +1653,7 @@ function* runGameSim(
       }
       if (returner) creditCoverageTackle(ctx, "punt");
       spot = clamp(spot + ret, 1, 99);
+      if (p && spot < 20) statFor(p, ctx).puntsInside20++;
       emit({
         kind: "punt", result: "return", yards: Math.round(gross),
         down, toGo, yardLine, offenseId: ctx.team.id, playerId: returner?.id,
@@ -1647,6 +1662,7 @@ function* runGameSim(
       return;
     }
 
+    if (p && spot < 20) statFor(p, ctx).puntsInside20++;
     emit({
       kind: "punt", result: kickEvent("puntFairCatch") ? "fair_catch" : "gain", yards: Math.round(gross),
       down, toGo, yardLine, offenseId: ctx.team.id, playerId: p?.id,
@@ -1991,7 +2007,7 @@ function* runGameSim(
       // Game share and season share each bend on their own tail. The product
       // is still strictly positive, so a hot receiver can be thrown to.
       return raw
-        * gameTargetWeight(mine, played, line?.rec ?? 0)
+        * coverageWeight(mine, played, line?.rec ?? 0)
         * shareSaturation(
           (prior.byPlayer.get(p.id) ?? 0) + mine,
           prior.team + played,

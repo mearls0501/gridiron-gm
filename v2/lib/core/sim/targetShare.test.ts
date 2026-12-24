@@ -15,12 +15,22 @@ import {
   GAME_TARGET_SHARE_LAMBDA,
   SEASON_TARGET_SHARE_KNEE,
   SEASON_TARGET_SHARE_LAMBDA,
-  gameTargetWeight,
+  coverageWeight, placedPunt, gameTargetWeight,
   simulateGame,
   targetShareSaturation,
 } from "./game";
 
 const E = Math.E;
+
+assert.equal(coverageWeight(14, 40, 10), 1);
+assert.equal(coverageWeight(18, 40, 13), Math.exp(-1));
+assert.equal(coverageWeight(18, 40, 10), Math.exp(-1));
+assert.equal(coverageWeight(14, 40, 13), Math.exp(-1));
+assert.ok(coverageWeight(26, 50, 20) > 0);
+assert.equal(placedPunt(30, 55, 90), 55);
+assert.equal(placedPunt(49, 52, 50), 52);
+assert.equal(placedPunt(49, 52, 90), 48);
+assert.ok(placedPunt(49, 60, 99) + 49 >= 100);
 
 assert.equal(GAME_TARGET_SHARE_KNEE, 0.486);
 assert.equal(SEASON_TARGET_SHARE_KNEE, 0.331);

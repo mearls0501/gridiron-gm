@@ -116,14 +116,23 @@ assert.equal(JSON.stringify(recap), snapState, "the before snapshot writes nothi
 assert.ok(probe.length > 0);
 const userIds = new Set(recap.players.filter((p) => p.teamId === recap.userTeamId && !p.retired && !p.prospect).map((p) => p.id));
 const ovrBefore = new Map(recap.players.filter((p) => userIds.has(p.id)).map((p) => [p.id, p.ovr]));
-const focusId = [...userIds][0];
+const focusId = recap.players.find(p => userIds.has(p.id) && p.age + 1 < p.peakAge && p.pot > p.ovr)!.id;
 recap.teams[recap.userTeamId].devFocus = [focusId];
 const rngBeforeRecap = recap.rngState;
 // The recap with the observation must equal the recap from a copy whose
 // observation fields are then stripped: same RNG, same league.
 const recapPlain = clone(recap);
+const stale = clone(recap);
+const capped = stale.players.find(p => userIds.has(p.id) && p.pot === p.ovr)!;
+const aging = stale.players.find(p => userIds.has(p.id) && p.age + 1 === p.peakAge && p.pot > p.ovr)!;
+stale.teams[stale.userTeamId].devFocus = [capped.id, aging.id, focusId];
+assert.deepEqual(snapshotDevelopmentBefore(stale).filter(row => row.focus).map(row => row.playerId), [focusId]);
+runRecap(stale);
 runRecap(recap);
 runRecap(recapPlain);
+assert.equal(stale.rngState, recap.rngState);
+assert.deepEqual(stale.teams[stale.userTeamId].devFocus, recap.teams[recap.userTeamId].devFocus);
+assert.deepEqual(stale.developmentReview, recap.developmentReview, "stale choices cannot dilute coaching");
 assert.equal(recap.rngState, recapPlain.rngState);
 assert.notEqual(recap.rngState, rngBeforeRecap, "progression itself still draws");
 const review = recap.developmentReview!;

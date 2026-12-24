@@ -13,7 +13,7 @@ import {
   ATTR_KEYS, ATTR_LABEL, AttrKey, GameState, Player, Position, SeasonStatLine,
 } from "@/lib/core/types";
 import {
-  POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, presentedPot, relevantAttrs,
+  POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, projectedPotential, relevantAttrs,
 } from "@/lib/core/ratings";
 import { ProspectRank } from "@/components/ProspectRank";
 import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
@@ -262,8 +262,11 @@ export default function PlayerPage() {
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
   const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
   const shownOvr = presentedOvr(p.pos, p.ovr);
-  const shownPot = presentedPot(p.pos, p.ovr, p.pot);
-  const tier = known ? ovrTier(shownOvr) : null;
+  const shownPot = projectedPotential(p);
+  const specialist = p.pos === "K" || p.pos === "P";
+  const gradeLabel = specialist
+    ? (team?.depthChart[p.pos][0] === p.id ? "Starting specialist" : "Specialist scale")
+    : `Rating tier · ${ovrTier(shownOvr).label}`;
 
   const club = team ?? (retired ? lastClub : null);
   const affiliation = p.prospect
@@ -354,8 +357,8 @@ export default function PlayerPage() {
           </>
         ) : (
           <>
-            <Stat label="Overall" value={shownOvr} sub={tier ? `Rating tier · ${tier.label}` : undefined} />
-            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} projected` : "No projected gain"} />
+            <Stat label="Overall" value={shownOvr} sub={known ? gradeLabel : undefined} />
+            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} before peak` : "No projected gain"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
             <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
@@ -511,10 +514,10 @@ export default function PlayerPage() {
               <summary className="cursor-pointer font-medium">How overall is calculated</summary>
               <p className="mt-2">Overall is a weighted average rounded to the nearest point. Individual attributes affect play even when the overall grade stays the same.</p>
               {(p.pos === "K" || p.pos === "P") && (
-                <p className="mt-2">Specialists use a lower roster scale. Compare these grades with other {p.pos === "K" ? "kickers" : "punters"}. The adjustment does not change kick performance.</p>
+                <p className="mt-2">Specialists use a lower roster scale. Compare these grades with other {p.pos === "K" ? "kickers" : "punters"}. Only the weighted attributes use this scale. Other attributes keep their original grades.</p>
               )}
               {p.pos === "P" && (
-                <p className="mt-2">Power affects punt distance. Accuracy counts toward overall but currently has no effect on punt placement.</p>
+                <p className="mt-2">Power affects punt distance. Accuracy helps keep punts near the goal line out of the end zone.</p>
               )}
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {key.map(k => <li key={k}>{ATTR_LABEL[k]} <strong className="tnum">{Math.round(weights[k]! * 100)}%</strong></li>)}

@@ -1,6 +1,6 @@
 import { openingCounts, openingAge } from "./openingRoster";
 import { namePool } from "./playerNames";
-import { SCHEMES, evenBudget } from "./staff";
+import { canFocus, SCHEMES, evenBudget } from "./staff";
 import { ensureJerseyNumbers, assignJerseyOnJoin } from "./jersey";
 import { Rng, clamp } from "./rng";
 import { pushLog } from "./news";
@@ -566,7 +566,7 @@ function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
   const upside = (p: Player) => {
     if (p.age > 25 || p.yearsPro > 2 || p.age >= p.peakAge) return 0;
     const growth = Math.min(4, Math.max(0, p.pot - p.ovr) / 2);
-    return growth + (team.devFocus?.includes(p.id) ? 1 : 0);
+    return growth + (team.devFocus?.includes(p.id) && canFocus(p) ? 1 : 0);
   };
   room.sort((a,b) => depthSlot(a)-depthSlot(b) || b.ovr-a.ovr || upside(b)-upside(a) || a.id-b.id);
   const first = STARTERS[pos];

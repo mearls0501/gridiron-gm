@@ -51,6 +51,9 @@
  * 2026-12-24 high-volume receiving adjustment. Tag 1550512106, FA 1526868500 twice.
  * Trade decisions and parent RNG matched on both shared saves.
  *
+ * 2026-12-24 development, coverage and punt placement. Tag 444113654, FA 3196001216 twice.
+ * Trade decisions and parent RNG matched on both shared saves.
+ *
  * Run: npx tsx lib/core/userOffers.test.ts
  */
 import assert from "node:assert/strict";
@@ -155,11 +158,11 @@ console.log("ok    userOffers — successful inquiries add no parent RNG draws (
     }
   }
   assert.equal(st.phase, "offseason-tag");
-  assert.equal(st.rngState, 1550512106);
+  assert.equal(st.rngState, 444113654);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 1526868500, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 3196001216, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);

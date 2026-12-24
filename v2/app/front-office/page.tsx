@@ -4,7 +4,7 @@ import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
-import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
+import { playerName, presentedOvr, projectedPotential } from "@/lib/core/ratings";
 import { ownerSeasonGoal } from "@/lib/core/owner";
 import { capOutlook } from "@/lib/view/capOutlook";
 import { formatMoney } from "@/lib/view/format";
@@ -19,7 +19,7 @@ import {
   STAFF_POINTS,
   Scheme,
   StaffBucket,
-  developmentFocus,
+  canFocus, eligibleFocus,
   injuryRiskMultiplier,
   normaliseBudget,
   schemeById,
@@ -139,9 +139,9 @@ export default function FrontOfficePage() {
   const projects = useMemo(
     () =>
       roster
-        .filter((p) => p.age < p.peakAge)
+        .filter(canFocus)
         .map((p) => {
-          const room = presentedPot(p.pos, p.ovr, p.pot) - presentedOvr(p.pos, p.ovr);
+          const room = projectedPotential(p) - presentedOvr(p.pos, p.ovr);
           return { p, room };
         })
         .sort((a, b) => b.room - a.room || a.p.id - b.p.id),
@@ -179,7 +179,7 @@ export default function FrontOfficePage() {
     return <Empty title="No franchise loaded" hint="Start or load a save first." />;
   }
 
-  const focus = developmentFocus(team);
+  const focus = eligibleFocus(state, team);
   const priorities = roster.filter(p => focus.includes(p.id));
   const target = team.owner ? ownerSeasonGoal(state, team.id) : null;
   const next = capOutlook(state).projections[0];
@@ -217,7 +217,9 @@ export default function FrontOfficePage() {
   const toggleFocus = (p: Player) => {
     apply((s) => {
       const t = s.teams[s.userTeamId];
-      const cur = t.devFocus ?? [];
+      const cur = eligibleFocus(s, t);
+      const current = s.players.find(player => player.id === p.id);
+      if (current?.teamId !== t.id || !canFocus(current)) return "This player is no longer eligible for focus.";
       if (cur.includes(p.id)) {
         t.devFocus = cur.filter((x) => x !== p.id);
         return `${playerName(p)} is no longer a development priority`;
@@ -376,14 +378,14 @@ export default function FrontOfficePage() {
         subtitle={`${MAX_FOCUS - focus.length} open slots · Select a priority again to remove it.`}
       >
         {projects.length === 0 ? (
-          <Empty title="Nobody left to develop" hint="Every player on this roster is at or past his peak." />
+          <Empty title="Nobody left to develop" hint="No player has growth room before reaching peak age next offseason." />
         ) : (
           <>
             {priorities.length > 0 && <p className="text-sm mb-2">Selected · {priorities.map(p => p.firstName + " " + p.lastName).join(", ")}</p>}
-            <p className="text-xs text-[var(--color-muted)]">Compare projected upside with snaps played this season. Growth is not guaranteed.</p>
+            <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. One priority gets the full bonus, two get half each and three get a third each. Growth is not guaranteed.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
-              <p className="mt-2">Upside is the difference between projected potential and overall. Regular season and playoff snaps both help development, up to 700 snaps. Focused coaching can help a player reach more of his potential.</p>
+              <p className="mt-2">Only players with room to grow who will still be below peak age next offseason qualify. Upside estimates total growth before peak age, across all remaining development seasons. Regular season and playoff snaps both help development, up to 700 snaps. Focused coaching can help a player reach more of his potential.</p>
             </details>
             <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Upside", "Snaps"]}
               cols={["key", "sm", "key", "sm", "key", "sm", "key"]}>

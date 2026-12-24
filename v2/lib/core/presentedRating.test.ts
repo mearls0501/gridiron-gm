@@ -5,11 +5,12 @@
  * npx tsx lib/core/presentedRating.test.ts
  */
 import assert from "node:assert/strict";
+import { canFocus, cpuDevelopmentFocus, eligibleFocus } from "./staff";
 import { developPlayer } from "./offseason/progression";
 import { Rng } from "./rng";
 import { newGame } from "./newGame";
 import {
-  POSITION_WEIGHTS, computeOvr, presentOvrText, presentPotText, presentedAttr, presentedOvr, presentedPot, relevantAttrs,
+  POSITION_WEIGHTS, computeOvr, presentOvrText, presentPotText, presentedAttr, presentedOvr, presentedPot, projectedPotential, relevantAttrs,
 } from "./ratings";
 import { visibleOvr, visiblePot, veteranIntel } from "./scouting";
 import { isActiveRoster } from "./select";
@@ -64,7 +65,23 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   assert.equal(computeOvr(shifted, "K"), presentedOvr("K", ownK.ovr));
   assert.equal(visibleOvr(st, ownK), String(presentedOvr("K", ownK.ovr)));
   assert.notEqual(visibleOvr(st, ownK), String(ownK.ovr));
-  assert.equal(visiblePot(st, ownK), String(presentedPot("K", ownK.ovr, ownK.pot)));
+  assert.equal(presentedPot("K", ownK.ovr, ownK.pot), 83);
+  assert.equal(visiblePot(st, ownK), "79"); // Already past peak.
+  const young = { ...ownK, age: 26, peakAge: 28 };
+  assert.equal(projectedPotential(young), 80);
+  assert.equal(canFocus(young), true);
+  assert.equal(canFocus({ ...young, pot: young.ovr }), false);
+  assert.equal(canFocus({ ...young, age: 27 }), false);
+  const veteran = { ...ownK, pos: "OT" as const, age: 30, peakAge: 31, ovr: 81, pot: 99 };
+  assert.equal(projectedPotential(veteran), 81);
+  const team = st.teams[st.userTeamId];
+  const projects = st.players.filter(p => p.teamId === team.id && canFocus(p));
+  assert.ok(projects.length >= 3);
+  const picks = cpuDevelopmentFocus(st, team.id);
+  assert.equal(picks.length, 3);
+  assert.ok(picks.every(id => projects.some(p => p.id === id)));
+  const stale = { ...team, devFocus: [ownK.id, -1, picks[0], picks[0], ...picks] };
+  assert.deepEqual(eligibleFocus(st, stale), picks);
 
   const rivalK = st.players.find((p) => p.teamId !== st.userTeamId && p.teamId !== null && p.pos === "K" && !p.prospect);
   assert.ok(rivalK);
@@ -91,6 +108,7 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
       const [floor, ceiling = floor] = pot.split("-").map(Number);
       const rating = presentedOvr(p.pos, p.ovr);
       const potential = presentedPot(p.pos, p.ovr, p.pot);
+      assert.ok(floor <= projectedPotential(p) && projectedPotential(p) <= ceiling);
       assert.ok(lo <= rating && rating <= hi && floor <= potential && potential <= ceiling);
     }
     assert.doesNotMatch(ovr, /\./);

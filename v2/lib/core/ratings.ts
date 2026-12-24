@@ -89,6 +89,32 @@ export function presentedPot(pos: Position, ovr: number, pot: number): number {
   return clamp(shown + presentedHeadroom(gap), shown, 99);
 }
 
+/**
+ * Growth: the share of a player's remaining room to his ceiling that he closes
+ * in one offseason, by distance from his personal peak age.
+ */
+export function growthRate(age: number, peakAge: number): number {
+  const d = age - peakAge;
+  if (d >= 0) return 0;
+  if (d <= -6) return 0.30;
+  if (d <= -4) return 0.28;
+  if (d <= -2) return 0.22;
+  return 0.13;
+}
+
+/** Project the remaining pre-peak offseasons at ordinary development speed.
+ * Never reveal a player's private ceiling or learning speed. */
+export function projectedPotential(p: Player): number {
+  const shown = presentedOvr(p.pos, p.ovr);
+  if (p.retired || p.age + 1 >= p.peakAge || p.pot <= p.ovr) return shown;
+  let remaining = 1;
+  for (let age = p.age + 1; age < p.peakAge; age++) {
+    remaining *= 1 - growthRate(age, p.peakAge);
+  }
+  const gain = Math.max(1, Math.round((p.pot - p.ovr) * (1 - remaining)));
+  return Math.min(shown + gain, presentedPot(p.pos, p.ovr, p.pot));
+}
+
 /** Graded specialist attributes, shifted with the roster overall so the card still averages. */
 export function presentedAttr(pos: Position, key: AttrKey, value: number): number {
   if (pos !== "K" && pos !== "P") return value;

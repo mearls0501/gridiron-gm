@@ -1,5 +1,5 @@
 import { AttrKey, GameState, Player, Position, ROTATION, STARTERS, StaffBudget, Team } from "./types";
-import { POSITION_WEIGHTS, relevantAttrs } from "./ratings";
+import { presentedOvr, projectedPotential, POSITION_WEIGHTS, relevantAttrs } from "./ratings";
 import { clamp } from "./rng";
 
 /**
@@ -145,6 +145,17 @@ export function normaliseBudget(proposed: Partial<StaffBudget>): StaffBudget {
  * not name grows at the league rate.
  */
 export const MAX_FOCUS = 3;
+
+export function canFocus(p: Player): boolean {
+  return p.teamId !== null && !p.prospect && !p.retired && p.age + 1 < p.peakAge && p.ovr < p.pot;
+}
+
+export function eligibleFocus(state: GameState, team: Team): number[] {
+  return [...new Set(team.devFocus ?? [])].filter(id => {
+    const p = state.players.find(player => player.id === id);
+    return p?.teamId === team.id && canFocus(p);
+  }).slice(0, MAX_FOCUS);
+}
 
 export function developmentFocus(team: Team): number[] {
   return (team.devFocus ?? []).slice(0, MAX_FOCUS);
@@ -544,8 +555,8 @@ export function cpuDevelopmentFocus(state: GameState, teamId: number): number[] 
     return ahead.some(q=>q.contract?.yearsRemaining===1) ? .6 : .3;
   };
   return roster
-    .filter(p=>p.age<p.peakAge && (state.economyVersion!==2 || !p.status))
-    .map((p) => ({ p, room: (p.pot - p.ovr) * (1 + (p.ovr - 60) / 40) * access(p) }))
+    .filter(p=>canFocus(p) && (state.economyVersion!==2 || !p.status))
+    .map((p) => ({ p, room: (projectedPotential(p) - presentedOvr(p.pos, p.ovr)) * (1 + (p.ovr - 60) / 40) * access(p) }))
     .sort((a, b) => b.room - a.room)
     .slice(0, MAX_FOCUS)
     .map((x) => x.p.id);
