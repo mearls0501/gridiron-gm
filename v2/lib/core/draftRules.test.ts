@@ -12,19 +12,21 @@ import { newGame } from "./newGame";
 import { makeContract } from "./generate";
 import { Rng } from "./rng";
 import { applyGameStats, blankPlayerGameStat, blankSeasonLine, blankTeamGameStats } from "./season/stats";
-import { Game, LEAGUE_MINIMUM, PickOwnership, Player } from "./types";
+import { Game, salaryCap, LEAGUE_MINIMUM, PickOwnership, Player } from "./types";
 import {
   awardCompensatoryPicks,
   buildDraftPicks,
   COMP_PICK_ORIGIN,
   computeCompensatoryAwards,
   cpuPick,
+  draftContinuity,
   initDraft,
   makePick,
   qualifyingUfaMoves,
   rookieContract,
   rookieSlotApy,
   rookieSlotShare,
+  udfaContract,
 } from "./offseason/draft";
 import { enterDraft } from "./offseason";
 
@@ -222,3 +224,57 @@ for (const manual of [false, true]) {
   assert.equal((manual ? receiver : punter).teamId, null);
 }
 console.log("ok    draftRules — delegated user pick skips a spare specialist");
+
+{
+  const st = newGame({ seed: 916 });
+  st.economyVersion = 2;
+  const guards = st.players.filter(p => p.teamId === 0 && p.pos === "OG");
+  assert.ok(guards.length >= 3);
+  for (const [i,p] of guards.entries()) {
+    p.age = 25;
+    p.ovr = i < 2 ? 78 : 60;
+    p.contract!.yearsRemaining = i === 1 ? 1 : 3;
+  }
+  const need = () => draftContinuity(st, 0).get("OG")!;
+  assert.ok(need() > 0);
+  guards[2].ovr = 69;
+  assert.ok(need() < 0);
+  guards[2].age = 31;
+  assert.ok(need() > 0);
+  assert.equal(draftContinuity(st, 0).has("QB"), false);
+}
+console.log("ok    two starting guards, expiring job and signed successor");
+
+{
+  const st = newGame({ seed: 42 });
+  st.draft = initDraft(st, new Rng(st.rngState));
+  assert.equal(draftContinuity(st, 5).size, 0);
+  st.economyVersion = 2;
+  assert.equal(draftContinuity(st, 5).size, 0);
+  st.draft = initDraft(st, new Rng(st.rngState));
+  assert.ok(draftContinuity(st, 5).size > 0);
+}
+console.log("ok    an economy upgrade cannot change the board mid-draft");
+
+for (const economyVersion of [1, 2] as const) {
+  const opening = newGame({seed: 394, economyVersion});
+  const late = {...opening, season: opening.season + 29, history: Array(29).fill({})};
+  const scale = economyVersion === 2 ? salaryCap(29, 0) / salaryCap(0, 0) : 1;
+  const minimum = Math.round(LEAGUE_MINIMUM * scale);
+  const rng = new Rng(394);
+  for (let pick = 1; pick <= 256; pick++) {
+    const round = Math.min(7, Math.ceil(pick / 32));
+    const first = rookieContract(opening, round, rng, pick);
+    const deal = rookieContract(late, round, rng, pick);
+    assert.equal(deal.apy, Math.round(first.apy! * scale));
+    assert.equal(deal.apy, rookieSlotApy(late, pick, round));
+    assert.equal(deal.guaranteedYears, first.guaranteedYears);
+    assert.ok(deal.baseSalary.every(v => v >= minimum));
+    assert.ok(Math.abs(deal.signingBonus - first.signingBonus * scale) <= 4);
+    assert.equal(deal.baseSalary.reduce((a,b) => a+b, deal.signingBonus), 4 * deal.apy!);
+  }
+  const udfa = udfaContract(late, rng);
+  assert.deepEqual(udfa.baseSalary, [minimum, minimum, minimum]);
+  assert.equal(udfa.signingBonus, 0);
+}
+console.log("ok    year 30 rookie quotes, guarantees and cash follow the economy version");

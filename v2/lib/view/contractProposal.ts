@@ -12,12 +12,13 @@
  * `officeExtensionTerms().apy`; Meet asking sends `max(ask, club number)`.
  * Both go through `submitOfficeOffer`. There is no editable amount.
  */
-import { Contract, GameState, Player } from "../core/types";
+import { Contract, GameState, Player, MAX_CONTRACT_SHARE, salaryCap } from "../core/types";
 import { Rng } from "../core/rng";
 import { leagueYear } from "./leagueYear";
 import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
-import { chargedBase, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
+import { startSeason, chargedBase, departureBonus, releaseDead, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
+  rolledContract,
   addVoidYearsPreview,
   applyFranchiseTag,
   applyRestructure,
@@ -124,6 +125,7 @@ export interface ChargeRow {
   cap: number;
   /** Dead cap if released at the start of that league year. */
   dead: number;
+  partialGuarantee?: number;
   guaranteed: boolean;
   /** Void-year remainder that accelerates when the playing term ends. */
   acceleration: boolean;
@@ -166,6 +168,7 @@ export function chargeSchedule(c: Contract | null, state: Pick<GameState, "seaso
       base: chargedBase(k),
       cap: capHit(k),
       dead: deadMoney(k),
+      ...(k.partialGuarantee && !k.guaranteedYears ? {partialGuarantee: Math.round(k.partialGuarantee * chargedBase(k) / k.baseSalary[0])} : {}),
       guaranteed: k.guaranteedYears > 0,
       acceleration: false,
     });
@@ -183,6 +186,7 @@ function rollContract(k: Contract): void {
   k.yearsRemaining -= 1;
   k.baseSalary = k.baseSalary.slice(1);
   delete k.weeksBefore;
+  if (!k.guaranteedYears) delete k.partialGuarantee;
   k.guaranteedYears = Math.max(0, k.guaranteedYears - 1);
 }
 
@@ -206,7 +210,7 @@ export interface ContractTotals {
 export function contractTotals(c: Contract | null): ContractTotals | null {
   if (!c) return null;
   const base = c.baseSalary.reduce((a, b) => a + b, 0);
-  const gBase = c.baseSalary.slice(0, c.guaranteedYears).reduce((a, b) => a + b, 0);
+  const gBase = (c.partialGuarantee ?? 0) + c.baseSalary.slice(0, c.guaranteedYears).reduce((a, b) => a + b, 0);
   const bonusLeft = Math.round(remainingBonusProration(c));
   return {
     yearsRemaining: c.yearsRemaining,
@@ -215,6 +219,52 @@ export function contractTotals(c: Contract | null): ContractTotals | null {
     signingBonus: bonusLeft,
     guaranteed: Math.round(gBase + bonusLeft),
     deadNow: deadMoney(c),
+  };
+}
+
+// Use the same cap year and paid-week adjustments on the choice cards
+// and the comparison table, including extensions during the tag window.
+export function remainingDeal(state: GameState, deal: Contract | null) {
+  if (!deal) return null;
+  const c = state.phase === "offseason-tag" && !deal.startsNextLeagueYear ? rolledContract(deal) : deal;
+  if (!c) return null;
+  const totals = {...contractTotals(c)!,deadNow:releaseDead(state,c),later:departureBonus(state,c).deferred};
+  if (!c.weeksBefore) return totals;
+  const prior = (c.baseSalary[0] ?? 0) - chargedBase(c);
+  return { ...totals, baseLeft: totals.baseLeft - prior, totalCash: totals.totalCash - prior,
+    guaranteed: totals.guaranteed - (c.guaranteedYears ? prior : Math.round((c.partialGuarantee ?? 0) * prior / Math.max(1,c.baseSalary[0]))) };
+}
+
+export function guaranteeChange(state: GameState, before: Contract | null, after: Contract) {
+  const prior = remainingDeal(state,before)?.guaranteed ?? 0;
+  const total = remainingDeal(state,after)?.guaranteed ?? 0;
+  return { total, change: total - prior };
+}
+
+/** Isolate the new exposure on years the team already had under contract.
+ * Only use for extensions that preserve the prior salary schedule. */
+export function newlyGuaranteedBalance(state: GameState, before: Contract, after: Contract) {
+  const guaranteedYears = Math.min(before.yearsRemaining,after.guaranteedYears);
+  return Math.max(0,guaranteeChange(state,before,{...before,guaranteedYears,partialGuarantee: guaranteedYears < before.yearsRemaining ? after.partialGuarantee : undefined}).change);
+}
+
+/** Compare the same added term. Use the live guarantee calculation, which
+ * excludes base already paid and rolls the tag window forward. */
+export function extensionComparison(state: GameState, old: Contract, club: Contract, asking: Contract) {
+  const added = club.yearsRemaining - old.yearsRemaining;
+  const newPay = (deal: Contract) => deal.baseSalary.slice(old.yearsRemaining).reduce((a,b) => a+b,0);
+  const askTotal = newPay(asking);
+  const annualAsk = askTotal / added;
+  // The stored season rolls at cutdown, contracts roll at free agency.
+  const left = remainingDeal(state,old)?.yearsRemaining ?? 0;
+  const firstYear = capLeagueYear(state) + left;
+  const cap = salaryCap(state.season, startSeason(state));
+  return {
+    firstYear,
+    askShare: annualAsk / salaryCap(state.season + left, startSeason(state)),
+    atLimit: annualAsk === Math.round(cap * MAX_CONTRACT_SHARE),
+    savings: askTotal - newPay(club),
+    extraRisk: guaranteeChange(state,old,club).total - guaranteeChange(state,old,asking).total,
   };
 }
 
@@ -252,21 +302,23 @@ export function bidGuaranteed(bid: { apy: number; years: number }, season: numbe
  * already guaranteed); the cost lands in the later years instead.
  */
 export function restructureReleaseNote(
-  before: Contract | null, after: Contract | null, state: Pick<GameState, "season" | "phase">,
+  before: Contract | null, after: Contract | null, state: GameState,
 ): string {
-  const a = contractTotals(before), b = contractTotals(after);
+  const a = remainingDeal(state,before), b = remainingDeal(state,after);
   if (!a || !b) return "";
-  const now = b.deadNow - a.deadNow;
+  const oldTotal = a.deadNow + a.later, newTotal = b.deadNow + b.later;
+  const now = newTotal - oldTotal;
   if (now > 0) {
-    return `Releasing him now would leave ${formatMoney(now)} more dead money (${formatMoney(a.deadNow)} → ${formatMoney(b.deadNow)}).`;
+    return `Releasing him now would leave ${formatMoney(now)} more dead money across all years (${formatMoney(oldTotal)} → ${formatMoney(newTotal)}).`;
   }
+  if (now < 0) return `Total dead money across all years falls from ${formatMoney(oldTotal)} to ${formatMoney(newTotal)}.`;
   const old = new Map(chargeSchedule(before, state).map((r) => [r.season, r.dead]));
   const later = chargeSchedule(after, state).slice(1).find((r) => r.dead > (old.get(r.season) ?? 0));
   if (later) {
-    return `Dead money if he is released now is unchanged (${formatMoney(b.deadNow)}). `
+    return `Total dead money across all years if he is released now is unchanged (${formatMoney(newTotal)}). `
       + `Releasing him from the ${later.season} league year on costs more, because the moved charges land as dead cap.`;
   }
-  return `Dead money if he is released is unchanged (${formatMoney(b.deadNow)} now).`;
+  return `Total dead money across all years if he is released is unchanged (${formatMoney(newTotal)} now).`;
 }
 
 export interface ContractProposalPlan {

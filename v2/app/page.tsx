@@ -191,7 +191,7 @@ export default function Hub() {
       </div>
       <div className="club-stats">
         {derived.owner && !isOffseason ? (
-          <Stat label="Owner outlook" value={`${derived.owner.expectedWins} wins`} sub="Set at preseason · fixed for the season" />
+          <Stat label="Owner target" value={`${derived.owner.expectedWins} wins`} sub="Season goal · See Staff for job security" />
         ) : (
           cal.window === "privateVisits" ? <Stat label="Scouting visits" value={`${cal.visitsRemaining}/${PRIVATE_VISIT_CAP}`} sub={cal.label} />
           : <Stat label={state.phase === "offseason-final" ? "Camp" : "Scouting"} value={state.phase === "offseason-final" ? (camp?.nextWeek ? "Preseason" : "Cutdown") : cal.label} sub={state.phase === "offseason-final" ? "Evaluate the roster" : "Open the draft board"} />

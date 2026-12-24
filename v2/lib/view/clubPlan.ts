@@ -1,31 +1,55 @@
-import { positionOrders } from "../core/depthChart";
+import { contractYearSummary } from "../core/contractYear";
 import { teamOutlook } from "../core/frontOffice";
 import { projectedRoomAfterRookies, extensionStructure, officeExtensionTerms } from "../core/offseason/contracts";
 import { bidCapHit, userBids } from "../core/offseason/freeAgency";
 import { annualCapHit, isActiveRoster, teamCap, teamRoster } from "../core/select";
-import { GameState, POSITION_MIN, POSITIONS, STARTERS } from "../core/types";
+import { positionOrders } from "../core/depthChart";
+import { presentedOvr } from "../core/ratings";
+import { DEFENSE, GameState, OFFENSE, POSITION_MIN, POSITIONS, STARTERS } from "../core/types";
 import { resignStepRows } from "./resignStep";
 
-function starters(state: GameState, id: number) {
+/** An owner target describes expectations. Rank the actual starting units
+ * separately, using the same nominal depth order and displayed ratings. */
+export function openingLineup(state: GameState, id: number) {
   const order = positionOrders(state);
-  return POSITIONS.flatMap(pos => order(state.teams[id], pos).filter(isActiveRoster).slice(0, STARTERS[pos]));
+  const positions = [...OFFENSE, ...DEFENSE];
+  const clubs = state.teams.map(team => {
+    const units = positions.map(pos => {
+      const players = order(team,pos).filter(isActiveRoster).slice(0,STARTERS[pos]);
+      const total = players.reduce((n,p) => n + presentedOvr(p.pos,p.ovr),0);
+      return {pos,total,rookies:players.filter(p => !p.yearsPro).length};
+    });
+    const total = units.reduce((n,u) => n + u.total,0);
+    return {units,total,rookies:units.reduce((n,u) => n + u.rookies,0)};
+  });
+  const club = clubs[id];
+  const gaps = club.units.map(({pos,total},i) => {
+    const mean = clubs.reduce((n,c) => n + c.units[i].total,0) / clubs.length;
+    return {pos,delta:(total - mean) / STARTERS[pos]};
+  }).sort((a,b) => a.delta-b.delta);
+  return {
+    rank: 1 + clubs.filter(c => c.total > club.total).length,
+    average: club.total / positions.reduce((n,pos) => n + STARTERS[pos],0),
+    rookies: club.rookies,
+    weakest: gaps[0],
+    strongest: gaps[gaps.length - 1],
+  };
 }
 
 export function clubPreview(state: GameState, id: number) {
-  const first = starters(state, id);
+  const { starters: first, final, expiring } = contractYearSummary(state, id);
   const qb = first.find(p => p.pos === "QB");
   const old = first.filter(p => p.age >= 30).length;
-  const expiring = first.filter(p => p.contract?.yearsRemaining === 1).length;
   const cap = teamCap(state, id);
   const { posture } = teamOutlook(state, id);
-  return { qb, old, expiring, space: cap.space, posture, wins: state.teams[id].seasonExpectedWins };
+  return { qb, old, expiring: expiring.length, finalYear: final.length, space: cap.space, posture, wins: state.teams[id].seasonExpectedWins };
 }
 
 export function offseasonPlan(state: GameState) {
   const id = state.userTeamId;
   const walk = state.phase === "offseason-tag" ? resignStepRows(state) : [];
   const gone = new Set(walk.map(r => r.player.id));
-  const first = new Set(starters(state, id).map(p => p.id));
+  const first = new Set(contractYearSummary(state, id).starters.map(p => p.id));
   const atRisk = walk.filter(r => first.has(r.player.id));
   const staying = teamRoster(state, id).filter(p => isActiveRoster(p) && !gone.has(p.id));
   const gaps = POSITIONS.map(pos => ({

@@ -18,13 +18,14 @@ import { leagueYear } from "@/lib/view/leagueYear";
 import {
   addVoidYearsPreview,
   extensionAskingApy,
-  isOfficeExtensionEligible, rookieLock,
+  isOfficeExtensionEligible, rookieLock, extensionResponse,
   officeExtensionTerms,
   restructurePreview,
 } from "@/lib/core/offseason/contracts";
 import { ContractProposalButton } from "@/components/ContractProposalButton";
 import { POSITION_GROUP, POSITIONS, Player } from "@/lib/core/types";
 import { presentedOvr } from "@/lib/core/ratings";
+import { contractYearSummary } from "@/lib/core/contractYear";
 import { screenCap, screenCapHit, screenContract } from "@/lib/view/resignStep";
 import { Term } from "@/components/Term";
 import {
@@ -90,7 +91,8 @@ export default function FinancesPage() {
   const cap = screenCap(state, teamId);
   const cash = cashStatus(state,teamId);
   const maxGroup = byGroup.reduce((m, g) => Math.max(m, g.total), 0);
-  const expiring = contracts.filter((p) => screenContract(state, p)?.yearsRemaining === 1);
+  const summary = contractYearSummary(state, teamId);
+  const expiring = summary.final.sort((a,b) => screenCapHit(state, b) - screenCapHit(state, a) || a.id - b.id);
   const rows = expiringOnly ? expiring : showAll ? contracts : contracts.slice(0, 25);
   const top5 = contracts.slice(0, 5).reduce((sum, p) => sum + screenCapHit(state!, p), 0);
   const restructureTargets = contracts.filter((p) => restructurePreview(state, teamId, p).ok);
@@ -142,12 +144,12 @@ export default function FinancesPage() {
       {state.economyVersion === 2 && (
         <section className="rounded-xl border border-[var(--color-line)] p-4 space-y-2 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <strong>Player cash · {cash.start}–{cash.end}</strong>
+            <strong>Player cash · {cash.assumedThrough === cash.year - 1 ? cash.year : `${cash.assumedThrough ? cash.assumedThrough + 1 : cash.start}–${cash.year}`}</strong>
             <span className="tnum">{formatMoney(cash.paid)} {cash.closed ? "paid" : "projected"} · {formatMoney(cash.minimum)} minimum through {cash.year}</span>
           </div>
           <progress aria-label="Cash spending against minimum" className="w-full h-2 accent-[var(--color-good)]" value={Math.min(cash.paid,cash.minimum)} max={cash.minimum || 1} />
-          <p>{cash.shortfall > 0 ? formatMoney(cash.shortfall) + " below pace." : "On pace."} The club owes players 90% of the combined base caps over the period. Any final shortfall goes to players outside the salary cap.</p>
-          {cash.assumedThrough && <p className="text-xs text-[var(--color-muted)]">Prior seasons through {cash.assumedThrough} are assumed to have met the minimum. Totals start in {cash.assumedThrough+1}.</p>}
+          <p>{cash.shortfall > 0 ? formatMoney(cash.shortfall) + " below pace." : "On pace."} The club owes players 90% of the combined base caps over the period. The club automatically pays any remaining shortfall at the end of the window. It costs no cap room and carries no GM penalty.</p>
+          {cash.assumedThrough && <p className="text-xs text-[var(--color-muted)]">The {cash.start}–{cash.end} window assumes compliance through {cash.assumedThrough}. Only seasons from {cash.assumedThrough+1} count toward the figures above.</p>}
           {team.lastCashSettlement && <p>Last distribution · {team.lastCashSettlement.end} · {formatMoney(team.lastCashSettlement.distribution)}</p>}
           {cash.end > 2030 && <p className="text-xs">Future seasons continue the four-year rule.</p>}
           {["offseason-fa","offseason-draft"].includes(state.phase) && cash.year !== 2030 && <p>June 1 releases · {team.juneHolds?.length ?? 0}/2 used. Review eligible contracts under Roster → Release. Charges stay until camp opens.</p>}
@@ -160,7 +162,7 @@ export default function FinancesPage() {
           <summary className="cursor-pointer text-sm font-semibold">Salary and dead money journal · {team.book.rows.length} {team.book.rows.length === 1 ? "entry" : "entries"}</summary>
           <p className="my-2 text-xs text-[var(--color-muted)]">
             Salary paid before a departure stays here. Pending charges move to dead money when free agency opens.
-            {team.book.rows.some(row => row.reason === "opening") && " Opening balances include obligations inherited at takeover or carried from an earlier save."}
+            {team.book.rows.some(row => row.reason === "opening") && " Opening dead money represents earlier departures. Inherited guarantees are the remaining cost of roster turnover before takeover. Both are modeled at club level. Older saves may include carried balances."}
           </p>
           <div className="max-h-72 overflow-auto">
             <Table head={["Year", "Player", "Event", "Account", "Amount"]}>
@@ -283,11 +285,11 @@ export default function FinancesPage() {
       <Card
         id="contracts"
         title={`${team.city} ${team.name} contracts`}
-        subtitle={`${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Check guaranteed salary and release costs before signing.`}
+        subtitle={expiringOnly ? `Showing ${rows.length} final-year deals out of ${contracts.length} contracts. Select Final year again to clear the filter.` : `${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Check guaranteed salary and release costs before signing.`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" pressed={expiringOnly} onClick={() => setExpiringOnly((v) => !v)}>
-              Final year ({expiring.length})
+              Final year ({expiring.length}) · {summary.expiring.length} starters
             </Button>
             {!expiringOnly && contracts.length > 25 && (
               <Button size="sm" onClick={() => setShowAll((v) => !v)}>
@@ -307,9 +309,9 @@ export default function FinancesPage() {
           />
         ) : (
           <Table
+            className="[&_td]:px-1 [&_th]:px-1"
             head={["Player", "Pos", "Age", "OVR", <Term key="hit" k="capHit">Cap Hit</Term>, "Base charged", <Term key="bonus" k="signingBonus">Bonus</Term>, "Yrs", <Term key="void" k="voidYears">Void</Term>, "Dead if Cut", "Room change if cut", ""]}
             cols={["key", "sm", "sm", "sm", "key", "lg", "lg", "sm", "lg", "lg", "sm", "key"]}
-            sticky="last"
           >
             {rows.map((p) => {
               const deal = screenContract(state,p);
@@ -317,18 +319,27 @@ export default function FinancesPage() {
               const later = departureBonus(state,deal).deferred;
               const savings = releaseRoom(state,p,deal);
               const lock = rookieLock(state, p);
-              const canExtend = isOfficeExtensionEligible(state, p);
+              const eligible = isOfficeExtensionEligible(state, p);
+              const testing = eligible && extensionResponse(state,teamId,p) === "market";
+              const canExtend = eligible && !testing;
               const ext = canExtend ? officeExtensionTerms(state, teamId, p) : null;
               const ask = canExtend ? extensionAskingApy(state, teamId, p) : null;
+              const extensionTitle = testing ? "He plans to test free agency. Check tag eligibility in the offseason." : lock ?? (ext && ask
+                ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(Math.max(ask, ext.apy))}.`
+                : (p.contract?.yearsRemaining ?? 0) >= 6 ? "Already under contract for six seasons."
+                : state.phase === "offseason-final"
+                  ? "A tagged tender is extended on the Hub."
+                  : "A tagged tender is extended on the July 15 desk in camp.");
               const holding = !!p.psychology?.holdout;
               const rest = restructurePreview(state, teamId, p);
               const voids = addVoidYearsPreview(state, teamId, p);
               return (
                 <Row key={p.id}>
-                  <Cell align="left">
+                  <Cell align="left" className="min-w-40 sm:min-w-48">
                     <PlayerIdentity player={p}>
                       <small className="sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR · {deal?.yearsRemaining ?? 0} yr</small>
                     </PlayerIdentity>
+                    {testing && <small className="block text-[var(--color-warning)]">Testing free agency</small>}
                     {holding && (
                       <div className="text-[11px] uppercase tracking-wider text-[var(--color-bad)]">Holding out · inactive</div>
                     )}
@@ -345,32 +356,25 @@ export default function FinancesPage() {
                   <Cell className="text-[var(--color-muted)]">{formatMoney(screenCapHit(state,p) - chargedBase(deal))}</Cell>
                   <Cell>{deal?.yearsRemaining ?? 0}</Cell>
                   <Cell>{deal?.voidYears ?? 0}</Cell>
-                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}{later > 0 && <small className="block">+{formatMoney(later)} next year</small>}</Cell>
+                  <Cell className="text-[var(--color-muted)]">{formatMoney(dead)}{deal?.partialGuarantee ? <small className="block text-[var(--color-muted)]">{formatMoney(deal.partialGuarantee)} partial base guarantee · {leagueYear(state) + deal.guaranteedYears}</small> : null}{later > 0 && <small className="block">+{formatMoney(later)} next year</small>}</Cell>
                   <Cell className={cx(savings > 0 ? "text-[var(--color-good)]" : savings < 0 && "text-[var(--color-bad)]")}>
                     {formatMoney(savings)}
                   </Cell>
                   <Cell>
-                    <div className="flex gap-1 justify-end max-sm:flex-col max-sm:items-end">
+                    <div className="grid grid-cols-1 sm:grid-cols-[max-content_max-content] gap-1 justify-end">
                       <ContractProposalButton
                         kind="offer"
                         playerId={p.id}
                         label="Offer"
                         disabled={!canExtend}
-                        title={
-                          lock ?? (ext && ask
-                            ? `Club offer ${ext.years}yr / ${formatMoney(ext.apy)} per year. Meet asking pays ${formatMoney(Math.max(ask, ext.apy))}.`
-                            : (p.contract?.yearsRemaining ?? 0) >= 6 ? "Already under contract for six seasons."
-                            : state.phase === "offseason-final"
-                              ? "A tagged tender is extended on the Hub."
-                              : "A tagged tender is extended on the July 15 desk in camp.")
-                        }
+                        title={extensionTitle}
                       />
                       <ContractProposalButton
                         kind="meet-asking"
                         playerId={p.id}
                         label="Meet asking"
                         disabled={!canExtend}
-                        title={ask && ext ? `Meet the ${formatMoney(Math.max(ask, ext.apy))} ask` : undefined}
+                        title={extensionTitle}
                       />
                       <ContractProposalButton
                         kind="restructure"

@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
+import { affordableBids } from "./offseason/freeAgency";
 import { Rng } from "./rng";
 import { freeAgents } from "./select";
 import { blankSeasonLine } from "./season/stats";
@@ -82,4 +83,14 @@ ok("only a man who sat out the year takes the sat-out rate");
   fa2.draftClassSeason = y - 1;
   assert.equal(satOutSeason(fa2, y), true, "an undrafted man is drained in any year");
   ok("the rookie window exemption covers drafted men only");
+}
+
+{
+  const ranked = Array.from({length: 32}, (_,id) => ({p:{...fa, id}}));
+  const offers = affordableBids(ranked, p => p.id < 13 ? null : {
+    playerId: p.id, teamId: 1, apy: 2e6, years: 1, totalValue: 2e6, signingBonus: 0,
+  });
+  assert.deepEqual(offers.map(b => b.playerId), Array.from({length:12}, (_,i) => i + 13));
+  assert.deepEqual(affordableBids(ranked, () => null), []);
+  ok("shortlist reaches affordable players below the first twelve");
 }

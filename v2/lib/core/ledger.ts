@@ -238,7 +238,7 @@ export interface ClubSnapshot {
  */
 function dealSig(c: Contract): string {
   return JSON.stringify([c.years, c.yearsRemaining, c.baseSalary, c.signingBonus, c.bonusProrationYears,
-    c.signedSeason, c.guaranteedYears, c.voidYears ?? 0, c.conversions]);
+    c.signedSeason, c.guaranteedYears, ...(c.partialGuarantee ? [c.partialGuarantee] : []), c.voidYears ?? 0, c.conversions]);
 }
 
 function roles(staff: CoachingStaff | undefined): Roles {

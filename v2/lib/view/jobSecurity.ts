@@ -1,6 +1,6 @@
 import {
   OWNER_MIN_SEASONS, OWNER_WIN_TARGET, OwnerJobView, gmHiredSeasonOf, isPendingForcedMove,
-  ownerJobView, ownerJudgment, tenureRows,
+  effectivePatience, ownerJobView, ownerJudgment, tenureRows,
 } from "../core/owner";
 import { securityLabel } from "./labels";
 import { teamOutlook } from "../core/frontOffice";
@@ -50,7 +50,7 @@ export function comingBar(state: GameState, teamId: number): {
     .filter((r) => r.season < state.season);
   const expected = team.seasonExpectedWins ?? OWNER_WIN_TARGET[teamOutlook(state, teamId).posture];
   const judged = ownerJudgment(
-    team.owner.patience,
+    effectivePatience(state, teamId, team.owner.patience),
     [...rows.map((r) => r.wins), 0],
     [...rows.map((r) => r.expectedWins), expected],
     true,

@@ -106,6 +106,7 @@ function interest(
     if ((depth?.starterOffers.get(p.pos) ?? 0) >= STARTERS[p.pos]) return 0;
     if (gain <= 0 && askingPrice(state,p,teamId) > (depth?.cap ?? teamCap(state,teamId).cap) * 0.025) return 0;
     fit = gain > 0 ? 1 + Math.min(1.5,gain / 10) : 0.5;
+    if (starter < 65 && view.ovr >= 65) fit *= 1.35;
   }
   const starBar = posture === "contend" ? 76 : posture === "retool" ? 79 : 84;
   if (state.economyVersion !== 2 && need <= 0 && view.ovr < starBar) return 0;
@@ -187,6 +188,17 @@ function claimedIds(state: GameState): Set<number> {
   return ids;
 }
 
+/** Keep looking past expensive targets until the club has real choices. */
+export function affordableBids(ranked: {p: Player}[], quote: (p: Player) => FaBid | null) {
+  const options: FaBid[] = [];
+  for (const {p} of ranked) {
+    const bid = quote(p);
+    if (bid) options.push(bid);
+    if (options.length === 12) break;
+  }
+  return options;
+}
+
 /**
  * CPU clubs write bids for this wave. Players stay unsigned until the wave
  * resolves, so the user can still take a target off the board.
@@ -228,7 +240,9 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
     }
     teamOrder.sort((a,b)=>roomShare.get(b)!-roomShare.get(a)!);
   }
-  const roomPremium = (id:number) => Math.min(0.35, Math.max(0,(roomShare.get(id) ?? 0)-0.2)*0.6);
+  // Bid earlier for real openings when a club has ample budget. The
+  // veteran ask, positional ceiling and room for later signings still bind.
+  const roomPremium = (id:number) => Math.min(0.35, Math.max(0,(roomShare.get(id) ?? 0)-0.15));
   const boards = new Map<number,ReturnType<typeof marketDepth>>();
   if (state.economyVersion === 2) {
     for (const id of teamOrder) boards.set(id,marketDepth(state,id));
@@ -303,47 +317,41 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       const ranked = available
         .map((p) => ({ p, v: interest(state, teamId, p, posture, rng, boards.get(teamId)) }))
         .filter((x) => x.v > 0)
-        .sort((a, b) => b.v - a.v)
-        .slice(0, 12);
+        .sort((a, b) => b.v - a.v);
       if (ranked.length === 0) break;
 
-      const targetEntry = rng.weighted(ranked, (x, i) => Math.max(0.05, 1 - i * 0.1));
-      const player = targetEntry.p;
-
-      // A club that badly wants a player will go over the asking price; one
-      // that is being disciplined will not. This is what creates a market.
+      const space = cap.space - load.hit - rookies(teamId);
       const eagerness =
         1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.05 : -0.03) +
         (belowFloor && state.economyVersion !== 2 ? 0.30 : 0) + roomPremium(teamId);
-      // The same floor the user's bid faces: below it he will not listen, so
-      // a club that wants him comes up to it. The cap, rookie-hold and budget
-      // checks below then read the raised number.
-      const plan = cpuQbPlan(state, teamId, player, cpuVeteranView(state, teamId, player).ovr);
-      const apy = atLeastAskingFloor(
-        state, player, Math.min(negotiatedApy(state, teamId, player, priceMult * eagerness * factor(state, "market")), plan.ceiling),
-      );
-      if (apy > plan.ceiling) continue;
-      const years = marketTerm(state,teamId,player,apy,contractYears(player, fo, posture));
-      const probe = leagueContract(state, rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
-      const hit = capHit(probe);
-      // Room the club's own draft class will need is not for spending now.
-      const space = cap.space - load.hit - rookies(teamId);
-
-      // Hard cap discipline: never exceed available space, and stay inside the
-      // club's own budget rather than the league maximum.
-      if (hit > space) continue;
-      if (!belowFloor && hit > headroom) continue;
-      // Don't blow more than half the remaining room on one non-star.
-      if (!belowFloor && cpuVeteranView(state, teamId, player).ovr < 80 && hit > space * 0.5) continue;
-
-      const bid: FaBid = {
-        teamId,
-        playerId: player.id,
-        years,
-        totalValue: apy * years,
-        apy,
-        signingBonus: probe.signingBonus,
+      // Use the same quote for the shortlist and the binding offer. Neither
+      // the contract builder nor a scout's saved opinion advances the RNG.
+      const quote = (player: Player): FaBid | null => {
+        const grade = cpuVeteranView(state, teamId, player).ovr;
+        const plan = cpuQbPlan(state, teamId, player, grade);
+        const apy = atLeastAskingFloor(
+          state, player, Math.min(negotiatedApy(state, teamId, player, priceMult * eagerness * factor(state, "market")), plan.ceiling),
+        );
+        if (apy > plan.ceiling) return null;
+        const years = marketTerm(state,teamId,player,apy,contractYears(player, fo, posture));
+        const probe = leagueContract(state, rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
+        const hit = capHit(probe);
+        if (hit > space || (!belowFloor && hit > headroom)) return null;
+        if (!belowFloor && grade < 80 && hit > space * 0.5) return null;
+        return { teamId, playerId: player.id, years, totalValue: apy * years, apy, signingBonus: probe.signingBonus };
       };
+      const weight = (_: unknown, i: number) => Math.max(0.05, 1 - i * 0.1);
+      let bid: FaBid | null;
+      if (state.economyVersion === 2) {
+        const options = affordableBids(ranked, quote);
+        if (!options.length) break;
+        bid = rng.weighted(options, weight);
+      } else {
+        bid = quote(rng.weighted(ranked.slice(0,12), weight).p);
+      }
+      if (!bid) continue;
+      const player = playerById(state, bid.playerId)!;
+      const apy = bid.apy;
       fa.bids.push(bid);
       boards.get(teamId)?.offer(player,apy);
       claimed.add(player.id);
@@ -411,6 +419,9 @@ function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
       ? null
       : cpuQbPlan(state, bid.teamId, player, cpuVeteranView(state, bid.teamId, player).ovr);
     if (plan && bid.apy > plan.ceiling) continue;
+    if (state.economyVersion === 2 && bid.teamId !== state.userTeamId &&
+        player.pos !== "QB" && bid.apy > cap.cap * 0.025 &&
+        cpuVeteranView(state, bid.teamId, player).ovr <= lastStarterOvr(state, bid.teamId, player.pos)) continue;
     const moveOn = plan?.moveOn ?? null;
     player.teamId = bid.teamId;
     rosterMoved(state);

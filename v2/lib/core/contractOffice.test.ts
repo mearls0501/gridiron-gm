@@ -236,3 +236,267 @@ function ok(label: string) { console.log("ok   ", label); }
   assert.equal(added.guaranteedYears,2);
   assert.equal(added.baseSalary[0],p.contract.baseSalary[0]);
 }
+
+// A discounted extension used to guarantee all four outstanding years
+// just to secure one new season. Price the incremental exposure instead.
+{
+  const s = newGame({seed:777,economyVersion:2});
+  const p = clubActive(s,s.userTeamId)[0];
+  p.contract = {...p.contract!,years:4,yearsRemaining:4,guaranteedYears:0,
+    baseSalary:[7000000,7000000,7000000,7000000]};
+  for (const flat of [false,true]) {
+    const c = officeDeal(s,p,2,8000000,flat);
+    assert.equal(c.guaranteedYears,1);
+    assert.deepEqual(c.baseSalary.slice(0,4),p.contract.baseSalary);
+    p.contract.guaranteedYears = 3;
+    assert.equal(officeDeal(s,p,1,1000000,flat).guaranteedYears,3);
+    p.contract.guaranteedYears = 0;
+  }
+}
+
+{
+  const s = newGame({seed:777,economyVersion:2,settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos==="QB")!;
+  p.contract = {...p.contract!,years:4,yearsRemaining:4,baseSalary:Array(4).fill(8000000),guaranteedYears:0};
+  p.age=27;
+  p.ovr=81;
+  const terms = officeExtensionTerms(s,id,p);
+  const ask = extensionAskingApy(s,id,p);
+  assert.ok(terms.apy < ask && ask < teamCap(s,id).cap * .22);
+  p.age=31;
+  assert.ok(extensionAskingApy(s,id,p) < ask);
+  for (const salary of [1000000,4000000,12000000,18000000]) {
+    for (const years of [1,2,3,4]) {
+      const club = officeDeal(s,p,years,salary,false);
+      const flat = officeDeal(s,p,years,Math.round(salary*1.08),true);
+      assert.ok(club.guaranteedYears<=flat.guaranteedYears);
+    }
+  }
+}
+
+// Term limits apply when the new pay starts, after existing seasons.
+{
+  const s = newGame({seed:42,economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p => p.pos==="RB")!;
+  p.contract = {...p.contract!,years:2,yearsRemaining:2,baseSalary:[8000000,8000000]};
+  p.ovr=82;
+  p.age=29;
+  assert.equal(officeExtensionTerms(s,id,p).years,1);
+  p.age=24;
+  assert.equal(officeExtensionTerms(s,id,p).years,3);
+  p.ovr=55;
+  assert.equal(officeExtensionTerms(s,id,p).years,1);
+  const k = clubActive(s,id).find(p => p.pos==="K")!;
+  k.contract = {...p.contract!};
+  k.ovr=78; // Displayed 66 after the specialist roster adjustment.
+  k.age=30;
+  assert.equal(officeExtensionTerms(s,id,k).years,2);
+  k.ovr=90; // Displayed 78.
+
+  assert.equal(officeExtensionTerms(s,id,k).years,4);
+  k.age=36;
+  assert.equal(officeExtensionTerms(s,id,k).years,1);
+}
+
+import { deadMoney } from "./select";
+import { rolledContract } from "./offseason/contracts";
+{
+  const state = newGame({seed:777,economyVersion:2});
+  const p = clubActive(state,state.userTeamId)[0];
+  p.contract = {...p.contract!,years:1,yearsRemaining:1,baseSalary:[7000000],guaranteedYears:0,
+    signingBonus:0,bonusProrationYears:0,partialGuarantee:500000};
+  const deal = officeDeal(state,p,1,8000000,true);
+  assert.equal(deal.partialGuarantee,4100000);
+  assert.equal(deadMoney(deal),4100000);
+  assert.equal(deadMoney(rolledContract(deal)),0);
+  const longer = officeDeal(state,p,2,8000000,true);
+  assert.equal(longer.guaranteedYears,1);
+  assert.equal(deadMoney(rolledContract(longer)),700000);
+  assert.equal(p.contract.partialGuarantee,500000);
+}
+
+import { positionalCeiling, veteranMinimum } from "./generate";
+import { salaryCap } from "./types";
+{
+  const s = newGame({seed:777,economyVersion:2,settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  for (const p of clubActive(s,id).filter(p=>p.pos==="K" || p.pos==="P")) {
+    p.yearsPro=8;
+    p.age=26;
+    p.ovr=95;
+    p.contract=makeContract(new Rng(7),7000000,2,s.season-1);
+    const cap=salaryCap(s.season+2,startSeason(s));
+    assert.ok(extensionAskingApy(s,id,p)<=Math.round(positionalCeiling(p.pos,28,cap)));
+    const preview=restructurePreview(s,id,p);
+    assert.ok(preview.ok);
+    assert.ok(applyRestructure(s,id,p.id).ok);
+    assert.equal(p.contract.baseSalary[0],veteranMinimum(8));
+    assert.equal(capHit(p.contract),preview.newHit);
+  }
+}
+
+import { renewalPriority } from "./offseason/contracts";
+{
+  const s = newGame({seed:777,economyVersion:2});
+  const rb = clubActive(s,0).find(p=>p.pos==="RB")!;
+  const ot = clubActive(s,0).find(p=>p.pos==="OT")!;
+  const successor = {...rb,id:-1,ovr:79};
+  assert.ok(renewalPriority({...ot,ovr:77},[successor],"contend",1) >
+    renewalPriority({...rb,ovr:80},[successor],"contend",1));
+  const young = {...rb,age:23};
+  assert.ok(renewalPriority(young,[],"rebuild",1)>renewalPriority(young,[],"contend",1));
+}
+
+import { counterApy, extensionLeverage } from "./offseason/contracts";
+{
+  const s = newGame({seed:777,economyVersion:2});
+  const id=s.userTeamId;
+  const p=clubActive(s,id).find(p=>p.id===s.teams[id].depthChart.OT[0])!;
+  p.age=25;
+  p.contract=makeContract(new Rng(17),10000000,1,s.season);
+  const strong=extensionLeverage(s,id,p);
+  const offer=officeExtensionTerms(s,id,p).apy;
+  const ask=extensionAskingApy(s,id,p);
+  const counter=counterApy(s,id,p);
+  assert.ok(offer < counter && counter < ask);
+  assert.equal(counterApy(structuredClone(s),id,p),counter);
+  p.contract=makeContract(new Rng(17),10000000,3,s.season);
+  assert.ok(extensionLeverage(s,id,p).spread < strong.spread);
+  s.teams[id].depthChart.OT=[];
+  assert.ok(extensionLeverage(s,id,p).counterShare < strong.counterShare);
+}
+
+{
+  const s = newGame({seed:2095580268,userTeamId:5,economyVersion:2,settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  const players = clubActive(s,id).filter(p => p.contract?.yearsRemaining === 1 && isOfficeExtensionEligible(s,p));
+  const expected = players.map(p => extensionResponse(s,id,p));
+  assert.ok(expected.includes("market") && expected.includes("counter"));
+  for (const name of ["Burke","Horton"]) {
+    const p = players.find(p => p.lastName === name)!;
+    assert.equal(extensionResponse(s,id,p),"accept");
+  }
+  s.userTeamId = 4;
+  assert.deepEqual(players.map(p => extensionResponse(s,id,p)),expected);
+  const rejects = players[expected.indexOf("market")];
+  assert.equal(applyOfficeExtension(s,id,rejects.id,extensionAskingApy(s,id,rejects)).ok,false);
+  const p = players[expected.indexOf("counter")];
+  assert.equal(applyOfficeExtension(s,id,p.id).ok,false);
+  assert.equal(applyOfficeExtension(s,id,p.id,counterApy(s,id,p)).ok,true);
+  ok("agents enforce the same neutral-market response for CPU and user clubs");
+}
+
+{
+  const s = newGame({seed:42,economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos==="OT")!;
+  p.contract = makeContract(new Rng(7),8_000_000,1,s.season);
+  p.ovr = 79;
+  p.age = 31;
+  assert.equal(officeExtensionTerms(s,id,p).years,3);
+  p.age = 33;
+  assert.equal(officeExtensionTerms(s,id,p).years,2);
+  p.ovr = 70;
+  assert.equal(officeExtensionTerms(s,id,p).years,1);
+  ok("veteran protection reflects quality and age at first new season");
+}
+
+import { blankSeasonLine } from "./season/stats";
+
+for (const pos of ["QB", "WR", "TE"] as const) {
+  const s = newGame({seed:395, economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos===pos)!;
+  p.contract = makeContract(new Rng(395), 6_000_000, 1, s.season-1);
+  p.ovr = 74;
+  p.age = 27;
+  p.stats = [];
+  s.phase = "regular";
+  s.week = 9;
+  const quote = () => officeExtensionTerms(s,id,p).apy;
+  const original = quote();
+  const strong = {...blankSeasonLine(s.season,id),passAtt:520,passYds:4100,targets:140,recYds:1250};
+  p.stats = [strong];
+  assert.equal(quote(),original,"partial regular season excluded");
+  p.priorSeason = {...strong,season:s.season-1};
+  const proven = quote();
+  if (pos === "TE") assert.equal(proven,original);
+  else assert.ok(proven>original);
+  assert.ok(extensionAskingApy(s,id,p)<=Math.round(teamCap(s,id).cap*MAX_CONTRACT_SHARE));
+  p.stats.push({...blankSeasonLine(s.season-1,id),passAtt:170,passYds:1300,targets:55,recYds:580});
+  assert.equal(quote(),original,"low volume prior season overrides reconstructed stats");
+  s.phase = "playoffs";
+  assert.equal(quote(),proven,"completed season replaces previous year");
+  const old = JSON.stringify(s);
+  assert.equal(quote(),proven);
+  assert.equal(JSON.stringify(s),old);
+  s.economyVersion = 1;
+  const legacy = quote();
+  p.stats = [];
+  assert.equal(quote(),legacy);
+}
+ok("completed QB and WR production informs new extension years only in the current economy");
+
+{
+  const s = newGame({seed:395, economyVersion:2});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(p=>p.pos==="QB")!;
+  p.contract = makeContract(new Rng(395), 6_000_000, 1, s.season-1);
+  p.ovr = 78;
+  p.stats = [{...blankSeasonLine(s.season-1,id),passAtt:520,passYds:4100}];
+  const cap = teamCap(s,id).cap;
+  p.age = 32;
+  const earlier = extensionAskingApy(s,id,p);
+  p.age = 33;
+  const later = extensionAskingApy(s,id,p);
+  assert.ok(later <= earlier && earlier-later < .02*cap);
+  assert.ok(later <= MAX_CONTRACT_SHARE*cap);
+  p.stats = [];
+  assert.ok(extensionAskingApy(s,id,p) < later);
+  ok("a productive veteran QB avoids the age cliff without bypassing the contract cap");
+}
+
+import { retainCpuStarters } from "./offseason/contracts";
+import { BACKUP_QB_APY_SHARE } from "./qbPlan";
+
+{
+  const original = newGame({seed:396, economyVersion:2, userTeamId:0});
+  const id = original.teams.find(t=>t.id!==0 && t.depthChart.QB.length>=2)!.id;
+  function renewal(backup:boolean, grade:number, attempts:number, returning=true, successor=50) {
+    const s = structuredClone(original);
+    const chart = s.teams[id].depthChart.QB;
+    const players = clubActive(s,id);
+    const qb = players.find(p=>p.id===chart[Number(backup)])!;
+    const other = players.find(p=>p.id===chart[Number(!backup)])!;
+    const rng = new Rng(396);
+    for (const p of players) {
+      p.contract = makeContract(rng,LEAGUE_MINIMUM,2,s.season-1);
+      if (p.pos==="QB") p.ovr = 50;
+    }
+    qb.age = backup ? 27 : 35;
+    qb.ovr = grade;
+    qb.yearsPro = 6;
+    qb.contract = makeContract(rng,3_000_000,1,s.season-1);
+    other.ovr = backup ? 86 : successor;
+    if (!returning) other.contract = makeContract(rng,LEAGUE_MINIMUM,1,s.season-1);
+    qb.stats = [{...blankSeasonLine(s.season-1,id),gamesStarted:backup?1:17,
+      passAtt:attempts,passYds:attempts*8}];
+    const current = capHit(qb.contract);
+    let outcome = "";
+    retainCpuStarters(s,id,(p,reason)=>{if(p.id===qb.id)outcome=reason;});
+    assert.equal(capHit(qb.contract),current);
+    if (outcome==="signed" && backup)
+      assert.ok(qb.contract.apy!<=teamCap(s,id).cap * BACKUP_QB_APY_SHARE);
+    return outcome;
+  }
+  assert.equal(renewal(false,80,500),"signed");
+  assert.equal(renewal(false,80,250),"age");
+  assert.equal(renewal(false,80,500,true,84),"QB plan");
+  assert.equal(renewal(true,65,35),"signed");
+  assert.equal(renewal(true,65,35,false),"not established starter");
+  assert.equal(renewal(true,65,0),"not established starter");
+  assert.equal(renewal(true,78,35),"QB plan");
+  ok("older starting QBs and affordable QB2s must fit the returning room and its budget");
+}

@@ -247,7 +247,7 @@ export function startContractNow<C extends Contract>(state: GameState, c: C): C 
  */
 export function deadMoney(c: Contract | null): number {
   if (!c || c.yearsRemaining <= 0) return 0;
-  let guaranteed = 0;
+  let guaranteed = (c.partialGuarantee ?? 0) * (c.guaranteedYears || c.startsNextLeagueYear ? 1 : holderShare(c));
   for (let i = 0; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     // This year's guarantee is only the holder's weeks; a deal that starts
     // next league year owes its first year in full.
@@ -409,7 +409,11 @@ export function applyCapCarryover(state: GameState, amounts: number[]): void {
   if (state.economyVersion === 2) {
     const ordered = [...amounts].sort((a,b)=>a-b);
     const median = ordered[Math.floor(ordered.length/2)] ?? 0;
-    state.veteranPremium = Math.min(0.25, Math.max(0, median/cap - 0.03));
+    // A thin market reacts to surplus room quickly, but comparable
+    // veteran deals age out gradually. Only future asks are repriced.
+    const demand = Math.max(0, median / cap - 0.03);
+    const prior = state.veteranPremium ?? 0;
+    state.veteranPremium = Math.min(0.25, Math.max(prior * 0.95, demand * 3));
   }
   for (let i = 0; i < state.teams.length; i++) {
     state.teams[i].capCarryover = state.economyVersion === 2

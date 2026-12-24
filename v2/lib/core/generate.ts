@@ -156,6 +156,18 @@ export function marketApy(ovr: number, pos: Position, age: number, season: numbe
   return Math.max(LEAGUE_MINIMUM, Math.round(apy / 50_000) * 50_000);
 }
 
+// Quote depth on the same basis at signing and renewal. Keep the fixed
+// dollar component in the same cap-year units as the rest of the quote.
+export function establishedDepthPremium(pos: Position, rating: number, market: number, cap: number) {
+  if (pos === "K" || pos === "P") return 0;
+  const depth = clamp((rating-53)/7,0,1) * clamp((82-rating)/10,0,1);
+  return depth * (1500000 * (cap / salaryCap(0,0)) + market*.14);
+}
+
+export function veteranMinimum(serviceYears: number) {
+  return serviceYears >= 7 ? 1210000 : serviceYears >= 4 ? 1125000 : 1055000;
+}
+
 /** Guarantees scale with the size of the deal, not a flat two years. */
 export function defaultGuaranteedYears(apy: number, years: number): number {
   const g = apy > 12_000_000 ? 2 : apy > 4_000_000 ? 1 : 0;
@@ -202,9 +214,9 @@ export function signingBonusFor(apy: number, years: number, drafted = false, rou
 /** Profile-less historical simulations keep their original price and rounding rules. */
 export function leagueContract(
   state: GameState, rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
-  drafted = false, round?: number,
+  drafted = false, round?: number, minimum = LEAGUE_MINIMUM,
 ): Contract {
-  const deal = makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion);
+  const deal = makeContract(rng, apy, years, season, guaranteedYears, drafted, round, !!state.economyVersion, minimum);
   if (state.economyVersion === 2) deal.cashYear = state.season + Number(
     state.phase === "playoffs" || (state.phase.startsWith("offseason-") && state.phase !== "offseason-recap"));
   return deal;
@@ -212,12 +224,12 @@ export function leagueContract(
 
 export function makeContract(
   rng: Rng, apy: number, years: number, season: number, guaranteedYears = 0,
-  drafted = false, round?: number, exact = true,
+  drafted = false, round?: number, exact = true, minimum = LEAGUE_MINIMUM,
 ): Contract {
   const quoted = signingBonusFor(apy, years, drafted, round);
-  if (exact) apy = Math.max(apy, LEAGUE_MINIMUM + (drafted ? Math.ceil(quoted / years) : 0));
+  if (exact) apy = Math.max(apy, minimum + (drafted ? Math.ceil(quoted / years) : 0));
   const total = apy * years;
-  const signingBonus = exact ? Math.min(quoted, total - years * LEAGUE_MINIMUM) : quoted;
+  const signingBonus = exact ? Math.min(quoted, total - years * minimum) : quoted;
   const prorationYears = Math.min(years, 5);
   const annualProration = signingBonus / prorationYears;
 
@@ -236,14 +248,14 @@ export function makeContract(
   let assigned = 0;
   for (let i = 0; i < years; i++) {
     let v = Math.round((baseTotal * weights[i]) / wSum / 10_000) * 10_000;
-    v = Math.max(LEAGUE_MINIMUM, v);
+    v = Math.max(minimum, v);
     baseSalary.push(v);
     assigned += v;
   }
   // A floor-bound final season can leave a residual in earlier years.
   let drift = baseTotal - assigned;
   for (let i = years - 1; i >= 0 && drift !== 0; i--) {
-    const change = Math.max(LEAGUE_MINIMUM - baseSalary[i], drift);
+    const change = Math.max(minimum - baseSalary[i], drift);
     baseSalary[i] += change;
     drift -= change;
     if (!exact) break;
@@ -390,6 +402,15 @@ export function makeCoach(rng: Rng): Coach {
  * OVR targets for the Nth-best player at a position on a given team.
  * Produces starters in the 70s-80s, real stars, and replacement-level depth.
  */
+const strengthPoints = (strength: number) => strength * 3.15;
+
+// Veterans reflect the inherited team's quality. A rookie arrives from
+// the common draft pool, before that club can develop him. Keep the same
+// entry range used for zero years of service in openingAge.
+export function openingRookieTarget(target: number, strength: number) {
+  return clamp(target - Math.round(strengthPoints(strength)), 47, 78);
+}
+
 function rosterSlotOvr(rng: Rng, pos: Position, depthIndex: number, teamStrength: number): number {
   // teamStrength ~ N(0,1): good franchises get better players.
   // The multiplier controls league parity. At 4.5 the best and worst teams were
@@ -404,7 +425,7 @@ function rosterSlotOvr(rng: Rng, pos: Position, depthIndex: number, teamStrength
   // starting league being wrong. So the opening roster is generated at the
   // level the league settles at: a slightly fatter star tail, and depth that
   // sits at the replacement level the roster filler actually signs.
-  const starterBase = 76.2 + teamStrength * 3.15;
+  const starterBase = 76.2 + strengthPoints(teamStrength);
   const decay = pos === "QB" ? 11 : 5.1;
   const base = starterBase - depthIndex * decay;
   // Wider at the top of the chart: stars are the tail of the distribution, and
@@ -420,16 +441,37 @@ function makeRosterForTeam(
 
   const modern = state.economyVersion === 2;
   const counts = modern ? openingCounts(rng) : POSITION_TARGET;
+  // A market that redistributes expensive veterans compresses the
+  // opening spread. Allow a little more variation in inherited talent
+  // before placement. Use the same shuffled strengths for every GM.
+  // The shuffled strengths are uniform ranks, not normal draws. Keep
+  // middle rosters unchanged and spread the ends a little more. This acts
+  // before payroll fitting, without inspecting the user or any results.
+  const tail = Math.sign(teamStrength) * Math.max(0, Math.abs(teamStrength) - .95);
+  const inheritedStrength = modern ? teamStrength * 1.10 + tail * .18 : teamStrength;
+  let rookies = 0;
   const tilt = modern ? rng.float(-.075,.075) : 0;
   for (const pos of POSITIONS) {
     const count = counts[pos];
     for (let i = 0; i < count; i++) {
-      const target = rosterSlotOvr(rng, pos, i, teamStrength);
+      // WR3 and the nickel corner are regular starters. Partially offset
+      // the second depth penalty without raising the top of either unit.
+      const slot = modern && i === 2 && STARTERS[pos] === 3;
+      const target = Math.min(99, rosterSlotOvr(rng, pos, i, inheritedStrength) + (slot ? 4 : 0));
       // Age curve: starters skew prime, depth skews young.
-      const entry = modern ? openingAge(rng, i < STARTERS[pos], tilt) : null;
+      // A successful pipeline puts recent picks in starting jobs and
+      // frees room for veteran depth. Other clubs rely more on stopgaps.
+      const starter = i < STARTERS[pos];
+      const serviceTilt = tilt - teamStrength * .12 * (starter ? 1 : -.35);
+      // A club with a large incoming class has fewer spots left for
+      // other rookies. Keep this a soft preference so classes can vary.
+      const rookieWeight = Math.exp(.08 * (created.length * (8.34 / 53) - rookies));
+      const entry = modern ? openingAge(rng, starter, serviceTilt, pos, target, rookieWeight) : null;
+      if (entry?.years === 0) rookies++;
       const age = entry?.age ?? clamp(Math.round(rng.normal(i === 0 ? 27 : 25.5, 3.2)), 21, 37);
       const p = makePlayer(rng, state.nextPlayerId++, {
-        pos, targetOvr: target, age, season: state.season, usedNames, openingName: modern,
+        pos, targetOvr: entry?.years === 0 ? openingRookieTarget(target, inheritedStrength) : target,
+        age, season: state.season, usedNames, openingName: modern,
       });
       if (entry) p.yearsPro = entry.years;
       p.teamId = team.id;
@@ -512,7 +554,11 @@ function rosterAt(state: GameState, team: Team, pos: Position): Player[] {
 
 function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
   const room = rosterAt(state, team, pos).sort(compareDepth);
-  if (state.economyVersion !== 2 || team.id === state.userTeamId ||
+  const user = team.id === state.userTeamId;
+  // Maintain the same starter tie-break through the takeover season.
+  // Manual positions bypass sortedAt, and user reserves keep their order.
+  const opening = state.history.length === 0;
+  if (state.economyVersion !== 2 || (user && !opening) ||
       pos === "QB" || pos === "K" || pos === "P") return room;
 
   // Current ability decides the starters. Break ties on development,
@@ -524,7 +570,7 @@ function sortedAt(state: GameState, team: Team, pos: Position): Player[] {
   };
   room.sort((a,b) => depthSlot(a)-depthSlot(b) || b.ovr-a.ovr || upside(b)-upside(a) || a.id-b.id);
   const first = STARTERS[pos];
-  if (room.length <= first + 1) return room;
+  if (user || room.length <= first + 1) return room;
   const reserves = room.splice(first);
   reserves.sort((a,b) => depthSlot(a)-depthSlot(b) ||
     (b.ovr + upside(b)) - (a.ovr + upside(a)) || compareDepth(a,b));

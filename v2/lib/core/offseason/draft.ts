@@ -323,7 +323,7 @@ function midRoundOverall(round: number): number {
  */
 const ROOKIE_SLOT_AMPLITUDE = 0.32;
 
-export function rookieSlotApy(state: GameState, overallPick: number, round?: number): number {
+function baseSlotApy(state: GameState, overallPick: number, round?: number): number {
   const cap = salaryCap(state.season, startSeason(state));
   const rd = rookieRoundBand(overallPick, round);
   const slot = slotInBand(overallPick, rd);
@@ -343,12 +343,30 @@ export function rookieSlotApy(state: GameState, overallPick: number, round?: num
   }
 }
 
+// The slot curve is dimensionless. Scale the whole opening-year schedule
+// once, so inflation changes neither the guarantee tier nor the bonus share.
+// startSeason accounts for the history row pushed before the draft.
+function rookieScale(state: GameState): number {
+  return state.economyVersion === 2 ? salaryCap(state.season, startSeason(state)) / salaryCap(0,0) : 1;
+}
+
+export function rookieSlotApy(state: GameState, overallPick: number, round?: number): number {
+  return Math.round(baseSlotApy(state,overallPick,round) * rookieScale(state));
+}
+
 export function rookieContract(
   state: GameState, round: number, rng: Rng, overallPick?: number
 ) {
   const slot = overallPick ?? midRoundOverall(round);
-  const apy = rookieSlotApy(state, slot, round);
-  return { ...leagueContract(state, rng, apy, 4, state.season, defaultGuaranteedYears(apy, 4), true, round), rookieOrigin: "draft" as const };
+  const base = baseSlotApy(state,slot,round);
+  const deal = leagueContract(state,rng,base,4,state.season,defaultGuaranteedYears(base,4),true,round);
+  const scale = rookieScale(state);
+  if (scale !== 1) {
+    deal.apy = Math.round(base * scale);
+    deal.baseSalary = deal.baseSalary.map(v=>Math.round(v * scale));
+    deal.signingBonus = deal.apy * deal.years - deal.baseSalary.reduce((a,b)=>a+b,0);
+  }
+  return { ...deal, rookieOrigin: "draft" as const };
 }
 
 // ---------------------------------------------------------------------------
@@ -574,7 +592,7 @@ export function initDraft(state: GameState, rng: Rng): DraftState {
     generateDraftClass(state, rng, season);
     initialScoutingPass(state, season, rng);
   }
-  return { season, picks: buildDraftPicks(state, season), onClock: 0, complete: false };
+  return { season, continuityBoard: state.economyVersion === 2, picks: buildDraftPicks(state, season), onClock: 0, complete: false };
 }
 
 export function availableProspects(state: GameState, season: number): Player[] {
@@ -583,13 +601,32 @@ export function availableProspects(state: GameState, season: number): Player[] {
   );
 }
 
+/** Signed depth behind this season's jobs. Rebuild once per selection. */
+export function draftContinuity(state: GameState, teamId: number) {
+  const weights = new Map<Position, number>();
+  if (state.draft ? !state.draft.continuityBoard : state.economyVersion !== 2) return weights;
+  const roster = teamPool(state, teamId).filter(p => p.teamId === teamId && !p.retired && !p.prospect);
+  for (const pos of POSITIONS) {
+    if (pos === "QB" || pos === "K" || pos === "P") continue;
+    const group = roster.filter(p => p.pos === pos && p.ovr >= 65);
+    if (group.length < STARTERS[pos]) {
+      // Marginal upgrade already rewards the immediate vacancy.
+      weights.set(pos, 0.12);
+      continue;
+    }
+    const future = group.filter(p => p.age < 30 && (p.contract?.yearsRemaining ?? 0) > 1);
+    weights.set(pos, future.length < STARTERS[pos] ? 0.24 : -0.18);
+  }
+  return weights;
+}
+
 /**
  * CPU board value. Uses the CPU's own noisy read of a prospect, positional
  * value, and roster need — so CPU teams draft plausibly without perfect
  * information and without a position-vocabulary bug locking out whole groups.
  */
 function cpuBoardValue(
-  state: GameState, teamId: number, p: Player, posture: Posture
+  state: GameState, teamId: number, p: Player, posture: Posture, continuity: Map<Position, number>
 ): number {
   const fo = frontOffice(state, teamId);
 
@@ -640,7 +677,7 @@ function cpuBoardValue(
   const jobOvr = p.pos === "QB" && !successor ? grown : view.ovr;
   const marginal = clamp((view.ovr - incumbent) / 20, -0.6, 1);
   const thin = positionCount(state, teamId, p.pos) < POSITION_TARGET[p.pos] ? 0.35 : 0;
-  const need = clamp(marginal + thin, -0.6, 1);
+  const need = clamp(marginal + thin + (continuity.get(p.pos) ?? 0), -0.6, 1);
 
   // bpaBias is literally how much the need term is allowed to move the board.
   // A pure best-player-available desk ignores the roster; a need drafter will
@@ -696,6 +733,7 @@ export function cpuBoardShortlist(
   state: GameState, teamId: number, pool: Player[], sample = 40
 ): { p: Player; v: number }[] {
   const { posture } = teamOutlook(state, teamId);
+  const continuity = draftContinuity(state, teamId);
   // Pre-filter by the public consensus so the market check stays cheap; a
   // club's private crush deep down the board is a real thing this misses, and
   // that is acceptable at 32 clubs x 224 picks.
@@ -703,7 +741,7 @@ export function cpuBoardShortlist(
     .map((p) => ({ p, c: consensusScore(state, p) }))
     .sort((a, b) => b.c - a.c)
     .slice(0, sample)
-    .map((x) => ({ p: x.p, v: cpuBoardValue(state, teamId, x.p, posture) }))
+    .map((x) => ({ p: x.p, v: cpuBoardValue(state, teamId, x.p, posture, continuity) }))
     .sort((a, b) => b.v - a.v);
 }
 
@@ -796,13 +834,14 @@ export function cpuPick(state: GameState, rng: Rng): void {
   }
 
   const { posture } = teamOutlook(state, pick.teamId);
+  const continuity = draftContinuity(state, pick.teamId);
   // A delegated user pick does not take a second kicker or punter. A board
   // with nothing else on it still picks.
   const delegated = pick.teamId === state.userTeamId
     ? pool.filter((p) => (p.pos !== "K" && p.pos !== "P") || positionCount(state, pick.teamId, p.pos) === 0)
     : pool;
   const scored = (delegated.length > 0 ? delegated : pool)
-    .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture) }))
+    .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture, continuity) }))
     .sort((a, b) => b.v - a.v);
 
   // Slight randomness among the top of the board so drafts aren't deterministic.
@@ -859,7 +898,8 @@ export const UDFA_SIGNINGS_MAX = 4;
 
 /** The three-year league-minimum deal every real UDFA signs. */
 export function udfaContract(state: GameState, rng: Rng) {
-  return { ...leagueContract(state, rng, LEAGUE_MINIMUM, 3, state.season, 0), rookieOrigin: "udfa" as const };
+  const minimum = Math.round(LEAGUE_MINIMUM * rookieScale(state));
+  return { ...leagueContract(state, rng, minimum, 3, state.season, 0, false, undefined, minimum), rookieOrigin: "udfa" as const };
 }
 
 /** How many priority UDFAs this club has already signed from the live class. */

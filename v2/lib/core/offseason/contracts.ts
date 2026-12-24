@@ -6,7 +6,7 @@ import { namePool } from "../playerNames";
 import { capCredit, commissioner, factor } from "../difficulty";
 import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
-import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling } from "../generate";
+import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling, establishedDepthPremium, veteranMinimum } from "../generate";
 import {
   CAMP_ROSTER_LIMIT, Contract, DraftPick, ROOKIE_WINDOW_SEASONS, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
@@ -64,7 +64,7 @@ export function cpuVoidYearsFor(state: GameState, teamId: number, p: Player): nu
   for (let n = MAX_VOID_YEARS - have; n >= 1; n--) {
     if (state.economyVersion) {
       if (c.yearsRemaining + have + n > 5) continue;
-      const deal = convertedDeal(state, teamId, c, n);
+      const deal = convertedDeal(state, teamId, c, n, p.yearsPro);
       if (deal && remainingBonusProration({...deal, yearsRemaining:0}) <= ceiling) return n;
       continue;
     }
@@ -280,6 +280,7 @@ export function transactionContract(state: GameState, p: Player): Contract | nul
 export function rolledContract(c: Contract): Contract | null {
   if (c.yearsRemaining <= 1) return null;
   return { ...c, yearsRemaining: c.yearsRemaining - 1, baseSalary: c.baseSalary.slice(1),
+    partialGuarantee: c.guaranteedYears ? c.partialGuarantee : undefined,
     guaranteedYears: Math.max(0, c.guaranteedYears - 1), weeksBefore: 0 };
 }
 
@@ -487,6 +488,7 @@ export function applyFifthYearOption(
   p.contract.years += 1;
   p.contract.yearsRemaining += 1;
   p.contract.baseSalary = [...p.contract.baseSalary, tender];
+  delete p.contract.partialGuarantee;
   p.contract.guaranteedYears = p.contract.yearsRemaining;
   // New money: the option year is a raise, so the deal's APY is re-read from
   // what is now left on it (the #310 value left, as before).
@@ -744,6 +746,7 @@ export function expireContracts(state: GameState): Player[] {
     // bonusProrationYears is the TERM of the proration, fixed at signing. How
     // much of it is left is derived from `years - yearsRemaining`; decrementing
     // it here made the annual bonus charge grow every season.
+    if (!p.contract.guaranteedYears) delete p.contract.partialGuarantee;
     p.contract.guaranteedYears = Math.max(0, p.contract.guaranteedYears - 1);
 
     if (p.contract.yearsRemaining <= 0 || p.contract.baseSalary.length === 0) {
@@ -1114,11 +1117,113 @@ function yearsForAgeAndOvr(age: number, ovr: number): number {
   return 3;
 }
 
+/** Cost of losing a starter after the season. Count only teammates
+ * already under contract next year. A guard behind two locked-in
+ * starters has a different market inside the club than its only tackle. */
+export function renewalPriority(p: Player, returning: Player[], posture: Posture, bias: number) {
+  const next = returning.filter(q => q.id !== p.id && q.pos === p.pos && !q.retired)
+    .sort((a,b) => b.ovr-a.ovr)[STARTERS[p.pos]-1];
+  const grade = presentedOvr(p.pos,p.ovr);
+  const gap = clamp(grade - (next ? presentedOvr(p.pos,next.ovr) : 58), -10, 16);
+  const horizon = posture === "rebuild" ? 1 : posture === "retool" ? .5 : 0;
+  const runway = clamp(26-p.age,-3,3) * horizon;
+  return grade + gap * .7 + runway + (bias-1)*6;
+}
+
+/** Keep established starters before their walk year. Reserve room for
+ * next year's class and replacements without assuming another rollover.
+ * The contract office appends new years and leaves current pay intact. */
+export function retainCpuStarters(state: GameState, id: number,
+  observe?: (p: Player, reason: string, budget: number, apy?: number) => void): void {
+  if (state.economyVersion !== 2 || id === state.userTeamId || state.phase !== "preseason") return;
+  const team = state.teams[id];
+  const roster = teamRoster(state, id);
+  const nextCap = salaryCap(state.season + 1, startSeason(state));
+  const signed = roster.filter(p => nextSeasonCapHit(p.contract) > 0);
+  let available = nextCap * .87 - signed.reduce((s,p) => s + nextSeasonCapHit(p.contract), 0)
+    - Math.max(0, ROSTER_LIMIT - signed.length) * LEAGUE_MINIMUM;
+  const candidates = roster.filter(p => {
+    const c = p.contract;
+    if (!c || c.yearsRemaining !== 1 || c.signedSeason >= state.season || c.voidYears ||
+        !isActiveRoster(p) || p.injuryWeeks) return false;
+    const skip = (reason: string) => { observe?.(p,reason,available); return false; };
+    const last = p.stats.find(l => l.season === state.season - 1);
+    // A productive QB can earn another bridge even after the usual age
+    // cutoff. He still has to hold the job and clear the succession plan.
+    if (p.age > 33 && !(p.pos === "QB" && last && last.passAtt >= 400 &&
+        last.passYds >= 3000 && p.ovr >= 70)) return skip("age");
+    if (presentedOvr(p.pos,p.ovr) < 60) return skip("grade");
+    if (!isOfficeExtensionEligible(state,p)) return skip("ineligible");
+    if (wantsRoleOnMarket(state,p)) return skip("role");
+    if (!last || last.teamId !== id) return skip("no prior club season");
+    // Consider a proven QB2 only behind a returning starter and when
+    // another signed reserve cannot provide comparable cover.
+    if (p.pos === "QB" && team.depthChart.QB[1] === p.id && p.ovr >= 65 &&
+        last.passAtt > 0 && last.passAtt < 200 && p.age <= 33 &&
+        signed.some(q => q.id === team.depthChart.QB[0] && q.ovr > p.ovr) &&
+        !signed.some(q => q.pos === "QB" && q.id !== team.depthChart.QB[0] && q.ovr >= p.ovr-2))
+      return true;
+    if (last.gamesStarted < 8 || !team.depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id))
+      return skip("not established starter");
+    return true;
+  });
+  if (!candidates.length) return;
+  const {posture} = teamOutlook(state,id);
+  const office = frontOffice(state,id);
+  const priority = (p: Player) => renewalPriority(p,signed,posture,office.posBias[p.pos] ?? 1);
+  const cap = teamCap(state, id);
+  const surplus = Math.min(cap.space, cap.carryover) / cap.cap;
+  let extended = 0;
+  while (candidates.length) {
+    candidates.sort((a,b) => priority(b)-priority(a) || a.id-b.id);
+    const p = candidates.shift()!;
+    const decline = (reason: string, price?: number) => observe?.(p,reason,available,price);
+    // A successor already better than the incumbent can take the job.
+    if (p.pos !== "QB") {
+      const returning = signed.filter(q=>q.pos===p.pos).sort((a,b)=>b.ovr-a.ovr)[STARTERS[p.pos]-1];
+      if (returning && returning.ovr >= p.ovr) { decline("successor"); continue; }
+      // A short bridge should protect an exposed job. Avoid tying up
+      // future room when a younger replacement is already close.
+      if (p.age >= 30 && p.pos !== "K" && p.pos !== "P") {
+        const floor = posture === "contend" ? 72 : posture === "retool" ? 74 : 77;
+        if (p.ovr < floor || (returning && returning.age < 30 && returning.ovr >= p.ovr-4)) { decline("bridge"); continue; }
+      }
+    }
+    const {years,apy: offer} = officeExtensionTerms(state,id,p);
+    // Match a starter's asking price for a flat extension when the club
+    // has banked room. This avoids pushing pay into the last years.
+    const flat = surplus > .08;
+    const response = extensionResponse(state,id,p);
+    if (response === "market") { decline("market",offer); continue; }
+    const apy = flat ? Math.max(offer, extensionAskingApy(state,id,p))
+      : response === "counter" ? counterApy(state,id,p) : offer;
+    const plan = cpuQbPlan(state,id,p,p.ovr);
+    if (!years || apy > available) { decline("budget",apy); continue; }
+    if (apy > plan.ceiling || plan.moveOn) { decline("QB plan",apy); continue; }
+    if (!applyOfficeExtension(state,id,p.id,apy,flat).ok) { decline("rejected",apy); continue; }
+    observe?.(p,"signed",available,apy);
+    signed.push(p);
+    available -= nextSeasonCapHit(p.contract);
+    if (++extended === 3) {
+      if (observe) for (const q of candidates) observe(q,"club limit",available);
+      break;
+    }
+  }
+}
+
 /** Reasonable contract length for a player of this age and true overall. Sim paths stay here. */
 /** Observed 2020–25 UFA one-year shares by APY as a fraction of cap.
  * A stable player/club draw keeps refreshed offers consistent. */
 export function marketTerm(state: GameState, id: number, p: Player, apy: number, usual: number): number {
   if (state.economyVersion !== 2 || p.yearsPro < 4) return usual;
+  // Preserve a proven contributor when the club has room for continuity.
+  // Street depth and older players still use the ordinary UFA distribution.
+  if (id !== state.userTeamId && p.age <= 29 && p.ovr >= 67 && usual >= 2 &&
+      p.stats.some(l => l.season === state.season && l.snaps >= 400)) {
+    const cap = teamCap(state, id);
+    if (cap.space > cap.cap * .15 && cap.carryover > cap.cap * .05)
+      return Math.min(usual, p.ovr >= 75 ? 4 : 2);
+  }
   const share = apy / salaryCap(state.season,startSeason(state));
   const rate = share < 0.01 ? 0.93 : share < 0.05 ? 0.41 : 0.061;
   const draw = new Rng(Math.imul(p.id,0x9e3779b1) ^ Math.imul(id+1,0x85ebca6b) ^ state.season);
@@ -1216,17 +1321,108 @@ function extensionPremium(state: GameState, teamId: number, p: Player): number {
   return rate * growth * (1 + demand * 0.16 + (p.age <= 25 && wait > 0 ? 0.06 : 0));
 }
 
+/** Leverage affects the negotiation, never the underlying market quote.
+ * Use facts visible to the incumbent GM. No extra roll on reopening. */
+export function extensionLeverage(state: GameState, teamId: number, p: Player) {
+  const left = p.contract?.yearsRemaining ?? 0;
+  const starter = state.teams[teamId].depthChart[p.pos].slice(0,STARTERS[p.pos]).includes(p.id);
+  const nearMarket = left <= 1;
+  const prime = p.age + left <= (p.pos === "RB" ? 28 : p.pos === "QB" ? 34 : 30);
+  const quality = clamp((presentedOvr(p.pos,p.ovr)-65)/25,0,1);
+  const level = clamp(.35 * quality + (starter ? .25 : 0) +
+    (nearMarket ? .25 : left === 2 ? .12 : 0) + (prime ? .15 : 0),0,1);
+  return {
+    spread: .03 + level * .09,
+    counterShare: .28 + level * .48,
+    factors: [starter ? "Starting role" : "Reserve role", nearMarket ? "Final year" : "Multiple years left",
+      prime ? "Prime earning years" : "Age at renewal"].join(" · "),
+  };
+}
+
+// Signed 2020–25 extension medians, see docs/nfl-reference.md § Section 1.
+// Use only a completed season. A short hot streak or a depth-chart edit
+// cannot turn an unproven player into a high-volume comparable.
+function provenRenewal(state: GameState, p: Player, value: number, signingCap: number): number {
+  if (p.pos !== "QB" && p.pos !== "WR") return value;
+  const complete = state.phase === "playoffs" || state.phase.startsWith("offseason-") ||
+    (state.phase === "regular" && regularWeeksPaid(state) === REGULAR_SEASON_WEEKS);
+  const year = state.season - Number(!complete);
+  const line = p.stats.find(l => l.season === year) ??
+    (p.priorSeason?.season === year ? p.priorSeason : undefined);
+  if (!line) return value;
+  const qb = p.pos === "QB";
+  const usage = qb
+    ? Math.min((line.passAtt - 300) / 150, (line.passYds - 2300) / 1000,
+        (line.passYds / Math.max(1, line.passAtt) - 6) / 1.5)
+    : Math.min((line.targets - 70) / 40, (line.recYds - 650) / 400);
+  // The club opens below the signed comparable, leaving room for the
+  // agent's counter. Preserve the rating curve for stronger offers.
+  const qbShare = (.2079 - (.2079 - .1801) * clamp((p.age - 29) / 5, 0, 1))
+    * clamp(1 - .05 * Math.max(0, p.age - 34), .5, 1);
+  const comparable = signingCap * (qb ? qbShare : .1091) * .95;
+  return value + .8 * clamp(usage, 0, 1) * Math.max(0, comparable - value);
+}
+
+// Value the player at the start of the added term. The general market
+// already prices ability. Do not compound another star premium on top.
+function renewalPrice(state: GameState, teamId: number, p: Player, asking: boolean) {
+  const wait = keepsExistingDeal(state,p) ? p.contract!.yearsRemaining : 0;
+  const age = p.age + wait;
+  const year = state.season + wait;
+  const cap = salaryCap(year,startSeason(state));
+  const rating = believedOvr(state,teamId,p);
+  const market = marketApy(rating,p.pos,age,year,startSeason(state));
+  const premium = market === LEAGUE_MINIMUM ? 0 : state.veteranPremium ?? 0;
+  const signingCap = teamCap(state,teamId).cap;
+  const base = market * (1 + premium) + establishedDepthPremium(p.pos,rating,market,cap);
+  const floor = veteranMinimum(p.yearsPro+wait) * (cap / salaryCap(0,0));
+  // Keep the negotiated ask inside the specialist ceiling, including
+  // agent markup. The premium above the curve belongs to other positions.
+  const markup = p.pos === "K" || p.pos === "P" ? 1 : PREMIUM_OVER_CEILING;
+  const premiumAsk = 1 + extensionLeverage(state,teamId,p).spread;
+  const ceiling = positionalCeiling(p.pos,age,cap) * markup;
+  // The ordinary age ceiling still binds the rating component. Only a
+  // demonstrated QB workload can support a quote above that ceiling.
+  const bounded = p.pos === "QB" ? Math.min(base,ceiling / premiumAsk) : base;
+  const supported = provenRenewal(state,p,bounded,signingCap);
+  const value = Math.max(base,supported);
+  const limit = Math.min(p.pos === "QB" ? Math.max(ceiling,supported * premiumAsk) : ceiling,
+    signingCap * MAX_CONTRACT_SHARE);
+  const club = Math.max(floor, Math.min(value * extensionRate(state,teamId),limit / premiumAsk));
+  return Math.round(Math.min(limit,asking ? club * premiumAsk : club));
+}
+
 export function officeExtensionTerms(
   state: GameState, teamId: number, p: Player
 ): { years: number; apy: number } {
   const left = p.contract?.yearsRemaining ?? 1;
+  const renewal = state.economyVersion === 2 && keepsExistingDeal(state,p);
+  const firstAge = p.age + left;
+  // Price and term start in the same season. Short bridges for fringe
+  // depth and older backs, with a longer runway for starting quarterbacks.
+  const grade = presentedOvr(p.pos,p.ovr);
+  const term = !renewal ? suggestedYears(p)
+    : grade < 60 ? 1
+    : p.pos === "K" || p.pos === "P"
+      ? firstAge >= 38 ? 1 : firstAge >= 35 || grade < 67 ? 2 : grade >= 75 ? 4 : 3
+    : p.pos === "QB" && grade >= 80 && firstAge <= 33 ? 4
+    : p.pos === "RB" ? (firstAge >= 31 || grade < 67 ? 1
+      : firstAge >= 29 ? (grade >= 80 ? 2 : 1) : grade >= 85 ? 4 : 3)
+    : grade < 68 ? 1
+    : firstAge >= 33 && firstAge <= 35 && grade >= 76 ? 2
+    : firstAge >= 30 && firstAge <= 32 && grade >= 75 ? 3
+    : Math.min(firstAge >= 26 && grade < 80 ? 3 : 4, yearsForAgeAndOvr(firstAge,grade));
   const years = keepsExistingDeal(state,p)
-    ? Math.max(0, Math.min(suggestedYears(p), 6 - left))
+    ? Math.max(0, Math.min(term, 6 - left))
     : clamp(Math.max(suggestedYears(p), left + 1), 2, 6);
+  if (state.economyVersion === 2 && keepsExistingDeal(state,p)) {
+    return {years,apy:renewalPrice(state,teamId,p,false)};
+  }
   return { years, apy: beliefNegotiatedApy(state, teamId, p, extensionPremium(state,teamId,p)) };
 }
 
 export function extensionAskingApy(state: GameState, teamId: number, p: Player): number {
+  if (state.economyVersion === 2 && keepsExistingDeal(state,p)) return renewalPrice(state,teamId,p,true);
   const ask = askingPrice(state, p, teamId);
   const ceiling = teamCap(state, teamId).cap * MAX_CONTRACT_SHARE;
   return Math.max(LEAGUE_MINIMUM, Math.min(Math.round(ask * EXTENSION_ASK_PREMIUM * extensionPremium(state,teamId,p)), Math.round(ceiling)));
@@ -1245,7 +1441,8 @@ export function wantsRoleOnMarket(state: GameState, p: Player): boolean {
  * independent of the parent simulation stream. */
 export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const level = state.settings?.difficulty?.contract ?? 0;
-  if (!level || teamId !== state.userTeamId || commissioner(state)) return "accept";
+  const cpu = teamId !== state.userTeamId;
+  if (!level || (cpu && state.economyVersion !== 2) || commissioner(state)) return "accept";
   if (wantsRoleOnMarket(state, p)) return "market";
   const refusal = p.contract?.marketRefusal;
   if (refusal?.season === state.season && refusal.teamId === teamId) return "market";
@@ -1255,7 +1452,11 @@ export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const roll = new Rng(seed).next();
   const demand = clamp((presentedOvr(p.pos, p.ovr) - 68) / 22, 0, 1);
   const expiring = p.contract?.yearsRemaining === 1;
-  const pressure = [0, 0.52, 1, 1.22, 1.42][level];
+  // CPU agents use neutral pressure. Preserve the user's preset and
+  // existing commitments, including an explicit request for a new role.
+  const grade = presentedOvr(p.pos,p.ovr);
+  const outsideOptions = state.economyVersion === 2 ? clamp((grade-59)/9,0,1) : 1;
+  const pressure = (cpu ? 1 : [0, 0.52, 1, 1.22, 1.42][level]) * outsideOptions;
   if (expiring && roll < pressure * (0.06 + demand * 0.31)) return "market";
   if (roll < Math.min(0.94, pressure * (0.24 + demand * 0.55 + (expiring ? 0.10 : 0))) &&
       counterApy(state, teamId, p) > officeExtensionTerms(state, teamId, p).apy) return "counter";
@@ -1265,7 +1466,9 @@ export function extensionResponse(state: GameState, teamId: number, p: Player) {
 export function counterApy(state: GameState, teamId: number, p: Player): number {
   const club = officeExtensionTerms(state, teamId, p).apy;
   const ask = extensionAskingApy(state, teamId, p);
-  return Math.max(club, Math.round((club + ask) / 2));
+  const share = state.economyVersion === 2 && keepsExistingDeal(state,p)
+    ? extensionLeverage(state,teamId,p).counterShare : .5;
+  return Math.max(club, Math.round(club + (ask-club) * share));
 }
 
 /** Flat pay removes bonus acceleration. Larger deals still guarantee salary. */
@@ -1280,22 +1483,35 @@ export function extensionStructure(state: GameState, years: number, apy: number,
 }
 
 /** Preserve the old salary schedule, elapsed bonus years, paid weeks and
- * guarantees. The club rate locks in the first new year. The higher flat
- * rate buys flexibility. Existing void slots become real years first. */
+ * guarantees. Existing void slots become real years first. */
 export function officeDeal(state: GameState, p: Player, years: number, apy: number, flexible: boolean): Contract {
   if (!keepsExistingDeal(state,p)) return extensionStructure(state,years,apy,flexible);
   const old = p.contract!;
   const step = flexible ? 0 : Math.min(Math.round(apy * 0.02),
     Math.floor((apy - LEAGUE_MINIMUM) / Math.max(1,years - 1)));
   const added = Array.from({length:years}, (_,i) => apy + (2*i - years + 1)*step);
+  const baseSalary = [...old.baseSalary, ...added];
+  let guaranteedYears = old.guaranteedYears;
+  let partialGuarantee = old.partialGuarantee ?? 0;
+  if (state.economyVersion === 2) {
+    // Protect the outstanding partial year first. Count only new dollars
+    // against the budget, and price each year at its actual scheduled base.
+    // A fixed dollar cutoff eventually classifies ordinary starters as
+    // premium deals. Use signing-year cap share and a gradual increase.
+    const rate = apy / salaryCap(state.season,startSeason(state));
+    const share = .45 + .15 * clamp((rate - .052) / .028,0,1);
+    partialGuarantee += Math.round(apy * years * share);
+    while (guaranteedYears < baseSalary.length && partialGuarantee >= baseSalary[guaranteedYears]) {
+      partialGuarantee -= baseSalary[guaranteedYears++];
+    }
+  } else if (!flexible) {
+    guaranteedYears = Math.max(guaranteedYears,old.yearsRemaining+1);
+  }
   return {
     ...old, years: old.years + years, yearsRemaining: old.yearsRemaining + years,
-    baseSalary: [...old.baseSalary, ...added], apy,
+    baseSalary, apy, partialGuarantee: partialGuarantee || undefined,
     voidYears: Math.max(0,(old.voidYears ?? 0) - years),
-    // With new money at the top guarantee tier, secure the first added
-    // season. The old schedule and any existing guarantees remain intact.
-    guaranteedYears: flexible && !(state.economyVersion === 2 && defaultGuaranteedYears(apy, 2) === 2)
-      ? old.guaranteedYears : Math.max(old.guaranteedYears, old.yearsRemaining + 1),
+    guaranteedYears,
   };
 }
 
@@ -1308,8 +1524,14 @@ export function securityTerms(state: GameState, teamId: number, p: Player) {
   const counter = officeDeal(state, p, years, counterApy(state, teamId, p), false);
   const deal = officeDeal(state, p, years, apy, false);
   if (counter.guaranteedYears >= deal.yearsRemaining) return null;
+  delete deal.partialGuarantee;
   deal.guaranteedYears = Math.max(2, counter.guaranteedYears + 1);
-  const cash = (c: Contract) => c.signingBonus + c.baseSalary.slice(0,c.guaranteedYears).reduce((a,b) => a+b, 0);
+  if (state.economyVersion === 2 && keepsExistingDeal(state,p)) {
+    const extra = deal.baseSalary.slice(p.contract!.guaranteedYears,deal.guaranteedYears)
+      .reduce((sum,v) => sum + v,0) - (p.contract!.partialGuarantee ?? 0);
+    if (extra > .75 * years * apy) return null;
+  }
+  const cash = (c: Contract) => c.signingBonus + (c.partialGuarantee ?? 0) + c.baseSalary.slice(0,c.guaranteedYears).reduce((a,b) => a+b, 0);
   return cash(deal) > cash(counter) ? deal : null;
 }
 
@@ -1446,7 +1668,7 @@ function restructureConversion(
   return { convert, newBase };
 }
 
-function convertedDeal(state: GameState, teamId: number, c: Contract, add: number): Contract | null {
+function convertedDeal(state: GameState, teamId: number, c: Contract, add: number, service: number): Contract | null {
   const start = c.years - c.yearsRemaining;
   if (c.conversions?.some(part => part.start === start)) return null;
   const voidYears = (c.voidYears ?? 0) + add;
@@ -1455,16 +1677,22 @@ function convertedDeal(state: GameState, teamId: number, c: Contract, add: numbe
   const paid = Math.max(before, regularWeeksPaid(state));
   if (years < 2 || paid >= REGULAR_SEASON_WEEKS || c.startsNextLeagueYear) return null;
   const earned = departingPaidOut(state,c);
-  const rest = Math.round(LEAGUE_MINIMUM * (REGULAR_SEASON_WEEKS - paid) / REGULAR_SEASON_WEEKS);
+  // Use the same service bands as opening deals and renewals. The
+  // post-recap desk is already pricing the next league year.
+  const season = state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
+  const minimum = state.economyVersion === 2 && service > 0
+    ? Math.round(veteranMinimum(service) * salaryCap(season,startSeason(state)) / salaryCap(0,0))
+    : LEAGUE_MINIMUM;
+  const rest = Math.round(minimum * (REGULAR_SEASON_WEEKS - paid) / REGULAR_SEASON_WEEKS);
   const amount = chargedBase(c) - earned - rest;
   if (amount <= 0) return null;
-  const season = state.season + Number(state.phase.startsWith("offseason-") && state.phase !== "offseason-recap");
-  return { ...stampApy({ ...c }), baseSalary: [LEAGUE_MINIMUM, ...c.baseSalary.slice(1)],
+  return { ...stampApy({ ...c }), baseSalary: [minimum, ...c.baseSalary.slice(1)],
+    partialGuarantee: c.guaranteedYears ? c.partialGuarantee : Math.max(0,(c.partialGuarantee ?? 0) - (c.baseSalary[0] - minimum)) || undefined,
     voidYears, weeksBefore: paid, earningsSettled:false, conversions: [...(c.conversions ?? []), {start, amount, years, teamId, season, earned}] };
 }
 
 function commitConversion(state: GameState, teamId: number, p: Player, add: number): SignResult {
-  const next = convertedDeal(state, teamId, transactionContract(state,p)!, add);
+  const next = convertedDeal(state, teamId, transactionContract(state,p)!, add, p.yearsPro);
   if (!next) return {ok:false, reason:"No convertible salary remaining."};
   if (state.phase === "offseason-tag") next.startsNextLeagueYear = true;
   p.contract = next;
@@ -1492,7 +1720,7 @@ export function restructurePreview(
     return { ok: false, reason: "Need at least two years left to restructure.", ...empty };
   }
   if (state.economyVersion) {
-    const deal = convertedDeal(state,teamId,c,0);
+    const deal = convertedDeal(state,teamId,c,0,p.yearsPro);
     if (!deal) return {ok:false, reason:"No convertible salary remaining.", ...empty};
     const oldHit = capHit(c), newHit = capHit(deal);
     if (newHit >= oldHit) return {ok:false, reason:"No cap savings.", ...empty};
@@ -1573,7 +1801,7 @@ export function addVoidYearsPreview(
   if (state.economyVersion) {
     const add = Math.min(n, 5 - c.yearsRemaining - have);
     if (!Number.isInteger(n) || add <= 0) return {ok:false,reason:"No additional years fit the five-year limit.",...empty};
-    const deal = convertedDeal(state,teamId,c,add);
+    const deal = convertedDeal(state,teamId,c,add,p.yearsPro);
     if (!deal) return {ok:false,reason:"Void years require a new salary conversion.",...empty};
     const oldHit = capHit(c), newHit = capHit(deal);
     if (newHit >= oldHit) return {ok:false, reason:"No cap savings.", ...empty};
@@ -1740,6 +1968,10 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
         retention = clamp((cap.carryover / cap.cap - 0.10) * 0.5,0,0.12);
       }
     }
+    if (cash && p.age <= 29 && p.ovr >= 70 && continuity >= 1 &&
+        p.stats.some(l => l.season === state.season && l.gamesStarted >= 8)) {
+      retention = Math.max(retention, clamp((cap.carryover/cap.cap - .05) * .85, 0, .18));
+    }
     const premium = (core ? 1 + market * 0.02 : 0.94 + fo.loyalty * 0.12) + retention;
     const apy = negotiatedApy(state, teamId, p, premium);
     // A quarterback behind a paid starter is kept only at backup money.
@@ -1824,8 +2056,15 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
  * A reserve is held back for the roster spots still unfilled, otherwise one
  * star would eat the whole budget and strand the team at 40 players.
  */
+function activeLimit(state: GameState, teamId: number, pos: Position) {
+  if (state.economyVersion === 2 && teamId !== state.userTeamId && (pos === "P" || pos === "K") &&
+      !teamRoster(state, teamId).some(p => p.pos === pos && isActiveRoster(p) && p.injuryWeeks > 0))
+    return 1;
+  return POSITION_ACTIVE_MAX[pos];
+}
+
 function atActiveMax(state: GameState, teamId: number, pos: Position): boolean {
-  return positionCount(state, teamId, pos) >= POSITION_ACTIVE_MAX[pos];
+  return positionCount(state, teamId, pos) >= activeLimit(state, teamId, pos);
 }
 
 /**
@@ -1844,7 +2083,7 @@ function positionUnderMax(state: GameState, teamId: number, exclude: Position | 
   for (const pos of POSITIONS) {
     if (pos === exclude) continue;
     if (userSpareSpecialist(state, teamId, pos)) continue;
-    const gap = POSITION_ACTIVE_MAX[pos] - positionCount(state, teamId, pos);
+    const gap = activeLimit(state, teamId, pos) - positionCount(state, teamId, pos);
     if (gap > room) {
       room = gap;
       best = pos;
@@ -2486,7 +2725,7 @@ export function trimCpuRosterSanity(state: GameState): boolean {
       if (!cutWorstSurplus(state, t.id, null)) break;
     }
     for (const pos of POSITIONS) {
-      while (positionCount(state, t.id, pos) > POSITION_ACTIVE_MAX[pos] && guard++ < 120) {
+      while (positionCount(state, t.id, pos) > activeLimit(state, t.id, pos) && guard++ < 120) {
         if (!cutWorstActiveAt(state, t.id, pos)) break;
       }
     }
@@ -2520,7 +2759,7 @@ export function refillCpuRostersAfterWaivers(state: GameState, rng: Rng): void {
     if (t.id === state.userTeamId) continue;
     let guard = 0;
     for (const pos of POSITIONS) {
-      while (positionCount(state, t.id, pos) > POSITION_ACTIVE_MAX[pos] && guard++ < 120) {
+      while (positionCount(state, t.id, pos) > activeLimit(state, t.id, pos) && guard++ < 120) {
         if (!cutWorstActiveAt(state, t.id, pos)) break;
       }
     }
@@ -2732,10 +2971,11 @@ function cutWorstActiveAt(state: GameState, teamId: number, pos: Position): bool
     (p) => p.teamId === teamId && p.pos === pos && !p.retired && !p.prospect && isActiveRoster(p)
   );
   // The filter is already this position, so the length is the active tally.
-  if (roster.length <= POSITION_ACTIVE_MAX[pos]) return false;
+  if (roster.length <= activeLimit(state, teamId, pos)) return false;
   const { posture } = teamOutlook(state, teamId);
   roster.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
-  return cutPlayer(state, firstAffordable(state, roster)!.id).ok;
+  const target = firstAffordable(state, roster);
+  return !!target && cutPlayer(state, target.id).ok;
 }
 
 /**

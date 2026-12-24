@@ -274,7 +274,7 @@ export function retirementDeadMoney(c: Contract): number {
 
 function retirementGuarantee(c: Contract): number {
   const first = c.startsNextLeagueYear ? 0 : 1;
-  let guaranteed = 0;
+  let guaranteed = c.guaranteedYears >= first ? c.partialGuarantee ?? 0 : 0;
   for (let i = first; i < Math.min(c.guaranteedYears, c.yearsRemaining); i++) {
     guaranteed += c.baseSalary[i] ?? 0;
   }

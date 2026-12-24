@@ -1,7 +1,7 @@
 import type { GameState, Team } from "./types";
 
 type Account = "paid" | "dead" | "retirement" | "rollover";
-type Reason = "opening" | "salary" | "cut" | "trade" | "waiver" | "practice" | "expiry" | "retirement" | "replacement";
+type Reason = "inherited guarantees" | "opening" | "salary" | "cut" | "trade" | "waiver" | "practice" | "expiry" | "retirement" | "replacement";
 export interface Posting {
   playerId: number | null;
   account: Account;

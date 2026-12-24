@@ -68,7 +68,7 @@ const STAT_HEAD: Record<StatKind, string[]> = {
   passing: ["Cmp/Att", "Pct", "Yds", "TD", "INT", "Sk", "Rtg", "Rush", "RuYds"],
   rushing: ["Att", "Yds", "YPC", "TD", "Fum", "Rec", "ReYds", "ReTD"],
   receiving: ["Tgt", "Rec", "Yds", "YPR", "TD", "Fum"],
-  defense: ["Tkl", "Sacks", "INT", "PD", "FF"],
+  defense: ["Snaps", "Tkl", "Sacks", "INT", "PD", "FF"],
   kicking: ["FG", "Pct", "Long", "XP", "Punts", "Avg"],
   snaps: ["Snaps"],
 };
@@ -116,6 +116,7 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
     case "defense":
       return (
         <>
+          <Cell>{fmtInt(l.snaps)}</Cell>
           <Cell className="font-semibold">{l.tackles}</Cell>
           <Cell>{l.sacks.toFixed(1)}</Cell>
           <Cell>{l.ints}</Cell>
@@ -279,6 +280,7 @@ export default function PlayerPage() {
           <span>Age {p.age}</span>
           {!p.prospect && !retired && <span>{p.yearsPro === 0 ? "Rookie" : `${p.yearsPro} year${p.yearsPro === 1 ? "" : "s"} pro`}</span>}
           {team && <span>{divisionName(team.division)}</span>}
+          {!p.prospect && p.draftedRound === null && p.draftClassSeason != null && <span>{p.draftClassSeason + 1} · Undrafted</span>}
           {p.draftedRound !== null && p.draftedPick !== null && <span>{p.draftClassSeason != null ? (p.draftClassSeason + 1) + " · " : ""}Rd {p.draftedRound}, pick {p.draftedPick}</span>}
           {future && <span>Not scoutable yet</span>}
           {retired && <Pill tone="bad">Retired</Pill>}
@@ -346,14 +348,14 @@ export default function PlayerPage() {
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
             <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Still rising" : "Past peak"} />
+            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
         ) : (
           <>
-            <Stat label="Overall" value={shownOvr} sub={tier?.label} />
+            <Stat label="Overall" value={shownOvr} sub={tier ? `Rating tier · ${tier.label}` : undefined} />
             <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} to grow` : "At ceiling"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Still rising" : "Past peak"} />
+            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
         )}
       </div>
@@ -440,7 +442,7 @@ export default function PlayerPage() {
                   value={formatMoney(remainingBonusProration(deal))}
                   sub={
                     deal.conversions?.length ? `${deal.conversions.length} separate conversion schedule${deal.conversions.length === 1 ? "" : "s"}` : deal.bonusProrationYears > 0
-                      ? `Prorated over ${deal.bonusProrationYears}y`
+                      ? `Original proration · ${deal.bonusProrationYears}y`
                       : "Fully accounted"
                   }
                 />
@@ -466,8 +468,10 @@ export default function PlayerPage() {
                   </span>
                 </div>
                 <div className="text-xs text-[var(--color-muted)] mt-1.5">
-                  Base salary guaranteed for {deal.guaranteedYears} of {deal.yearsRemaining} remaining {deal.yearsRemaining === 1 ? "season" : "seasons"}.
-                  {deal.guaranteedYears > 0 && <> Guaranteed base ends in {state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears - 1}.</>}
+                  Base salary guaranteed for {deal.guaranteedYears} of {deal.yearsRemaining} full remaining {deal.yearsRemaining === 1 ? "season" : "seasons"}.
+                  {deal.partialGuarantee ? <> An additional {formatMoney(deal.partialGuarantee)} of the
+                    {" "}{state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears} base salary is guaranteed and counts toward release costs.</> : null}
+                  {!deal.partialGuarantee && deal.guaranteedYears > 0 && <> Guaranteed base ends in {state.season + (state.phase === "offseason-tag" ? 1 : 0) + deal.guaranteedYears - 1}.</>}
                   {" "}{departureBonus(state,deal).deferred > 0
                     ? `A release also leaves ${formatMoney(departureBonus(state,deal).deferred)} of dead money next year.`
                     : "Remaining bonus proration also counts as dead money."}
@@ -581,7 +585,9 @@ export default function PlayerPage() {
         <Card title="Career Statistics" subtitle={`${p.pos} splits`} padded={false}>
           {p.priorSeason && (
             <div data-prior-usage>
-              <p className="px-4 py-3 text-sm">Before takeover · Simulated prior season. Excluded from franchise totals.</p>
+              <p className="px-4 py-3 text-sm">Before takeover · Simulated prior season. Excluded from franchise totals.
+                {p.yearsPro > 1 && " Earlier seasons were not recorded."}
+                {!!p.priorSeason.injuryAbsences && ` Missed ${p.priorSeason.injuryAbsences} ${p.priorSeason.injuryAbsences === 1 ? "game" : "games"} through injury.`}</p>
               <Table head={["Season", L("Team"), "GP", "GS", ...STAT_HEAD[kind]]}>
                 <Row>
                   <Cell align="left">{p.priorSeason.season}</Cell>
@@ -626,7 +632,7 @@ export default function PlayerPage() {
                 );
               })}
               <Row>
-                <Cell align="left" className="font-semibold">Career</Cell>
+                <Cell align="left" className="font-semibold">{p.priorSeason ? "Since takeover" : "Career"}</Cell>
                 <Cell align="left" className="text-[var(--color-faint)]">
                   {seasons.length} season{seasons.length === 1 ? "" : "s"}
                 </Cell>

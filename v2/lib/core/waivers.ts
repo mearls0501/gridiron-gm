@@ -330,7 +330,7 @@ function stashOrFreeAgent(state: GameState, idx: WaiverIdx, p: Player, entry: Wa
       // The bonus was booked at the cut; an entry from before that rule
       // clears with no charge, once (as below).
       if (!entry.bookedAtCut && p.contract) {
-        p.contract = { ...p.contract, guaranteedYears: 0, signingBonus: 0, bonusProrationYears: 0, conversions: undefined };
+        p.contract = { ...p.contract, guaranteedYears: 0, partialGuarantee: undefined, signingBonus: 0, bonusProrationYears: 0, conversions: undefined };
       }
       signPracticeSquadContract(state, p, originalTeamId, false);
       insertMember(idx, originalTeamId, p);

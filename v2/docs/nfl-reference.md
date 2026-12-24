@@ -1211,6 +1211,15 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   already the tightest — with more veterans cap-stuck on the wire.
   Four-year term unchanged. Pick 1 is no longer pick 32. Ungated
   published rule — not a careers composition target.
+  In economy v2, new live draft contracts and priority undrafted offers
+  scale with the current cap divided by the opening cap. The schedule
+  uses opening dollars to choose guarantee years, scales base amounts
+  and assigns rounding differences to the signing bonus. Priority
+  undrafted offers remain bonus-free. This preserves the game’s opening
+  price shares as a simulation assumption. It does not reproduce future
+  NFL slot tables or reprice existing deals. Compare matched stress runs
+  with `python3 lab/economy.py BEFORE AFTER` to trace the bank, rookie
+  charges and subsequent free agency activity.
 - **Compensatory draft picks (UFA net / tiers).** Added 2026-09-05. Not
   in T/D/S/P. The NFL awards extra Day-3 slots to clubs that lose more
   qualifying unrestricted free agents than they sign. Over The Cap's
@@ -4159,10 +4168,54 @@ Draft class is stored against the preceding league season. The cash year is
 the first actual playing year. Veteran service limits elapsed years after the
 initial term. [Over The Cap](https://overthecap.com/salary-cap-space) separates
 dead money from active salary. Its current table is not a historical Week 1
-series. The inherited 1–21% scenario range, skew toward smaller charges and
-80–94% combined spend target are design assumptions, not NFL benchmarks.
-The market multiplier remains capped, so teams can spend below the target.
-No new locked baseline or difficulty change.
+series. Opening scenarios reserve 1–12% for inherited charges with a
+squared uniform draw. Each player with less than three years of service
+above a count of 22 adds 0.4 percentage points, capped at four extra points.
+This is a proxy for roster turnover. Clubs retain any unused room. No payroll target changes a player’s price.
+
+Opening slot ratings of 79+ require experience, and 88+ require four
+years of service. Rookies receive development headroom subject to age and
+rating limits. In reconstructed history, reserve pass rushers receive
+45% weight after snap eligibility. A 0.85 exponent on pass rush and
+0.55 interior weight temper concentration on the leading edge defender.
+In the 2022–25 nflverse regular-season player files, 5, 5, 1 and 3 players
+reached 15 sacks. The opening model produced 78 over 20 leagues for LB,
+DT and EDGE, compared with 116 before the concentration adjustment. Schedules penalize immediate rematches
+even across byes. CPU teams can extend up to three returning prime starters
+within a budget of 87% of next year's base cap after minimum replacements.
+When available room and banked carryover each exceed 8% of cap, they
+can meet a returning starter’s asking price on flat new years. This
+allocates more pay early within the same forward budget. They offer
+longer deals for proven contributors with surplus carryover,
+and bid up to 35% extra for vacancies as room rises above 15% of cap.
+Annual veteran repricing uses three times the median unused cap share
+above 3%, keeps 95% of the prior premium as a floor and retains the existing
+25% upper bound. This affects new veteran asks league-wide, including the
+human club. It leaves existing contracts and carryover intact. These parameters are simulation choices informed by six ten-year saves. Baselines and difficulty are unchanged.
+
+**Opening review follow-up.** From the same weekly roster rows, discard
+unknown births and group by position. The highest season minus birth year
+was 45 QB, 41 K, 40 P and TE, 39 DL, 38 OL and WR, 36 DB and LB, 35 RB.
+Outside QB, K, P and long snapper, 11 players over four opening weeks were
+37 or older. These sample maxima bound opening generation only. Service
+weights, veteran term limits and the four-point QB backup upgrade rule are game
+design choices. For veteran deals after the initial term, use the 2024
+row of [base salary minima](https://overthecap.com/minimum-salaries)
+to match the game's $795k entry scale. Service 3, 4–6 and 7+ correspond
+to $1.055M, $1.125M and $1.210M. Service at takeover approximates credited
+seasons and supplies a fixed floor for the inherited deal.
+
+**Reconstructed stats.** [nflverse player stats](https://github.com/nflverse/nflverse-data/releases/tag/stats_player),
+stats_player_reg_YEAR.csv, 2022–25 in order. Sum rushing_fumbles and
+receiving_fumbles for RBs divided by carries plus receptions, giving
+0.77%, 0.75%, 0.86%, 0.69% (individual maxima 6, 5, 7, 6). Sum
+def_pass_defended across players for 2,293, 2,406, 2,286, 2,357
+(maxima 20, 23, 19, 19). Count DT with def_sacks >= 10 for 1, 2, 0, 1
+and WR with receiving_yards >= 1450 for 4, 5, 2, 2. The pre-takeover
+simulation models a lower RB fumble rate, shared coverage, fewer awarded
+breakups and less interior sack credit. These parameters apply only to the
+isolated history. Temporary rookie replacements without persistent
+profiles make sums from saved lines slightly incomplete.
 
 **Competitive balance.** [nflverse games](https://github.com/nflverse/nfldata/blob/master/data/games.csv),
 same four seasons, REG rows with nonblank result. Sum one per win, one half
@@ -4178,8 +4231,425 @@ largest listed player cap charge divided by the league cap, then take the
 median and 90th percentile across the 32 clubs each year. For 2022 through
 2025 the median was 8.91 / 9.15 / 10.18 / 9.50 percent and the 90th
 percentile was 14.84 / 12.95 / 14.31 / 15.57 percent. These are reference
-ranges, not exact Week 1 snapshots. The opening budget solver respects
-existing positional APY ceilings. The square-root premium and $4M anchor
-are design choices to avoid concentrating the entire difference on stars.
-On 100 fixed starts the median and 90th percentile of largest cap hits fell
-from 11.69% and 18.99% to 9.53% and 15.36%. No in-season price rule changed.
+ranges, not exact Week 1 snapshots. Opening contracts use the
+position curve in §4 at signing age. Each player's seed fixes term,
+elapsed service and a 96–104% multiplier before the club looks at its
+budget. For non-specialists, the established depth premium rises from
+zero at 53 to $1.5M plus 14% of market at 60–72, then fades to zero at
+82. The existing service minimum, position and contract ceilings apply.
+The upper bound is also 125% of market plus $1.5M, or $1.25M below 55.
+Below 58 overall, veteran deals last one year, and below 65 at most two.
+The premium and variation are modeling assumptions. The historical data
+do not link player ratings to dollar amounts. The annual pay of an
+incumbent need not match an extension asking price for future seasons.
+In-season prices, difficulty, and deals in existing saves are unchanged.
+
+**Recent draft classes.** Reuse the 2022–25 Week 1 ACT and INA files above.
+For zero years of service with birth dates, season minus birth year averaged
+22.10 for picks 1–32 (121 players), 22.75 for 33–96 (235), 23.09 for later
+picks (497) and 23.73 for undrafted players (228). Use these means for the
+first four service cohorts with one year of standard deviation and a 21–23 range for first-rounders. Earliest
+K/P selections in the sample were 99 for rookies and 70 for all players.
+These are scenario bounds for reconstructed origins, not draft rules.
+Opening draft rank blends ability and remaining upside with noise that
+increases with service. For the latest four classes we discount a second
+pick for a club in the same round by seven ranking points in round one
+and four thereafter, and skip a third.
+Older veterans can have changed clubs. These limits and the 79-point
+opening slot cutoff are modeling choices.
+Existing saves retain their players, contracts and simulated history.
+
+
+**Opening veteran allocation.** After resolving the QB pool and draft
+origins, use fixed first-year charges for all 53 players plus inherited
+charges. Reserve a seeded 1.2–6% of cap for in-season moves where feasible.
+A club short of room seeks a cheaper veteran in the same position, weighing
+cap relief against the loss in starter quality. A receiving club must have
+space and improve its last starter by at least two points. Unsigned players
+can fill vacancies. Players on their original contracts, quarterbacks and
+specialists are excluded from these exchanges. No placement creates a
+transaction or release charge.
+
+Clubs with 12% room or more can then pursue clear three-point upgrades
+from unsigned veterans and blocked reserves, up to six passes. Clubs
+with less space can do so to replace starters below 65. These are
+heuristics for new leagues, separate from live CPU transaction rules.
+
+To reduce extreme age/skill pairings outside QB, K and P, opening targets
+of 85+ receive exponentially less weight after seven seasons of service.
+Draft ranking noise starts at three points so some late picks can enter
+ready to play. Both are modeling assumptions, with no changes to player
+progression, scouting, difficulty or future draft classes.
+
+**Section 1 opening team plans.** Before fitting veteran contracts, freeze
+the existing front office's outlook. Contenders, retooling clubs and
+rebuilders reserve 1.2%, 4.5% and 11% of cap respectively, plus up to
+four points for a conservative cap manager. Opening buyers weigh position
+preferences and window, with diminishing priority for the largest rating
+gaps. Rebuilders limit older acquisitions and extra passes unless holding
+30% or more in room during initial placement, or 22% during the later
+search for available starters. Above 20% unused cap, each additional ten
+points increases a buyer’s priority by 0.9 times its base weight. These choices represent competing priorities in a
+fictional opening market. The win distribution above is an independent
+diagnostic. No difficulty preset, contract quote or game result is changed
+by the allocation rules directly.
+
+Opening WR3 and nickel CB receive four points of relief from the second
+5.1-point depth penalty because both are in the starting formation. The
+shuffled franchise strength also influences service mix. Stronger clubs
+more often start recent picks and carry veteran reserves, while weaker
+clubs rely more on veteran starters. The log weights change by −0.12 per
+strength unit for starters and +0.042 for depth, leaving the position and
+age bounds intact. These are new-league modeling choices, not measured
+NFL coefficients. Draft slots still set rookie contracts.
+
+**Inherited draft classes.** The same 128 Week 1 team samples have a
+5th–95th percentile range of 5–12 players with zero experience and 1–6
+top-32 selections with fewer than four seasons. Opening rookie weights use
+the running difference from 8.34 rookies per 53 roster spots with a log
+weight of 0.08 per missing rookie. This and the second-pick discount are
+soft preferences. No specific team or seed receives a prescribed class.
+
+[NFL signing tracker](https://www.nfl.com/news/2024-nfl-draft-first-round-pick-signing-tracker)
+and [NBC Sports on the extension of guarantees into round two](https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/fully-guaranteed-rookie-deals-now-go-at-least-16-picks-into-second-round)
+support full guarantees for recent opening first-round deals. Age the
+guarantee along with the four-year salary schedule. This model stops at
+pick 32. It preserves the slot amounts, later draft engine and option rules.
+
+**Returning rosters and draft order.** Join the 2022–25 Week 1 ACT and
+INA rows above to same-season regular-season wins by team and season.
+Group by the earliest draft number among players with zero experience.
+For picks 1–10, 11–32, and no first-rounder, the samples are 35, 70 and
+23 teams with 7.20, 9.25 and 8.15 wins on average. This describes players
+present, not original ownership of a pick or a simulated trade.
+
+Use the pre-placement roster excluding rookies as a proxy for prior
+quality. In the latest reconstructed class only, adjust selection priority
+by 1.5 points per point below the league mean, bounded at ±6. Keep that
+weight through pick 12 and fade it to zero by pick 32. This is a model
+choice, not a measured coefficient. Ratings, quotes, future picks and
+win targets are unaffected by this priority directly. The preview ranks
+the 22 offensive and defensive starters by their mean displayed rating.
+The position comparison uses the mean of starters at the same position.
+
+**Section 1 extension review.** The 2020–25 sample of 396 extensions had
+a 45.7% median guarantee share. In the current economy use 45% of new
+value for ordinary deals and 60% for the top guarantee tier on either offer,
+including existing unprotected seasons. Already guaranteed money stays
+protected. Whole-year coverage can fall below that budget. An explicit
+security counter may reach 75%. These are modeling choices, not CBA
+limits. No existing agreement is rewritten by loading a save.
+
+**Renewal market.** Compare the first added season to the same role and
+position at that age. Apply the opening depth premium in that year's cap
+units, avoid a second blanket premium for star ratings, and preserve room
+for the standard 8% asking spread below existing limits. The incumbent
+club still applies its normal contract factor. Compare whole added years
+at average salary so an escalator cannot unlock a larger guarantee than
+the flat offer. Existing contracts, live free-agent bids and specialist
+ceiling shares are unchanged.
+
+**Opening team direction.** On the current economy's first preseason only,
+rate the best 22 offensive and defensive starters by position. Weight each
+point above 75 by 0.40, subtract 0.12 per starter below 65 and add up to
+±0.325 for front-office urgency. Scores over 0.65 signal contention and
+below −0.85 rebuilding. These are model choices anchored to an observed
+opening mean of 75.15. Keep forced rebuilds, owner rules, difficulty and
+the record-based outlook once a team has played intact. Opening buyers
+also use this assessment before committing their veteran budgets.
+
+**Market-era parity.** Scale the shuffled strength input by 1.10 before
+placing veterans on current-economy opening rosters. Give the third WR
+and nickel CB four points of relief. This restores some of the variation
+lost when clubs share a market. Check first-season win spread and both
+tails against the 2022–25 sample. Do not change outcomes, difficulty
+settings or legacy roster generation.
+
+**Renewal terms and veteran survival.** Use the age at the first added
+season for modern extensions. Favor short depth bridges and limit RB
+terms near age 30. Allow up to four years for established specialists
+and starting quarterbacks through their early thirties. The 2020–25
+sample of signed extensions averaged 2.74 years for 27 RBs, 3.73 for
+15 kickers, 3.58 for 12 punters and 3.71 for 28 QBs. These are selected
+signings. All possible proposals cover a wider population.
+
+Outside QB, K and P, 187 of 6,248 age-known NFL Week 1 players were
+at least 33. Reduce the service-year 10–13 sampling weight to 0.30
+for targets below 67 and 0.85 otherwise, keeping separate 14+ weights.
+Reduce the entry-age mean by 0.18 years for previous drafted cohorts
+rebuilt from recent draft history. These are sampling choices for new
+rosters and leave existing players' recorded ages alone.
+
+### Section 1 · Extension guarantee accounting
+The December 16 economics sample has 396 extensions from 2020–25,
+median reported guarantee share 45.7%, mean term 3.16 and median annual
+pay 6.089% of signing-year cap. Compare signed CPU deals after commitment
+using incremental guaranteed salary over new money. This proxy excludes
+old guarantees and is narrower than reported guarantees. Store the residual
+after whole years as a protected amount on the next salary. Keep the
+existing 45% and 60% budgets for the first comparison.
+
+**Second comparison.** 1,520 signed CPU extensions across three saves
+had 60% median new guarantees and 3.74 mean years. Replace the inflation-
+sensitive $12M jump with a linear increase from 45% at 5.2% of cap to
+60% at 8%. Limit ordinary prime-age starter terms to three years and
+other non-specialist terms to four for this model. Exclude K and P from
+the renewal markup over the signed specialist ceiling. Use the existing
+veteran minimum bands for current-economy restructures and voids.
+
+**Inherited rookie scale update.** Supersede the pick-32 cutoff for
+openings. Use the existing OTC-shaped rookieSlotShare for rounds one
+and two, priced in the original cohort's cap units. In the December
+2026 nflverse extract, 2025 picks 1, 10, 32 and 64 averaged 4.373%,
+2.385%, 1.314% and 0.641% of cap respectively. [NBC Sports](https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/fully-guaranteed-rookie-deals-now-go-at-least-16-picks-into-second-round)
+reports full protection through 48 in 2026 and through 40 in 2025.
+Model declining protection after that boundary including the bonus.
+The gradients are estimates. These terms apply only to pre-takeover
+contracts in the new league, leaving the playable draft unchanged.
+
+**Opening pick distribution.** Keep the first ten slots driven by
+scouting and returning talent. For later firsts, add up to four points
+of selection priority for thin rosters still without a pick. In rounds
+two and three, give unrepresented teams eight points. Reduce the
+duplicate first-round penalty to 5.25 for this class. These are soft
+weights and do not change player ratings. Report actual rostered rookie
+picks in the preview. Do not invent trade records. In 100 leagues,
+teams without a first averaged 7.52 wins, previously 6.60, vs 8.15 for
+the small 23-team historical group.
+
+**Opening parity check.** Keep the existing 1.10 multiplier and add
+0.18 times the signed excess beyond 0.95 in the shuffled strength
+input. This acts only during current-economy roster generation. The
+first-season spread over 100 matched leagues was 3.2435 and a separate
+100 had 3.219 vs 3.212 in the NFL sample. In that second panel 180
+teams won at most three and 216 won at least fourteen out of 3,200.
+Check the weak tail independently of the overall spread. The slope is
+a model choice. No game outcomes or regression thresholds are prescribed.
+
+### Opening needs and renewal decisions
+In the current economy the CPU ranks preseason renewals by current
+ability, the next returning starter at the position, the club's age
+horizon and position preferences. Each acceptance fills one future job
+before the next comparison. The existing QB plan retains its own veto.
+These are model choices. Compare signed terms and roster holes against
+the same seeds and historical tables used in the previous audit.
+
+**Renewal leverage.** For modern extensions the agent's opening premium
+runs from 3% to 12% and the counter lands 28% to 76% of the way from
+club offer to ask. The inputs are starting status, time remaining,
+position-specific age at renewal and displayed rating. The ranges are
+game assumptions, not reported NFL counteroffers. Refusals, acceptance
+rolls, salary ceilings and difficulty presets are unchanged. A counter
+preview uses the same transaction planner as the confirmation step.
+
+**Draft continuity.** Modern boards weigh every starting job at the
+position. A good starter nearing free agency or age 30 gets a succession
+premium only without a credible replacement. A young, covered room
+discounts need. The adjustment scales with the front office's existing
+need preference. QB and specialist plans are separate. Reconstructed
+first-round histories discount blocked jobs and early RB/TE prices.
+These preferences are design assumptions, with no change to rookie grades.
+
+**Counter selection.** A rejected club offer carries no selection
+checkmark. The counter preview includes the new-money total and
+remaining guarantees. Confirmation still requires explicit selection.
+
+The draft snapshots the board rules at initialization. Already-open
+legacy drafts keep the old board through store updates and reloads.
+
+**Free agency.** For modern CPU clubs the ordinary wave shortlist now
+admits up to twelve bids that fit after pending commitments, rookie
+reserve, team budget and the existing non-star limit. The contract
+builder consumes no random draws. Weak starting units get priority
+when a scout sees a viable starter. A paid non-QB starter is checked
+against the live lineup again before the deal closes.
+
+When a counter is pending, the dialog title, charge schedule and
+disabled confirmation now identify the counter. The original offer
+remains visible for comparison with its declined status.
+
+**Opening roster allocation.** A veteran upgrade must justify displacing
+another costly player. Before shopping for luxury upgrades, clubs with
+thin starting units make established reserves available to teams with
+real openings. The buyer still pays the original contract and both teams
+stay under the cap. Rebuilders with at least three exposed units can
+use up to 4.5% of the cap from the discretionary cushion to fill them,
+keeping at least 6.5% in reserve. No franchise or seed gets special treatment.
+
+### Opening market review
+The original 32-seed control swap found 7,490 different base-offer
+responses in 18,183 final-year negotiations at neutral settings. Modern
+CPU clubs now face neutral agent responses and budget for the actual
+counter. Explicit refusals and role demands take precedence. For generic
+negotiations the outside-option multiplier ramps from zero at displayed
+59 to full strength at 68. This is a game assumption, independent of
+the selected user preset. No historical refusal rate is implied.
+
+**Veteran extension eligibility.** In the same 2020–25 nflverse sample,
+grouping by signing year minus birth year gives 70 of 396 deals at
+30–32 and 22 at 33+. One-year shares are 20.0% and 27.3% respectively.
+The original age-29 cutoff effectively excluded both groups. The new
+CPU shortlist considers established starters through 33, down to a
+displayed grade of 60. Ordinary non-specialist depth below 68 gets a
+one-year bridge. Specialist term and ranking use the grade on the card.
+These cutoffs are design assumptions. Eligibility still requires prior
+starts, a current job, health, and a contract that can be extended.
+
+**Retention and succession.** With the broad shortlist, 649 of 1,929
+signed extensions went to players aged 30+, and 95% of deals for ages
+33+ lasted one year. Ordinary veterans aged 30+ now need a clear job
+and a stronger grade for a rebuilding team. A young signed replacement
+within four points can take over. For players outside the separate RB
+and specialist plans, high grades can justify three added seasons at
+30–32 and two at 33–35. These are modeled preferences. The 2020–25
+comparison has only 22 known players aged 33+.
+
+**Recent draft pedigree by position.** Using the 2022–25 nflverse
+weekly roster source and Week 1 ACT/INA filters above, split players by
+years_exp = 0 versus 1–3. Group draft_number 1–10 and 11–32 by position.
+QBs were 8/39 and 28/119 of top-ten players respectively. At picks
+11–32, 2/82 rookies were RB and 3/82 TE. These are roster observations
+and may include the same veteran across years. In 100 initial leagues
+27/924 top-ten rookies were QBs. The modeled first four draft classes
+now add 11 or 6 ranking points to QBs by first-round band and subtract
+5 then 2 from RB/TE through round two. Ratings and live scouting stay
+unchanged. Test the resulting roster and price distribution together.
+
+### Section 1 laboratory • opening cohorts and signed extensions
+
+The offline snapshot in `lab/reference.json` contains season/club summaries
+and hashes of source files. Rebuild with `lab/reference.py`. Inputs are
+[nflverse weekly rosters](https://github.com/nflverse/nflverse-data/releases/tag/weekly_rosters)
+(`roster_weekly_YYYY.csv.gz`) and [games](https://github.com/nflverse/nflverse-data/releases/tag/schedules)
+(`games.csv`). The cache names are YYYY.gz and games.csv. Use 2011–25
+Week 1 ACT and INA. Normalize relocations and legacy franchise codes.
+Years of experience equal to zero identify rookies. Unknown experience
+does not qualify. Age is season minus birth year for known birth dates.
+Count rookie rows with draft_number 33–96 per club, including zeros.
+These are survivors with that pedigree. They do not measure draft-day
+pick ownership or identify who originally selected a player.
+
+Use 2018–25 for the roster comparison. In 2011–15 there are only
+1,401–1,445 qualifying rows per year. In 2016 there are 2,471 with 205
+missing service values. In 2017 only 30 teams are present. Keep these
+years in the archive and exclude them from the comparison. The next
+eight seasons contain 61, 59, 58, 59, 56, 60, 60 and 59 middle picks on
+256 team rosters. Mean per club = 472 / 256 = 1.84375. Weekly elevations
+can add players. Normalize overall rookie counts to 53 per club.
+
+Use completed regular-season games. A tie is half a win, scale each
+record to 17 games. For each season subtract the mean middle-pick count
+of the bottom eight from the top eight. At either boundary divide the
+remaining places evenly among tied teams. The eight-season mean is
+−0.018 per team (individual seasons −0.875 to +0.500). A second split
+uses the mean displayed grade of returning players in the game only.
+Neither split establishes causality. Annual extremes are descriptive
+flags, never new locked tolerances. Incoming player targets remove the
+club strength component after the age draw, within the existing 47–78
+rookie target range. This is a modeling decision, not an NFL grade.
+
+The economics snapshot imports the December 16 financial audit
+`historical.json` and `inputs.json`. The latter identifies the exact
+[nflverse contract](https://github.com/nflverse/nflverse-data/releases/tag/contracts),
+[draft](https://github.com/nflverse/nflverse-data/releases/tag/draft_picks),
+[trade](https://github.com/nflverse/nflverse-data/releases/tag/trades)
+and roster releases. Use 2011–25 annual totals and the 2020–25 extension
+cohort described above. Expand one nested history per OTC ID. Within
+player, signing year and transaction type, prefer the longest positive
+term and APY, then higher APY and guarantees. Divide annual salary by
+[base cap in the year signed](https://operations.nfl.com/calendar-events/nfl-free-agency/nfl-salary-cap).
+Compare the median across deals separately from the mean of league medians.
+Age and position are separate slices, not matches for performance or role.
+An appended tag extension excludes the original one-year tender. A CPU
+preseason extension excludes the previous signed term. Use the actual
+signing season's cap in each case. The game includes specialists and
+short bridges. Do not infer a price correction from the pooled median.
+
+### Section 1 · Extension prices by prior workload
+
+Use the [nflverse OTC histories](https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet),
+[nflverse regular-season player totals](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+and [weekly rosters](https://github.com/nflverse/nflverse-data/releases/tag/weekly_rosters).
+Run `python lab/role_reference.py STATS_DIR CACHE/historical_contracts.parquet > lab/roles.json`
+with offline DuckDB 2.0.1. Save stats_player_reg_YEAR.csv as YEAR.csv and use the
+league lab's YEAR.gz roster files next to the parquet, 2019–24. The archived
+parquet hash differs from the older financial aggregate. The counts and medians
+reconcile for both positions. File hashes are in roles.json. No game dependency.
+
+The 2020–25 positive-value, positive-term Extension rows are deduplicated by
+OTC ID and signing year, taking longest then highest APY as in the financial
+audit. Divide new-money APY in millions by the signing year's cap in millions
+(198.2, 182.5, 208.2, 224.8, 255.4, 279.2, from the financial audit).
+Use GSIS ID to join the preceding regular season and birth year. All 72 match.
+QB median is 19.56% across 28, **20.79%** for 21 with at least 400 passes and
+3,000 yards. WR median is 9.85% across 44, **10.91%** for 30 with at least 100
+targets and 1,000 yards. These are workload proxies chosen for this audit.
+The other seven QBs had fewer than 200 attempts. There is no corresponding
+historical benchmark for part-time starters between 200 and 399 attempts.
+Age at signing is signing year minus birth year. No high-usage WR was over 30.
+These observations describe selected extensions, not free agency or a pay floor.
+All interpolation, age constraints, negotiation discounts and blend weights are
+model choices. Run `python3 lab/roles.py BEFORE AFTER` on paired lab runs.
+
+For closer comparisons, restrict the high-production rows to common support.
+Match each historical deal within two years of age and, for quarterbacks,
+100 attempts, 800 passing yards and one yard per attempt. For receivers
+use 30 targets and 300 receiving yards. Require a match in both panels.
+Take a median per historical deal in each panel before taking the median
+across historical deals. This controls the historical mix without giving
+the most common simulated players extra weight. Matches may overlap.
+These tolerances are analysis choices. The same historical sample informed
+the curve, so this is calibration rather than a held-out historical test.
+
+The game blends up to 80% of the gap to a club opening offer of 95% of
+the comparable. QB weight ramps over 300–450 attempts, 2,300–3,300 yards
+and 6–7.5 yards per attempt. WR weight ramps over 70–110 targets and
+650–1,050 yards. Use the weakest dimension. Retain the overall contract cap and never reduce a higher existing valuation. No bonus for missing
+prior stats. These settings apply only to v2 extension negotiations.
+
+For the eight high-volume quarterbacks aged 31+ the median is 18.01%
+(16.81% and 19.21% rounded central values), with a range of 13.43–23.54%.
+A generic ceiling of 12.24% at signing age 33 excluded every one. Let
+the production component support a higher quote for QBs, blending from
+the full-group median at 29 to the older median at 34. Reduce that
+component beyond 34 as a model precaution. The ordinary age ceiling
+still bounds the rating component. Keep the overall 22% cap. The eight
+cases support relaxing the cliff, not a precise age-by-age pay curve.
+
+### Preseason retention and short contracts
+
+In the same 2020–25 histories as the role comparison, five of the 21
+high-volume QB extensions were signed at 34 or older. Seven QBs had fewer
+than 200 prior attempts, with a median of 2.73% of the signing cap. Limited
+attempts can also reflect injury or succession. They do not establish that
+all seven signed to remain reserves. Keep the existing 3.9% QB2 ceiling
+(§2.7d). For the CPU shortlist allow a current starting QB over 33 to
+qualify with 400 passes, 3,000 yards and grade 70. A current QB2 through 33
+can qualify with grade 65, one to 199 passes and a better returning starter
+when there is no signed alternative within two grades or better. These
+eligibility choices are game assumptions. All other offer checks still apply.
+
+For the same 396 deduplicated extensions, group APY below 1% of the signing
+cap by position and term. Nine of 25 were long snappers, all multi-year.
+No K or P qualified. The other 16 included 14 one-year deals. The game
+does not roster a separate LS. Compare non-specialists separately and avoid
+using that pooled rate to prescribe kicker and punter terms. The 12 punter
+and 15 kicker extensions above the threshold had 9 four-year deals each.
+The existing specialist ceilings remain unchanged.
+
+### Matching opening veteran quarterbacks to open starting jobs
+
+Use §2.7d above on dual QB salaries (2015–25, 352 club-years) and the
+QB2 ceiling. Compare annual pay as signed against the opening base cap,
+using the second-highest salary among the club's quarterbacks regardless
+of depth order. Historical deals use the cap at signing. Opening veteran
+quotes use a common opening-year cap even on elapsed deals. This is a
+comparison of commitment size, not a reconstruction of the past cap curve.
+In reconstructed rosters, initial placement checked free
+agents, but could leave two large veteran deals on a single club. Place
+the most costly surplus passers first. Prefer an upgrade where no QB
+earns over 3.9%, then allow a veteran at 5% or higher to displace a bridge
+below 5%. Keep the original scale, role competition, roster counts, recent
+draft origins and signed terms. A move must return a veteran with at least
+four seasons and preserve viable cover. If no match exists, retain the
+original deal. The historical maximum is descriptive, not a hard limit.

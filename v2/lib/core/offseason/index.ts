@@ -7,7 +7,7 @@ import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -415,6 +415,7 @@ export function coverAutomatedCutdown(state: GameState): void {
 }
 
 export interface FinalizeOptions {
+  onRenewal?: Parameters<typeof retainCpuStarters>[2];
   /**
    * Run the user's cutdown and post-carryover cap cover. True for headless
    * runs, where nobody else will. The hub passes false: the user has
@@ -546,6 +547,13 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   }
   if (userCutdown && teamCap(state, state.userTeamId, true).space < 0) {
     watchUserClub(state, "cap", () => coverAutomatedCutdown(state));
+  }
+  // Waiver claims and cap repairs occur after the earlier depth refresh.
+  if (state.economyVersion === 2) {
+    for (const t of state.teams) if (t.id !== state.userTeamId) {
+      refreshTeamDepthChart(state, t);
+      retainCpuStarters(state, t.id, opts.onRenewal);
+    }
   }
   state.rngState = rng.state;
   if (TIME) console.timeEnd("finalizeOffseason");

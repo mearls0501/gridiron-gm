@@ -1,8 +1,7 @@
-import { rolledContract } from "@/lib/view/resignStep";
-import { chargedBase, departingPaidOut, departureBonus, releaseDead } from "@/lib/core/select";
+import { departingPaidOut } from "@/lib/core/select";
 import { Contract, GameState } from "@/lib/core/types";
 import { formatMoney } from "@/lib/view/format";
-import { chargeSchedule, contractTotals } from "@/lib/view/contractProposal";
+import { chargeSchedule, remainingDeal } from "@/lib/view/contractProposal";
 import { Cell, Row, Table } from "./ui";
 import { Term } from "./Term";
 import type { GlossaryKey } from "@/lib/view/glossary";
@@ -11,7 +10,7 @@ import type { GlossaryKey } from "@/lib/view/glossary";
 const LINE_TERM: Record<string, GlossaryKey | undefined> = {
   "Bonus still to charge": "signingBonus",
   "Guaranteed left": "guarantees",
-  "Dead money if released now": "deadMoney",
+  "Dead money if released now · current cap year": "deadMoney",
 };
 
 /**
@@ -20,7 +19,7 @@ const LINE_TERM: Record<string, GlossaryKey | undefined> = {
  * `after` is the deal the real writer produced on a copy.
  */
 export function ContractFinancials({
-  state, before, after, roomBefore, roomAfter, roomLabel = "Cap room",
+  state, before, after, roomBefore, roomAfter, roomLabel = "Cap room", counter = false,
 }: {
   state: GameState;
   before: Contract | null;
@@ -28,19 +27,10 @@ export function ContractFinancials({
   roomBefore: number;
   roomAfter: number;
   roomLabel?: string;
+  counter?: boolean;
 }) {
-  const remaining = (deal: Contract | null) => {
-    if (!deal) return null;
-    const c = state.phase === "offseason-tag" && !deal.startsNextLeagueYear ? rolledContract(deal) : deal;
-    if (!c) return null;
-    const totals = {...contractTotals(c)!,deadNow:releaseDead(state,c),later:departureBonus(state,c).deferred};
-    if (!c.weeksBefore) return totals;
-    const prior = (c.baseSalary[0] ?? 0) - chargedBase(c);
-    return { ...totals, baseLeft: totals.baseLeft - prior, totalCash: totals.totalCash - prior,
-      guaranteed: totals.guaranteed - (c.guaranteedYears ? prior : 0) };
-  };
-  const a = remaining(before);
-  const b = remaining(after);
+  const a = remainingDeal(state,before);
+  const b = remainingDeal(state,after);
   const alreadyPaid = before && after && !after.conversions?.length && (after.weeksBefore ?? 0) > (before.weeksBefore ?? 0)
     ? departingPaidOut(state, before) : 0;
   const oldRows = chargeSchedule(before, state);
@@ -57,9 +47,9 @@ export function ContractFinancials({
     ["Base salary left", cur?.baseLeft, b?.baseLeft],
     ["Bonus still to charge", cur?.signingBonus, b?.signingBonus],
     ["Guaranteed left", cur?.guaranteed, b?.guaranteed],
-    ["Dead money if released now", a?.deadNow, b?.deadNow],
+    ["Dead money if released now · current cap year", a?.deadNow, b?.deadNow],
   ];
-  if (a?.later || b?.later) lines.push(["Dead next year if released",a?.later,b?.later]);
+  if (a?.later || b?.later) lines.push(["Next year’s share if released now",a?.later,b?.later]);
   return (
     <div className="space-y-3 text-sm">
       <p>
@@ -84,7 +74,7 @@ export function ContractFinancials({
       </Table>
       {alreadyPaid > 0 && <p className="text-xs">The new deal covers the remaining weeks. The first year includes {formatMoney(alreadyPaid)} already paid under the old deal in the club charge. Base shown covers the new deal only.</p>}
       {seasons.length > 0 && (
-        <Table head={["League year", "Current cap", "After club charge", "Base charged", "Dead if released"]}>
+        <Table head={["League year", "Current cap", counter ? "Counter cap hit" : "After club charge", "Base charged", "Release cost"]}>
           {seasons.map((season) => {
             const o = oldRows.find((r) => r.season === season);
             const n = newRows.find((r) => r.season === season);
@@ -93,7 +83,7 @@ export function ContractFinancials({
                 <Cell align="left">{season}{n?.acceleration ? " · void acceleration" : ""}</Cell>
                 <Cell>{o ? formatMoney(o.cap) : "—"}</Cell>
                 <Cell>{n ? formatMoney(n.cap + (season === state.season ? alreadyPaid : 0)) : "—"}</Cell>
-                <Cell>{n ? `${formatMoney(n.base)}${n.guaranteed ? " · gtd" : ""}` : "—"}</Cell>
+                <Cell>{n ? `${formatMoney(n.base)}${n.guaranteed ? " · gtd" : n.partialGuarantee ? " · " + formatMoney(n.partialGuarantee) + " gtd" : ""}` : "—"}</Cell>
                 <Cell>{n ? formatMoney(n.dead) : "—"}</Cell>
               </Row>
             );
@@ -106,7 +96,8 @@ export function ContractFinancials({
         </p>
       )}
       <p className="text-xs text-[var(--color-muted)]">
-        Player cap charges only, assuming the deal is kept to term. A void-acceleration row is the
+        Release cost is the dead cap if you release the player in the listed year.
+        Other charges assume you keep the deal to term. A void-acceleration row is the
         leftover bonus that lands as dead cap when the playing years run out.
       </p>
     </div>

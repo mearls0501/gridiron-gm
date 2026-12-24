@@ -27,27 +27,41 @@ export function* simulatePriorSeason(state: GameState) {
     replacement.teamId = p.teamId;
     return replacement;
   });
+  // Rank returning players on the same tie-break used for the opening
+  // lineup. Rolling ages back first can move one peer across an age cutoff.
+  if (past.economyVersion === 2) refreshDepthCharts(past, true);
   for (const p of past.players) {
     p.age--;
     p.yearsPro = Math.max(0, p.yearsPro - 1);
   }
-  refreshDepthCharts(past, true);
-  for (const game of generateSchedule(past, rng)) {
-    if (game.week !== past.week) {
-      past.week = game.week;
-      yield past.week;
+  if (past.economyVersion !== 2) refreshDepthCharts(past, true);
+  const missed = new Map<number, number>();
+  const schedule = generateSchedule(past, rng);
+  for (const week of new Set(schedule.map(g => g.week))) {
+    past.week = week;
+    yield week;
+    // Only players already hurt at kickoff can spend a week recovering.
+    const recovering = past.players.filter(p => p.injuryWeeks > 0);
+    const games = schedule.filter(g => g.week === week);
+    const playing = new Set(games.flatMap(g => [g.homeId, g.awayId]));
+    for (const game of games) {
+      const result = simulateGame(past, game, rng, { openingHistory: true });
+      game.boxScore = result.box;
+      game.played = true;
+      game.homeScore = result.homeScore;
+      game.awayScore = result.awayScore;
+      applyGameStats(past, game);
     }
-    const result = simulateGame(past, game, rng);
-    game.boxScore = result.box;
-    game.played = true;
-    game.homeScore = result.homeScore;
-    game.awayScore = result.awayScore;
-    applyGameStats(past, game);
+    for (const p of recovering) {
+      if (p.teamId !== null && playing.has(p.teamId)) missed.set(p.id, (missed.get(p.id) ?? 0) + 1);
+      if (--p.injuryWeeks === 0) p.injuryDesc = null;
+    }
   }
   const previous = new Map(past.players.map(p => [p.id, p]));
   for (const p of state.players) {
     if (p.prospect || !p.yearsPro) continue;
     const veteran = previous.get(p.id);
     p.priorSeason = veteran?.stats[0] ?? blankSeasonLine(past.season, veteran?.teamId ?? null);
+    if (missed.has(p.id)) p.priorSeason.injuryAbsences = missed.get(p.id);
   }
 }
