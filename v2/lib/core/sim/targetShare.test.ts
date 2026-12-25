@@ -15,7 +15,7 @@ import {
   GAME_TARGET_SHARE_LAMBDA,
   SEASON_TARGET_SHARE_KNEE,
   SEASON_TARGET_SHARE_LAMBDA,
-  coverageWeight, placedPunt, gameTargetWeight,
+  coverageWeight, placedPunt, puntAim, puntReturnChance, gameTargetWeight,
   simulateGame,
   targetShareSaturation,
 } from "./game";
@@ -31,6 +31,15 @@ assert.equal(placedPunt(30, 55, 90), 55);
 assert.equal(placedPunt(49, 52, 50), 52);
 assert.equal(placedPunt(49, 52, 90), 48);
 assert.ok(placedPunt(49, 60, 99) + 49 >= 100);
+
+assert.equal(puntAim(20), 0);
+assert.ok(puntAim(45) < puntAim(55));
+assert.ok(puntReturnChance(25) > puntReturnChance(45));
+assert.ok(puntReturnChance(45) > puntReturnChance(55));
+for (let line = 1; line <= 99; line++) {
+  assert.ok(puntReturnChance(line) > 0 && puntReturnChance(line) < 1);
+  assert.ok(placedPunt(line, 50, 90) <= placedPunt(line, 50, 60));
+}
 
 assert.equal(GAME_TARGET_SHARE_KNEE, 0.486);
 assert.equal(SEASON_TARGET_SHARE_KNEE, 0.331);
@@ -135,6 +144,8 @@ function kneelsByOffense(plays: PlayEvent[]): Map<number, number> {
 function tackleGap(st: GameState, seed: number): {
   overStops: number; overLive: number; tackles: number; liveStops: number; kept: number; games: number;
 } {
+  let puntStarts = 0;
+  let untargeted = 0;
   let overStops = 0;
   let overLive = 0;
   let tackles = 0;
@@ -148,6 +159,19 @@ function tackleGap(st: GameState, seed: number): {
     const result = simulateGame(copy, game, new Rng(seed * 1000 + game.id), {
       onCoverageTackle: (teamId) => coverage.set(teamId, (coverage.get(teamId) ?? 0) + 1),
     });
+    for (const [i, play] of result.plays.entries()) {
+      if (play.kind !== "punt" || play.result !== "touchback") continue;
+      const next = result.plays[i + 1];
+      if (!next || next.q !== play.q || next.offenseId === play.offenseId ||
+          !["run", "pass", "sack"].includes(next.kind)) continue;
+      assert.equal(next.yardLine, 20, "punt touchback starts on receiving 20");
+      puntStarts++;
+    }
+    const unassigned = result.plays.filter(e =>
+      e.kind === "pass" && e.result === "incomplete" && e.targetId == null);
+    untargeted += unassigned.length;
+    assert.equal(result.box.players.reduce((n, p) => n + p.passAtt - p.targets, 0),
+      unassigned.length, "only unassigned incompletions lack targets");
     const kneels = kneelsByOffense(result.plays);
     for (const [offId, defId] of [[game.homeId, game.awayId], [game.awayId, game.homeId]] as const) {
       const off = result.box.players.filter((p) => p.teamId === offId);
@@ -163,6 +187,8 @@ function tackleGap(st: GameState, seed: number): {
     }
     games++;
   }
+  assert.ok(untargeted > 0, "exercise incompletions without a target");
+  assert.ok(puntStarts > 0, "exercise a punt touchback and next snap");
   return { overStops, overLive, tackles, liveStops, kept, games };
 }
 
@@ -242,6 +268,15 @@ function regularSeason(seed: number): {
     seasons.push({ share, targets: line.targets, teamTargets: team, rec: line.rec, yds: line.yds });
     club1.set(line.teamId, Math.max(club1.get(line.teamId) ?? 0, share));
   }
+  const efficiency = (pos: string) => {
+    const group = st.players.filter(p => p.pos === pos)
+      .flatMap(p => p.stats.filter(x => x.season === st.season));
+    const total = (key: "targets" | "rec" | "recYds") => group.reduce((n, x) => n + x[key], 0);
+    return { catchRate: total("rec") / total("targets"), ypc: total("recYds") / total("rec") };
+  };
+  const wr = efficiency("WR"), te = efficiency("TE"), rb = efficiency("RB");
+  assert.ok(rb.catchRate > te.catchRate && te.catchRate > wr.catchRate, "shorter routes connect more often");
+  assert.ok(wr.ypc > te.ypc && te.ypc > rb.ypc, "downfield routes gain more per catch");
   return { games, seasons, leaderShares: [...leader.values()], club1: [...club1.values()] };
 }
 
@@ -277,3 +312,33 @@ for (const seed of [42, 7]) {
 }
 
 console.log("target share saturation: PASS");
+
+// A screen can be the passer's only completion. The loss counts in both
+// yardage totals, while the longest gain on an all-loss line is zero.
+{
+  const state = newGame({ seed: 20260727 });
+  advance(state);
+  let losses = 0;
+  while (state.phase === "regular") {
+    const week = state.week;
+    advance(state);
+    for (const game of state.games.filter(g => g.week === week && g.played)) {
+      const box = game.boxScore!;
+      for (const qb of box.players.filter(p => p.passCmp === 1 && p.passYds < 0)) {
+        const completions = box.plays!.filter(e => e.kind === "pass" && e.playerId === qb.playerId &&
+          (e.result === "complete" || e.result === "td" || (e.result === "fumble" && e.targetId != null)));
+        assert.equal(completions.length, 1);
+        const [play] = completions;
+        assert.equal(qb.passLong, 0);
+        assert.equal(qb.passYds, play.yards);
+        const catches = box.plays!.filter(e => e.kind === "pass" && e.targetId === play.targetId &&
+          ["complete", "td", "fumble"].includes(e.result));
+        const receiver = box.players.find(p => p.playerId === play.targetId)!;
+        assert.equal(receiver.recYds, catches.reduce((sum, e) => sum + e.yards, 0));
+        assert.equal(receiver.recLong, Math.max(0, ...catches.map(e => e.yards)));
+        losses++;
+      }
+    }
+  }
+  assert.ok(losses > 0, "exercise a lone completion for negative yards");
+}

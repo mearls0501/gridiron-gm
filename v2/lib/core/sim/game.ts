@@ -36,6 +36,7 @@ import { pushLog } from "../news";
 
 const QUARTER_SECONDS = 900;
 const TOUCHBACK_YARDLINE = 25;
+const PUNT_TOUCHBACK_YARDLINE = 20; // NFL Rule 11, Section 6, Article 3
 const REGULATION_SECONDS = QUARTER_SECONDS * 4;
 
 interface Ctx {
@@ -498,6 +499,18 @@ export const targetShareSaturation = shareSaturation;
 export function coverageWeight(targets: number, teamTargets: number, catches: number): number {
   const volume = Math.max(0, (targets - 14) / 4, (catches - 10) / 3);
   return Math.min(gameTargetWeight(targets, teamTargets, catches), Math.exp(-volume));
+}
+
+// Switch from maximizing distance to pinning the returner as the field
+// shortens. Keep the kick error, weather and power on either side of midfield.
+// A short-field directional kick gives coverage more time to get downfield.
+// Field-position splits and denominator definitions are in §5.15.
+export function puntAim(line: number): number {
+  return Math.max(0, line - 39) * 0.665;
+}
+
+export function puntReturnChance(line: number): number {
+  return clamp(0.63 - Math.max(0, line - 30) * 0.024, 0.08, 0.63);
 }
 
 // A punter with better control can take distance off a kick headed for
@@ -1594,12 +1607,18 @@ function* runGameSim(
       return;
     }
 
+    // Occasional long drives add a right tail to open-field distance.
+    // Directional kicks sacrifice that upside for hang time.
+    const openField = clamp((50 - yardLine) / 12, 0, 1);
+    const longDrive = rng.chance(0.08) ? Math.round(21 * openField) : 0;
     const distance = Math.round(clamp(
-      (45 + (p ? (att(p, "kpw") - 50) * 0.16 : 0) + rng.normal(0, 7)) * wx.puntDistance
+      (47 - 2.1 * openField - puntAim(yardLine) + (p ? (att(p, "kpw") - 50) * 0.16 : 0)
+        + rng.normal(0, 7.9 - openField * 2 + 6 * openField * (1 - openField))) * wx.puntDistance
         + vacantStcPuntDelta(ctx.team),
-      22, 70,
+      15, 85,
     ));
-    const gross = Math.min(100 - yardLine, p ? placedPunt(yardLine, distance, att(p, "kac")) : distance);
+    const carry = p ? placedPunt(yardLine, distance, att(p, "kac")) : distance;
+    const gross = Math.min(100 - yardLine, carry + longDrive);
     const landing = yardLine + gross;
     burn(rng.int(9, 14));
 
@@ -1616,13 +1635,13 @@ function* runGameSim(
         kind: "punt", result: "touchback", yards: Math.round(gross),
         down, toGo, yardLine, offenseId: ctx.team.id, playerId: p?.id,
       });
-      changePossession(TOUCHBACK_YARDLINE);
+      changePossession(PUNT_TOUCHBACK_YARDLINE);
       return;
     }
 
     let spot = clamp(100 - landing, 1, 99);
 
-    if (rng.chance(0.55)) {
+    if (rng.chance(puntReturnChance(yardLine))) {
       const pool = [...receiving.starters.WR, ...receiving.starters.CB];
       const returner = pool.length
         ? rng.weighted(pool, (x) => Math.pow(Math.max(1, sc(x, "spd") - 55), 2))
@@ -1979,6 +1998,15 @@ function* runGameSim(
     }
 
     qbStat.passAtt++;
+    // A hurried discard or a deflection can leave no identifiable receiver.
+    // Count the attempt without manufacturing a target or a pass breakup (§5.15).
+    const underPressure = rng.chance(pressure);
+    if (rng.chance(underPressure ? 0.093 : 0.016)) {
+      return {
+        yards: 0, timeUsed: rng.int(3, 7), turnover: false, touchdown: false,
+        scored: false, passerId: qb.id, scorerId: null, isPass: true, result: "incomplete",
+      };
+    }
 
     /** Separation this receiver generates, and the coverage he is facing. */
     const sepOf = (p: Player) =>
@@ -2006,7 +2034,8 @@ function* runGameSim(
       const prior = priorTargets.get(o.team.id) ?? { team: 0, byPlayer: new Map<number, number>() };
       // Game share and season share each bend on their own tail. The product
       // is still strictly positive, so a hot receiver can be thrown to.
-      return raw
+      const role = p.pos === "RB" ? 2.05 : p.pos === "TE" ? 0.88 : 1;
+      return raw * role
         * coverageWeight(mine, played, line?.rec ?? 0)
         * shareSaturation(
           (prior.byPlayer.get(p.id) ?? 0) + mine,
@@ -2044,7 +2073,6 @@ function* runGameSim(
     const separation =
       sc(target, "rte") * 0.55 + att(target, "spd") * 0.25 + att(target, "agi") * 0.20;
 
-    const underPressure = rng.chance(pressure);
     const accuracy = att(qb, "tha") * 0.7 + att(qb, "dec") * 0.3 - (underPressure ? 12 : 0);
 
     // Compressed field: no room behind the defence once inside the 20.
@@ -2059,8 +2087,12 @@ function* runGameSim(
       ? (unitAvg(safeties, "awr") * 0.5 + unitAvg(safeties, "cov") * 0.5 - 62) * 0.0045
       : 0;
     const homeEdge = offenseIsHome ? HOME_FIELD.homeCompletion : 1;
+    // An outlet behind the rush and an underneath crossing route are easier
+    // throws than a downfield read. Keep the matchup and red-zone penalties.
+    const outlet = target.pos === "RB";
+    const underneath = target.pos === "TE";
     const completionP = clamp(
-      (0.533 + edge(separation, coverage, 30) * 0.32 +
+      (0.533 + (outlet ? 0.136 : underneath ? 0.042 : 0) + edge(separation, coverage, 30) * 0.32 +
         (accuracy - 55) * 0.0050 + (att(target, "cth") - 60) * 0.0020
         - redZonePenalty - clamp(safetyHelp, -0.06, 0.09)
         // Coverage tightens when the defence can sit on the sticks, and loosens
@@ -2085,7 +2117,7 @@ function* runGameSim(
     // there is no space to work with. Decided in the air rather than by route.
     const tightWindow = separation < coverage + 16;
     const jumpBallSpot = yardLine >= 85;
-    const contested = (tightWindow || jumpBallSpot) && rng.chance(0.26);
+    const contested = (tightWindow || jumpBallSpot) && rng.chance(outlet ? 0.035 : underneath ? 0.18 : 0.26);
     if (contested) {
       const up = sc(target, "jmp") * 0.55 + att(target, "cth") * 0.45;
       const challenge = defender
@@ -2222,7 +2254,12 @@ function* runGameSim(
      * any league mean.
      */
     const sepEdge = clamp(1 + (separation - coverage) / 180, 0.85, 1.22);
-    const air = (
+    // Backs usually receive a screen or checkdown, occasionally a wheel
+    // route. Tight ends work the middle. Wideouts stretch the field (§5.15).
+    const air = outlet
+      ? roll < bombP ? Math.abs(rng.normal(13, 6)) * armQuality * sepEdge
+        : rng.normal(-1.1, 3.1)
+      : (
       roll < bombP ? Math.abs(rng.normal(34, 14))     // shot down the field
       : roll < deepP ? Math.abs(rng.normal(16.2, 7.5))  // intermediate
       // Underneath. On a down that has to be converted, the route breaks at
@@ -2230,13 +2267,13 @@ function* runGameSim(
       // biggest reason a sim under-converts third down is throwing four-yard
       // routes on third-and-seven.
       : Math.abs(rng.normal(down >= 3 ? Math.min(9.8, Math.max(4.14, toGo * 0.63)) : 4.14, 3.7))
-    ) * armQuality * sepEdge;
+    ) * armQuality * sepEdge * (underneath ? 0.68 : 1.055);
     // A defender who is where he should be takes the run-after away.
     const tackleLeverage = defender
       ? att(defender, "awr") * 0.36 + sc(defender, "tkl") * 0.34 + att(defender, "spd") * 0.30
       : 55;
     let yac = Math.max(0, rng.normal(
-      2.60 + (att(target, "elu") - 55) * 0.043 + (att(target, "spd") - 60) * 0.028
+      (outlet ? 6.85 : underneath ? 5.35 : 3.95) + (att(target, "elu") - 55) * 0.043 + (att(target, "spd") - 60) * 0.028
       - (tackleLeverage - 60) * 0.030,
       4.45
     ));

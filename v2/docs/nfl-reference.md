@@ -3382,6 +3382,42 @@ Own-tackle rate on a live, non-TD return: kickoff **2,740 / 3,585 = 0.7643**
 
 None of these constants is changed by this block.
 
+### 5.15 Receiving roles and punt field position (2021–24 REG, diagnostic)
+
+Use [nflverse season player stats](https://github.com/nflverse/nflverse-data/releases/tag/stats_player),
+one row per player and year, regular season only. Sum targets (69,860)
+and attempts (72,907) separately. The 4.18% residual includes passes
+without an identifiable target. It does not measure intentional throwaways.
+For each listed minimum, take separate medians of receptions/targets,
+receiving yards/receptions (positive catches), and receiving yards/targets.
+The final three columns use all players at the position, without the cutoff.
+Depth is (yards − yards after catch)/receptions using pooled sums.
+
+| Position | Min targets | N | Catch % | Y/C | Y/T | Target share % | Depth | YAC/catch |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| WR | 60 | 290 | 64.05 | 12.69 | 8.10 | 59.60 | 8.18 | 4.36 |
+| TE | 40 | 145 | 70.12 | 10.36 | 7.44 | 21.47 | 5.43 | 4.90 |
+| RB | 30 | 176 | 78.45 | 7.35 | 5.58 | 18.25 | -0.43 | 7.82 |
+
+Use [nflverse play by play](https://github.com/nflverse/nflverse-data/releases/tag/pbp)
+for the same seasons. Filter season_type REG, punt_attempt 1, remove
+no_play and blocks. Group on 100 − yardline_100. Average touchback,
+kick_distance and punt_inside_twenty. Among non-touchbacks classify
+the residual after fair catches, downed and out-of-bounds kicks as returns.
+The refreshed files differ from §5.14 by one classified return.
+
+| Line | N | TB % | Gross | Inside 20 % | Return % |
+|---|---:|---:|---:|---:|---:|
+| 1–29 | 3293 | 1.06 | 50.11 | 6.04 | 62.37 |
+| 30–39 | 2273 | 5.63 | 49.52 | 38.72 | 52.12 |
+| 40–49 | 1655 | 13.11 | 44.95 | 68.16 | 28.86 |
+| 50–59 | 1143 | 16.54 | 37.99 | 79.00 | 10.69 |
+| 60+ | 181 | 24.86 | 32.46 | 70.72 | 8.09 |
+| All | 8545 | 7.19 | 46.96 | 37.89 | 46.38 |
+
+[2026 NFL Rule 11, Section 6, Article 3](https://static.www.nfl.com/image/upload/fl_attachment/league/tqivdkzt9mu6wdgsh1ku.pdf#page=51)
+places a punt touchback at the receiving 20. Free kicks have separate rules.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**
