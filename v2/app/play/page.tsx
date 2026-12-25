@@ -136,6 +136,7 @@ export default function PlayPage() {
         awayId: liveGame.awayId,
       }
     : undefined;
+  const ourPlays = view?.plays.filter(p => p.offenseId === us.id) ?? [];
   const shownPlays = view ? visiblePlays(view.plays) : [];
   const lastShown = shownPlays.length > 0 ? shownPlays[shownPlays.length - 1] : null;
   const headline = view?.lastSnap
@@ -246,7 +247,9 @@ export default function PlayPage() {
             </ol>
           </details>}
           <div className="call-trend">
-            {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
+            {us.abbr} · All downs · Runs {ourPlays.filter(p => p.kind === "run").length}
+            {" "}· Passes {ourPlays.filter(p => p.kind === "pass").length}
+            {" "}· Sacks allowed {ourPlays.filter(p => p.kind === "sack").length}
           </div>
           {view.info.passAlert && (
             <p className="text-sm mb-3" role="status">
