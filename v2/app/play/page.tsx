@@ -250,7 +250,7 @@ export default function PlayPage() {
           </div>
           {view.info.passAlert && (
             <p className="text-sm mb-3" role="status">
-              <strong>Defense expects a pass.</strong> Your early-down throws have drawn extra pressure.
+              <strong>Defense expects a pass.</strong> Pressure has built up after repeated early-down throws.
               A run now faces a lighter box.
             </p>
           )}
@@ -342,9 +342,17 @@ export default function PlayPage() {
             Run forces a run. Pass forces a pass. Coach this snap is the staff mix for the down, the distance, the score, and the clock.
             {sheetBits.length > 0 ? ` This week's sheet is ${sheetBits.join(" and ")}, and the coach's snaps follow it.` : ""}
             {" "}Let the coach finish uses that mix for the snaps that are left.
-            {state.economyVersion === 2 && " Both defenses watch first and second downs with more than two yards to go. Repeated passes can invite pressure and open up the run."}
-            Formations stay with the engine. A kneel, once the lead and the clock have ended the game, is taken before this desk.
+            {" "}The coach chooses formations and automatically takes a knee to close out a win.
           </p>
+          {state.economyVersion === 2 && (
+            <p>
+              Both defenses watch first and second downs with more than two yards to go.
+              Repeated passes gradually increase pressure, make completions harder and open up the run.
+              You’ll see a warning once the defense commits more heavily to the pass.
+              This adjustment pauses in the last two minutes of each half, in overtime and
+              when the fourth-quarter margin exceeds eight points.
+            </p>
+          )}
           </Help>
         </Card>
       )}

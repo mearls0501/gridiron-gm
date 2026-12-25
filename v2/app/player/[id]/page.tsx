@@ -591,8 +591,11 @@ export default function PlayerPage() {
               <p className="mt-2">Overall is a weighted average rounded to the nearest point. Individual attributes affect play even when the overall grade stays the same.</p>
               {state.seasonSkills?.season === state.season && state.seasonSkills.adjustments[p.pos] && (
                 <p className="mt-2">
-                  For game results, some skills are measured against this season’s starting players at the same position.
-                  Every team uses the same comparison all season. The grades shown here stay on the roster scale.
+                  At kickoff each season, the game compares the league’s starters at this position with a fixed
+                  benchmark from the original rosters. The same adjustment applies to every team all season.
+                  It affects game results without changing the grades shown here.
+                  {" "}Skills compared include {ATTR_KEYS.filter(k => state.seasonSkills?.adjustments[p.pos]?.[k] != null)
+                    .map(k => ATTR_LABEL[k]).join(", ")}.
                 </p>
               )}
               {(p.pos === "K" || p.pos === "P") && (
