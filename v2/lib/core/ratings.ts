@@ -1,4 +1,4 @@
-import { Attributes, AttrKey, Position, Player } from "./types";
+import { Attributes, AttrKey, DevelopmentReview, Position, Player } from "./types";
 import { clamp } from "./rng";
 
 /**
@@ -136,9 +136,31 @@ export function reachableShare(p: Player, history: readonly { season: number }[]
   return unspent / (1 - MEAN_REALIZATION + unspent);
 }
 
-export function projectedPotential(p: Player, history: readonly { season: number }[] = []): number {
+/** Only use the last completed review from this club. No inference from
+ * missing records, a previous club or a season before the player arrived. */
+export function lastDevelopment(p: Player, history: readonly { season: number }[], review?: DevelopmentReview) {
+  if (!review || review.teamId !== p.teamId || review.season !== history.at(-1)?.season ||
+      (p.draftClassSeason != null && review.season <= p.draftClassSeason)) return;
+  return review.players.find(row => row.playerId === p.id);
+}
+
+export function projectedPotential(p: Player, history: readonly { season: number }[] = [], review?: DevelopmentReview): number {
   const share = reachableShare(p, history);
-  return prePeakGrade(p, share, share === MEAN_REALIZATION ? 1 : 0);
+  const baseline = prePeakGrade(p, share, share === MEAN_REALIZATION ? 1 : 0);
+  const seasons = p.peakAge - p.age - 1;
+  if (seasons < 1 || p.retired || p.pot <= p.ovr) return baseline;
+  const row = lastDevelopment(p, history, review);
+  if (!row || row.after !== p.ovr) return baseline;
+
+  // Reconstruct last year's ordinary opportunity, allowing for typical
+  // playing time. Never read the player's private speed or ceiling.
+  const priorShare = reachableShare({ ...p, age: p.age - 1 }, history.slice(0, -1));
+  const expected = Math.max(0, p.pot - row.before) * priorShare * growthRate(p.age, p.peakAge) * 1.15;
+  // Repeated-season trials support carrying forward about 60% of a surprise.
+  // Fade near peak and bound the effect of a single unusually good/bad year.
+  const surprise = Math.max(0, row.after - row.before) - expected;
+  const adjustment = clamp(Math.round(0.6 * Math.min(1, seasons / 3) * surprise), -2, 3);
+  return clamp(baseline + adjustment, presentedOvr(p.pos, p.ovr), presentedPot(p.pos, p.ovr, p.pot));
 }
 
 /** Staff compare the full opportunity they could unlock when choosing projects. */

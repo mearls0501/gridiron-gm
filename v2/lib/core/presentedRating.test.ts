@@ -79,6 +79,21 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   const rookie = { ...project, draftClassSeason: 2028 };
   assert.equal(projectedPotential(rookie, history), 76);
   assert.equal(projectedPotential({ ...rookie, draftClassSeason: 2027 }, history), 75);
+  const returning = { ...rookie, draftClassSeason: 2027 };
+  const review = {
+    teamId: st.userTeamId, season: 2028,
+    players: [{ playerId: returning.id, before: 63, after: 70, focus: false, injuryWeeks: 0, capHit: 0, contractYears: 1 }],
+  };
+  assert.equal(projectedPotential(returning, history, review), 77);
+  assert.equal(projectedPotential({ ...returning, devSpeed: 0.3, ceiling: 70 }, history, review), 77);
+  assert.equal(projectedPotential(returning, history, { ...review, season: 2027 }), 75);
+  assert.equal(projectedPotential(returning, history, { ...review, teamId: 1 }), 75);
+  assert.equal(projectedPotential(returning, history, { ...review, players: [] }), 75);
+  assert.equal(projectedPotential(rookie, history, review), 76);
+  assert.equal(projectedPotential({ ...returning, peakAge: 24 }, history, review), 70);
+  const flat = { ...review, players: [{ ...review.players[0], before: 70 }] };
+  assert.equal(projectedPotential(returning, history, flat), 73);
+  assert.equal(projectedPotential({ ...returning, pot: 71 }, history, review), 71);
   assert.equal(projectedPotential({ ...rookie, draftClassSeason: 2025 }, history), 73);
   assert.equal(projectedPotential({ ...young, draftClassSeason: 2025 }, history), 79);
   assert.equal(projectedPotential({ ...project, ceiling: 70, devSpeed: 0.3 }), 76);

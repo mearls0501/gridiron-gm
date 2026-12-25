@@ -58,9 +58,9 @@ export function resignWalkCount(state: GameState, teamId = state.userTeamId): nu
 }
 
 /** Potential on the re-sign row. Blank once a player is older than 25. */
-export function resignPot(p: Player, history: GameState["history"] = []): number | null {
+export function resignPot(p: Player, history: GameState["history"] = [], review?: GameState["developmentReview"]): number | null {
   if (p.age > 25) return null;
-  return projectedPotential(p, history);
+  return projectedPotential(p, history, review);
 }
 
 /** Hub line next to Continue. Null outside the tag window. */

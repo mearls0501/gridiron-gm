@@ -92,7 +92,7 @@ function compare(state: GameState, a: Player, b: Player, key: SortKey): number {
     case "pos": return POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos);
     case "age": return a.age - b.age;
     case "ovr": return presentedOvr(a.pos, a.ovr) - presentedOvr(b.pos, b.ovr);
-    case "pot": return projectedPotential(a, state.history) - projectedPotential(b, state.history);
+    case "pot": return projectedPotential(a, state.history, state.developmentReview) - projectedPotential(b, state.history, state.developmentReview);
     case "cap": return screenCapHit(state,a) - screenCapHit(state,b);
     case "years": return yearsLeft(state,a) - yearsLeft(state,b);
     case "status": return a.injuryWeeks - b.injuryWeeks;
@@ -420,11 +420,11 @@ export default function RosterPage() {
                     </Cell>
                     <Cell>
                       <div className="flex items-center justify-end gap-2">
-                        <span className="text-[var(--color-muted)]">{projectedPotential(p, state.history)}</span>
+                        <span className="text-[var(--color-muted)]">{projectedPotential(p, state.history, state.developmentReview)}</span>
                         <span className="w-12 shrink-0">
                           <Bar
-                            value={projectedPotential(p, state.history)}
-                            tone={projectedPotential(p, state.history) > presentedOvr(p.pos, p.ovr) + 6 ? "good" : "accent"}
+                            value={projectedPotential(p, state.history, state.developmentReview)}
+                            tone={projectedPotential(p, state.history, state.developmentReview) > presentedOvr(p.pos, p.ovr) + 6 ? "good" : "accent"}
                           />
                         </span>
                       </div>

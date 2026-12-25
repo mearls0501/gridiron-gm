@@ -143,7 +143,7 @@ export default function FrontOfficePage() {
       roster
         .filter(canFocus)
         .map((p) => {
-          const room = projectedPotential(p, state?.history) - presentedOvr(p.pos, p.ovr);
+          const room = projectedPotential(p, state?.history, state?.developmentReview) - presentedOvr(p.pos, p.ovr);
           return { p, room };
         })
         .sort((a, b) => b.room - a.room || a.p.id - b.p.id),
@@ -415,7 +415,7 @@ export default function FrontOfficePage() {
             <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. The percentages apply to growth speed. Focus gain estimates the extra OVR next offseason. Actual gains vary.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
-              <p className="mt-2">Upside estimates total growth before peak age without focus. Only players with growth room next offseason qualify. Small gains can show as &lt;1 even when the rounded potential equals overall.</p>
+              <p className="mt-2">Upside estimates total growth before peak age without focus. Only players with growth room next offseason qualify. For returning players, last offseason’s results can move the estimate up or down. Small gains can show as &lt;1 even when the rounded potential equals overall.</p>
               <p className="mt-2">Focus estimates use your current staff, budget and snaps played, up to 700. The baseline stays fixed so you can compare players.</p>
             </details>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -447,7 +447,7 @@ export default function FrontOfficePage() {
                     </Cell>
                     <Cell align="left"><PosBadge pos={p.pos} /></Cell>
                     <Cell align="left">
-                      {playerName(p)}
+                      <DeskLink href={`/player/${p.id}`} className="underline underline-offset-4">{playerName(p)}</DeskLink>
                       <span className="block sm:hidden text-xs text-[var(--color-muted)]">
                         {p.pos} · {p.age} yr · <strong className="whitespace-nowrap">{room > 0 ? `+${room}` : "<1"} upside</strong>
                       </span>

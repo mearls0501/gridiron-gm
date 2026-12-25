@@ -618,7 +618,7 @@ export default function Hub() {
                 }).map((row) => {
                   const p = row.player;
                   const terms = row.offerable ? officeExtensionTerms(state, team.id, p) : null;
-                  const pot = resignPot(p, state.history);
+                  const pot = resignPot(p, state.history, state.developmentReview);
                   return (
                     <Row key={p.id}>
                       <Cell align="left"><PlayerLink p={p} /></Cell>

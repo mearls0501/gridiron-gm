@@ -15,7 +15,7 @@ import {
   ATTR_KEYS, ATTR_LABEL, AttrKey, GameState, Player, Position, SeasonStatLine,
 } from "@/lib/core/types";
 import {
-  MAX_GENERATED_PEAK, POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, projectedPotential, relevantAttrs,
+  MAX_GENERATED_PEAK, POSITION_WEIGHTS, lastDevelopment, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, projectedPotential, relevantAttrs,
 } from "@/lib/core/ratings";
 import { ProspectRank } from "@/components/ProspectRank";
 import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
@@ -273,9 +273,11 @@ export default function PlayerPage() {
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
   const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
   const shownOvr = presentedOvr(p.pos, p.ovr);
-  const shownPot = projectedPotential(p, state.history);
+  const shownPot = projectedPotential(p, state.history, state.developmentReview);
   const focus = team && isUserPlayer && known && canFocus(p) ? eligibleFocus(state, team) : null;
   const priority = focus?.includes(p.id);
+  const swap = !priority && focus?.length === MAX_FOCUS;
+  const last = known && isUserPlayer ? lastDevelopment(p, state.history, state.developmentReview) : undefined;
   const growthSeasons = p.peakAge - p.age - 1;
   const specialist = p.pos === "K" || p.pos === "P";
   const gradeLabel = specialist
@@ -381,16 +383,35 @@ export default function PlayerPage() {
         )}
       </div>
 
+      {last && (
+        <div className="text-sm text-[var(--color-muted)]">
+          Last offseason · {presentedOvr(p.pos, last.before)} → {presentedOvr(p.pos, last.after)} OVR
+          {last.focus ? " · Coaching priority" : " · Standard coaching"}
+          {last.regular && ` · ${last.regular.snaps} regular season snaps`}
+          <p className="text-xs">Total change includes playing time and other development factors.</p>
+        </div>
+      )}
+
       {team && focus && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-line-soft)] p-3 text-sm">
           <div>
             <strong>{priority ? `Development priority · ${growthBonusLabel(team, focus.length)} growth rate`
-              : focus.length === MAX_FOCUS ? "All coaching slots filled"
+              : swap ? `Swap for a priority · ${growthBonusLabel(team, MAX_FOCUS)} growth rate`
               : `Add to focus for ${growthBonusLabel(team, focus.length + 1)} growth rate`}</strong>
-            {(priority || focus.length < MAX_FOCUS) && (
-              <p className="mt-1 text-sm">Estimated extra growth next offseason · <strong>{focusGainLabel(state, p, priority ? focus.length : focus.length + 1)}</strong></p>
-            )}
+            <p className="mt-1 text-sm">Estimated extra growth next offseason · <strong>{focusGainLabel(state, p, priority || swap ? focus.length : focus.length + 1)}</strong></p>
+            {swap && <p className="text-xs">All coaching slots filled. Remove one priority before adding this player.</p>}
             <p className="text-xs text-[var(--color-muted)]">Potential shows the baseline without focus. Actual gains depend on playing time and coaching.</p>
+            <details className="mt-2 text-xs">
+              <summary className="cursor-pointer text-[var(--color-accent)]">Compare coaching splits</summary>
+              <dl className="mt-2 grid gap-1">
+                {Array.from({ length: MAX_FOCUS }, (_, i) => (
+                  <div key={i} className="flex flex-wrap justify-between gap-2">
+                    <dt>{i === 0 ? "Only priority" : `Share with ${i} ${i === 1 ? "teammate" : "teammates"}`}</dt>
+                    <dd className="tnum">{focusGainLabel(state, p, i + 1)} est.</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
           </div>
           <Link href="/front-office#development" className="underline underline-offset-4">Manage focus →</Link>
         </div>
