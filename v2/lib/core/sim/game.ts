@@ -512,7 +512,6 @@ const OPENING_SKILLS = {
   WR: { spd: 73, elu: 72 },
   TE: { spd: 79, elu: 44 },
   OT: { str: 74 },
-  OG: { str: 74 },
   OG: { str: 74, pbk: 74, rbk: 74 },
   C: { str: 79, pbk: 78, rbk: 79 },
   CB: { cov: 72, awr: 72 },
