@@ -21,7 +21,12 @@ export function focusGain(state: GameState, p: Player, count: number): number {
   const rate = growthRate(p.age + 1, p.peakAge) * (1 + coach + usage * 0.35)
     * broad * schemeDevelopmentMultiplier(state, p);
   const withFocus = Math.min(1, rate * (1 + focusBonus(team, count))) * (baseline + recovered);
-  return withFocus - Math.min(1, rate) * baseline;
+  const rawLift = withFocus - Math.min(1, rate) * baseline;
+  // Paired trials on 5,224 projects showed diminishing returns from
+  // rounding and growth limits. Fit the estimate in solo-equivalent OVR
+  // before splitting it. This curve never changes actual progression.
+  const scale = 1.1;
+  return scale * Math.tanh(0.87 * rawLift * count / scale) / count;
 }
 
 export function focusGainLabel(state: GameState, p: Player, count: number): string {
