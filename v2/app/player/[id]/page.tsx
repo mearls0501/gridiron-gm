@@ -1,7 +1,8 @@
 "use client";
 
 import { canFocus, eligibleFocus, MAX_FOCUS } from "@/lib/core/staff";
-import { growthBonusLabel, focusGainLabel } from "@/lib/view/focus";
+import { playedSnaps } from "@/lib/core/season/stats";
+import { growthBonusLabel, focusGainLabel, focusGain, formatFocusGain } from "@/lib/view/focus";
 import { labelCase } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 
@@ -210,6 +211,38 @@ function futureConsensus(state: GameState, p: Player): string {
   return consensusGrade(state, p, gradeContext(state, pool)).label;
 }
 
+function CoachingSplits({ state, player }: { state: GameState; player: Player }) {
+  const played = playedSnaps(player, state.season);
+  const [preview, setPreview] = useState<number | null>(null);
+  const floor = Math.min(700, played);
+  const snaps = Math.max(floor, preview ?? floor);
+  return (
+    <details className="mt-2 text-xs">
+      <summary className="cursor-pointer text-[var(--color-accent)]">Compare coaching splits</summary>
+      {floor < 700 && (
+        <div className="mt-3">
+          <label className="block">
+            Projected season snaps · <strong className="tnum">{snaps}</strong>
+            <input type="range" className="block w-full" min={floor} max={700} value={snaps}
+              aria-label="Projected season snaps" onChange={e => setPreview(Number(e.target.value))} />
+          </label>
+          <button type="button" className="underline underline-offset-4 disabled:no-underline"
+            disabled={snaps === floor} onClick={() => setPreview(null)}>Reset to {played} played</button>
+          <p className="mt-1 text-[var(--color-muted)]">Preview only. Your depth chart and coaching priorities stay the same.</p>
+        </div>
+      )}
+      <dl aria-live="polite" className="mt-2 grid gap-1">
+        {Array.from({ length: MAX_FOCUS }, (_, i) => (
+          <div key={i} className="flex flex-wrap justify-between gap-2">
+            <dt>{i === 0 ? "Only priority" : `Share with ${i} ${i === 1 ? "teammate" : "teammates"}`}</dt>
+            <dd className="tnum">{formatFocusGain(focusGain(state, player, i + 1, snaps))} est.</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 export default function PlayerPage() {
   const params = useParams<{ id: string }>();
   const state = useGame((s) => s.state);
@@ -401,17 +434,8 @@ export default function PlayerPage() {
             <p className="mt-1 text-sm">Estimated extra growth next offseason · <strong>{focusGainLabel(state, p, priority || swap ? focus.length : focus.length + 1)}</strong></p>
             {swap && <p className="text-xs">All coaching slots filled. Remove one priority before adding this player.</p>}
             <p className="text-xs text-[var(--color-muted)]">Potential shows the baseline without focus. Actual gains depend on playing time and coaching.</p>
-            <details className="mt-2 text-xs">
-              <summary className="cursor-pointer text-[var(--color-accent)]">Compare coaching splits</summary>
-              <dl className="mt-2 grid gap-1">
-                {Array.from({ length: MAX_FOCUS }, (_, i) => (
-                  <div key={i} className="flex flex-wrap justify-between gap-2">
-                    <dt>{i === 0 ? "Only priority" : `Share with ${i} ${i === 1 ? "teammate" : "teammates"}`}</dt>
-                    <dd className="tnum">{focusGainLabel(state, p, i + 1)} est.</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
+            <p className="text-xs text-[var(--color-muted)]">Based on {playedSnaps(p, state.season)} snaps played. The playing time bonus tops out at 700.</p>
+            <CoachingSplits state={state} player={p} key={`${p.id}-${state.season}`} />
           </div>
           <Link href="/front-office#development" className="underline underline-offset-4">Manage focus →</Link>
         </div>

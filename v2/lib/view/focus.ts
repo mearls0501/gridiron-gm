@@ -9,7 +9,7 @@ export function growthBonusLabel(team: Team, count: number): string {
 }
 
 /** A comparison at typical development speed. Never consult hidden talent. */
-export function focusGain(state: GameState, p: Player, count: number): number {
+export function focusGain(state: GameState, p: Player, count: number, projectedSnaps?: number): number {
   if (p.teamId !== state.userTeamId || !canFocus(p) || count < 1) return 0;
   const team = state.teams[state.userTeamId];
   const room = p.pot - p.ovr;
@@ -17,7 +17,7 @@ export function focusGain(state: GameState, p: Player, count: number): number {
   const recovered = (room - baseline) * recoveryShare(team, count);
   const broad = 1 + (share(team, "development") - NEUTRAL_SHARE) * 0.9;
   const coach = (headCoachDevelopment(team) - 50) / 220;
-  const usage = Math.min(1, playedSnaps(p, state.season) / 700);
+  const usage = Math.max(0, Math.min(1, (projectedSnaps ?? playedSnaps(p, state.season)) / 700));
   const rate = growthRate(p.age + 1, p.peakAge) * (1 + coach + usage * 0.35)
     * broad * schemeDevelopmentMultiplier(state, p);
   const withFocus = Math.min(1, rate * (1 + focusBonus(team, count))) * (baseline + recovered);

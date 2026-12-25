@@ -69,7 +69,14 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   assert.equal(presentedPot("K", ownK.ovr, ownK.pot), 83);
   assert.equal(visiblePot(st, ownK), "79"); // Already past peak.
   const young = { ...ownK, age: 26, peakAge: 28 };
-  assert.equal(projectedPotential(young), 80);
+  // A four-point gap with one event left yields 4 × .13 × .5 × .95.
+  assert.equal(projectedPotential(young), 79);
+  assert.equal(projectedPotential({ ...young, pot: young.ovr + 8 }), 79);
+  assert.equal(projectedPotential({ ...young, ovr: 90, pot: 99 }), 79);
+  assert.equal(projectedPotential({ ...young, pos: "P", ovr: 89, pot: 99 }), 78);
+  assert.equal(projectedPotential({ ...young, pos: "P", ovr: 89, pot: 98 }), 77);
+  assert.equal(projectedPotential({ ...young, pos: "WR", ovr: 80, pot: 86 }), 80);
+  assert.equal(projectedPotential({ ...young, pos: "WR", ovr: 80, pot: 87 }), 81);
   assert.equal(projectedPotential({ ...young, pot: young.ovr + 3 }), 79);
   assert.equal(canFocus(young), true);
   const project = { ...young, pos: "WR" as const, age: 23, ovr: 70, pot: 90 };
@@ -125,6 +132,10 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
     const solo = focusGain(league, player, 1);
     assert.ok(solo > focusGain(league, player, 2));
     assert.ok(focusGain(league, player, 2) > focusGain(league, player, 3));
+    const starter = focusGain(league, player, 1, 700);
+    assert.ok(starter > focusGain(league, player, 1, 350));
+    assert.equal(starter, focusGain(league, player, 1, 1100));
+    assert.equal(focusGain(league, player, 1, -10), focusGain(league, player, 1, 0));
     assert.equal(solo, focusGain(league, { ...player, ceiling: player.ovr, devSpeed: 0.3 }, 1));
     for (const n of [1, 2, 3]) {
       club.devFocus = picks.slice(0, n);

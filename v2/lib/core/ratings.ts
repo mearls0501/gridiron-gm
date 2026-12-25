@@ -115,10 +115,7 @@ function prePeakGrade(p: Player, realization: number, minimum = 1): number {
     remaining *= 1 - growthRate(age, p.peakAge);
   }
   const opportunity = (p.pot - p.ovr) * (1 - remaining);
-  // Even a new projection should show fractional upside when the full
-  // opportunity at ordinary development speed rounds below one point.
-  const floor = realization === MEAN_REALIZATION && opportunity < 0.5 ? 0 : minimum;
-  const gain = Math.max(floor, Math.round(opportunity * realization));
+  const gain = Math.max(minimum, Math.round(opportunity * realization));
   return Math.min(shown + gain, presentedPot(p.pos, p.ovr, p.pot));
 }
 
@@ -146,8 +143,13 @@ export function lastDevelopment(p: Player, history: readonly { season: number }[
 
 export function projectedPotential(p: Player, history: readonly { season: number }[] = [], review?: DevelopmentReview): number {
   const share = reachableShare(p, history);
-  const baseline = prePeakGrade(p, share, share === MEAN_REALIZATION ? 1 : 0);
   const seasons = p.peakAge - p.age - 1;
+  // First forecasts in 56 leagues overstated specialist growth. Use the
+  // measured discounts only on the displayed estimate. With one event left,
+  // ordinary playing time adds about 10% for non-specialists. Round once,
+  // after the expected share, so fractional growth need not add a full point.
+  const scale = p.pos === "P" ? 0.8 : p.pos === "K" ? 0.95 : seasons === 1 ? 1.1 : 1;
+  const baseline = prePeakGrade(p, share * (share === MEAN_REALIZATION ? scale : 1), 0);
   if (seasons < 1 || p.retired || p.pot <= p.ovr) return baseline;
   const row = lastDevelopment(p, history, review);
   if (!row || row.after !== p.ovr) return baseline;
