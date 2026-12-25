@@ -612,6 +612,10 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   for (const team of st.teams) players.get(team.depthChart.QB[0])!.attrs.tha = 71;
   const ref = cohortOffsets(st.teams, players);
   assert.equal(ref.QB?.tha, 4);
+  for (const key of ["spd", "agi", "acc"] as const) {
+    const mean = st.teams.reduce((sum, team) => sum + players.get(team.depthChart.QB[0])!.attrs[key], 0) / st.teams.length;
+    assert.equal(ref.QB?.[key], Math.min(8, Math.max(-8, (key === "agi" ? 76 : 75) - mean)));
+  }
   const first = players.get(st.teams[0].depthChart.QB[0])!;
   assert.equal(first.attrs.tha, 71);
   for (const team of st.teams) players.get(team.depthChart.QB[0])!.attrs.tha = 40;

@@ -3465,6 +3465,15 @@ no lift from 84 up. A guard comparison uses the same opening depth sample
 (74 strength, pass block and run block). Seasonal adjustments taper at
 half the remaining distance to 0 or 99 to preserve player ordering.
 
+The six §5.16 seeds at 8cba7ff had first-season weekly QB1 means of
+75.02 speed, 75.93 agility and 75.33 acceleration. On seeds 777,
+110530063, 737157368 and 1244109482 the average chance of escaping a
+sack opportunity fell from 29.82% to 26.00% over 12 seasons even as
+pressure fell from 33.80% to 33.12%. Include these three skills in the
+same annual comparison. As context, the §5.15 season files sum to 5,265
+sacks suffered and 255,049 rushing yards across 2,174 team-games
+(2022 had one canceled game), or 2.42 and 117.32 respectively.
+
 For play selection, start the schedule without reconstructing history.
 Simulate both perspectives of every Week 1 game at four RNG seeds per
 matchup (league seed + 53 × game id + 0..3). Compare automatic calls with
