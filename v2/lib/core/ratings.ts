@@ -114,7 +114,11 @@ function prePeakGrade(p: Player, realization: number, minimum = 1): number {
   for (let age = p.age + 1; age < p.peakAge; age++) {
     remaining *= 1 - growthRate(age, p.peakAge);
   }
-  const gain = Math.max(minimum, Math.round((p.pot - p.ovr) * (1 - remaining) * realization));
+  const opportunity = (p.pot - p.ovr) * (1 - remaining);
+  // Even a new projection should show fractional upside when the full
+  // opportunity at ordinary development speed rounds below one point.
+  const floor = realization === MEAN_REALIZATION && opportunity < 0.5 ? 0 : minimum;
+  const gain = Math.max(floor, Math.round(opportunity * realization));
   return Math.min(shown + gain, presentedPot(p.pos, p.ovr, p.pot));
 }
 

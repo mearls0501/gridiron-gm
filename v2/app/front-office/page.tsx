@@ -7,7 +7,7 @@ import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { playerName, presentedOvr, projectedPotential } from "@/lib/core/ratings";
 import { ownerSeasonGoal } from "@/lib/core/owner";
 import { capOutlook } from "@/lib/view/capOutlook";
-import { growthBonusLabel, focusGainLabel } from "@/lib/view/focus";
+import { growthBonusLabel, focusGain, focusGainLabel, formatFocusGain } from "@/lib/view/focus";
 import { formatMoney } from "@/lib/view/format";
 import { playedSnaps } from "@/lib/core/season/stats";
 import { teamRoster } from "@/lib/core/select";
@@ -119,6 +119,7 @@ export default function FrontOfficePage() {
   const state = useGame((s) => s.state);
   const apply = useGame((s) => s.apply);
   const busy = useGame((s) => s.busy || s.simming);
+  const [sortByLift, setSortByLift] = useState(false);
   const [draft, setDraft] = useState<StaffBudget | null>(null);
 
   const team = state ? state.teams[state.userTeamId] : null;
@@ -182,6 +183,12 @@ export default function FrontOfficePage() {
 
   const focus = eligibleFocus(state, team);
   const priorities = roster.filter(p => focus.includes(p.id));
+  const comparisons = projects.map(project => {
+    const on = focus.includes(project.p.id);
+    const count = on ? focus.length : Math.min(MAX_FOCUS, focus.length + 1);
+    return { ...project, on, lift: focusGain(state, project.p, count) };
+  });
+  if (sortByLift) comparisons.sort((a, b) => b.lift - a.lift || b.room - a.room || a.p.id - b.p.id);
   const target = team.owner ? ownerSeasonGoal(state, team.id) : null;
   const next = capOutlook(state).projections[0];
   const replacementBalance = next.room - next.starters.reduce((sum, r) => sum + r.cost, 0);
@@ -383,7 +390,7 @@ export default function FrontOfficePage() {
         ) : (
           <>
             <div aria-live="polite" className="mb-3 space-y-2">
-              <p className="text-sm font-medium">Offseason growth bonus per player</p>
+              <p className="text-sm font-medium">Offseason growth rate bonus per player</p>
               <div className="grid grid-cols-3 gap-2">
                 {Array.from({ length: MAX_FOCUS }, (_, i) => {
                   const count = i + 1;
@@ -405,16 +412,26 @@ export default function FrontOfficePage() {
               ) : <p className="text-sm">Add a player to give him the full bonus.</p>}
               {dirty && <p className="text-xs">These rates use your saved budget. Commit your budget to update them.</p>}
             </div>
-            <p className="text-xs text-[var(--color-muted)]">Coaching is split equally. Selected players show the estimated extra OVR next offseason. Actual gains vary.</p>
+            <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. The percentages apply to growth speed. Focus gain estimates the extra OVR next offseason. Actual gains vary.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
-              <p className="mt-2">Upside estimates total growth before peak age without focus. Only players with growth room next offseason qualify. A first estimate starts at +1. Later gains below half a point show as &lt;1.</p>
+              <p className="mt-2">Upside estimates total growth before peak age without focus. Only players with growth room next offseason qualify. Small gains can show as &lt;1 even when the rounded potential equals overall.</p>
               <p className="mt-2">Focus estimates use your current staff, budget and snaps played, up to 700. The baseline stays fixed so you can compare players.</p>
             </details>
-            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Upside", "Snaps"]}
-              cols={["key", "sm", "key", "sm", "key", "sm", "key"]}>
-              {projects.map(({ p, room }) => {
-                const on = focus.includes(p.id);
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-[var(--color-muted)]">
+                {focus.length === MAX_FOCUS ? "Other players show the gain if you swap a priority." :
+                  focus.length ? "Priorities show their current bonus. Others show what they’d gain if added." :
+                    "Compare each player as your only priority."}
+              </p>
+              <Button size="sm" variant="ghost" onClick={() => setSortByLift(!sortByLift)}>
+                {sortByLift ? "Sort by upside" : "Sort by focus gain"}
+              </Button>
+            </div>
+            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Upside", "Snaps", "Focus gain"]}
+              cols={["key", "sm", "key", "sm", "key", "sm", "key", "sm"]}>
+              {comparisons.map(({ p, room, on, lift }) => {
+                const gain = formatFocusGain(lift);
                 return (
                   <Row key={p.id} highlight={on}>
                     <Cell align="left">
@@ -429,11 +446,18 @@ export default function FrontOfficePage() {
                       </Button>
                     </Cell>
                     <Cell align="left"><PosBadge pos={p.pos} /></Cell>
-                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr · <strong className="whitespace-nowrap">{room > 0 ? `+${room}` : "<1"} upside</strong></span></Cell>
+                    <Cell align="left">
+                      {playerName(p)}
+                      <span className="block sm:hidden text-xs text-[var(--color-muted)]">
+                        {p.pos} · {p.age} yr · <strong className="whitespace-nowrap">{room > 0 ? `+${room}` : "<1"} upside</strong>
+                      </span>
+                      <span className="block sm:hidden text-xs font-medium text-[var(--color-good)]">Focus · {gain}</span>
+                    </Cell>
                     <Cell>{p.age}</Cell>
                     <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
                     <Cell>{room > 0 ? `+${room}` : "<1"}</Cell>
                     <Cell>{playedSnaps(p, state.season)}</Cell>
+                    <Cell>{gain}</Cell>
                   </Row>
                 );
               })}

@@ -70,6 +70,7 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   assert.equal(visiblePot(st, ownK), "79"); // Already past peak.
   const young = { ...ownK, age: 26, peakAge: 28 };
   assert.equal(projectedPotential(young), 80);
+  assert.equal(projectedPotential({ ...young, pot: young.ovr + 3 }), 79);
   assert.equal(canFocus(young), true);
   const project = { ...young, pos: "WR" as const, age: 23, ovr: 70, pot: 90 };
   // Four events closing 28%, 22%, 22%, 13% of ten expected points.

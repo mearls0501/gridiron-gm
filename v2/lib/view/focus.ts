@@ -30,6 +30,9 @@ export function focusGain(state: GameState, p: Player, count: number): number {
 }
 
 export function focusGainLabel(state: GameState, p: Player, count: number): string {
-  const gain = focusGain(state, p, count);
+  return formatFocusGain(focusGain(state, p, count));
+}
+
+export function formatFocusGain(gain: number): string {
   return gain < 0.05 ? "Under 0.1 OVR" : `+${gain.toFixed(1)} OVR`;
 }
