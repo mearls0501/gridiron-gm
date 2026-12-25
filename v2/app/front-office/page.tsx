@@ -4,10 +4,12 @@ import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
-import { playerName, presentedOvr, presentedPot } from "@/lib/core/ratings";
+import { playerName, presentedOvr, projectedPotential } from "@/lib/core/ratings";
 import { ownerSeasonGoal } from "@/lib/core/owner";
 import { capOutlook } from "@/lib/view/capOutlook";
+import { growthBonusLabel, focusGain, focusGainLabel, formatFocusGain } from "@/lib/view/focus";
 import { formatMoney } from "@/lib/view/format";
+import { playedSnaps } from "@/lib/core/season/stats";
 import { teamRoster } from "@/lib/core/select";
 import {
   MAX_FOCUS,
@@ -18,7 +20,7 @@ import {
   STAFF_POINTS,
   Scheme,
   StaffBucket,
-  developmentFocus,
+  canFocus, eligibleFocus,
   injuryRiskMultiplier,
   normaliseBudget,
   schemeById,
@@ -117,6 +119,7 @@ export default function FrontOfficePage() {
   const state = useGame((s) => s.state);
   const apply = useGame((s) => s.apply);
   const busy = useGame((s) => s.busy || s.simming);
+  const [sortByLift, setSortByLift] = useState(false);
   const [draft, setDraft] = useState<StaffBudget | null>(null);
 
   const team = state ? state.teams[state.userTeamId] : null;
@@ -138,16 +141,13 @@ export default function FrontOfficePage() {
   const projects = useMemo(
     () =>
       roster
-        .filter((p) => p.age < p.peakAge)
+        .filter(canFocus)
         .map((p) => {
-          const room = presentedPot(p.pos, p.ovr, p.pot) - presentedOvr(p.pos, p.ovr);
-          const trueRoom = Math.max(0, p.pot - p.ovr);
-          const lockedTrue = Math.max(0, p.pot - p.ceiling);
-          const locked = trueRoom === 0 ? 0 : Math.min(room, Math.round(lockedTrue * room / trueRoom));
-          return { p, room, locked };
+          const room = projectedPotential(p, state?.history, state?.developmentReview) - presentedOvr(p.pos, p.ovr);
+          return { p, room };
         })
         .sort((a, b) => b.room - a.room || a.p.id - b.p.id),
-    [roster]
+    [roster, state?.history]
   );
 
   const dirty = !!(
@@ -181,8 +181,14 @@ export default function FrontOfficePage() {
     return <Empty title="No franchise loaded" hint="Start or load a save first." />;
   }
 
-  const focus = developmentFocus(team);
+  const focus = eligibleFocus(state, team);
   const priorities = roster.filter(p => focus.includes(p.id));
+  const comparisons = projects.map(project => {
+    const on = focus.includes(project.p.id);
+    const count = on ? focus.length : Math.min(MAX_FOCUS, focus.length + 1);
+    return { ...project, on, lift: focusGain(state, project.p, count) };
+  });
+  if (sortByLift) comparisons.sort((a, b) => b.lift - a.lift || b.room - a.room || a.p.id - b.p.id);
   const target = team.owner ? ownerSeasonGoal(state, team.id) : null;
   const next = capOutlook(state).projections[0];
   const replacementBalance = next.room - next.starters.reduce((sum, r) => sum + r.cost, 0);
@@ -219,7 +225,9 @@ export default function FrontOfficePage() {
   const toggleFocus = (p: Player) => {
     apply((s) => {
       const t = s.teams[s.userTeamId];
-      const cur = t.devFocus ?? [];
+      const cur = eligibleFocus(s, t);
+      const current = s.players.find(player => player.id === p.id);
+      if (current?.teamId !== t.id || !canFocus(current)) return "This player is no longer eligible for focus.";
       if (cur.includes(p.id)) {
         t.devFocus = cur.filter((x) => x !== p.id);
         return `${playerName(p)} is no longer a development priority`;
@@ -378,25 +386,58 @@ export default function FrontOfficePage() {
         subtitle={`${MAX_FOCUS - focus.length} open slots · Select a priority again to remove it.`}
       >
         {projects.length === 0 ? (
-          <Empty title="Nobody left to develop" hint="Every player on this roster is at or past his peak." />
+          <Empty title="Nobody left to develop" hint="No player has growth room before reaching peak age next offseason." />
         ) : (
           <>
-            {priorities.length > 0 && <p className="text-sm mb-2">Selected · {priorities.map(p => p.firstName + " " + p.lastName).join(", ")}</p>}
-            <p className="text-xs text-[var(--color-muted)]">Locked points are growth a player could miss without focused coaching.</p>
+            <div aria-live="polite" className="mb-3 space-y-2">
+              <p className="text-sm font-medium">Offseason growth rate bonus per player</p>
+              <div className="grid grid-cols-3 gap-2">
+                {Array.from({ length: MAX_FOCUS }, (_, i) => {
+                  const count = i + 1;
+                  const active = focus.length === count;
+                  return (
+                    <div key={count} aria-current={active || undefined}
+                      className={cx("rounded-lg border p-2 text-center", active ? "border-[var(--color-accent)] bg-[var(--color-accent)]/10" : "border-[var(--color-line-soft)]")}>
+                      <div className="text-xs">{count} {count === 1 ? "player" : "players"}</div>
+                      <strong className="tnum text-lg">{growthBonusLabel(team, count)}</strong>
+                      {active && <div className="text-xs font-semibold">Active</div>}
+                    </div>
+                  );
+                })}
+              </div>
+              {priorities.length > 0 ? (
+                <div className="flex flex-wrap gap-2 text-sm">
+                  {priorities.map(p => <DeskLink key={p.id} href={`/player/${p.id}`} className="underline underline-offset-4">{playerName(p)} · {focusGainLabel(state, p, focus.length)} est.</DeskLink>)}
+                </div>
+              ) : <p className="text-sm">Add a player to give him the full bonus.</p>}
+              {dirty && <p className="text-xs">These rates use your saved budget. Commit your budget to update them.</p>}
+            </div>
+            <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. The percentages apply to growth speed. Focus gain estimates the extra OVR next offseason. Actual gains vary.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
-              <p className="mt-2">Unrealised is the gap to a player’s potential. Locked is the part he would otherwise miss. Focused coaching can recover it, up to his potential.</p>
+              <p className="mt-2">Upside estimates total growth before peak age without focus. Only players with growth room next offseason qualify. For returning players, last offseason’s results can move the estimate up or down. Small gains can show as &lt;1 even when the rounded potential equals overall.</p>
+              <p className="mt-2">Focus estimates use your current staff, budget and snaps played, up to 700. The baseline stays fixed so you can compare players.</p>
             </details>
-            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Unrealised", "Locked"]}
-              cols={["key", "sm", "key", "sm", "key", "sm", "key"]}>
-              {projects.filter(({p}, index) => index < 18 || focus.includes(p.id)).map(({ p, room, locked }) => {
-                const on = focus.includes(p.id);
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-[var(--color-muted)]">
+                {focus.length === MAX_FOCUS ? "Other players show the gain if you swap a priority." :
+                  focus.length ? "Priorities show their current bonus. Others show what they’d gain if added." :
+                    "Compare each player as your only priority."}
+              </p>
+              <Button size="sm" variant="ghost" onClick={() => setSortByLift(!sortByLift)}>
+                {sortByLift ? "Sort by upside" : "Sort by focus gain"}
+              </Button>
+            </div>
+            <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Upside", "Snaps", "Focus gain"]}
+              cols={["key", "sm", "key", "sm", "key", "sm", "key", "sm"]}>
+              {comparisons.map(({ p, room, on, lift }) => {
+                const gain = formatFocusGain(lift);
                 return (
                   <Row key={p.id} highlight={on}>
                     <Cell align="left">
                       <Button writes
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || (!on && focus.length >= MAX_FOCUS)}
                         variant={on ? "default" : "ghost"}
                         onClick={() => toggleFocus(p)}
                         title={on ? "Stop building around him" : "Build around him"}
@@ -405,13 +446,18 @@ export default function FrontOfficePage() {
                       </Button>
                     </Cell>
                     <Cell align="left"><PosBadge pos={p.pos} /></Cell>
-                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr · {room > 0 ? `+${room}` : "0"} unrealised</span></Cell>
+                    <Cell align="left">
+                      <DeskLink href={`/player/${p.id}`} className="underline underline-offset-4">{playerName(p)}</DeskLink>
+                      <span className="block sm:hidden text-xs text-[var(--color-muted)]">
+                        {p.pos} · {p.age} yr · <strong className="whitespace-nowrap">{room > 0 ? `+${room}` : "<1"} upside</strong>
+                      </span>
+                      <span className="block sm:hidden text-xs font-medium text-[var(--color-good)]">Focus · {gain}</span>
+                    </Cell>
                     <Cell>{p.age}</Cell>
                     <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
-                    <Cell>{room > 0 ? `+${room}` : "—"}</Cell>
-                    <Cell>
-                      {locked > 0 ? <Pill tone="accent">{`+${locked}`}</Pill> : <span className="text-[var(--color-faint)]">—</span>}
-                    </Cell>
+                    <Cell>{room > 0 ? `+${room}` : "<1"}</Cell>
+                    <Cell>{playedSnaps(p, state.season)}</Cell>
+                    <Cell>{gain}</Cell>
                   </Row>
                 );
               })}

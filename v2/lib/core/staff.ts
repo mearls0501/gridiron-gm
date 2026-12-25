@@ -1,5 +1,5 @@
 import { AttrKey, GameState, Player, Position, ROTATION, STARTERS, StaffBudget, Team } from "./types";
-import { POSITION_WEIGHTS, relevantAttrs } from "./ratings";
+import { developmentOpportunity, POSITION_WEIGHTS, relevantAttrs } from "./ratings";
 import { clamp } from "./rng";
 
 /**
@@ -146,6 +146,26 @@ export function normaliseBudget(proposed: Partial<StaffBudget>): StaffBudget {
  */
 export const MAX_FOCUS = 3;
 
+export function canFocus(p: Player): boolean {
+  return p.teamId !== null && !p.prospect && !p.retired && p.age + 1 < p.peakAge && p.ovr < p.pot;
+}
+
+export function eligibleFocus(state: GameState, team: Team): number[] {
+  return [...new Set(team.devFocus ?? [])].filter(id => {
+    const p = state.players.find(player => player.id === id);
+    return p?.teamId === team.id && canFocus(p);
+  }).slice(0, MAX_FOCUS);
+}
+
+/** Increment over the same player's unfocused growth rate at this budget. */
+export function focusBonus(team: Team, count: number): number {
+  return count > 0 ? share(team, "development") / count * 1.5 : 0;
+}
+
+export function recoveryShare(team: Team, count: number): number {
+  return count > 0 ? clamp(share(team, "development") / count * 0.26, 0, 0.22) : 0;
+}
+
 export function developmentFocus(team: Team): number[] {
   return (team.devFocus ?? []).slice(0, MAX_FOCUS);
 }
@@ -175,8 +195,7 @@ export function developmentMultiplier(state: GameState, p: Player): number {
 
   // Concentration. The named group shares the club's development spend, so the
   // fewer the names the harder each one is pushed.
-  const perMan = dev / Math.max(1, focus.length);
-  return broad * (1 + perMan * 1.5);
+  return broad * (1 + focusBonus(team, focus.length));
 }
 
 /**
@@ -200,11 +219,10 @@ export function ceilingRecovery(state: GameState, p: Player): number {
   const gap = Math.max(0, p.pot - p.ceiling);
   if (gap <= 0) return 0;
 
-  const perMan = share(team, "development") / Math.max(1, developmentFocus(team).length);
   // At a maximally concentrated budget this closes about a fifth of the
   // remaining gap a year, so four seasons of it recovers most of a lost
   // ceiling and one season recovers a little.
-  return gap * clamp(perMan * 0.26, 0, 0.22);
+  return gap * recoveryShare(team, developmentFocus(team).length);
 }
 
 // ---------------------------------------------------------------------------
@@ -544,8 +562,8 @@ export function cpuDevelopmentFocus(state: GameState, teamId: number): number[] 
     return ahead.some(q=>q.contract?.yearsRemaining===1) ? .6 : .3;
   };
   return roster
-    .filter(p=>p.age<p.peakAge && (state.economyVersion!==2 || !p.status))
-    .map((p) => ({ p, room: (p.pot - p.ovr) * (1 + (p.ovr - 60) / 40) * access(p) }))
+    .filter(p=>canFocus(p) && (state.economyVersion!==2 || !p.status))
+    .map((p) => ({ p, room: developmentOpportunity(p) * (1 + (p.ovr - 60) / 40) * access(p) }))
     .sort((a, b) => b.room - a.room)
     .slice(0, MAX_FOCUS)
     .map((x) => x.p.id);

@@ -1,4 +1,5 @@
 import { AvailabilityObservation, DevelopmentReview, DevelopmentReviewRow, Game, GameState } from "./types";
+import { eligibleFocus } from "./staff";
 import { capHit } from "./select";
 import { isHoldoutInactive } from "./psychology";
 
@@ -58,7 +59,7 @@ export function observeUserAvailability(state: GameState, games: readonly Game[]
  */
 export function snapshotDevelopmentBefore(state: GameState): DevelopmentReviewRow[] {
   const user = state.userTeamId;
-  const team = state.teams[user];
+  const focus = eligibleFocus(state, state.teams[user]);
   const availability = state.availabilityHistory?.find((r) => r.season === state.season && r.teamId === user);
   const postseasonLines = state.games
     .filter((g) => g.season === state.season && g.playoffRound && g.played && g.boxScore)
@@ -74,7 +75,7 @@ export function snapshotDevelopmentBefore(state: GameState): DevelopmentReviewRo
         playerId: p.id,
         before: p.ovr,
         after: p.ovr,
-        focus: !!team.devFocus?.includes(p.id),
+        focus: focus.includes(p.id),
         injuryWeeks: p.injuryWeeks,
         capHit: capHit(p.contract),
         contractYears: p.contract?.yearsRemaining ?? 0,

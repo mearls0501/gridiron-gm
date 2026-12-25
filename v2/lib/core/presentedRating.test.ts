@@ -5,9 +5,13 @@
  * npx tsx lib/core/presentedRating.test.ts
  */
 import assert from "node:assert/strict";
+import { growthBonusLabel, focusGain } from "../view/focus";
+import { developmentMultiplier, focusBonus, canFocus, cpuDevelopmentFocus, eligibleFocus } from "./staff";
+import { developPlayer } from "./offseason/progression";
+import { Rng } from "./rng";
 import { newGame } from "./newGame";
 import {
-  computeOvr, presentOvrText, presentPotText, presentedAttr, presentedOvr, presentedPot, relevantAttrs,
+  POSITION_WEIGHTS, computeOvr, presentOvrText, presentPotText, presentedAttr, presentedOvr, presentedPot, projectedPotential, relevantAttrs,
 } from "./ratings";
 import { visibleOvr, visiblePot, veteranIntel } from "./scouting";
 import { isActiveRoster } from "./select";
@@ -44,12 +48,101 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   const rngBefore = st.rngState;
   const ownK = st.players.find((p) => p.teamId === st.userTeamId && p.pos === "K");
   assert.ok(ownK);
+  // Seed 777, WR 915. Decimal arithmetic once returned 50.49999999999999.
+  const wr = { ...ownK.attrs, rte:43, cth:52, spd:55, acc:54, agi:56, jmp:49, awr:42, elu:58 };
+  assert.equal(computeOvr(wr, "WR"), 51);
+  assert.equal(computeOvr({ ...wr, elu:57 }, "WR"), 50);
+  assert.equal(computeOvr({ ...wr, elu:59 }, "WR"), 51);
+  for (const pos of Object.keys(POSITION_WEIGHTS) as Player["pos"][]) {
+    const weights = Object.values(POSITION_WEIGHTS[pos]);
+    assert.ok(weights.every(w => Math.round(w*100)/100 === w));
+    assert.equal(weights.reduce((sum,w) => sum+Math.round(w*100),0), 100);
+  }
+  // The same tie must round up on both the raw and roster scales.
+  assert.equal(computeOvr({ ...ownK.attrs, kac:65, kpw:81, dsc:83 }, "K"), 72);
+  assert.equal(computeOvr({ ...ownK.attrs, kac:53, kpw:69, dsc:71 }, "K"), 60);
   const shifted = { ...ownK.attrs };
   for (const key of relevantAttrs("K")) shifted[key] = presentedAttr("K", key, ownK.attrs[key]);
   assert.equal(computeOvr(shifted, "K"), presentedOvr("K", ownK.ovr));
   assert.equal(visibleOvr(st, ownK), String(presentedOvr("K", ownK.ovr)));
   assert.notEqual(visibleOvr(st, ownK), String(ownK.ovr));
-  assert.equal(visiblePot(st, ownK), String(presentedPot("K", ownK.ovr, ownK.pot)));
+  assert.equal(presentedPot("K", ownK.ovr, ownK.pot), 83);
+  assert.equal(visiblePot(st, ownK), "79"); // Already past peak.
+  const young = { ...ownK, age: 26, peakAge: 28 };
+  // A four-point gap with one event left yields 4 × .13 × .5 × .95.
+  assert.equal(projectedPotential(young), 79);
+  assert.equal(projectedPotential({ ...young, pot: young.ovr + 8 }), 79);
+  assert.equal(projectedPotential({ ...young, ovr: 90, pot: 99 }), 79);
+  assert.equal(projectedPotential({ ...young, pos: "P", ovr: 89, pot: 99 }), 78);
+  assert.equal(projectedPotential({ ...young, pos: "P", ovr: 89, pot: 98 }), 77);
+  assert.equal(projectedPotential({ ...young, pos: "WR", ovr: 80, pot: 86 }), 80);
+  assert.equal(projectedPotential({ ...young, pos: "WR", ovr: 80, pot: 87 }), 81);
+  assert.equal(projectedPotential({ ...young, pot: young.ovr + 3 }), 79);
+  assert.equal(canFocus(young), true);
+  const project = { ...young, pos: "WR" as const, age: 23, ovr: 70, pot: 90 };
+  // Four events closing 28%, 22%, 22%, 13% of ten expected points.
+  assert.equal(projectedPotential(project), 76);
+  const history = [{ season: 2026 }, { season: 2027 }, { season: 2028 }];
+  const rookie = { ...project, draftClassSeason: 2028 };
+  assert.equal(projectedPotential(rookie, history), 76);
+  assert.equal(projectedPotential({ ...rookie, draftClassSeason: 2027 }, history), 75);
+  const returning = { ...rookie, draftClassSeason: 2027 };
+  const review = {
+    teamId: st.userTeamId, season: 2028,
+    players: [{ playerId: returning.id, before: 63, after: 70, focus: false, injuryWeeks: 0, capHit: 0, contractYears: 1 }],
+  };
+  assert.equal(projectedPotential(returning, history, review), 77);
+  assert.equal(projectedPotential({ ...returning, devSpeed: 0.3, ceiling: 70 }, history, review), 77);
+  assert.equal(projectedPotential(returning, history, { ...review, season: 2027 }), 75);
+  assert.equal(projectedPotential(returning, history, { ...review, teamId: 1 }), 75);
+  assert.equal(projectedPotential(returning, history, { ...review, players: [] }), 75);
+  assert.equal(projectedPotential(rookie, history, review), 76);
+  assert.equal(projectedPotential({ ...returning, peakAge: 24 }, history, review), 70);
+  const flat = { ...review, players: [{ ...review.players[0], before: 70 }] };
+  assert.equal(projectedPotential(returning, history, flat), 73);
+  assert.equal(projectedPotential({ ...returning, pot: 71 }, history, review), 71);
+  assert.equal(projectedPotential({ ...rookie, draftClassSeason: 2025 }, history), 73);
+  assert.equal(projectedPotential({ ...young, draftClassSeason: 2025 }, history), 79);
+  assert.equal(projectedPotential({ ...project, ceiling: 70, devSpeed: 0.3 }), 76);
+  assert.equal(projectedPotential({ ...project, age: 26 }), 71);
+  assert.equal(projectedPotential({ ...project, age: 27 }), 70);
+  assert.equal(canFocus({ ...young, pot: young.ovr }), false);
+  assert.equal(canFocus({ ...young, age: 27 }), false);
+  const veteran = { ...ownK, pos: "OT" as const, age: 30, peakAge: 31, ovr: 81, pot: 99 };
+  assert.equal(projectedPotential(veteran), 81);
+  const team = st.teams[st.userTeamId];
+  const projects = st.players.filter(p => p.teamId === team.id && canFocus(p));
+  assert.ok(projects.length >= 3);
+  const picks = cpuDevelopmentFocus(st, team.id);
+  assert.equal(picks.length, 3);
+  assert.ok(picks.every(id => projects.some(p => p.id === id)));
+  const stale = { ...team, devFocus: [ownK.id, -1, picks[0], picks[0], ...picks] };
+  assert.deepEqual(eligibleFocus(st, stale), picks);
+  const player = projects.find(p => p.id === picks[0])!;
+  const club = { ...team, devFocus: [] as number[], staff: { development: 25, scouting: 25, training: 25, scheme: 25 } };
+  const league = { ...st, teams: st.teams.map(t => t.id === club.id ? club : t) };
+  for (const dev of [25, 40]) {
+    club.staff.development = dev;
+    club.staff.training = 50 - dev;
+    club.devFocus = [];
+    const base = developmentMultiplier(league, player);
+    assert.equal(focusBonus(club, 0), 0);
+    assert.equal(focusGain(league, player, 0), 0);
+    assert.equal(focusGain(league, veteran, 1), 0);
+    const solo = focusGain(league, player, 1);
+    assert.ok(solo > focusGain(league, player, 2));
+    assert.ok(focusGain(league, player, 2) > focusGain(league, player, 3));
+    const starter = focusGain(league, player, 1, 700);
+    assert.ok(starter > focusGain(league, player, 1, 350));
+    assert.equal(starter, focusGain(league, player, 1, 1100));
+    assert.equal(focusGain(league, player, 1, -10), focusGain(league, player, 1, 0));
+    assert.equal(solo, focusGain(league, { ...player, ceiling: player.ovr, devSpeed: 0.3 }, 1));
+    for (const n of [1, 2, 3]) {
+      club.devFocus = picks.slice(0, n);
+      assert.equal(growthBonusLabel(club, n), `+${dev * 1.5 / n}%`);
+      assert.equal(developmentMultiplier(league, player), base * (1 + focusBonus(club, n)));
+    }
+  }
 
   const rivalK = st.players.find((p) => p.teamId !== st.userTeamId && p.teamId !== null && p.pos === "K" && !p.prospect);
   assert.ok(rivalK);
@@ -76,6 +169,7 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
       const [floor, ceiling = floor] = pot.split("-").map(Number);
       const rating = presentedOvr(p.pos, p.ovr);
       const potential = presentedPot(p.pos, p.ovr, p.pot);
+      assert.ok(floor <= projectedPotential(p) && projectedPotential(p) <= ceiling);
       assert.ok(lo <= rating && rating <= hi && floor <= potential && potential <= ceiling);
     }
     assert.doesNotMatch(ovr, /\./);
@@ -124,6 +218,27 @@ function active(players: Player[], teamId: number): Player[] {
   }
   assert.ok(spec / slots < 0.04, `specialists still take ${(100 * spec / slots).toFixed(1)}% of top-10 slots`);
   assert.ok(pot99 / n < 0.005, `99 POT is ${(100 * pot99 / n).toFixed(2)}% of rostered players`);
+}
+
+
+// A rounded attribute change may exceed the intended gain. Hold the
+// realised grade to the development limit, including after coaching.
+{
+  const st = newGame({ seed:777, userTeamId:12, economyVersion:2 });
+  let trials = 0;
+  for (const player of st.players) {
+    if (player.teamId === null || player.age >= player.peakAge || player.ceiling >= player.pot) continue;
+    for (const seed of [1, 12, 55, 100]) {
+      const p = { ...player, attrs:{ ...player.attrs } };
+      if (seed === 12) p.ceiling += 0.75; // Partial progress from staff investment.
+      developPlayer(st, p, new Rng(seed));
+      assert.ok(Object.values(p.attrs).every(Number.isInteger));
+      assert.equal(p.ovr, computeOvr(p.attrs,p.pos));
+      assert.ok(p.ovr <= p.ceiling && p.ceiling <= player.pot, `${p.id} passed his development limit`);
+      trials++;
+    }
+  }
+  assert.ok(trials > 0);
 }
 
 console.log("ok    presentedRating — specialists leave the top of the roster, 99 POT is rare");

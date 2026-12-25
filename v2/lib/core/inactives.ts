@@ -1,3 +1,4 @@
+import { canFocus } from "./staff";
 import { recordLedger } from "./ledger";
 import {
   GAMEDAY_ACTIVE_LIMIT, GAMEDAY_ACTIVE_LIMIT_EIGHT_OL, GAMEDAY_OL_FOR_EXTRA,
@@ -170,7 +171,7 @@ export function scratchCandidates(state: GameState, teamId: number): Player[] {
       // Rotate the last reserve jerseys. A close competition should not
       // scratch the same young lineman for an entire season.
       const priority = (p:Player) => p.ovr + ((p.id+state.week)%3===0 ? 4 : 0)
-        + (team.devFocus?.includes(p.id) ? 5 : 0) + (p.yearsPro < 2 ? 2 : 0);
+        + (team.devFocus?.includes(p.id) && canFocus(p) ? 5 : 0) + (p.yearsPro < 2 ? 2 : 0);
       if (priority(a)!==priority(b)) return priority(a)-priority(b);
     }
     if (a.ovr !== b.ovr) return a.ovr - b.ovr;

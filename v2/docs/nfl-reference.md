@@ -4653,3 +4653,55 @@ below 5%. Keep the original scale, role competition, roster counts, recent
 draft origins and signed terms. A move must return a veteran with at least
 four seasons and preserve viable cover. If no match exists, retain the
 original deal. The historical maximum is descriptive, not a hard limit.
+
+### Section 2 · Player ratings and observed production
+
+The [nflverse player statistics files](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+for 2021 through 2024 supply regular-season player totals. See the
+[loader documentation](https://nflreadr.nflverse.com/reference/load_player_stats.html).
+Use season totals with season_type REG, split by listed position. Divide each
+player's yards by his opportunities or field goals made by attempts. Give each
+qualifying player-season one vote and take the median across all four years.
+
+| Position | Minimum workload | Player-seasons | Median |
+| --- | --- | ---: | ---: |
+| QB | 300 pass attempts | 117 | 7.16 yards per attempt |
+| RB | 100 carries | 187 | 4.27 yards per carry |
+| WR | 60 targets | 290 | 8.10 yards per target |
+| TE | 40 targets | 145 | 7.44 yards per target |
+| K | 20 field goal attempts | 122 | 86.13% made |
+
+The workload cutoffs are analysis choices to limit small samples. Compare
+the same workloads in the simulation. These descriptive checks cannot
+establish a target for any overall grade or isolate a player's contribution
+from his scheme, teammates or opponents.
+
+### Section 2 follow-up to §5.13 · 2026-12-24
+
+Using the [nflverse weekly releases](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+and years in §5.13, keep REG rows with targets > 0. Across 29,836 player-games,
+sort each column separately and take zero-based index round((n−1) × quantile).
+
+| Measure | p99 | p99.9 | Maximum |
+| --- | ---: | ---: | ---: |
+| Targets | 14 | 18 | 23 |
+| Receptions | 10 | 13 | 18 |
+| Receiving yards | 140 | 194 | 269 |
+
+Count once per row strictly above each threshold. There were 29 games above
+13 catches, 37 above 17 targets, 3 above 20 targets, 20 above 200 yards and
+4 above 250 yards. These are observed frequencies. A sample maximum does
+not establish a physical limit. The 120-season f634c73 sample had
+1,489 / 517,972 above 13 catches (28.75 per 10,000 vs 9.72 in the NFL).
+Use the p99 to p99.9 spans as soft coverage scales, taking the strongest
+signal so that the same catches and targets do not compound.
+
+For punts, remove the targets filter. Sum pt_att, pt_inside_20 and
+pt_touchback over the same regular seasons. The totals were 14,779,
+5,614 (38.0%) and 1,009 (6.8%). These contextual rates include field
+position and coverage. They cannot isolate a punter's accuracy effect.
+
+The [NFL Guide for Statisticians, Punts](https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf#page=19)
+credits inside-20 punts at the end of a return or the dead-ball spot on
+unreturned punts. A finish at the 20 does not qualify. Measure a touchback
+at the goal line.

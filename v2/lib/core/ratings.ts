@@ -1,4 +1,4 @@
-import { Attributes, AttrKey, Position, Player } from "./types";
+import { Attributes, AttrKey, DevelopmentReview, Position, Player } from "./types";
 import { clamp } from "./rng";
 
 /**
@@ -34,9 +34,10 @@ export function computeOvr(attrs: Attributes, pos: Position): number {
   let total = 0;
   for (const k in w) {
     const key = k as AttrKey;
-    total += attrs[key] * (w[key] as number);
+    // Sum whole hundredths so an exact half cannot drift below the tie.
+    total += attrs[key] * Math.round(w[key]! * 100);
   }
-  return clamp(Math.round(total), 1, 99);
+  return clamp(Math.round(total / 100), 1, 99);
 }
 
 export function refreshOvr(p: Player): void {
@@ -86,6 +87,87 @@ export function presentedPot(pos: Position, ovr: number, pot: number): number {
   const shown = presentedOvr(pos, ovr);
   const gap = Math.max(0, pot - ovr);
   return clamp(shown + presentedHeadroom(gap), shown, 99);
+}
+
+/**
+ * Growth: the share of a player's remaining room to his ceiling that he closes
+ * in one offseason, by distance from his personal peak age.
+ */
+export function growthRate(age: number, peakAge: number): number {
+  const d = age - peakAge;
+  if (d >= 0) return 0;
+  if (d <= -6) return 0.30;
+  if (d <= -4) return 0.28;
+  if (d <= -2) return 0.22;
+  return 0.13;
+}
+
+// Shared with player generation. Forecasts use the population mean, never
+// an individual's hidden ceiling or development speed.
+export const MEAN_REALIZATION = 0.50;
+export const MAX_GENERATED_PEAK = 32;
+
+function prePeakGrade(p: Player, realization: number, minimum = 1): number {
+  const shown = presentedOvr(p.pos, p.ovr);
+  if (p.retired || p.age + 1 >= p.peakAge || p.pot <= p.ovr) return shown;
+  let remaining = 1;
+  for (let age = p.age + 1; age < p.peakAge; age++) {
+    remaining *= 1 - growthRate(age, p.peakAge);
+  }
+  const opportunity = (p.pot - p.ovr) * (1 - remaining);
+  const gain = Math.max(minimum, Math.round(opportunity * realization));
+  return Math.min(shown + gain, presentedPot(p.pos, p.ovr, p.pot));
+}
+
+/** Estimate how much of today's gap is still reachable. Only completed
+ * franchise seasons count. A rookie drafted after recap has not grown yet. */
+export function reachableShare(p: Player, history: readonly { season: number }[]): number {
+  let unspent = MEAN_REALIZATION;
+  let age = p.age;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (p.draftClassSeason !== null && history[i].season <= p.draftClassSeason) break;
+    unspent *= 1 - growthRate(age--, p.peakAge);
+  }
+  // The unreachable share of the original gap is unchanged. As development
+  // consumes the rest, it makes up a larger fraction of the remaining gap.
+  return unspent / (1 - MEAN_REALIZATION + unspent);
+}
+
+/** Only use the last completed review from this club. No inference from
+ * missing records, a previous club or a season before the player arrived. */
+export function lastDevelopment(p: Player, history: readonly { season: number }[], review?: DevelopmentReview) {
+  if (!review || review.teamId !== p.teamId || review.season !== history.at(-1)?.season ||
+      (p.draftClassSeason != null && review.season <= p.draftClassSeason)) return;
+  return review.players.find(row => row.playerId === p.id);
+}
+
+export function projectedPotential(p: Player, history: readonly { season: number }[] = [], review?: DevelopmentReview): number {
+  const share = reachableShare(p, history);
+  const seasons = p.peakAge - p.age - 1;
+  // First forecasts in 56 leagues overstated specialist growth. Use the
+  // measured discounts only on the displayed estimate. With one event left,
+  // ordinary playing time adds about 10% for non-specialists. Round once,
+  // after the expected share, so fractional growth need not add a full point.
+  const scale = p.pos === "P" ? 0.8 : p.pos === "K" ? 0.95 : seasons === 1 ? 1.1 : 1;
+  const baseline = prePeakGrade(p, share * (share === MEAN_REALIZATION ? scale : 1), 0);
+  if (seasons < 1 || p.retired || p.pot <= p.ovr) return baseline;
+  const row = lastDevelopment(p, history, review);
+  if (!row || row.after !== p.ovr) return baseline;
+
+  // Reconstruct last year's ordinary opportunity, allowing for typical
+  // playing time. Never read the player's private speed or ceiling.
+  const priorShare = reachableShare({ ...p, age: p.age - 1 }, history.slice(0, -1));
+  const expected = Math.max(0, p.pot - row.before) * priorShare * growthRate(p.age, p.peakAge) * 1.15;
+  // Repeated-season trials support carrying forward about 60% of a surprise.
+  // Fade near peak and bound the effect of a single unusually good/bad year.
+  const surprise = Math.max(0, row.after - row.before) - expected;
+  const adjustment = clamp(Math.round(0.6 * Math.min(1, seasons / 3) * surprise), -2, 3);
+  return clamp(baseline + adjustment, presentedOvr(p.pos, p.ovr), presentedPot(p.pos, p.ovr, p.pot));
+}
+
+/** Staff compare the full opportunity they could unlock when choosing projects. */
+export function developmentOpportunity(p: Player): number {
+  return prePeakGrade(p, 1) - presentedOvr(p.pos, p.ovr);
 }
 
 /** Graded specialist attributes, shifted with the roster overall so the card still averages. */

@@ -1,6 +1,6 @@
 import { commissioner, factor, veteranError } from "./difficulty";
 import { clamp, Rng } from "./rng";
-import { playerName, presentOvrText, presentPotText, presentedOvr, presentedPot } from "./ratings";
+import { playerName, presentOvrText, presentPotText, presentedOvr, presentedPot, projectedPotential } from "./ratings";
 import { frontOffice } from "./frontOffice";
 import { NEUTRAL_SHARE, schemeFit, schemeFor, share } from "./staff";
 import {
@@ -374,9 +374,10 @@ export function visiblePot(state: GameState, p: Player): string {
     const anchor = (i.ovrLow + i.ovrHigh) / 2;
     return presentPotText(p.pos, anchor, formatBand(i.potLow, i.potHigh));
   }
-  if (knowsTrueRatings(state, p)) return String(presentedPot(p.pos, p.ovr, p.pot));
+  if (knowsTrueRatings(state, p)) return String(projectedPotential(p, state.history, state.developmentReview));
   const i = veteranIntel(state, p);
-  const low = presentedPot(p.pos, i.ovrLow, i.potLow);
+  // Unknown peak age means even a promising veteran may have no growth left.
+  const low = presentedOvr(p.pos, i.ovrLow);
   const high = presentedPot(p.pos, i.ovrHigh, i.potHigh);
   return low === high ? String(low) : `${low}-${high}`;
 }

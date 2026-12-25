@@ -1,5 +1,8 @@
 "use client";
 
+import { canFocus, eligibleFocus, MAX_FOCUS } from "@/lib/core/staff";
+import { playedSnaps } from "@/lib/core/season/stats";
+import { growthBonusLabel, focusGainLabel, focusGain, formatFocusGain } from "@/lib/view/focus";
 import { labelCase } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 
@@ -13,7 +16,7 @@ import {
   ATTR_KEYS, ATTR_LABEL, AttrKey, GameState, Player, Position, SeasonStatLine,
 } from "@/lib/core/types";
 import {
-  POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, presentedPot, relevantAttrs,
+  MAX_GENERATED_PEAK, POSITION_WEIGHTS, lastDevelopment, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, projectedPotential, relevantAttrs,
 } from "@/lib/core/ratings";
 import { ProspectRank } from "@/components/ProspectRank";
 import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
@@ -45,7 +48,7 @@ function L(label: string) {
   return <span className="block text-left">{label}</span>;
 }
 
-type StatKind = "passing" | "rushing" | "receiving" | "defense" | "kicking" | "snaps";
+type StatKind = "passing" | "rushing" | "receiving" | "defense" | "kicking" | "punting" | "snaps";
 
 function statKindFor(pos: Position): StatKind {
   switch (pos) {
@@ -58,8 +61,8 @@ function statKindFor(pos: Position): StatKind {
     case "LB":
     case "CB":
     case "S": return "defense";
-    case "K":
-    case "P": return "kicking";
+    case "K": return "kicking";
+    case "P": return "punting";
     default: return "snaps";
   }
 }
@@ -69,7 +72,8 @@ const STAT_HEAD: Record<StatKind, string[]> = {
   rushing: ["Att", "Yds", "YPC", "TD", "Fum", "Rec", "ReYds", "ReTD"],
   receiving: ["Tgt", "Rec", "Yds", "YPR", "TD", "Fum"],
   defense: ["Snaps", "Tkl", "Sacks", "INT", "PD", "FF"],
-  kicking: ["FG", "Pct", "Long", "XP", "Punts", "Avg"],
+  kicking: ["FG", "Pct", "Long", "XP"],
+  punting: ["Punts", "Avg", "Long", "Inside 20", "Inside 20 %"],
   snaps: ["Snaps"],
 };
 
@@ -131,8 +135,16 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
           <Cell>{l.fga > 0 ? fgPct(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.longFg > 0 ? l.longFg : "—"}</Cell>
           <Cell>{l.xpm}/{l.xpa}</Cell>
+        </>
+      );
+    case "punting":
+      return (
+        <>
           <Cell>{l.punts}</Cell>
           <Cell>{l.punts > 0 ? (l.puntYds / l.punts).toFixed(1) : "—"}</Cell>
+          <Cell>{l.puntLong || "—"}</Cell>
+          <Cell>{l.puntsInside20}</Cell>
+          <Cell>{l.punts > 0 ? (100 * l.puntsInside20 / l.punts).toFixed(1) : "—"}</Cell>
         </>
       );
     case "snaps":
@@ -199,6 +211,38 @@ function futureConsensus(state: GameState, p: Player): string {
   return consensusGrade(state, p, gradeContext(state, pool)).label;
 }
 
+function CoachingSplits({ state, player }: { state: GameState; player: Player }) {
+  const played = playedSnaps(player, state.season);
+  const [preview, setPreview] = useState<number | null>(null);
+  const floor = Math.min(700, played);
+  const snaps = Math.max(floor, preview ?? floor);
+  return (
+    <details className="mt-2 text-xs">
+      <summary className="cursor-pointer text-[var(--color-accent)]">Compare coaching splits</summary>
+      {floor < 700 && (
+        <div className="mt-3">
+          <label className="block">
+            Projected season snaps · <strong className="tnum">{snaps}</strong>
+            <input type="range" className="block w-full" min={floor} max={700} value={snaps}
+              aria-label="Projected season snaps" onChange={e => setPreview(Number(e.target.value))} />
+          </label>
+          <button type="button" className="underline underline-offset-4 disabled:no-underline"
+            disabled={snaps === floor} onClick={() => setPreview(null)}>Reset to {played} played</button>
+          <p className="mt-1 text-[var(--color-muted)]">Preview only. Your depth chart and coaching priorities stay the same.</p>
+        </div>
+      )}
+      <dl aria-live="polite" className="mt-2 grid gap-1">
+        {Array.from({ length: MAX_FOCUS }, (_, i) => (
+          <div key={i} className="flex flex-wrap justify-between gap-2">
+            <dt>{i === 0 ? "Only priority" : `Share with ${i} ${i === 1 ? "teammate" : "teammates"}`}</dt>
+            <dd className="tnum">{formatFocusGain(focusGain(state, player, i + 1, snaps))} est.</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 export default function PlayerPage() {
   const params = useParams<{ id: string }>();
   const state = useGame((s) => s.state);
@@ -256,12 +300,22 @@ export default function PlayerPage() {
   const testing = p.prospect && p.profile ? prospectTesting(state, p) : null;
   const scheme = p.prospect && !future ? scoutedSchemeFit(state, p) : null;
   const deal = screenContract(state, p);
+  const previous = p.stats.find(line => line.season === state.season - 1)
+    ?? (p.priorSeason?.season === state.season - 1 ? p.priorSeason : undefined);
   const scouted = fog ? veteranIntel(state, p) : null;
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
   const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
   const shownOvr = presentedOvr(p.pos, p.ovr);
-  const shownPot = presentedPot(p.pos, p.ovr, p.pot);
-  const tier = known ? ovrTier(shownOvr) : null;
+  const shownPot = projectedPotential(p, state.history, state.developmentReview);
+  const focus = team && isUserPlayer && known && canFocus(p) ? eligibleFocus(state, team) : null;
+  const priority = focus?.includes(p.id);
+  const swap = !priority && focus?.length === MAX_FOCUS;
+  const last = known && isUserPlayer ? lastDevelopment(p, state.history, state.developmentReview) : undefined;
+  const growthSeasons = p.peakAge - p.age - 1;
+  const specialist = p.pos === "K" || p.pos === "P";
+  const gradeLabel = specialist
+    ? (team?.depthChart[p.pos][0] === p.id ? "Starting specialist" : "Specialist scale")
+    : `Rating tier · ${ovrTier(shownOvr).label}`;
 
   const club = team ?? (retired ? lastClub : null);
   const affiliation = p.prospect
@@ -346,19 +400,46 @@ export default function PlayerPage() {
         ) : fog && scouted ? (
           <>
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
-            <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />
-            <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
+            {p.age + 1 >= MAX_GENERATED_PEAK
+              ? <Stat label="Potential" value={visibleOvr(state, p)} sub="No projected gain" />
+              : <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />}
+            <Stat label="Availability" value={injured ? "Injured" : "Healthy"} sub={injured ? p.injuryDesc ?? "Injury report" : "No current injury"} tone={injured ? "bad" : undefined} />
+            <Stat label="Last Season" value={previous ? `${previous.games} GP` : "—"} sub={previous ? `${previous.gamesStarted} starts` : "No prior season on file"} />
           </>
         ) : (
           <>
-            <Stat label="Overall" value={shownOvr} sub={tier ? `Rating tier · ${tier.label}` : undefined} />
-            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} to grow` : "At ceiling"} />
+            <Stat label="Overall" value={shownOvr} sub={known ? gradeLabel : undefined} />
+            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} before peak` : focus ? "Under 1 point" : "No projected gain"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
+            <Stat label="Peak Age" value={p.peakAge} sub={growthSeasons > 0 ? (p.pot <= p.ovr ? "Already at potential" : `${growthSeasons} growth ${growthSeasons === 1 ? "season" : "seasons"} left`) : p.age < p.peakAge ? "At peak next offseason" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
         )}
       </div>
+
+      {last && (
+        <div className="text-sm text-[var(--color-muted)]">
+          Last offseason · {presentedOvr(p.pos, last.before)} → {presentedOvr(p.pos, last.after)} OVR
+          {last.focus ? " · Coaching priority" : " · Standard coaching"}
+          {last.regular && ` · ${last.regular.snaps} regular season snaps`}
+          <p className="text-xs">Total change includes playing time and other development factors.</p>
+        </div>
+      )}
+
+      {team && focus && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-line-soft)] p-3 text-sm">
+          <div>
+            <strong>{priority ? `Development priority · ${growthBonusLabel(team, focus.length)} growth rate`
+              : swap ? `Swap for a priority · ${growthBonusLabel(team, MAX_FOCUS)} growth rate`
+              : `Add to focus for ${growthBonusLabel(team, focus.length + 1)} growth rate`}</strong>
+            <p className="mt-1 text-sm">Estimated extra growth next offseason · <strong>{focusGainLabel(state, p, priority || swap ? focus.length : focus.length + 1)}</strong></p>
+            {swap && <p className="text-xs">All coaching slots filled. Remove one priority before adding this player.</p>}
+            <p className="text-xs text-[var(--color-muted)]">Potential shows the baseline without focus. Actual gains depend on playing time and coaching.</p>
+            <p className="text-xs text-[var(--color-muted)]">Based on {playedSnaps(p, state.season)} snaps played. The playing time bonus tops out at 700.</p>
+            <CoachingSplits state={state} player={p} key={`${p.id}-${state.season}`} />
+          </div>
+          <Link href="/front-office#development" className="underline underline-offset-4">Manage focus →</Link>
+        </div>
+      )}
 
       {retired && career ? (
         <Card title="Career">
@@ -492,8 +573,8 @@ export default function PlayerPage() {
             future
               ? "Public sheet only. Traits open the year of the draft."
               : p.prospect || fog
-                ? "Estimated by your scouting department"
-                : "Weighted heaviest for this position"
+                ? "Scouting estimates · ? indicates greater uncertainty"
+                : "Listed in order of weight in the overall grade"
           }
           className="profile-attributes max-lg:order-first lg:col-span-2"
           actions={
@@ -504,6 +585,21 @@ export default function PlayerPage() {
             )
           }
         >
+          {known && !retired && (
+            <details className="mb-4 text-xs text-[var(--color-muted)]">
+              <summary className="cursor-pointer font-medium">How overall is calculated</summary>
+              <p className="mt-2">Overall is a weighted average rounded to the nearest point. Individual attributes affect play even when the overall grade stays the same.</p>
+              {(p.pos === "K" || p.pos === "P") && (
+                <p className="mt-2">Specialists use a lower roster scale. Compare these grades with other {p.pos === "K" ? "kickers" : "punters"}. Only the weighted attributes use this scale. Other attributes keep their original grades.</p>
+              )}
+              {p.pos === "P" && (
+                <p className="mt-2">Power affects punt distance. Accuracy helps keep punts near the goal line out of the end zone.</p>
+              )}
+              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                {key.map(k => <li key={k}>{ATTR_LABEL[k]} <strong className="tnum">{Math.round(weights[k]! * 100)}%</strong></li>)}
+              </ul>
+            </details>
+          )}
           {p.prospect && p.profile && (
             <div className="mb-4 pb-3 border-b border-[var(--color-line-soft)] flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--color-muted)]">
               <span>{p.profile.college}</span>
