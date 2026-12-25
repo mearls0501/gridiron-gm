@@ -3418,6 +3418,42 @@ The refreshed files differ from §5.14 by one classified return.
 [2026 NFL Rule 11, Section 6, Article 3](https://static.www.nfl.com/image/upload/fl_attachment/league/tqivdkzt9mu6wdgsh1ku.pdf#page=51)
 places a punt touchback at the receiving 20. Free kicks have separate rules.
 
+### 5.16 Play selection and starter cohorts (simulation diagnostic)
+
+These are internal model references, not new NFL targets. Use §5.15 for
+the historical receiving and kicking comparisons. On 6e61cc6, create
+economy v2 leagues with team 12, preset 2 and firing off. Use seeds
+777, 2095580268, 737157368, 1244109482, 1751061596 and 110530063.
+Run simulatePriorSeason and advance 12 full seasons. After each regular
+week take the first STARTERS[pos] players on each depth chart, pool their
+raw attributes, then round each position/attribute mean to an integer.
+The opening means in OPENING_SKILLS are the first-season reference.
+TE elusiveness really averaged 43.93, separate from TE speed of 79.08.
+Do not substitute the players with 25+ snaps for the depth-chart sample.
+
+Over those seasons points per team fell from 21.97 to 20.12 on roughly
+62–63 plays per game. QB accuracy fell from 74.99 to 71.99 by year five.
+Center pass blocking fell from 78.46 to 70.99 and kicker accuracy from
+75.09 to 61.71 by year twelve. CB awareness rose from 72.01 to 75.32 by
+year eight. Fixed skill comparisons consequently shifted passing, line
+play and special teams together. The franchise simulation takes a single
+league reference after camp for returning leagues. It uses a bounded common
+difference for selected attributes before scheme and fatigue. Neither
+ratings nor scores are rewritten. Specialist limits allow for the larger
+measured turnover in those cohorts. New leagues start on their raw scale.
+An existing midseason save without a reference waits until next kickoff.
+
+For play selection, start the schedule without reconstructing history.
+Simulate both perspectives of every Week 1 game at four RNG seeds per
+matchup (league seed + 53 × game id + 0..3). Compare automatic calls with
+a run at two or fewer yards to go and a pass otherwise. In 16 independent
+leagues (2,048 perspectives), the old strategy gained 3.22 points of margin
+over automatic calls. The defensive response uses prior first and second
+downs, excluding short yardage, end-of-half hurry-up, overtime and late
+multi-score margins. Parameters are modeling choices, not measured NFL
+coverage rates. Both teams can draw the read, regardless of who calls plays.
+No signed threshold changes.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**

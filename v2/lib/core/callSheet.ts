@@ -24,6 +24,8 @@ export interface SnapInfo {
   homeScore: number;
   awayScore: number;
   offenseIsHome: boolean;
+  /** The defense is anticipating a pass based on earlier calls. */
+  passAlert?: boolean;
 }
 
 export interface SimOpts {

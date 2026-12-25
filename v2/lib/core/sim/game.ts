@@ -501,6 +501,57 @@ export function coverageWeight(targets: number, teamTargets: number, catches: nu
   return Math.min(gameTargetWeight(targets, teamTargets, catches), Math.exp(-volume));
 }
 
+// Opening depth-chart means, measured in the franchise panel (§5.16).
+// Compare each class to the same playing standard as the original class.
+// Keep the raw ratings on the save and preserve differences between clubs.
+const OPENING_SKILLS = {
+  QB: { tha: 75, thp: 75, dec: 76, awr: 76 },
+  K: { kpw: 77, kac: 75 },
+  P: { kpw: 76, kac: 76 },
+  RB: { car: 78, spd: 79, elu: 79 },
+  WR: { spd: 73, elu: 72 },
+  TE: { spd: 79, elu: 44 },
+  OT: { str: 74 },
+  OG: { str: 74 },
+  C: { str: 79, pbk: 78, rbk: 79 },
+  CB: { cov: 72, awr: 72 },
+  S: { awr: 74 },
+} as const;
+
+type Skill = keyof Player["attrs"];
+type Offsets = NonNullable<GameState["seasonSkills"]>["adjustments"];
+
+export function cohortOffsets(teams: Team[], byId: ReadonlyMap<number, Player>): Offsets {
+  const offsets: Offsets = {};
+  for (const pos of Object.keys(OPENING_SKILLS) as (keyof typeof OPENING_SKILLS)[]) {
+    const group: Player[] = [];
+    for (const team of teams) {
+      for (const id of team.depthChart[pos].slice(0, STARTERS[pos])) {
+        const p = byId.get(id);
+        if (p && p.pos === pos && p.teamId === team.id) group.push(p);
+      }
+    }
+    // An exhibition or incomplete roster cannot represent a league.
+    if (group.length < 24 * STARTERS[pos]) continue;
+    const limit = pos === "K" || pos === "P" ? 15 : 8;
+    const delta: Partial<Record<Skill, number>> = {};
+    for (const [name, reference] of Object.entries(OPENING_SKILLS[pos])) {
+      const key = name as Skill;
+      const mean = group.reduce((total, p) => total + p.attrs[key], 0) / group.length;
+      delta[key] = clamp(reference - mean, -limit, limit);
+    }
+    offsets[pos] = delta;
+  }
+  return offsets;
+}
+
+// Only earlier choice downs give the defense evidence to commit to deep
+// coverage. A few normal passes, two-minute drills and forced throws don't.
+export function passRead(passes: number, snaps: number): number {
+  if (snaps < 8) return 0;
+  return clamp((passes / snaps - 0.68) / 0.32, 0, 1) * Math.min(1, (snaps - 7) / 8);
+}
+
 // Switch from maximizing distance to pinning the returner as the field
 // shortens. Keep the kick error, weather and power on either side of midfield.
 // A short-field directional kick gives coverage more time to get downfield.
@@ -670,6 +721,9 @@ function* runGameSim(
   rng: Rng,
   opts?: SimOpts,
 ): Generator<LiveSnap, SimResult, SnapCall | undefined> {
+  const usePersonnel = state.economyVersion === 2 && !opts?.exhibition;
+  const offsets: Offsets = usePersonnel && state.seasonSkills?.season === state.season
+    ? state.seasonSkills.adjustments : {};
   const byId = new Map<number, Player>();
   for (const p of state.players) byId.set(p.id, p);
 
@@ -907,20 +961,21 @@ function* runGameSim(
   };
 
   /**
-   * Scheme lean only, for the reads that deliberately skip the fatigue model.
+   * Apply the frozen skill comparison and scheme lean before fatigue.
    *
    * A good number of attribute reads in here bypass `att` — some by design,
    * some by history — and half of what the schemes emphasise (coverage, pass
    * rush, tackling, blocking) lives in exactly those reads. Routing them
    * through `att` would silently apply the fatigue model where it has never
    * applied and move every calibration number for reasons that have nothing to
-   * do with schemes. This applies the lean and nothing else.
+   * do with schemes. These reads continue to skip fatigue.
    */
-  const sc = (p: Player, key: keyof Player["attrs"]): number => p.attrs[key] * lean(p, key);
+  const sc = (p: Player, key: Skill): number =>
+    clamp(p.attrs[key] + (offsets[p.pos]?.[key] ?? 0), 0, 99) * lean(p, key);
 
   /** Attribute value for this player right now, after scheme and fatigue. */
   const att = (p: Player, key: keyof Player["attrs"]): number => {
-    const raw = p.attrs[key] * lean(p, key);
+    const raw = sc(p, key);
     if (!PHYSICAL.includes(key)) return raw;
     const snaps = pstats.get(p.id)?.snaps ?? 0;
     return raw * fatigueMult(p, snaps);
@@ -957,7 +1012,6 @@ function* runGameSim(
    * Current leagues credit the actual lineup. Legacy games and exhibitions
    * keep their fixed shares and rounding.
    */
-  const usePersonnel = state.economyVersion === 2 && !opts?.exhibition;
   const creditSnaps = (o: Ctx, d: Ctx) => {
     if (usePersonnel) {
       for (const pos of OFFENSE_UNITS) for (const p of o.starters[pos]) statFor(p,o).snaps++;
@@ -1724,7 +1778,8 @@ function* runGameSim(
     passerId: null, scorerId: null, isPass: false,
   });
 
-  const runPlay = (qbKeeper: boolean): PlayOutcome => {
+  const tendencies = new Map([[home.id, { snaps: 0, passes: 0 }], [away.id, { snaps: 0, passes: 0 }]]);
+  const runPlay = (qbKeeper: boolean, passAlert: number): PlayOutcome => {
     const o = off();
     const d = def();
 
@@ -1804,7 +1859,7 @@ function* runGameSim(
     // offence still gets the yard more often than not.
     const shortYardagePush = down >= 3 && toGo <= 2 && yardLine < 88 ? 0.38 : 0;
     let yards = rng.normal(
-      (0.93 + shortYardagePush - goalLineSquash + advantage * 3.10 + skillTerm)
+      (0.93 + passAlert * 0.60 + shortYardagePush - goalLineSquash + advantage * 3.10 + skillTerm)
         * homeRun * restFor(offenseIsHome),
       3.30
     );
@@ -1906,7 +1961,7 @@ function* runGameSim(
     };
   };
 
-  const passPlay = (): PlayOutcome => {
+  const passPlay = (passAlert: number): PlayOutcome => {
     const o = off();
     const d = def();
 
@@ -1932,7 +1987,7 @@ function* runGameSim(
     // Obvious passing down: the rush knows what is coming.
     const obviousPass = down >= 3 && toGo >= 7;
     const pressure = clamp(
-      0.34 * (1 - edge(passBlock, passRush, 24)) * 2 * (obviousPass ? 1.18 : 1),
+      0.34 * (1 - edge(passBlock, passRush, 24)) * 2 * (obviousPass ? 1.18 : 1) * (1 + 0.30 * passAlert),
       0.10, 0.70
     );
 
@@ -1944,7 +1999,7 @@ function* runGameSim(
       const escape = clamp((att(qb, "agi") + att(qb, "acc") + att(qb, "spd")) / 3, 20, 99);
       if (rng.chance(clamp(0.10 + (escape - 55) * 0.011, 0, 0.45))) {
         // Got out of the pocket — this becomes a scramble.
-        return runPlay(true);
+        return runPlay(true, passAlert);
       }
       const loss = Math.round(clamp(rng.normal(6.8, 2.6), 1, Math.max(1, yardLine - 1)));
       qbStat.sacked++;
@@ -2094,7 +2149,7 @@ function* runGameSim(
     const completionP = clamp(
       (0.533 + (outlet ? 0.136 : underneath ? 0.042 : 0) + edge(separation, coverage, 30) * 0.32 +
         (accuracy - 55) * 0.0050 + (att(target, "cth") - 60) * 0.0020
-        - redZonePenalty - clamp(safetyHelp, -0.06, 0.09)
+        - 0.095 * passAlert - redZonePenalty - clamp(safetyHelp, -0.06, 0.09)
         // Coverage tightens when the defence can sit on the sticks, and loosens
         // in short yardage when it has to respect the run.
         - (obviousPass ? 0.040 : 0) + (down >= 3 && toGo <= 2 ? 0.072 : 0))
@@ -2593,10 +2648,19 @@ function* runGameSim(
     const isFourth = down === 4;
     if (isThird) off().stats.thirdDownAtt++;
 
+    // With live personnel, both clubs can adjust to repeated dropbacks.
+    // Decide from previous calls only. Running against a light box is easier.
+    const book = tendencies.get(off().team.id)!;
+    const choice = usePersonnel && down <= 2 && toGo > 2 &&
+      !((quarter === 2 || quarter === 4) && clock <= 120) && quarter <= 4 &&
+      !(quarter === 4 && Math.abs(scoreDiffFor(offenseIsHome)) > 8);
+    const passAlert = choice ? passRead(book.passes, book.snaps) : 0;
     let call: "run" | "pass" | "auto" = "auto";
     if (off().team.id === state.userTeamId) {
       const info = {
         down, toGo, yardLine, quarter, clock, homeScore, awayScore, offenseIsHome,
+        // Signal a material shift without exposing the exact probability.
+        ...(passAlert >= 0.5 ? { passAlert: true } : {}),
       };
       if (opts?.playCaller) {
         call = opts.playCaller(info);
@@ -2627,7 +2691,11 @@ function* runGameSim(
     const snapHome = homeScore;
     const snapAway = awayScore;
     lastDefTd = null;
-    const outcome = doPass ? passPlay() : runPlay(sneak);
+    const outcome = doPass ? passPlay(passAlert) : runPlay(sneak, passAlert);
+    if (choice) {
+      book.snaps++;
+      if (doPass) book.passes++;
+    }
     creditSnaps(snapOff, snapDef);
     const defenders = snapDef.starters;
     restore?.();

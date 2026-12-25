@@ -589,6 +589,12 @@ export default function PlayerPage() {
             <details className="mb-4 text-xs text-[var(--color-muted)]">
               <summary className="cursor-pointer font-medium">How overall is calculated</summary>
               <p className="mt-2">Overall is a weighted average rounded to the nearest point. Individual attributes affect play even when the overall grade stays the same.</p>
+              {state.seasonSkills?.season === state.season && state.seasonSkills.adjustments[p.pos] && (
+                <p className="mt-2">
+                  For game results, some skills are measured against this season’s starting players at the same position.
+                  Every team uses the same comparison all season. The grades shown here stay on the roster scale.
+                </p>
+              )}
               {(p.pos === "K" || p.pos === "P") && (
                 <p className="mt-2">Specialists use a lower roster scale. Compare these grades with other {p.pos === "K" ? "kickers" : "punters"}. Only the weighted attributes use this scale. Other attributes keep their original grades.</p>
               )}

@@ -248,6 +248,12 @@ export default function PlayPage() {
           <div className="call-trend">
             {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
           </div>
+          {view.info.passAlert && (
+            <p className="text-sm mb-3" role="status">
+              <strong>Defense expects a pass.</strong> Your early-down throws have drawn extra pressure.
+              A run now faces a lighter box.
+            </p>
+          )}
           {view.info.down === 4 && (
             <p className="text-xs text-[var(--color-muted)] mb-3">
               The staff already sent the offense out on fourth down. This desk calls the snap.
@@ -336,6 +342,7 @@ export default function PlayPage() {
             Run forces a run. Pass forces a pass. Coach this snap is the staff mix for the down, the distance, the score, and the clock.
             {sheetBits.length > 0 ? ` This week's sheet is ${sheetBits.join(" and ")}, and the coach's snaps follow it.` : ""}
             {" "}Let the coach finish uses that mix for the snaps that are left.
+            {state.economyVersion === 2 && " Both defenses watch first and second downs with more than two yards to go. Repeated passes can invite pressure and open up the run."}
             Formations stay with the engine. A kneel, once the lead and the clock have ended the game, is taken before this desk.
           </p>
           </Help>

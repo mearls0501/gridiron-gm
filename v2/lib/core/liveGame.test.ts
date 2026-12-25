@@ -14,7 +14,8 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
-import { openGameSim, simulateGame } from "./sim/game";
+import { cohortOffsets, openGameSim, passRead, simulateGame } from "./sim/game";
+import { advanceOffseason, isOffseason } from "./offseason";
 import { startRegularSeason, advance } from "./season/engine";
 import { declareGamedayInactives } from "./inactives";
 import { setCallSheet, userSimOpts } from "./callSheet";
@@ -538,4 +539,78 @@ console.log("ok    liveGame — a finished /play game is the official week resul
   assert.equal(edited.rngState, rngBefore);
   assert.equal(done.rngState, rngBefore);
   console.log("ok    liveGame — a stale kickoff key restarts the called game; a seal shows the seal");
+}
+
+// Tendency evidence belongs to this game and team. Restoring the live
+// generator must reconstruct the same read without persisting another RNG.
+assert.equal(passRead(7, 7), 0);
+assert.equal(passRead(10, 16), 0);
+assert.ok(passRead(12, 12) > passRead(9, 12));
+assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
+{
+  const st = newGame({ seed: 777, economyVersion: 2 });
+  untilKickoff(st);
+  const game = userGame(st)!;
+  const live = createLiveGame(st, game.id);
+  let view = live.peek();
+  let alerted = false;
+  while (!view.done) {
+    if (view.info.passAlert) {
+      assert.ok(view.info.down <= 2 && view.info.toGo > 2);
+      assert.ok(view.calls.length >= 11);
+      assert.ok(view.info.quarter <= 4);
+      if (view.info.quarter % 2 === 0) assert.ok(view.info.clock > 120);
+      if (!alerted) {
+        setCallSheet(st, { snaps: live.snaps(), snapsKey: live.key() });
+        const restored = resumeLiveGame(cloneState(st), game.id);
+        const replay = restored.peek();
+        assert.ok(!replay.done);
+        assert.deepEqual(replay.info, view.info);
+        assert.deepEqual(wire(restored.call("run")), wire(live.call("run")));
+        view = live.peek();
+        alerted = true;
+        continue;
+      }
+    }
+    view = live.call("pass");
+  }
+  assert.ok(alerted, "a predictable attack triggers a visible defensive read");
+  assert.deepEqual(boxOf(view.result), boxOf(simWithInactives(st, view.calls)));
+}
+
+// League comparisons are frozen at kickoff. A single benching must not
+// change the reference, and saved player ratings must never be rewritten.
+{
+  const st = newGame({ seed: 42, economyVersion: 2 });
+  const players = new Map(st.players.map(p => [p.id, p]));
+  assert.deepEqual(cohortOffsets(st.teams.slice(0, 2), players), {});
+  for (const team of st.teams) players.get(team.depthChart.QB[0])!.attrs.tha = 71;
+  const ref = cohortOffsets(st.teams, players);
+  assert.equal(ref.QB?.tha, 4);
+  const first = players.get(st.teams[0].depthChart.QB[0])!;
+  assert.equal(first.attrs.tha, 71);
+  for (const team of st.teams) players.get(team.depthChart.QB[0])!.attrs.tha = 40;
+  assert.equal(cohortOffsets(st.teams, players).QB?.tha, 8);
+  assert.equal(ref.QB?.tha, 4);
+}
+
+{
+  const st = newGame({ seed: 777, economyVersion: 2 });
+  untilKickoff(st);
+  assert.equal(st.seasonSkills, undefined);
+  const opening = st.season;
+  for (let i = 0; i < 80 && (st.season === opening || st.phase !== "regular"); i++) {
+    if (isOffseason(st.phase)) advanceOffseason(st);
+    else advance(st);
+  }
+  assert.equal(st.season, opening + 1);
+  assert.equal(st.phase, "regular");
+  const saved = cloneState(st);
+  assert.equal(saved.seasonSkills?.season, saved.season);
+  assert.ok(saved.seasonSkills?.adjustments.QB);
+  assert.deepEqual(saved.seasonSkills, st.seasonSkills);
+  const reference = JSON.stringify(saved.seasonSkills);
+  saved.teams[0].depthChart.QB.reverse();
+  advance(saved);
+  assert.equal(JSON.stringify(saved.seasonSkills), reference);
 }
