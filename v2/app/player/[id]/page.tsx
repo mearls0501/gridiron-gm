@@ -1,5 +1,7 @@
 "use client";
 
+import { canFocus, eligibleFocus, MAX_FOCUS } from "@/lib/core/staff";
+import { growthBonusLabel } from "@/lib/view/focus";
 import { labelCase } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 
@@ -45,7 +47,7 @@ function L(label: string) {
   return <span className="block text-left">{label}</span>;
 }
 
-type StatKind = "passing" | "rushing" | "receiving" | "defense" | "kicking" | "snaps";
+type StatKind = "passing" | "rushing" | "receiving" | "defense" | "kicking" | "punting" | "snaps";
 
 function statKindFor(pos: Position): StatKind {
   switch (pos) {
@@ -58,8 +60,8 @@ function statKindFor(pos: Position): StatKind {
     case "LB":
     case "CB":
     case "S": return "defense";
-    case "K":
-    case "P": return "kicking";
+    case "K": return "kicking";
+    case "P": return "punting";
     default: return "snaps";
   }
 }
@@ -69,7 +71,8 @@ const STAT_HEAD: Record<StatKind, string[]> = {
   rushing: ["Att", "Yds", "YPC", "TD", "Fum", "Rec", "ReYds", "ReTD"],
   receiving: ["Tgt", "Rec", "Yds", "YPR", "TD", "Fum"],
   defense: ["Snaps", "Tkl", "Sacks", "INT", "PD", "FF"],
-  kicking: ["FG", "Pct", "Long", "XP", "Punts", "Avg"],
+  kicking: ["FG", "Pct", "Long", "XP"],
+  punting: ["Punts", "Avg", "Long", "Inside 20", "Inside 20 %"],
   snaps: ["Snaps"],
 };
 
@@ -131,8 +134,16 @@ function statCells(kind: StatKind, l: SeasonStatLine): ReactNode {
           <Cell>{l.fga > 0 ? fgPct(l).toFixed(1) : "—"}</Cell>
           <Cell>{l.longFg > 0 ? l.longFg : "—"}</Cell>
           <Cell>{l.xpm}/{l.xpa}</Cell>
+        </>
+      );
+    case "punting":
+      return (
+        <>
           <Cell>{l.punts}</Cell>
           <Cell>{l.punts > 0 ? (l.puntYds / l.punts).toFixed(1) : "—"}</Cell>
+          <Cell>{l.puntLong || "—"}</Cell>
+          <Cell>{l.puntsInside20}</Cell>
+          <Cell>{l.punts > 0 ? (100 * l.puntsInside20 / l.punts).toFixed(1) : "—"}</Cell>
         </>
       );
     case "snaps":
@@ -262,7 +273,10 @@ export default function PlayerPage() {
   const unsignedFa = p.teamId === null && !p.prospect && !p.retired;
   const showNumber = typeof p.number === "number" && !unsignedFa && !retired;
   const shownOvr = presentedOvr(p.pos, p.ovr);
-  const shownPot = projectedPotential(p);
+  const shownPot = projectedPotential(p, state.history);
+  const focus = team && isUserPlayer && known && canFocus(p) ? eligibleFocus(state, team) : null;
+  const priority = focus?.includes(p.id);
+  const growthSeasons = p.peakAge - p.age - 1;
   const specialist = p.pos === "K" || p.pos === "P";
   const gradeLabel = specialist
     ? (team?.depthChart[p.pos][0] === p.id ? "Starting specialist" : "Specialist scale")
@@ -358,12 +372,24 @@ export default function PlayerPage() {
         ) : (
           <>
             <Stat label="Overall" value={shownOvr} sub={known ? gradeLabel : undefined} />
-            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} before peak` : "No projected gain"} />
+            <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} before peak` : focus ? "Under 1 point" : "No projected gain"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={p.age < p.peakAge ? "Before peak age" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
+            <Stat label="Peak Age" value={p.peakAge} sub={growthSeasons > 0 ? `${growthSeasons} growth ${growthSeasons === 1 ? "season" : "seasons"} left` : p.age < p.peakAge ? "At peak next offseason" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
         )}
       </div>
+
+      {team && focus && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-line-soft)] p-3 text-sm">
+          <div>
+            <strong>{priority ? `Development priority · ${growthBonusLabel(team, focus.length)} growth rate`
+              : focus.length === MAX_FOCUS ? "All coaching slots filled"
+              : `Add to focus for ${growthBonusLabel(team, focus.length + 1)} growth rate`}</strong>
+            <p className="text-xs text-[var(--color-muted)]">Potential is the baseline before focus. The estimate updates after each season. Coaching affects next offseason’s growth rate.</p>
+          </div>
+          <Link href="/front-office#development" className="underline underline-offset-4">Manage focus →</Link>
+        </div>
+      )}
 
       {retired && career ? (
         <Card title="Career">

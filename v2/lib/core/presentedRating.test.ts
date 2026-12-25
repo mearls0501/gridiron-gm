@@ -5,7 +5,8 @@
  * npx tsx lib/core/presentedRating.test.ts
  */
 import assert from "node:assert/strict";
-import { canFocus, cpuDevelopmentFocus, eligibleFocus } from "./staff";
+import { growthBonusLabel } from "../view/focus";
+import { developmentMultiplier, focusBonus, canFocus, cpuDevelopmentFocus, eligibleFocus } from "./staff";
 import { developPlayer } from "./offseason/progression";
 import { Rng } from "./rng";
 import { newGame } from "./newGame";
@@ -70,6 +71,18 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   const young = { ...ownK, age: 26, peakAge: 28 };
   assert.equal(projectedPotential(young), 80);
   assert.equal(canFocus(young), true);
+  const project = { ...young, pos: "WR" as const, age: 23, ovr: 70, pot: 90 };
+  // Four events closing 28%, 22%, 22%, 13% of ten expected points.
+  assert.equal(projectedPotential(project), 76);
+  const history = [{ season: 2026 }, { season: 2027 }, { season: 2028 }];
+  const rookie = { ...project, draftClassSeason: 2028 };
+  assert.equal(projectedPotential(rookie, history), 76);
+  assert.equal(projectedPotential({ ...rookie, draftClassSeason: 2027 }, history), 75);
+  assert.equal(projectedPotential({ ...rookie, draftClassSeason: 2025 }, history), 73);
+  assert.equal(projectedPotential({ ...young, draftClassSeason: 2025 }, history), 79);
+  assert.equal(projectedPotential({ ...project, ceiling: 70, devSpeed: 0.3 }), 76);
+  assert.equal(projectedPotential({ ...project, age: 26 }), 71);
+  assert.equal(projectedPotential({ ...project, age: 27 }), 70);
   assert.equal(canFocus({ ...young, pot: young.ovr }), false);
   assert.equal(canFocus({ ...young, age: 27 }), false);
   const veteran = { ...ownK, pos: "OT" as const, age: 30, peakAge: 31, ovr: 81, pot: 99 };
@@ -82,6 +95,21 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
   assert.ok(picks.every(id => projects.some(p => p.id === id)));
   const stale = { ...team, devFocus: [ownK.id, -1, picks[0], picks[0], ...picks] };
   assert.deepEqual(eligibleFocus(st, stale), picks);
+  const player = projects.find(p => p.id === picks[0])!;
+  const club = { ...team, devFocus: [] as number[], staff: { development: 25, scouting: 25, training: 25, scheme: 25 } };
+  const league = { ...st, teams: st.teams.map(t => t.id === club.id ? club : t) };
+  for (const dev of [25, 40]) {
+    club.staff.development = dev;
+    club.staff.training = 50 - dev;
+    club.devFocus = [];
+    const base = developmentMultiplier(league, player);
+    assert.equal(focusBonus(club, 0), 0);
+    for (const n of [1, 2, 3]) {
+      club.devFocus = picks.slice(0, n);
+      assert.equal(growthBonusLabel(club, n), `+${dev * 1.5 / n}%`);
+      assert.equal(developmentMultiplier(league, player), base * (1 + focusBonus(club, n)));
+    }
+  }
 
   const rivalK = st.players.find((p) => p.teamId !== st.userTeamId && p.teamId !== null && p.pos === "K" && !p.prospect);
   assert.ok(rivalK);

@@ -102,17 +102,39 @@ export function growthRate(age: number, peakAge: number): number {
   return 0.13;
 }
 
-/** Project the remaining pre-peak offseasons at ordinary development speed.
- * Never reveal a player's private ceiling or learning speed. */
-export function projectedPotential(p: Player): number {
+// Shared with player generation. Forecasts use the population mean, never
+// an individual's hidden ceiling or development speed.
+export const MEAN_REALIZATION = 0.50;
+
+function prePeakGrade(p: Player, realization: number, minimum = 1): number {
   const shown = presentedOvr(p.pos, p.ovr);
   if (p.retired || p.age + 1 >= p.peakAge || p.pot <= p.ovr) return shown;
   let remaining = 1;
   for (let age = p.age + 1; age < p.peakAge; age++) {
     remaining *= 1 - growthRate(age, p.peakAge);
   }
-  const gain = Math.max(1, Math.round((p.pot - p.ovr) * (1 - remaining)));
+  const gain = Math.max(minimum, Math.round((p.pot - p.ovr) * (1 - remaining) * realization));
   return Math.min(shown + gain, presentedPot(p.pos, p.ovr, p.pot));
+}
+
+/** Estimate how much of today's gap is still reachable. Only completed
+ * franchise seasons count. A rookie drafted after recap has not grown yet. */
+export function projectedPotential(p: Player, history: readonly { season: number }[] = []): number {
+  let unspent = MEAN_REALIZATION;
+  let age = p.age;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (p.draftClassSeason !== null && history[i].season <= p.draftClassSeason) break;
+    unspent *= 1 - growthRate(age--, p.peakAge);
+  }
+  // The unreachable share of the original gap is unchanged. As development
+  // consumes the rest, it makes up a larger fraction of the remaining gap.
+  const reachable = unspent / (1 - MEAN_REALIZATION + unspent);
+  return prePeakGrade(p, reachable, age === p.age ? 1 : 0);
+}
+
+/** Staff compare the full opportunity they could unlock when choosing projects. */
+export function developmentOpportunity(p: Player): number {
+  return prePeakGrade(p, 1) - presentedOvr(p.pos, p.ovr);
 }
 
 /** Graded specialist attributes, shifted with the roster overall so the card still averages. */

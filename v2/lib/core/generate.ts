@@ -13,7 +13,7 @@ import { pushLog } from "./news";
 export const POT_SPREAD = 2.0;
 import { makeName, makeCoachName, FRANCHISES } from "./names";
 import { dedupeOwnerAndCoachNames } from "./peopleNames";
-import { computeOvr, relevantAttrs, POSITION_VALUE } from "./ratings";
+import { computeOvr, MEAN_REALIZATION, relevantAttrs, POSITION_VALUE } from "./ratings";
 import { blankRecordBook } from "./season/records";
 import { assignFrontOffices } from "./frontOffice";
 import {
@@ -341,7 +341,7 @@ export function makePlayer(rng: Rng, id: number, o: MakePlayerOpts): Player {
   // wall, and a wall with a hole in it is a suggestion. The spread that makes
   // two identical prospects turn out differently comes from the 0.34 standard
   // deviation, not from the top of the clamp.
-  const realize = clamp(rng.normal(0.50, 0.34), 0, 1);
+  const realize = clamp(rng.normal(MEAN_REALIZATION, 0.34), 0, 1);
   const ceiling = clamp(Math.round(ovr + (pot - ovr) * realize), ovr, pot);
 
   return {

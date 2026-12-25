@@ -1,5 +1,5 @@
 import { AttrKey, GameState, Player, Position, ROTATION, STARTERS, StaffBudget, Team } from "./types";
-import { presentedOvr, projectedPotential, POSITION_WEIGHTS, relevantAttrs } from "./ratings";
+import { developmentOpportunity, POSITION_WEIGHTS, relevantAttrs } from "./ratings";
 import { clamp } from "./rng";
 
 /**
@@ -157,6 +157,11 @@ export function eligibleFocus(state: GameState, team: Team): number[] {
   }).slice(0, MAX_FOCUS);
 }
 
+/** Increment over the same player's unfocused growth rate at this budget. */
+export function focusBonus(team: Team, count: number): number {
+  return count > 0 ? share(team, "development") / count * 1.5 : 0;
+}
+
 export function developmentFocus(team: Team): number[] {
   return (team.devFocus ?? []).slice(0, MAX_FOCUS);
 }
@@ -186,8 +191,7 @@ export function developmentMultiplier(state: GameState, p: Player): number {
 
   // Concentration. The named group shares the club's development spend, so the
   // fewer the names the harder each one is pushed.
-  const perMan = dev / Math.max(1, focus.length);
-  return broad * (1 + perMan * 1.5);
+  return broad * (1 + focusBonus(team, focus.length));
 }
 
 /**
@@ -556,7 +560,7 @@ export function cpuDevelopmentFocus(state: GameState, teamId: number): number[] 
   };
   return roster
     .filter(p=>canFocus(p) && (state.economyVersion!==2 || !p.status))
-    .map((p) => ({ p, room: (projectedPotential(p) - presentedOvr(p.pos, p.ovr)) * (1 + (p.ovr - 60) / 40) * access(p) }))
+    .map((p) => ({ p, room: developmentOpportunity(p) * (1 + (p.ovr - 60) / 40) * access(p) }))
     .sort((a, b) => b.room - a.room)
     .slice(0, MAX_FOCUS)
     .map((x) => x.p.id);

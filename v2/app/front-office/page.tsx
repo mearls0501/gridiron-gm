@@ -7,6 +7,7 @@ import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { playerName, presentedOvr, projectedPotential } from "@/lib/core/ratings";
 import { ownerSeasonGoal } from "@/lib/core/owner";
 import { capOutlook } from "@/lib/view/capOutlook";
+import { growthBonusLabel } from "@/lib/view/focus";
 import { formatMoney } from "@/lib/view/format";
 import { playedSnaps } from "@/lib/core/season/stats";
 import { teamRoster } from "@/lib/core/select";
@@ -141,11 +142,11 @@ export default function FrontOfficePage() {
       roster
         .filter(canFocus)
         .map((p) => {
-          const room = projectedPotential(p) - presentedOvr(p.pos, p.ovr);
+          const room = projectedPotential(p, state?.history) - presentedOvr(p.pos, p.ovr);
           return { p, room };
         })
         .sort((a, b) => b.room - a.room || a.p.id - b.p.id),
-    [roster]
+    [roster, state?.history]
   );
 
   const dirty = !!(
@@ -381,11 +382,33 @@ export default function FrontOfficePage() {
           <Empty title="Nobody left to develop" hint="No player has growth room before reaching peak age next offseason." />
         ) : (
           <>
-            {priorities.length > 0 && <p className="text-sm mb-2">Selected · {priorities.map(p => p.firstName + " " + p.lastName).join(", ")}</p>}
-            <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. One priority gets the full bonus, two get half each and three get a third each. Growth is not guaranteed.</p>
+            <div aria-live="polite" className="mb-3 space-y-2">
+              <p className="text-sm font-medium">Offseason growth bonus per player</p>
+              <div className="grid grid-cols-3 gap-2">
+                {Array.from({ length: MAX_FOCUS }, (_, i) => {
+                  const count = i + 1;
+                  const active = focus.length === count;
+                  return (
+                    <div key={count} aria-current={active || undefined}
+                      className={cx("rounded-lg border p-2 text-center", active ? "border-[var(--color-accent)] bg-[var(--color-accent)]/10" : "border-[var(--color-line-soft)]")}>
+                      <div className="text-xs">{count} {count === 1 ? "player" : "players"}</div>
+                      <strong className="tnum text-lg">{growthBonusLabel(team, count)}</strong>
+                      {active && <div className="text-xs font-semibold">Active</div>}
+                    </div>
+                  );
+                })}
+              </div>
+              {priorities.length > 0 ? (
+                <div className="flex flex-wrap gap-2 text-sm">
+                  {priorities.map(p => <DeskLink key={p.id} href={`/player/${p.id}`} className="underline underline-offset-4">{playerName(p)} · {growthBonusLabel(team, focus.length)}</DeskLink>)}
+                </div>
+              ) : <p className="text-sm">Add a player to give him the full bonus.</p>}
+              {dirty && <p className="text-xs">These rates use your saved budget. Commit your budget to update them.</p>}
+            </div>
+            <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. The bonus increases the rate of development toward potential. Overall can still stay flat.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
-              <p className="mt-2">Only players with room to grow who will still be below peak age next offseason qualify. Upside estimates total growth before peak age, across all remaining development seasons. Regular season and playoff snaps both help development, up to 700 snaps. Focused coaching can help a player reach more of his potential.</p>
+              <p className="mt-2">Only players with room to grow who will still be below peak age next offseason qualify. Upside is the baseline gain over all remaining growth seasons. New projections start at +1 when there is room to grow. After a season of development, gains below half a point display as &lt;1. Selecting a priority improves his growth rate next offseason and can unlock more room over time. The baseline stays fixed for comparison. Regular season and playoff snaps both help development, up to 700 snaps. Focused coaching can help a player reach more of his potential.</p>
             </details>
             <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Upside", "Snaps"]}
               cols={["key", "sm", "key", "sm", "key", "sm", "key"]}>
@@ -396,7 +419,7 @@ export default function FrontOfficePage() {
                     <Cell align="left">
                       <Button writes
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || (!on && focus.length >= MAX_FOCUS)}
                         variant={on ? "default" : "ghost"}
                         onClick={() => toggleFocus(p)}
                         title={on ? "Stop building around him" : "Build around him"}
@@ -405,10 +428,10 @@ export default function FrontOfficePage() {
                       </Button>
                     </Cell>
                     <Cell align="left"><PosBadge pos={p.pos} /></Cell>
-                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr · {room > 0 ? `+${room}` : "0"} upside</span></Cell>
+                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr</span></Cell>
                     <Cell>{p.age}</Cell>
                     <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
-                    <Cell>{room > 0 ? `+${room}` : "—"}</Cell>
+                    <Cell>{room > 0 ? `+${room}` : "<1"}</Cell>
                     <Cell>{playedSnaps(p, state.season)}</Cell>
                   </Row>
                 );

@@ -374,7 +374,7 @@ export function visiblePot(state: GameState, p: Player): string {
     const anchor = (i.ovrLow + i.ovrHigh) / 2;
     return presentPotText(p.pos, anchor, formatBand(i.potLow, i.potHigh));
   }
-  if (knowsTrueRatings(state, p)) return String(projectedPotential(p));
+  if (knowsTrueRatings(state, p)) return String(projectedPotential(p, state.history));
   const i = veteranIntel(state, p);
   // Unknown peak age means even a promising veteran may have no growth left.
   const low = presentedOvr(p.pos, i.ovrLow);
