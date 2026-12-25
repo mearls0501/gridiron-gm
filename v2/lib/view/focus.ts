@@ -1,6 +1,30 @@
-import { focusBonus } from "../core/staff";
-import type { Team } from "../core/types";
+import { focusBonus, recoveryShare, canFocus, NEUTRAL_SHARE, share, schemeDevelopmentMultiplier } from "../core/staff";
+import { growthRate, reachableShare } from "../core/ratings";
+import { playedSnaps } from "../core/season/stats";
+import { headCoachDevelopment } from "../core/offseason/progression";
+import type { GameState, Player, Team } from "../core/types";
 
 export function growthBonusLabel(team: Team, count: number): string {
   return `+${Number((focusBonus(team, count) * 100).toFixed(2))}%`;
+}
+
+/** A comparison at typical development speed. Never consult hidden talent. */
+export function focusGain(state: GameState, p: Player, count: number): number {
+  if (p.teamId !== state.userTeamId || !canFocus(p) || count < 1) return 0;
+  const team = state.teams[state.userTeamId];
+  const room = p.pot - p.ovr;
+  const baseline = room * reachableShare(p, state.history);
+  const recovered = (room - baseline) * recoveryShare(team, count);
+  const broad = 1 + (share(team, "development") - NEUTRAL_SHARE) * 0.9;
+  const coach = (headCoachDevelopment(team) - 50) / 220;
+  const usage = Math.min(1, playedSnaps(p, state.season) / 700);
+  const rate = growthRate(p.age + 1, p.peakAge) * (1 + coach + usage * 0.35)
+    * broad * schemeDevelopmentMultiplier(state, p);
+  const withFocus = Math.min(1, rate * (1 + focusBonus(team, count))) * (baseline + recovered);
+  return withFocus - Math.min(1, rate) * baseline;
+}
+
+export function focusGainLabel(state: GameState, p: Player, count: number): string {
+  const gain = focusGain(state, p, count);
+  return gain < 0.05 ? "Under 0.1 OVR" : `+${gain.toFixed(1)} OVR`;
 }

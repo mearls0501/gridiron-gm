@@ -162,6 +162,10 @@ export function focusBonus(team: Team, count: number): number {
   return count > 0 ? share(team, "development") / count * 1.5 : 0;
 }
 
+export function recoveryShare(team: Team, count: number): number {
+  return count > 0 ? clamp(share(team, "development") / count * 0.26, 0, 0.22) : 0;
+}
+
 export function developmentFocus(team: Team): number[] {
   return (team.devFocus ?? []).slice(0, MAX_FOCUS);
 }
@@ -215,11 +219,10 @@ export function ceilingRecovery(state: GameState, p: Player): number {
   const gap = Math.max(0, p.pot - p.ceiling);
   if (gap <= 0) return 0;
 
-  const perMan = share(team, "development") / Math.max(1, developmentFocus(team).length);
   // At a maximally concentrated budget this closes about a fifth of the
   // remaining gap a year, so four seasons of it recovers most of a lost
   // ceiling and one season recovers a little.
-  return gap * clamp(perMan * 0.26, 0, 0.22);
+  return gap * recoveryShare(team, developmentFocus(team).length);
 }
 
 // ---------------------------------------------------------------------------

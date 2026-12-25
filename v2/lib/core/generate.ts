@@ -13,7 +13,7 @@ import { pushLog } from "./news";
 export const POT_SPREAD = 2.0;
 import { makeName, makeCoachName, FRANCHISES } from "./names";
 import { dedupeOwnerAndCoachNames } from "./peopleNames";
-import { computeOvr, MEAN_REALIZATION, relevantAttrs, POSITION_VALUE } from "./ratings";
+import { computeOvr, MAX_GENERATED_PEAK, MEAN_REALIZATION, relevantAttrs, POSITION_VALUE } from "./ratings";
 import { blankRecordBook } from "./season/records";
 import { assignFrontOffices } from "./frontOffice";
 import {
@@ -359,7 +359,7 @@ export function makePlayer(rng: Rng, id: number, o: MakePlayerOpts): Player {
     // Busts are what make a scouting report worth reading.
     ceiling,
     devSpeed: clamp(rng.normal(0.92, 0.32), 0.30, 1.65),
-    peakAge: Math.round(clamp(rng.normal(o.pos === "RB" ? 26 : 28, 1.8), 24, 32)),
+    peakAge: Math.round(clamp(rng.normal(o.pos === "RB" ? 26 : 28, 1.8), 24, MAX_GENERATED_PEAK)),
     durability: clamp(Math.round(rng.normal(70, 15)), 20, 99),
     contract: null,
     yearsPro: Math.max(0, o.age - 22),

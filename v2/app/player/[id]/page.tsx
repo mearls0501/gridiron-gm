@@ -1,7 +1,7 @@
 "use client";
 
 import { canFocus, eligibleFocus, MAX_FOCUS } from "@/lib/core/staff";
-import { growthBonusLabel } from "@/lib/view/focus";
+import { growthBonusLabel, focusGainLabel } from "@/lib/view/focus";
 import { labelCase } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 
@@ -15,7 +15,7 @@ import {
   ATTR_KEYS, ATTR_LABEL, AttrKey, GameState, Player, Position, SeasonStatLine,
 } from "@/lib/core/types";
 import {
-  POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, projectedPotential, relevantAttrs,
+  MAX_GENERATED_PEAK, POSITION_WEIGHTS, ovrTier, presentedAttr, presentedAttrBand, presentedOvr, projectedPotential, relevantAttrs,
 } from "@/lib/core/ratings";
 import { ProspectRank } from "@/components/ProspectRank";
 import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
@@ -365,7 +365,9 @@ export default function PlayerPage() {
         ) : fog && scouted ? (
           <>
             <Stat label="Scouted OVR" value={visibleOvr(state, p)} sub="Your department's read" />
-            <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />
+            {p.age + 1 >= MAX_GENERATED_PEAK
+              ? <Stat label="Potential" value={visibleOvr(state, p)} sub="No projected gain" />
+              : <Stat label="Potential" value={visiblePot(state, p)} sub="Scouting estimate" />}
             <Stat label="Availability" value={injured ? "Injured" : "Healthy"} sub={injured ? p.injuryDesc ?? "Injury report" : "No current injury"} tone={injured ? "bad" : undefined} />
             <Stat label="Last Season" value={previous ? `${previous.games} GP` : "—"} sub={previous ? `${previous.gamesStarted} starts` : "No prior season on file"} />
           </>
@@ -374,7 +376,7 @@ export default function PlayerPage() {
             <Stat label="Overall" value={shownOvr} sub={known ? gradeLabel : undefined} />
             <Stat label="Potential" value={shownPot} sub={shownPot > shownOvr ? `+${shownPot - shownOvr} before peak` : focus ? "Under 1 point" : "No projected gain"} />
             <Stat label="Durability" value={p.durability} sub={injured ? "Currently hurt" : "Healthy"} tone={injured ? "bad" : undefined} />
-            <Stat label="Peak Age" value={p.peakAge} sub={growthSeasons > 0 ? `${growthSeasons} growth ${growthSeasons === 1 ? "season" : "seasons"} left` : p.age < p.peakAge ? "At peak next offseason" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
+            <Stat label="Peak Age" value={p.peakAge} sub={growthSeasons > 0 ? (p.pot <= p.ovr ? "Already at potential" : `${growthSeasons} growth ${growthSeasons === 1 ? "season" : "seasons"} left`) : p.age < p.peakAge ? "At peak next offseason" : p.age === p.peakAge ? "At peak age" : "Past peak"} />
           </>
         )}
       </div>
@@ -385,7 +387,10 @@ export default function PlayerPage() {
             <strong>{priority ? `Development priority · ${growthBonusLabel(team, focus.length)} growth rate`
               : focus.length === MAX_FOCUS ? "All coaching slots filled"
               : `Add to focus for ${growthBonusLabel(team, focus.length + 1)} growth rate`}</strong>
-            <p className="text-xs text-[var(--color-muted)]">Potential is the baseline before focus. The estimate updates after each season. Coaching affects next offseason’s growth rate.</p>
+            {(priority || focus.length < MAX_FOCUS) && (
+              <p className="mt-1 text-sm">Estimated extra growth next offseason · <strong>{focusGainLabel(state, p, priority ? focus.length : focus.length + 1)}</strong></p>
+            )}
+            <p className="text-xs text-[var(--color-muted)]">Potential shows the baseline without focus. Actual gains depend on playing time and coaching.</p>
           </div>
           <Link href="/front-office#development" className="underline underline-offset-4">Manage focus →</Link>
         </div>

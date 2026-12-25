@@ -105,6 +105,7 @@ export function growthRate(age: number, peakAge: number): number {
 // Shared with player generation. Forecasts use the population mean, never
 // an individual's hidden ceiling or development speed.
 export const MEAN_REALIZATION = 0.50;
+export const MAX_GENERATED_PEAK = 32;
 
 function prePeakGrade(p: Player, realization: number, minimum = 1): number {
   const shown = presentedOvr(p.pos, p.ovr);
@@ -119,7 +120,7 @@ function prePeakGrade(p: Player, realization: number, minimum = 1): number {
 
 /** Estimate how much of today's gap is still reachable. Only completed
  * franchise seasons count. A rookie drafted after recap has not grown yet. */
-export function projectedPotential(p: Player, history: readonly { season: number }[] = []): number {
+export function reachableShare(p: Player, history: readonly { season: number }[]): number {
   let unspent = MEAN_REALIZATION;
   let age = p.age;
   for (let i = history.length - 1; i >= 0; i--) {
@@ -128,8 +129,12 @@ export function projectedPotential(p: Player, history: readonly { season: number
   }
   // The unreachable share of the original gap is unchanged. As development
   // consumes the rest, it makes up a larger fraction of the remaining gap.
-  const reachable = unspent / (1 - MEAN_REALIZATION + unspent);
-  return prePeakGrade(p, reachable, age === p.age ? 1 : 0);
+  return unspent / (1 - MEAN_REALIZATION + unspent);
+}
+
+export function projectedPotential(p: Player, history: readonly { season: number }[] = []): number {
+  const share = reachableShare(p, history);
+  return prePeakGrade(p, share, share === MEAN_REALIZATION ? 1 : 0);
 }
 
 /** Staff compare the full opportunity they could unlock when choosing projects. */

@@ -5,7 +5,7 @@
  * npx tsx lib/core/presentedRating.test.ts
  */
 import assert from "node:assert/strict";
-import { growthBonusLabel } from "../view/focus";
+import { growthBonusLabel, focusGain } from "../view/focus";
 import { developmentMultiplier, focusBonus, canFocus, cpuDevelopmentFocus, eligibleFocus } from "./staff";
 import { developPlayer } from "./offseason/progression";
 import { Rng } from "./rng";
@@ -104,6 +104,12 @@ assert.equal(presentPotText("P", 70.2, "?"), "?");
     club.devFocus = [];
     const base = developmentMultiplier(league, player);
     assert.equal(focusBonus(club, 0), 0);
+    assert.equal(focusGain(league, player, 0), 0);
+    assert.equal(focusGain(league, veteran, 1), 0);
+    const solo = focusGain(league, player, 1);
+    assert.ok(solo > focusGain(league, player, 2));
+    assert.ok(focusGain(league, player, 2) > focusGain(league, player, 3));
+    assert.equal(solo, focusGain(league, { ...player, ceiling: player.ovr, devSpeed: 0.3 }, 1));
     for (const n of [1, 2, 3]) {
       club.devFocus = picks.slice(0, n);
       assert.equal(growthBonusLabel(club, n), `+${dev * 1.5 / n}%`);

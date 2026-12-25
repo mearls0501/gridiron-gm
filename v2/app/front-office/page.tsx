@@ -7,7 +7,7 @@ import { READ_ONLY_HINT, useCanWrite, useGame } from "@/lib/store/game";
 import { playerName, presentedOvr, projectedPotential } from "@/lib/core/ratings";
 import { ownerSeasonGoal } from "@/lib/core/owner";
 import { capOutlook } from "@/lib/view/capOutlook";
-import { growthBonusLabel } from "@/lib/view/focus";
+import { growthBonusLabel, focusGainLabel } from "@/lib/view/focus";
 import { formatMoney } from "@/lib/view/format";
 import { playedSnaps } from "@/lib/core/season/stats";
 import { teamRoster } from "@/lib/core/select";
@@ -400,15 +400,16 @@ export default function FrontOfficePage() {
               </div>
               {priorities.length > 0 ? (
                 <div className="flex flex-wrap gap-2 text-sm">
-                  {priorities.map(p => <DeskLink key={p.id} href={`/player/${p.id}`} className="underline underline-offset-4">{playerName(p)} · {growthBonusLabel(team, focus.length)}</DeskLink>)}
+                  {priorities.map(p => <DeskLink key={p.id} href={`/player/${p.id}`} className="underline underline-offset-4">{playerName(p)} · {focusGainLabel(state, p, focus.length)} est.</DeskLink>)}
                 </div>
               ) : <p className="text-sm">Add a player to give him the full bonus.</p>}
               {dirty && <p className="text-xs">These rates use your saved budget. Commit your budget to update them.</p>}
             </div>
-            <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. The bonus increases the rate of development toward potential. Overall can still stay flat.</p>
+            <p className="text-xs text-[var(--color-muted)]">Coaching is split equally. Selected players show the estimated extra OVR next offseason. Actual gains vary.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
-              <p className="mt-2">Only players with room to grow who will still be below peak age next offseason qualify. Upside is the baseline gain over all remaining growth seasons. New projections start at +1 when there is room to grow. After a season of development, gains below half a point display as &lt;1. Selecting a priority improves his growth rate next offseason and can unlock more room over time. The baseline stays fixed for comparison. Regular season and playoff snaps both help development, up to 700 snaps. Focused coaching can help a player reach more of his potential.</p>
+              <p className="mt-2">Upside estimates total growth before peak age without focus. Only players with growth room next offseason qualify. A first estimate starts at +1. Later gains below half a point show as &lt;1.</p>
+              <p className="mt-2">Focus estimates use your current staff, budget and snaps played, up to 700. The baseline stays fixed so you can compare players.</p>
             </details>
             <Table head={["Focus", "Pos", "Player", "Age", "OVR", "Upside", "Snaps"]}
               cols={["key", "sm", "key", "sm", "key", "sm", "key"]}>
@@ -428,7 +429,7 @@ export default function FrontOfficePage() {
                       </Button>
                     </Cell>
                     <Cell align="left"><PosBadge pos={p.pos} /></Cell>
-                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr</span></Cell>
+                    <Cell align="left">{playerName(p)}<span className="block sm:hidden text-xs text-[var(--color-muted)]">{p.pos} · {p.age} yr · <strong className="whitespace-nowrap">{room > 0 ? `+${room}` : "<1"} upside</strong></span></Cell>
                     <Cell>{p.age}</Cell>
                     <Cell><OvrBadge ovr={presentedOvr(p.pos, p.ovr)} size="sm" /></Cell>
                     <Cell>{room > 0 ? `+${room}` : "<1"}</Cell>
