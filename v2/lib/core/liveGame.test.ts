@@ -579,7 +579,7 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   let alerted = false;
   while (!view.done) {
     if (view.info.passAlert) {
-      assert.equal(view.info.readPasses, view.info.readSnaps);
+      assert.equal(view.info.readPasses, view.info.readSnaps! - (alerted ? 1 : 0));
       assert.ok(view.info.readSnaps! >= 11 && view.info.readSnaps! <= view.calls.length);
       assert.ok(view.info.down <= 2 && view.info.toGo > 2);
       assert.ok(view.calls.length >= 11);
