@@ -721,6 +721,8 @@ export interface PlayEvent {
   yards: number;
   playerId?: number;
   targetId?: number;
+  /** Dead-ball spot from the receiving goal on a non-scoring punt in play. */
+  puntSpot?: number;
   /** Kickoff: the kicking club's kicker. Display only. */
   kickerId?: number;
   /** Interception or fumble returned for a touchdown on this snap: the returner. */

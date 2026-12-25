@@ -14,7 +14,8 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
-import { cohortOffsets, openGameSim, passRead, simulateGame } from "./sim/game";
+import { incomingGrade } from "./offseason/draft";
+import { seasonSkill, coachPassChance, cohortOffsets, openGameSim, passRead, simulateGame } from "./sim/game";
 import { advanceOffseason, isOffseason } from "./offseason";
 import { startRegularSeason, advance } from "./season/engine";
 import { declareGamedayInactives } from "./inactives";
@@ -541,8 +542,30 @@ console.log("ok    liveGame — a finished /play game is the official week resul
   console.log("ok    liveGame — a stale kickoff key restarts the called game; a seal shows the seal");
 }
 
+for (const pos of ["C", "RB", "K", "P"] as const) {
+  assert.ok(incomingGrade(pos, 62) > 62);
+  assert.equal(incomingGrade(pos, 85), 85);
+  for (let grade = 42; grade < 92; grade++)
+    assert.ok(incomingGrade(pos, grade) <= incomingGrade(pos, grade + 1));
+}
+assert.equal(incomingGrade("WR", 62), 62);
+for (const shift of [-15, -8, 0, 8, 15]) {
+  for (let grade = 0; grade < 99; grade++) {
+    assert.ok(seasonSkill(grade, shift) < seasonSkill(grade + 1, shift));
+    assert.equal(seasonSkill(grade, 0), grade);
+  }
+}
+assert.equal(seasonSkill(70, 8), 78);
+assert.equal(seasonSkill(98, 15), 98.5);
+
 // Tendency evidence belongs to this game and team. Restoring the live
 // generator must reconstruct the same read without persisting another RNG.
+assert.equal(coachPassChance(0.62, false, 5), 0.62);
+assert.equal(coachPassChance(1.2, false, 10), 0.93);
+assert.ok(coachPassChance(0.62, true, 5) < coachPassChance(0.62, true, 10));
+assert.ok(coachPassChance(0.62, true, 10) < 0.62);
+assert.ok(coachPassChance(0.75, true, 5) > coachPassChance(0.55, true, 5));
+assert.equal(coachPassChance(0.15, true, 5), 0.15);
 assert.equal(passRead(7, 7), 0);
 assert.equal(passRead(10, 16), 0);
 assert.ok(passRead(12, 12) > passRead(9, 12));
@@ -556,6 +579,8 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   let alerted = false;
   while (!view.done) {
     if (view.info.passAlert) {
+      assert.equal(view.info.readPasses, view.info.readSnaps);
+      assert.ok(view.info.readSnaps! >= 11 && view.info.readSnaps! <= view.calls.length);
       assert.ok(view.info.down <= 2 && view.info.toGo > 2);
       assert.ok(view.calls.length >= 11);
       assert.ok(view.info.quarter <= 4);

@@ -3399,6 +3399,18 @@ Depth is (yards − yards after catch)/receptions using pooled sums.
 | TE | 40 | 145 | 70.12 | 10.36 | 7.44 | 21.47 | 5.43 | 4.90 |
 | RB | 30 | 176 | 78.45 | 7.35 | 5.58 | 18.25 | -0.43 | 7.82 |
 
+For the same player sample and minimum targets, sort each column
+independently. Select zero-based round-to-even((N−1) × percentile).
+For the leaders, take each season's maximum independently for targets,
+receptions and yards and average the four maxima. These are descriptive
+checks on the spread, especially the limited upper TE tail, not hard caps.
+
+| Position | Targets p10/50/90 | Yards p10/50/90 | Y/T p10/50/90 | Mean annual leaders T/Rec/Yds |
+|---|---|---|---|---|
+| WR | 64/97/147 | 479/787/1229 | 6.30/8.10/9.83 | 182.8/133.8/1815.8 |
+| TE | 43/69/112 | 302/496/884 | 5.88/7.44/9.02 | 150.2/110.8/1228.2 |
+| RB | 33/49/75 | 170/287/466 | 4.33/5.61/7.54 | 101.2/83.8/642.8 |
+
 Use [nflverse play by play](https://github.com/nflverse/nflverse-data/releases/tag/pbp)
 for the same seasons. Filter season_type REG, punt_attempt 1, remove
 no_play and blocks. Group on 100 − yardline_100. Average touchback,
@@ -3442,6 +3454,16 @@ difference for selected attributes before scheme and fatigue. Neither
 ratings nor scores are rewritten. Specialist limits allow for the larger
 measured turnover in those cohorts. New leagues start on their raw scale.
 An existing midseason save without a reference waits until next kickoff.
+
+Follow-up on 80b5441, seed 777, same franchise settings. Sort all active
+and unsigned non-prospects at each position by raw overall at kickoff.
+Even the best 32 kickers averaged 62.5 in year 12 versus 75.3 at launch.
+Punters fell from 77.2 to 66.1, centers from 79.3 to 74.8 and backs from
+81.8 to 74.3. The shortage persists even with perfect lineup selection.
+The new grade curve targets incoming board players in those groups, with
+no lift from 84 up. A guard comparison uses the same opening depth sample
+(74 strength, pass block and run block). Seasonal adjustments taper at
+half the remaining distance to 0 or 99 to preserve player ordering.
 
 For play selection, start the schedule without reconstructing history.
 Simulate both perspectives of every Week 1 game at four RNG seeds per

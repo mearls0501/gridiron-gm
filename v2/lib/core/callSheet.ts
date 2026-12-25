@@ -26,6 +26,9 @@ export interface SnapInfo {
   offenseIsHome: boolean;
   /** The defense is anticipating a pass based on earlier calls. */
   passAlert?: boolean;
+  /** Prior eligible choices only, shown with a committed defensive read. */
+  readPasses?: number;
+  readSnaps?: number;
 }
 
 export interface SimOpts {

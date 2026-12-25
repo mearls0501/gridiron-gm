@@ -15,6 +15,7 @@ import {
   GAME_TARGET_SHARE_LAMBDA,
   SEASON_TARGET_SHARE_KNEE,
   SEASON_TARGET_SHARE_LAMBDA,
+  directionalPunt, drivenPuntChance, tightEndWeight,
   coverageWeight, placedPunt, puntAim, puntReturnChance, gameTargetWeight,
   simulateGame,
   targetShareSaturation,
@@ -32,6 +33,13 @@ assert.equal(placedPunt(49, 52, 50), 52);
 assert.equal(placedPunt(49, 52, 90), 48);
 assert.ok(placedPunt(49, 60, 99) + 49 >= 100);
 
+assert.ok(drivenPuntChance(90, 20) > drivenPuntChance(65, 20));
+assert.ok(drivenPuntChance(75, 20) < drivenPuntChance(75, 34));
+assert.ok(directionalPunt(54, 25, 90) > directionalPunt(54, 25, 45));
+assert.ok(directionalPunt(54, 47, 90) < directionalPunt(54, 47, 45));
+assert.equal(directionalPunt(22, 50, 90), 50);
+assert.ok(tightEndWeight(90) > tightEndWeight(77));
+assert.ok(tightEndWeight(65) < tightEndWeight(77));
 assert.equal(puntAim(20), 0);
 assert.ok(puntAim(45) < puntAim(55));
 assert.ok(puntReturnChance(25) > puntReturnChance(45));

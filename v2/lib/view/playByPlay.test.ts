@@ -337,6 +337,10 @@ console.log("ok    playByPlay — SD 32, NYS 29 · Loss (OT)");
     "Kickoff — touchback",
     "the kicker is not in the touchback text",
   );
+  assert.equal(formatPlay({ ...base, kind: "punt", result: "return", yards: 48, puntSpot: 12 } as PlayEvent, names),
+    "Punt 48 yds — return · Own 12");
+  assert.equal(formatPlay({ ...base, kind: "punt", result: "gain", yards: 38 } as PlayEvent, names),
+    "Punt 38 yds");
   console.log("ok    playByPlay — P2 returner and kicker fields; the defensive TD row precedes its PAT");
 }
 

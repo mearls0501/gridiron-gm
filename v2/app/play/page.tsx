@@ -252,10 +252,12 @@ export default function PlayPage() {
             {" "}· Sacks allowed {ourPlays.filter(p => p.kind === "sack").length}
           </div>
           {view.info.passAlert && (
-            <p className="text-sm mb-3" role="status">
-              <strong>Defense expects a pass.</strong> Pressure has built up after repeated early-down throws.
-              A run now faces a lighter box.
-            </p>
+            <div className="mb-3 rounded-lg border border-[var(--color-warn)] px-3 py-2 text-sm" role="status">
+              <strong>Defense expects a pass.</strong>
+              <p>You called {view.info.readPasses} passes on {view.info.readSnaps} qualifying early downs.</p>
+              <p>Expect extra pressure. The coach now favors the run more than usual
+                {view.info.toGo >= 8 ? ", but a short gain could leave a long conversion." : " against fewer defenders near the line."}</p>
+            </div>
           )}
           {view.info.down === 4 && (
             <p className="text-xs text-[var(--color-muted)] mb-3">
@@ -350,8 +352,11 @@ export default function PlayPage() {
           {state.economyVersion === 2 && (
             <p>
               Both defenses watch first and second downs with more than two yards to go.
+              A pass call counts even if the quarterback scrambles or takes a sack.
+              The totals above show the outcome of every down.
               Repeated passes gradually increase pressure, make completions harder and open up the run.
-              You’ll see a warning once the defense commits more heavily to the pass.
+              When the warning appears, both coaching staffs respond the same way on offense.
+              They lean toward running, especially with fewer yards to go. You can still force either call.
               This adjustment pauses in the last two minutes of each half, in overtime and
               when the fourth-quarter margin exceeds eight points.
             </p>

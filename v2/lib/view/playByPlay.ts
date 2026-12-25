@@ -127,12 +127,16 @@ export function formatPlay(
       if (e.result === "touchback") return "Kickoff — touchback";
       if (e.result === "td") return `${who || "Returner"} ${e.yards} yd kickoff return TD`;
       return `${who || "Returner"} ${e.yards} yd kickoff return`;
-    case "punt":
+    case "punt": {
+      const spot = e.puntSpot == null ? "" : e.puntSpot > 50
+        ? ` · Opponent’s ${100 - e.puntSpot}` : ` · Own ${e.puntSpot}`;
+      if (e.result === "blocked") return "Punt blocked";
       if (e.result === "touchback") return `Punt ${e.yards} yds — touchback`;
       if (e.result === "td") return `${who || "Returner"} ${e.yards} yd punt return TD`;
-      if (e.result === "return") return `Punt ${e.yards} yds — ${who || "returner"} returns`;
-      if (e.result === "fair_catch") return `Punt ${e.yards} yds — fair catch`;
-      return `Punt ${e.yards} yds`;
+      if (e.result === "return") return `Punt ${e.yards} yds — return${spot}`;
+      if (e.result === "fair_catch") return `Punt ${e.yards} yds — fair catch${spot}`;
+      return `Punt ${e.yards} yds${spot}`;
+    }
     case "fg":
       return `${who || "Kicker"} ${e.yards} yd field goal is ${e.result === "good" ? "GOOD" : e.result === "blocked" ? "BLOCKED" : "NO GOOD"}`;
     case "xp":

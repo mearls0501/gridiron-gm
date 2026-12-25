@@ -592,7 +592,7 @@ export default function PlayerPage() {
               {state.seasonSkills?.season === state.season && state.seasonSkills.adjustments[p.pos] && (
                 <p className="mt-2">
                   At kickoff each season, the game compares the league’s starters at this position with a fixed
-                  benchmark from the original rosters. The same adjustment applies to every team all season.
+                  benchmark from the original rosters. Every team uses the same comparison all season. The adjustment tapers near the ends of the rating scale.
                   It affects game results without changing the grades shown here.
                   {" "}Skills compared include {ATTR_KEYS.filter(k => state.seasonSkills?.adjustments[p.pos]?.[k] != null)
                     .map(k => ATTR_LABEL[k]).join(", ")}.
