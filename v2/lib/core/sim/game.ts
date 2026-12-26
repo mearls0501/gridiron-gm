@@ -1765,7 +1765,7 @@ function* runGameSim(
       spot = clamp(spot + ret, 1, 99);
       if (p && spot < 20) statFor(p, ctx).puntsInside20++;
       emit({
-        kind: "punt", result: "return", yards: Math.round(gross), puntSpot: spot,
+        kind: "punt", result: "return", yards: Math.round(gross), puntSpot: spot, puntReturnerId: returner?.id,
         down, toGo, yardLine, offenseId: ctx.team.id, playerId: returner?.id,
       });
       changePossession(spot);
@@ -1815,7 +1815,7 @@ function* runGameSim(
     passerId: null, scorerId: null, isPass: false,
   });
 
-  const tendencies = new Map([[home.id, { snaps: 0, passes: 0 }], [away.id, { snaps: 0, passes: 0 }]]);
+  const tendencies = new Map([[home.id, { snaps: 0, passes: 0, counters: 0 }], [away.id, { snaps: 0, passes: 0, counters: 0 }]]);
   const runPlay = (qbKeeper: boolean, passAlert: number): PlayOutcome => {
     const o = off();
     const d = def();
@@ -1998,7 +1998,7 @@ function* runGameSim(
     };
   };
 
-  const passPlay = (passAlert: number): PlayOutcome => {
+  const passPlay = (passAlert: number, runSpace: number): PlayOutcome => {
     const o = off();
     const d = def();
 
@@ -2036,7 +2036,7 @@ function* runGameSim(
       const escape = clamp((att(qb, "agi") + att(qb, "acc") + att(qb, "spd")) / 3, 20, 99);
       if (rng.chance(clamp(0.10 + (escape - 55) * 0.011, 0, 0.45))) {
         // Got out of the pocket — this becomes a scramble.
-        return runPlay(true, passAlert);
+        return runPlay(true, runSpace);
       }
       const loss = Math.round(clamp(rng.normal(6.8, 2.6), 1, Math.max(1, yardLine - 1)));
       qbStat.sacked++;
@@ -2694,14 +2694,19 @@ function* runGameSim(
     const choice = usePersonnel && down <= 2 && toGo > 2 &&
       !((quarter === 2 || quarter === 4) && clock <= 120) && quarter <= 4 &&
       !(quarter === 4 && Math.abs(scoreDiffFor(offenseIsHome)) > 8);
-    const passAlert = choice ? passRead(book.passes, book.snaps) : 0;
-    const alert = passAlert >= 0.5;
+    const read = choice ? passRead(book.passes, book.snaps) : 0;
+    // Pass rush builds before the safety fully vacates the box. Once
+    // the offense shows a draw against that look, keep more run support.
+    const passAlert = Math.min(1, read * 1.55);
+    const alert = read >= 0.5;
+    const runCovered = alert && book.counters > 0;
+    const runSpace = alert ? read * (1 - 0.8 * book.counters) : read;
     let call: "run" | "pass" | "auto" = "auto";
     if (off().team.id === state.userTeamId) {
       const info = {
         down, toGo, yardLine, quarter, clock, homeScore, awayScore, offenseIsHome,
         // Signal a material shift without exposing the exact probability.
-        ...(alert ? { passAlert: true, readPasses: book.passes, readSnaps: book.snaps } : {}),
+        ...(alert ? { passAlert: true, readPasses: book.passes, readSnaps: book.snaps, runCovered } : {}),
       };
       if (opts?.playCaller) {
         call = opts.playCaller(info);
@@ -2709,7 +2714,7 @@ function* runGameSim(
         call = (yield { info, plays: playLog }) ?? "auto";
       }
     }
-    const doPass = call === "pass" ? true : call === "run" ? false : choosePass(alert);
+    const doPass = call === "pass" ? true : call === "run" ? false : choosePass(alert && !runCovered);
     // Quarterback keeps it: sneaks in short yardage, designed runs for the
     // mobile ones. Without this, quarterbacks finished seasons with 0 carries.
     const restore = usePersonnel ? dressSnap(off(),def()) : undefined;
@@ -2732,8 +2737,10 @@ function* runGameSim(
     const snapHome = homeScore;
     const snapAway = awayScore;
     lastDefTd = null;
-    const outcome = doPass ? passPlay(passAlert) : runPlay(sneak, passAlert);
+    const outcome = doPass ? passPlay(passAlert, runSpace) : runPlay(sneak, runSpace);
     if (choice) {
+      if (alert) book.counters = clamp(book.counters + (doPass ? -1 : 1), 0, 4);
+      else if (!doPass) book.counters = Math.max(0, book.counters - 1);
       book.snaps++;
       if (doPass) book.passes++;
     }

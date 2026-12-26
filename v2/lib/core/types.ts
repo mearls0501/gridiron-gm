@@ -723,6 +723,8 @@ export interface PlayEvent {
   targetId?: number;
   /** Dead-ball spot from the receiving goal on a non-scoring punt in play. */
   puntSpot?: number;
+  /** Punt return short of a score. The punter keeps the original playerId. */
+  puntReturnerId?: number;
   /** Kickoff: the kicking club's kicker. Display only. */
   kickerId?: number;
   /** Interception or fumble returned for a touchdown on this snap: the returner. */

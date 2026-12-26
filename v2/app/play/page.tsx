@@ -255,8 +255,11 @@ export default function PlayPage() {
             <div className="mb-3 rounded-lg border border-[var(--color-warn)] px-3 py-2 text-sm" role="status">
               <strong>Defense expects a pass.</strong>
               <p>You called {view.info.readPasses} passes on {view.info.readSnaps} qualifying early downs.</p>
-              <p>Expect extra pressure. The coach now favors the run more than usual
-                {view.info.toGo >= 8 ? ", but a short gain could leave a long conversion." : " against fewer defenders near the line."}</p>
+              {view.info.runCovered ? (
+                <p>They’ve seen you run against this look. Expect more run support alongside the pass rush.
+                  The coach is back to the usual mix.</p>
+              ) : <p>Expect extra pressure. The coach now favors the run more than usual
+                {view.info.toGo >= 8 ? ", but a short gain could leave a long conversion." : " against fewer defenders near the line."}</p>}
             </div>
           )}
           {view.info.down === 4 && (
@@ -356,7 +359,9 @@ export default function PlayPage() {
               The totals above show the outcome of every down.
               Repeated passes gradually increase pressure, make completions harder and open up the run.
               When the warning appears, both coaching staffs respond the same way on offense.
-              They lean toward running, especially with fewer yards to go. You can still force either call.
+              They lean toward running, especially with fewer yards to go. Repeated runs into this look
+              bring defenders back to the line. A pass against that look or a run on another qualifying
+              down can ease that response. You can still force either call.
               This adjustment pauses in the last two minutes of each half, in overtime and
               when the fourth-quarter margin exceeds eight points.
             </p>

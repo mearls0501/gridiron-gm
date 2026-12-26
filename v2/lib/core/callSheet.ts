@@ -29,6 +29,8 @@ export interface SnapInfo {
   /** Prior eligible choices only, shown with a committed defensive read. */
   readPasses?: number;
   readSnaps?: number;
+  /** The defense has seen runs against its pass look. */
+  runCovered?: boolean;
 }
 
 export interface SimOpts {

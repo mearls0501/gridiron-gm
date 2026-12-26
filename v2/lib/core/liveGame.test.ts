@@ -580,6 +580,7 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   while (!view.done) {
     if (view.info.passAlert) {
       assert.equal(view.info.readPasses, view.info.readSnaps! - (alerted ? 1 : 0));
+      if (!alerted) assert.equal(view.info.runCovered, false);
       assert.ok(view.info.readSnaps! >= 11 && view.info.readSnaps! <= view.calls.length);
       assert.ok(view.info.down <= 2 && view.info.toGo > 2);
       assert.ok(view.calls.length >= 11);
@@ -593,6 +594,7 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
         assert.deepEqual(replay.info, view.info);
         assert.deepEqual(wire(restored.call("run")), wire(live.call("run")));
         view = live.peek();
+        if (!view.done && view.info.passAlert) assert.equal(view.info.runCovered, true);
         alerted = true;
         continue;
       }
