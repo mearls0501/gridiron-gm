@@ -506,7 +506,7 @@ export function coverageWeight(targets: number, teamTargets: number, catches: nu
 // Keep the raw ratings on the save and preserve differences between clubs.
 const OPENING_SKILLS = {
   QB: { tha: 75, thp: 75, dec: 76, awr: 76, spd: 75, agi: 76, acc: 75 },
-  K: { kpw: 77, kac: 75 },
+  K: { kpw: 77, kac: 76 },
   P: { kpw: 76, kac: 76 },
   RB: { car: 78, spd: 79, elu: 79 },
   WR: { spd: 73, elu: 72 },

@@ -657,6 +657,10 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
     const mean = starters.reduce((sum, p) => sum + p.attrs[key], 0) / starters.length;
     assert.equal(rotation[pos]?.[key], Math.min(8, Math.max(-8, reference - mean)));
   }
+  const kickers = st.teams.map(team => players.get(team.depthChart.K[0])!);
+  for (const k of kickers) k.attrs.kac = 75;
+  assert.equal(cohortOffsets(st.teams, players, "rotation").K?.kac, 1);
+  assert.equal(kickers[0].attrs.kac, 75);
   assert.deepEqual(rotation.OG, kickoff.OG);
   assert.deepEqual(kickoff.OG, ref.OG);
   assert.equal(ref.QB?.tha, 4);

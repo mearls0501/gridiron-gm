@@ -3613,6 +3613,16 @@ kicker taper from 20 to 25 grades below 84 so fewer middle prospects
 receive the maximum lift. The 25-grade span is a modeling choice.
 The full lift for low grades and the top of the board are unchanged.
 
+For kicks, use the same sampling unit as the play calculation. On
+3baaf93 take all regular-season field goal attempts (80,219 in Year 1
+and 80,696 in Year 2), first averaging within each league and then
+across 72 leagues. These are the 24 short and eight long audit seeds
+plus 14001901–14001916 and 27005401–27005424. Opening accuracy at
+the kick averaged 76.22, power 76.84. Returning accuracy averaged
+75.19 even though the weekly raw starter mean fell just 0.19. Round
+the opening kick inputs to 76 and 77 for the existing comparison.
+Leave the distance, weather, coaching and success formulas alone.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**
