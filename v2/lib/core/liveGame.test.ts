@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
 import { incomingGrade } from "./offseason/draft";
-import { seasonSkill, coachPassChance, cohortOffsets, openGameSim, passRead, simulateGame } from "./sim/game";
+import { backRouteWeight, neutralPassRate, seasonSkill, coachPassChance, cohortOffsets, openGameSim, passRead, simulateGame } from "./sim/game";
 import { advanceOffseason, isOffseason } from "./offseason";
 import { startRegularSeason, advance } from "./season/engine";
 import { declareGamedayInactives } from "./inactives";
@@ -542,13 +542,24 @@ console.log("ok    liveGame — a finished /play game is the official week resul
   console.log("ok    liveGame — a stale kickoff key restarts the called game; a seal shows the seal");
 }
 
-for (const pos of ["C", "RB", "K", "P"] as const) {
+for (const pos of ["C", "RB", "K", "P", "OG"] as const) {
   assert.ok(incomingGrade(pos, 62) > 62);
   assert.equal(incomingGrade(pos, 85), 85);
   for (let grade = 42; grade < 92; grade++)
     assert.ok(incomingGrade(pos, grade) <= incomingGrade(pos, grade + 1));
 }
 assert.equal(incomingGrade("WR", 62), 62);
+assert.equal(incomingGrade("K", 49), 65);
+assert.equal(incomingGrade("OG", 62), 66);
+assert.deepEqual([1, 2, 3, 4, 5, 10].map(y => neutralPassRate(3, y)), [0.25, 0.63, 0.84, 0.84, 0.93, 0.93]);
+assert.ok(neutralPassRate(2, 2) < neutralPassRate(3, 2));
+assert.ok(neutralPassRate(4, 2) > neutralPassRate(3, 2));
+assert.ok(neutralPassRate(4, 1) < 0.5);
+assert.equal(backRouteWeight(0, 0), 1);
+assert.equal(backRouteWeight(60, 500), 1);
+assert.ok(backRouteWeight(80, 500) < backRouteWeight(70, 500));
+assert.ok(backRouteWeight(80, 500) < backRouteWeight(80, 600));
+assert.ok(backRouteWeight(150, 500) > 0.65);
 for (const shift of [-15, -8, 0, 8, 15]) {
   for (let grade = 0; grade < 99; grade++) {
     assert.ok(seasonSkill(grade, shift) < seasonSkill(grade + 1, shift));
@@ -613,6 +624,9 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   assert.deepEqual(cohortOffsets(st.teams.slice(0, 2), players), {});
   for (const team of st.teams) players.get(team.depthChart.QB[0])!.attrs.tha = 71;
   const ref = cohortOffsets(st.teams, players);
+  const kickoff = cohortOffsets(st.teams, players, "kickoff");
+  assert.equal(kickoff.QB?.tha, 6);
+  assert.deepEqual(kickoff.OG, ref.OG);
   assert.equal(ref.QB?.tha, 4);
   for (const key of ["spd", "agi", "acc"] as const) {
     const mean = st.teams.reduce((sum, team) => sum + players.get(team.depthChart.QB[0])!.attrs[key], 0) / st.teams.length;

@@ -527,7 +527,13 @@ export function seasonSkill(raw: number, delta: number): number {
 type Skill = keyof Player["attrs"];
 type Offsets = NonNullable<GameState["seasonSkills"]>["adjustments"];
 
-export function cohortOffsets(teams: Team[], byId: ReadonlyMap<number, Player>): Offsets {
+// Weekly QB1 means include injury replacements. At kickoff compare the
+// first string with the opening first string, before those absences (§5.17).
+const KICKOFF_QB = { tha: 77, thp: 77, dec: 78, awr: 79, spd: 77, agi: 78, acc: 77 };
+
+export function cohortOffsets(
+  teams: Team[], byId: ReadonlyMap<number, Player>, sample: "weekly" | "kickoff" = "weekly",
+): Offsets {
   const offsets: Offsets = {};
   for (const pos of Object.keys(OPENING_SKILLS) as (keyof typeof OPENING_SKILLS)[]) {
     const group: Player[] = [];
@@ -541,7 +547,8 @@ export function cohortOffsets(teams: Team[], byId: ReadonlyMap<number, Player>):
     if (group.length < 24 * STARTERS[pos]) continue;
     const limit = pos === "K" || pos === "P" ? 15 : 8;
     const delta: Partial<Record<Skill, number>> = {};
-    for (const [name, reference] of Object.entries(OPENING_SKILLS[pos])) {
+    const references = pos === "QB" && sample === "kickoff" ? KICKOFF_QB : OPENING_SKILLS[pos];
+    for (const [name, reference] of Object.entries(references)) {
       const key = name as Skill;
       const mean = group.reduce((total, p) => total + p.attrs[key], 0) / group.length;
       delta[key] = clamp(reference - mean, -limit, limit);
@@ -549,6 +556,22 @@ export function cohortOffsets(teams: Team[], byId: ReadonlyMap<number, Player>):
     offsets[pos] = delta;
   }
   return offsets;
+}
+
+// Regulation dropbacks, including scrambles (§5.17). Base rates precede
+// weather, playbook, clock and defensive reads. One yard is a distinct call.
+export function neutralPassRate(down: number, yards: number): number {
+  if (down === 4) return yards === 1 ? 0.28 : yards === 2 ? 0.78 : 0.95;
+  if (down === 3) return yards === 1 ? 0.25 : yards === 2 ? 0.63 : yards <= 4 ? 0.84 : 0.93;
+  if (down === 2) return yards === 1 ? 0.31 : yards === 2 ? 0.38 : yards <= 4 ? 0.45 : yards <= 7 ? 0.59 : 0.73;
+  return yards === 1 ? 0.24 : yards <= 4 ? 0.33 : yards <= 7 ? 0.38 : 0.51;
+}
+
+// A defense can account for a back repeatedly used as a primary receiver.
+// Excess targets accumulate gradually. An ordinary workload needs no penalty.
+export function backRouteWeight(targets: number, team: number): number {
+  const excess = Math.max(0, targets - 0.12 * team);
+  return 0.65 + 0.35 * Math.exp(-excess / 10);
 }
 
 // Only earlier choice downs give the defense evidence to commit to deep
@@ -1891,12 +1914,11 @@ function* runGameSim(
 
     const goalLineSquash = yardLine >= 88 ? 1.36 : yardLine >= 80 ? 0.72 : 0;
     const homeRun = offenseIsHome ? HOME_FIELD.homeRush : 1;
-    // Short yardage on a must-convert down: extra blocker, quarterback sneak,
-    // everybody pushing the pile. The defence knows it is coming, but the
-    // offence still gets the yard more often than not.
-    const shortYardagePush = down >= 3 && toGo <= 2 && yardLine < 88 ? 0.38 : 0;
+    // A crowded box limits the initial surge on conversion downs. Inside
+    // the 12 the red-zone compression above already accounts for that.
+    const shortYardageAdjustment = down >= 3 && toGo <= 2 && yardLine < 88 ? (usePersonnel ? -0.85 : 0.38) : 0;
     let yards = rng.normal(
-      (0.93 + passAlert * 0.60 + shortYardagePush - goalLineSquash + advantage * 3.10 + skillTerm)
+      (0.93 + passAlert * 0.60 + shortYardageAdjustment - goalLineSquash + advantage * 3.10 + skillTerm)
         * homeRun * restFor(offenseIsHome),
       3.30
     );
@@ -2129,7 +2151,10 @@ function* runGameSim(
       const role = p.pos === "RB" ? 2.05 : p.pos === "TE" ? 0.88 : 1;
       // A receiving TE can earn a larger route share than a blocking TE.
       // Keep the same coverage and season concentration limits (§5.15).
-      const routeShare = usePersonnel && p.pos === "TE" ? tightEndWeight(base) : 1;
+      const routeShare = !usePersonnel ? 1
+        : p.pos === "TE" ? tightEndWeight(base)
+        : p.pos === "RB" ? backRouteWeight((prior.byPlayer.get(p.id) ?? 0) + mine, prior.team + played)
+        : 1;
       return raw * role * routeShare
         * coverageWeight(mine, played, line?.rec ?? 0)
         * shareSaturation(
@@ -2190,9 +2215,9 @@ function* runGameSim(
       (0.533 + (outlet ? 0.136 : underneath ? 0.042 : 0) + edge(separation, coverage, 30) * 0.32 +
         (accuracy - 55) * 0.0050 + (att(target, "cth") - 60) * 0.0020
         - 0.095 * passAlert - redZonePenalty - clamp(safetyHelp, -0.06, 0.09)
-        // Coverage tightens when the defence can sit on the sticks, and loosens
-        // in short yardage when it has to respect the run.
-        - (obviousPass ? 0.040 : 0) + (down >= 3 && toGo <= 2 ? 0.072 : 0))
+        // The defense can sit on the sticks on obvious passes. Only the
+        // legacy model awards an automatic short-yardage completion bonus.
+        - (obviousPass ? 0.040 : 0) + (!usePersonnel && down >= 3 && toGo <= 2 ? 0.072 : 0))
         * wx.completion * homeEdge * restFor(offenseIsHome),
       0.15, 0.88
     );
@@ -2469,13 +2494,17 @@ function* runGameSim(
 
   const choosePass = (alert: boolean): boolean => {
     const diff = scoreDiffFor(offenseIsHome);
-    let p = Math.max(0.40, (0.568 + off().coach.passBias * 0.12 + off().script.passLean * 0.42) * wx.passRate);
-    if (down === 3 && toGo >= 5) p += 0.28;
-    if (down === 2 && toGo >= 8) p += 0.12;
-    if (toGo <= 2) p -= 0.18;
-    if (100 - yardLine <= 3) p -= 0.12;
+    const lean = off().coach.passBias * 0.12 + off().script.passLean * 0.42;
+    let p = (neutralPassRate(down, toGo) + lean) * wx.passRate;
+    if (!usePersonnel) {
+      p = Math.max(0.40, (0.568 + off().coach.passBias * 0.12 + off().script.passLean * 0.42) * wx.passRate);
+      if (down === 3 && toGo >= 5) p += 0.28;
+      if (down === 2 && toGo >= 8) p += 0.12;
+      if (toGo <= 2) p -= 0.18;
+      if (100 - yardLine <= 3) p -= 0.12;
+    }
     const qbTha = off().starters.QB[0];
-      if (yardLine >= 80) p += clamp((qbTha ? sc(qbTha, "tha") : 60) - 68, -10, 22) * 0.0035;
+    if (yardLine >= 80) p += clamp((qbTha ? sc(qbTha, "tha") : 60) - 68, -10, 22) * 0.0035;
     if (quarter >= 4) {
       if (diff < -8 && clock < 480) p += 0.24;
       else if (diff > 16) p -= 0.42;

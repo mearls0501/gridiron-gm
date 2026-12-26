@@ -96,7 +96,7 @@ const ELITE_QB_SUPPRESSION = 0.34;
 // starters retire (§5.16). Improve the middle of incoming classes without
 // inflating the top of the board or promoting camp bodies to prospects.
 export function incomingGrade(pos: Position, grade: number): number {
-  const lift = pos === "K" || pos === "P" ? 9 : pos === "C" ? 4 : pos === "RB" ? 3 : 0;
+  const lift = pos === "K" ? 16 : pos === "P" ? 9 : pos === "C" || pos === "OG" ? 4 : pos === "RB" ? 3 : 0;
   return grade + Math.round(lift * clamp((84 - grade) / 20, 0, 1));
 }
 
@@ -174,7 +174,9 @@ export function writeDraftClass(
     const camp = CAMP_POOL + rng.int(-30, 30);
     for (let i = 0; i < camp; i++) {
       const pos = rng.weighted(POSITIONS, (q) => POSITION_TARGET[q]);
-      add(clamp(Math.round(rng.normal(49, 4)), 40, 60), pos);
+      const grade = clamp(Math.round(rng.normal(49, 4)), 40, 60);
+      // A specialist can make the team without being a board prospect.
+      add(state.economyVersion === 2 && pos === "K" ? incomingGrade(pos, grade) : grade, pos);
     }
   }
 

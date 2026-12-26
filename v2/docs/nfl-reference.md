@@ -3485,6 +3485,49 @@ multi-score margins. Parameters are modeling choices, not measured NFL
 coverage rates. Both teams can draw the read, regardless of who calls plays.
 No signed threshold changes.
 
+### 5.17 Situational play calls and opening depth
+
+Use the §5.15 [nflverse play-by-play files](https://github.com/nflverse/nflverse-data/releases/tag/pbp)
+from 2021–24. Pool REG quarters 1–4 with play_type pass or run, known
+yards_gained, down 1–4 and positive ydstogo. Exclude qb_kneel and qb_spike.
+Count qb_dropback = 1 including sacks and scrambles. Cells show dropback %
+and total plays. These are unconditional observations. Clock, score, weather,
+coach preferences and defensive reads still affect individual decisions.
+
+| Down | 1 yard | 2 | 3–4 | 5–7 | 8+ |
+|---|---:|---:|---:|---:|---:|
+| 1 | 23.85 / 566 | 32.80 / 314 | 33.48 / 681 | 38.17 / 1391 | 51.35 / 55684 |
+| 2 | 30.85 / 2515 | 37.55 / 2184 | 45.42 / 5535 | 58.69 / 11564 | 72.79 / 22742 |
+| 3 | 25.48 / 3375 | 63.29 / 2356 | 83.82 / 4548 | 92.34 / 6603 | 92.43 / 10748 |
+| 4 | 27.88 / 1216 | 78.44 / 473 | 94.29 / 508 | 93.63 / 377 | 96.32 / 489 |
+
+On third down the share gaining at least ydstogo was 69.78%, 57.34%,
+49.30%, 40.09% and 22.80% respectively. This excludes penalty-only first
+downs. The engine uses rounded starting probabilities, with sparse long
+fourth downs pooled. No change to the decision to punt or kick.
+
+On third-and-one, runs gained the line 73.00% of the time and dropbacks
+60.35%. On third-and-two the corresponding rates were 61.27% and 55.06%.
+After updating calls alone on the six §5.16 seeds (first two regular
+seasons), runs still gained the line 82.67% and 75.22% of the time.
+Model a crowded front with a 0.85-yard reduction in the mean of the base
+run distribution outside the 12 on third or fourth with 1–2 to go. Inside
+the 12 keep the existing compression. Remove the automatic completion
+bonus on those short conversion downs. These choices apply to both sides.
+
+On c3a22bf with the six §5.16 seeds take the first depth-chart QB on all
+32 clubs at the start of the first regular season before playing Week 1.
+Across 192 starters, accuracy averaged 77.37, power 77.16, decisions 78.11,
+awareness 78.53, speed 77.25, agility 78.15 and acceleration 77.46.
+Compare returning kickoff QBs with these rounded kickoff values. The
+weekly sample includes replacements and remains a separate diagnostic.
+
+The incoming K and OG lifts are model choices based on the §5.16 supply
+diagnostic. Include camp kickers, with the same taper as board kickers.
+For §5.15 receiving, apply a smooth reduction above 12% of team targets
+for an individual back. Ten excess targets set the decay scale and the
+multiplier approaches 0.65. These are design parameters, not NFL rules.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**
