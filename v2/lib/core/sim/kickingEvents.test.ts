@@ -548,6 +548,24 @@ try {
   }
   assert.ok(held > 0, "the live sample has a game with no blocked punt");
 
+  // A zero block-safety rate does not prevent a sack in the end zone.
+  // Account for every other safety before checking the punt-only total.
+  function scrimmageSafeties(plays: readonly PlayEvent[]): number {
+    let count = 0;
+    for (const [i, e] of plays.entries()) {
+      if (e.kind !== "safety") continue;
+      const prev = plays[i - 1];
+      assert.ok(prev);
+      if (isBlockedPunt(prev)) continue;
+      assert.ok(["sack", "run", "pass"].includes(prev.kind));
+      assert.equal(prev.offenseId, e.offenseId);
+      assert.ok(prev.yardLine + prev.yards <= 0);
+      assert.equal(e.homeScore + e.awayScore, prev.homeScore + prev.awayScore + 2);
+      count++;
+    }
+    return count;
+  }
+
   // Every punt is blocked. None is a safety. Kick-event blocks are off, so
   // `blk` is the punt blocks only.
   BLOCKED_PUNT.blocked = savedBlock.punts;
@@ -579,7 +597,8 @@ try {
     assert.equal(puntYds, 0, "no yardage is credited");
     assert.equal(pr, 0, "a block is not a punt return");
     assert.equal(prTd, 0, "no return touchdown");
-    assert.equal(safeties, 0, "a zero safety row is not a safety");
+    assert.equal(safeties, plays.filter(e => e.kind === "safety").length);
+    assert.equal(safeties - scrimmageSafeties(plays), 0, "a zero safety row is not a safety");
     assert.equal(blk, blocked.length, "one blk credit a blocked punt");
     const turnPlays = plays.filter((e) => e.result === "int" || e.result === "fumble").length;
     assert.equal(x.r.box.home.turnovers + x.r.box.away.turnovers, turnPlays, "a block is not a turnover");
@@ -624,8 +643,9 @@ try {
     const plays = x.r.plays;
     const blocked = plays.filter(isBlockedPunt);
     const safetyPlays = plays.filter((e) => e.kind === "safety");
-    assert.equal(safetyPlays.length, blocked.length, "every forced block is a safety");
-    assert.equal(safeties, blocked.length, "the safety is on a player's line");
+    const other = scrimmageSafeties(plays);
+    assert.equal(safetyPlays.length - other, blocked.length, "every forced block is a safety");
+    assert.equal(safeties - other, blocked.length, "the safety is on a player's line");
     safePunts += blocked.length;
     assert.equal(prTd, 0);
     assert.equal(plays.filter((e) => e.kind === "punt" && e.result === "td").length, 0);

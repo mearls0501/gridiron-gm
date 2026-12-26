@@ -136,6 +136,7 @@ export default function PlayPage() {
         awayId: liveGame.awayId,
       }
     : undefined;
+  const ourPlays = view?.plays.filter(p => p.offenseId === us.id) ?? [];
   const shownPlays = view ? visiblePlays(view.plays) : [];
   const lastShown = shownPlays.length > 0 ? shownPlays[shownPlays.length - 1] : null;
   const headline = view?.lastSnap
@@ -246,8 +247,21 @@ export default function PlayPage() {
             </ol>
           </details>}
           <div className="call-trend">
-            {us.abbr} so far · {view.plays.filter(p => p.offenseId === us.id && p.kind === "run").length} runs · {view.plays.filter(p => p.offenseId === us.id && p.kind === "pass").length} passes · {view.plays.filter(p => p.offenseId === us.id && p.kind === "sack").length} sacks allowed
+            {us.abbr} · All downs · Runs {ourPlays.filter(p => p.kind === "run").length}
+            {" "}· Passes {ourPlays.filter(p => p.kind === "pass").length}
+            {" "}· Sacks allowed {ourPlays.filter(p => p.kind === "sack").length}
           </div>
+          {view.info.passAlert && (
+            <div className="mb-3 rounded-lg border border-[var(--color-warn)] px-3 py-2 text-sm" role="status">
+              <strong>Defense expects a pass.</strong>
+              <p>You called {view.info.readPasses} passes on {view.info.readSnaps} qualifying early downs.</p>
+              {view.info.runCovered ? (
+                <p>They’ve seen you run against this look. Expect more run support alongside the pass rush.
+                  The coach is back to the usual mix.</p>
+              ) : <p>Expect extra pressure. The coach now favors the run more than usual
+                {view.info.toGo >= 8 ? ", but a short gain could leave a long conversion." : " against fewer defenders near the line."}</p>}
+            </div>
+          )}
           {view.info.down === 4 && (
             <p className="text-xs text-[var(--color-muted)] mb-3">
               The staff already sent the offense out on fourth down. This desk calls the snap.
@@ -336,8 +350,22 @@ export default function PlayPage() {
             Run forces a run. Pass forces a pass. Coach this snap is the staff mix for the down, the distance, the score, and the clock.
             {sheetBits.length > 0 ? ` This week's sheet is ${sheetBits.join(" and ")}, and the coach's snaps follow it.` : ""}
             {" "}Let the coach finish uses that mix for the snaps that are left.
-            Formations stay with the engine. A kneel, once the lead and the clock have ended the game, is taken before this desk.
+            {" "}The coach chooses formations and automatically takes a knee to close out a win.
           </p>
+          {state.economyVersion === 2 && (
+            <p>
+              Both defenses watch first and second downs with more than two yards to go.
+              A pass call counts even if the quarterback scrambles or takes a sack.
+              The totals above show the outcome of every down.
+              Repeated passes gradually increase pressure, make completions harder and open up the run.
+              When the warning appears, both coaching staffs respond the same way on offense.
+              They lean toward running, especially with fewer yards to go. Repeated runs into this look
+              bring defenders back to the line. A pass against that look or a run on another qualifying
+              down can ease that response. You can still force either call.
+              This adjustment pauses in the last two minutes of each half, in overtime and
+              when the fourth-quarter margin exceeds eight points.
+            </p>
+          )}
           </Help>
         </Card>
       )}

@@ -39,8 +39,8 @@ function league(s: GameState): string {
   return JSON.stringify(copy);
 }
 
-function kickoff(seed: number, stop = true): GameState {
-  const st = newGame({ seed });
+function kickoff(seed: number, stop = true, userTeamId?: number): GameState {
+  const st = newGame({ seed, userTeamId });
   st.settings = defaultSettings();
   st.settings.pauseOnStartingQb = stop;
   advance(st);
@@ -67,15 +67,15 @@ function holdoutKickoff(seed: number, holdoutStop: boolean): GameState {
 
 /**
  * Seed 30 kicks off with no starter holding out. Two of the user's starters
- * (players 4 and 8) are then paid 40% of their market, so each files a
- * holdout in season: WR Whitlock after Week 2, RB Xiong after Week 6.
+ * (players 8 and 26) are then paid 40% of their market, so each files a
+ * holdout in season: Wu after Week 2, Irish after Week 6.
  * Planted because a contract's APY is now its signing APY (playtest 3, m8),
  * which moved which clubs' starters were underpaid; seed 37 no longer
  * kicks off clean. The stop mechanics under test are unchanged.
  */
 function plantedHoldoutKickoff(holdoutStop: boolean): GameState {
   const st = holdoutKickoff(30, holdoutStop);
-  for (const id of [4, 8]) {
+  for (const id of [8, 26]) {
     const p = st.players.find((x) => x.id === id)!;
     assert.ok(p.teamId === st.userTeamId && p.contract, `player ${id} is a user starter under contract`);
     p.contract!.apy = Math.round(marketValue(st, p) * 0.4);
@@ -148,10 +148,10 @@ async function main(): Promise<void> {
     assert.equal(league(stopped), league(open));
   }
 
-  // Seed 4, week 1: the user's QB1 (still not auto-IR'd) is out 18 weeks.
+  // Seed 90, team 5, week 1: the user's QB1 (still not auto-IR'd) is out 18 weeks.
   {
-    const stopped = kickoff(4, true);
-    const open = kickoff(4, false);
+    const stopped = kickoff(90, true, 5);
+    const open = kickoff(90, false, 5);
     const yieldState = clone(stopped);
     const msg = runSimTo(stopped, "seasonEnd");
     const yielded = await drainYielding(yieldState, "seasonEnd");
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
     assert.equal(yielded.message, msg);
     assert.equal(league(yieldState), league(stopped));
 
-    const deadline = kickoff(4, true);
+    const deadline = kickoff(90, true, 5);
     assert.equal(runSimTo(deadline, "deadline"), msg, "every Hub target shares the stop");
 
     const resumed = clone(stopped);
@@ -208,7 +208,7 @@ async function main(): Promise<void> {
     assert.equal(old.settings!.pauseOnStartingQb, true, "the QB stop is untouched");
   }
 
-  // Planted seed 30: no starter holds out at kickoff. WR Whitlock files after
+  // Planted seed 30: no starter holds out at kickoff. Wu files after
   // Week 2. With the stop on, the click ends right there, and the save equals
   // the same weeks stepped by hand. Off (the default), the click runs through.
   {

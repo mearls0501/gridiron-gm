@@ -2,7 +2,7 @@ import { bookError } from "../accounting";
 import { captureCapCarryover, teamCap, formatMoney } from "../select";
 import { Rng } from "../rng";
 import { observeUserAvailability } from "../developmentOutcomes";
-import { simulateGame } from "../sim/game";
+import { cohortOffsets, simulateGame } from "../sim/game";
 import { refreshDepthCharts } from "../generate";
 import { generateSchedule } from "../schedule";
 import { Game, GameState, Player, REGULAR_SEASON_WEEKS, TRADE_DEADLINE_WEEK } from "../types";
@@ -70,6 +70,12 @@ export function startRegularSeason(state: GameState): string | undefined {
   refreshDepthCharts(state);
   const fillRng = new Rng(rng.int(1, 0x7ffffffe));
   applyCpuIrAndFill(state, fillRng);
+  if (state.economyVersion === 2 && state.history.length) {
+    state.seasonSkills = {
+      season: state.season,
+      adjustments: cohortOffsets(state.teams, new Map(state.players.map(p => [p.id, p])), "rotation"),
+    };
+  }
   state.rngState = rng.state;
   pushLog(state, {
     season: state.season, week: 1, kind: "system",

@@ -721,6 +721,10 @@ export interface PlayEvent {
   yards: number;
   playerId?: number;
   targetId?: number;
+  /** Dead-ball spot from the receiving goal on a non-scoring punt in play. */
+  puntSpot?: number;
+  /** Punt return short of a score. The punter keeps the original playerId. */
+  puntReturnerId?: number;
   /** Kickoff: the kicking club's kicker. Display only. */
   kickerId?: number;
   /** Interception or fumble returned for a touchdown on this snap: the returner. */
@@ -1643,6 +1647,11 @@ export interface LedgerEntry {
 export interface GameState {
   /** Independent of the selected preset once a franchise is opened. */
   economyVersion?: 1 | 2;
+  /** Fixed at kickoff so later roster moves cannot reprice unrelated matchups. */
+  seasonSkills?: {
+    season: number;
+    adjustments: Partial<Record<Position, Partial<Record<keyof Player["attrs"], number>>>>;
+  };
   veteranPremium?: number;
   closingRoom?: { season: number; amounts: number[] };
   /** Imported Boston pilot saves only. Consumed on first portrait assignment. */

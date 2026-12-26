@@ -590,4 +590,27 @@ function marketRoleCount(st: GameState, role: CoachRole): number {
   ok("an empty head coach chair is a hub notice with a hire prompt");
 }
 
+// A veteran kicker can hold his technique after his athletic peak. Compare
+// identical draws across rulesets, including the next draw after development.
+{
+  const st = newGame({ seed: 22, economyVersion: 2 });
+  const season = (pos: "K" | "P", age: number, economyVersion: 1 | 2) => {
+    const p = structuredClone(st.players.find(player => player.pos === pos && player.teamId !== null)!);
+    p.peakAge = 27;
+    p.age = age;
+    const rng = new Rng(42);
+    const delta = developPlayer({ ...st, economyVersion }, p, rng, 50);
+    assert.ok(p.ovr <= p.pot);
+    return { delta, attrs: p.attrs, next: rng.int(0, 1000000) };
+  };
+  const veteran = season("K", 30, 2);
+  const legacy = season("K", 30, 1);
+  assert.ok(veteran.attrs.kac > legacy.attrs.kac);
+  assert.equal(veteran.attrs.spd, legacy.attrs.spd);
+  assert.equal(veteran.next, legacy.next);
+  assert.ok(season("K", 36, 2).delta < 0);
+  assert.deepEqual(season("K", 24, 2), season("K", 24, 1));
+  assert.deepEqual(season("P", 30, 2), season("P", 30, 1));
+}
+
 console.log("ok    coaches people layer");

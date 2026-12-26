@@ -3382,6 +3382,247 @@ Own-tackle rate on a live, non-TD return: kickoff **2,740 / 3,585 = 0.7643**
 
 None of these constants is changed by this block.
 
+### 5.15 Receiving roles and punt field position (2021–24 REG, diagnostic)
+
+Use [nflverse season player stats](https://github.com/nflverse/nflverse-data/releases/tag/stats_player),
+one row per player and year, regular season only. Sum targets (69,860)
+and attempts (72,907) separately. The 4.18% residual includes passes
+without an identifiable target. It does not measure intentional throwaways.
+For each listed minimum, take separate medians of receptions/targets,
+receiving yards/receptions (positive catches), and receiving yards/targets.
+The final three columns use all players at the position, without the cutoff.
+Depth is (yards − yards after catch)/receptions using pooled sums.
+
+| Position | Min targets | N | Catch % | Y/C | Y/T | Target share % | Depth | YAC/catch |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| WR | 60 | 290 | 64.05 | 12.69 | 8.10 | 59.60 | 8.18 | 4.36 |
+| TE | 40 | 145 | 70.12 | 10.36 | 7.44 | 21.47 | 5.43 | 4.90 |
+| RB | 30 | 176 | 78.45 | 7.35 | 5.58 | 18.25 | -0.43 | 7.82 |
+
+For the same player sample and minimum targets, sort each column
+independently. Select zero-based round-to-even((N−1) × percentile).
+For the leaders, take each season's maximum independently for targets,
+receptions and yards and average the four maxima. These are descriptive
+checks on the spread, especially the limited upper TE tail, not hard caps.
+
+| Position | Targets p10/50/90 | Yards p10/50/90 | Y/T p10/50/90 | Mean annual leaders T/Rec/Yds |
+|---|---|---|---|---|
+| WR | 64/97/147 | 479/787/1229 | 6.30/8.10/9.83 | 182.8/133.8/1815.8 |
+| TE | 43/69/112 | 302/496/884 | 5.88/7.44/9.02 | 150.2/110.8/1228.2 |
+| RB | 33/49/75 | 170/287/466 | 4.33/5.61/7.54 | 101.2/83.8/642.8 |
+
+Use [nflverse play by play](https://github.com/nflverse/nflverse-data/releases/tag/pbp)
+for the same seasons. Filter season_type REG, punt_attempt 1, remove
+no_play and blocks. Group on 100 − yardline_100. Average touchback,
+kick_distance and punt_inside_twenty. Among non-touchbacks classify
+the residual after fair catches, downed and out-of-bounds kicks as returns.
+The refreshed files differ from §5.14 by one classified return.
+
+| Line | N | TB % | Gross | Inside 20 % | Return % |
+|---|---:|---:|---:|---:|---:|
+| 1–29 | 3293 | 1.06 | 50.11 | 6.04 | 62.37 |
+| 30–39 | 2273 | 5.63 | 49.52 | 38.72 | 52.12 |
+| 40–49 | 1655 | 13.11 | 44.95 | 68.16 | 28.86 |
+| 50–59 | 1143 | 16.54 | 37.99 | 79.00 | 10.69 |
+| 60+ | 181 | 24.86 | 32.46 | 70.72 | 8.09 |
+| All | 8545 | 7.19 | 46.96 | 37.89 | 46.38 |
+
+[2026 NFL Rule 11, Section 6, Article 3](https://static.www.nfl.com/image/upload/fl_attachment/league/tqivdkzt9mu6wdgsh1ku.pdf#page=51)
+places a punt touchback at the receiving 20. Free kicks have separate rules.
+
+### 5.16 Play selection and starter cohorts (simulation diagnostic)
+
+These are internal model references, not new NFL targets. Use §5.15 for
+the historical receiving and kicking comparisons. On 6e61cc6, create
+economy v2 leagues with team 12, preset 2 and firing off. Use seeds
+777, 2095580268, 737157368, 1244109482, 1751061596 and 110530063.
+Run simulatePriorSeason and advance 12 full seasons. After each regular
+week take the first STARTERS[pos] players on each depth chart, pool their
+raw attributes, then round each position/attribute mean to an integer.
+The opening means in OPENING_SKILLS are the first-season reference.
+TE elusiveness really averaged 43.93, separate from TE speed of 79.08.
+Do not substitute the players with 25+ snaps for the depth-chart sample.
+
+Over those seasons points per team fell from 21.97 to 20.12 on roughly
+62–63 plays per game. QB accuracy fell from 74.99 to 71.99 by year five.
+Center pass blocking fell from 78.46 to 70.99 and kicker accuracy from
+75.09 to 61.71 by year twelve. CB awareness rose from 72.01 to 75.32 by
+year eight. Fixed skill comparisons consequently shifted passing, line
+play and special teams together. The franchise simulation takes a single
+league reference after camp for returning leagues. It uses a bounded common
+difference for selected attributes before scheme and fatigue. Neither
+ratings nor scores are rewritten. Specialist limits allow for the larger
+measured turnover in those cohorts. New leagues start on their raw scale.
+An existing midseason save without a reference waits until next kickoff.
+
+Follow-up on 80b5441, seed 777, same franchise settings. Sort all active
+and unsigned non-prospects at each position by raw overall at kickoff.
+Even the best 32 kickers averaged 62.5 in year 12 versus 75.3 at launch.
+Punters fell from 77.2 to 66.1, centers from 79.3 to 74.8 and backs from
+81.8 to 74.3. The shortage persists even with perfect lineup selection.
+The new grade curve targets incoming board players in those groups, with
+no lift from 84 up. A guard comparison uses the same opening depth sample
+(74 strength, pass block and run block). Seasonal adjustments taper at
+half the remaining distance to 0 or 99 to preserve player ordering.
+
+The six §5.16 seeds at 8cba7ff had first-season weekly QB1 means of
+75.02 speed, 75.93 agility and 75.33 acceleration. On seeds 777,
+110530063, 737157368 and 1244109482 the average chance of escaping a
+sack opportunity fell from 29.82% to 26.00% over 12 seasons even as
+pressure fell from 33.80% to 33.12%. Include these three skills in the
+same annual comparison. As context, the §5.15 season files sum to 5,265
+sacks suffered and 255,049 rushing yards across 2,174 team-games
+(2022 had one canceled game), or 2.42 and 117.32 respectively.
+
+For play selection, start the schedule without reconstructing history.
+Simulate both perspectives of every Week 1 game at four RNG seeds per
+matchup (league seed + 53 × game id + 0..3). Compare automatic calls with
+a run at two or fewer yards to go and a pass otherwise. In 16 independent
+leagues (2,048 perspectives), the old strategy gained 3.22 points of margin
+over automatic calls. The defensive response uses prior first and second
+downs, excluding short yardage, end-of-half hurry-up, overtime and late
+multi-score margins. Parameters are modeling choices, not measured NFL
+coverage rates. Both teams can draw the read, regardless of who calls plays.
+No signed threshold changes.
+
+### 5.17 Situational play calls and opening depth
+
+Use the §5.15 [nflverse play-by-play files](https://github.com/nflverse/nflverse-data/releases/tag/pbp)
+from 2021–24. Pool REG quarters 1–4 with play_type pass or run, known
+yards_gained, down 1–4 and positive ydstogo. Exclude qb_kneel and qb_spike.
+Count qb_dropback = 1 including sacks and scrambles. Cells show dropback %
+and total plays. These are unconditional observations. Clock, score, weather,
+coach preferences and defensive reads still affect individual decisions.
+
+| Down | 1 yard | 2 | 3–4 | 5–7 | 8+ |
+|---|---:|---:|---:|---:|---:|
+| 1 | 23.85 / 566 | 32.80 / 314 | 33.48 / 681 | 38.17 / 1391 | 51.35 / 55684 |
+| 2 | 30.85 / 2515 | 37.55 / 2184 | 45.42 / 5535 | 58.69 / 11564 | 72.79 / 22742 |
+| 3 | 25.48 / 3375 | 63.29 / 2356 | 83.82 / 4548 | 92.34 / 6603 | 92.43 / 10748 |
+| 4 | 27.88 / 1216 | 78.44 / 473 | 94.29 / 508 | 93.63 / 377 | 96.32 / 489 |
+
+On third down the share gaining at least ydstogo was 69.78%, 57.34%,
+49.30%, 40.09% and 22.80% respectively. This excludes penalty-only first
+downs. The engine uses rounded starting probabilities, with sparse long
+fourth downs pooled. No change to the decision to punt or kick.
+
+On third-and-one, runs gained the line 73.00% of the time and dropbacks
+60.35%. On third-and-two the corresponding rates were 61.27% and 55.06%.
+After updating calls alone on the six §5.16 seeds (first two regular
+seasons), runs still gained the line 82.67% and 75.22% of the time.
+Model a crowded front with a 0.85-yard reduction in the mean of the base
+run distribution outside the 12 on third or fourth with 1–2 to go. Inside
+the 12 keep the existing compression. Remove the automatic completion
+bonus on those short conversion downs. These choices apply to both sides.
+
+On c3a22bf with the six §5.16 seeds take the first depth-chart QB on all
+32 clubs at the start of the first regular season before playing Week 1.
+Across 192 starters, accuracy averaged 77.37, power 77.16, decisions 78.11,
+awareness 78.53, speed 77.25, agility 78.15 and acceleration 77.46.
+Compare returning kickoff QBs with these rounded kickoff values. The
+weekly sample includes replacements and remains a separate diagnostic.
+
+The incoming K and OG lifts are model choices based on the §5.16 supply
+diagnostic. Include camp kickers, with the same taper as board kickers.
+For §5.15 receiving, apply a smooth reduction above 12% of team targets
+for an individual back. Ten excess targets set the decay scale and the
+multiplier approaches 0.65. These are design parameters, not NFL rules.
+
+### 5.18 Long-yardage decisions, substitutions and position supply
+
+Use the same 2021–24 [nflverse play-by-play](https://github.com/nflverse/nflverse-data/releases/tag/pbp)
+sample and gain definition as §5.17. On third down with 5–7 yards to go,
+92.34% were dropbacks and 40.09% gained the line. At 8+ those rates were
+92.43% and 22.80%. At 5ff16e0, using the six §5.16 seeds for the first
+two regular seasons, those pairs were 85.38% / 43.70% and 86.56% / 25.88%.
+The old upper bound of 93% was close to the *average* before accounting
+for weather and conservative game plans. Retain a chance to run, attenuate
+playbook and weather shifts and let defenses anticipate throws from five
+yards out. Shorten underneath routes on long conversion downs. These
+choices apply symmetrically to automatic calls and both defenses.
+
+To isolate sacks, repeat §5.16 on 5ff16e0 with 777, 110530063, 737157368
+and 1244109482. Average the per-league regular-season mean of the pressure
+and conditional escape probabilities at the sack check. In Years 1 and
+12 respectively, pressure averaged 33.87% and 33.10%, escape 29.80%
+and 31.97%. Effective passing accuracy rose from 75.30 to 77.55.
+The kickoff comparison now includes QB2. On the six §5.16 seeds the
+192 opening second-string quarterbacks averaged 65.10 accuracy, 66.21
+power, 65.89 awareness, 65.83 decisions, 65.43 speed, 66.09 agility
+and 65.88 acceleration. Blend QB1 and QB2 shifts 80/20 before bounding
+the league adjustment. This is a modeling weight, not a playing-time quota.
+
+In those four diagnostic leagues, 22 of the top 128 kickers by OVR were
+unsigned at Year 2 kickoff versus seven at launch. After cutdown allow
+one-for-one preseason claims for a healthy accuracy upgrade with a clear
+scouting advantage. Keep the existing financial and waiver priority rules.
+For backs use the §5.15 receiving sample. Among backs with 30+ targets
+the 90th percentile was 75 targets and 466 yards, and the mean annual
+leader had 643 yards. At 5ff16e0 across 24 five-year leagues those figures
+were 75, 461 and 596. Better receiving skills now soften the high-volume
+penalty without eliminating it. All coefficients are design choices.
+
+### 5.19 Specialist aging and coverage at kickoff
+
+Join [nflverse regular-season player stats](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+to [annual rosters](https://github.com/nflverse/nflverse-data/releases/tag/rosters)
+by season and player_id = gsis_id for 2019–24. Take kickers with 15+ FG
+attempts in consecutive seasons. Group by age on September 1 of the first
+year, then average each kicker's change in makes / attempts in percentage
+points. Counts show repeat qualifiers out of all eligible first years.
+
+| Age | Pairs / eligible | Mean change (pp) |
+| --- | ---: | ---: |
+| 18–24 | 20 / 29 | +0.49 |
+| 25–29 | 65 / 73 | +0.20 |
+| 30–34 | 31 / 36 | −1.09 |
+| 35+ | 15 / 22 | −3.87 |
+
+Survivors are selected and distances vary. This supports a later decline in
+technique, without translating percentage points into grades. At d02f0ea
+the eight long-panel leagues returned 192 of 256 starting kickers in Year 2.
+They lost 1.62 accuracy grades on average (3.51 among 55 aged 30–34).
+The 64 replacements averaged 67.94 vs 68.36 for departing starters.
+For v2 kickers, retain the existing peak for growth and physical fade,
+then start the graded decline curve at age 31 or two years after peak,
+whichever comes later. This is a model assumption. Keep the existing
+variance, potential limits and retirement rules.
+
+For the pass defense comparison, repeat the six §5.16 seeds at Week 1
+after prior-season simulation (v2, team 12, preset 2, firing disabled).
+Average coverage, speed and awareness over the first two LBs, three CBs
+and two safeties on each depth chart. LB (384) averaged 74.84/75.27/74.51,
+CB (576) 73.39/72.96/72.81 and S (384) 74.72/74.16/74.48. Round each
+mean to the nearest grade for the existing frozen league adjustments.
+Include deep help in that comparison. Individual differences still matter
+and the comparison leaves saved player attributes intact.
+
+Repeat that opening sample for the two starters at each front position
+(384 per group). OT pass and run blocking averaged 75.15 and 74.85.
+LB tackling and pursuit were 75.30 and 74.79. EDGE pass rush,
+acceleration, pursuit and strength were 75.29/75.40/75.07/75.08,
+DT 75.03/74.34/75.23/74.70. In 16 additional leagues (seeds
+14001901–14001916) on 47982a5 the unadjusted DT pass-rush grade fell
+3.59 from Years 1–3 to 18–20. Sacks fell 0.093 per team-game and
+rushing TDs rose 0.030. Use the same kickoff comparison for the front
+as for the secondary. The 16 leagues are now development data.
+
+In those leagues, raw kicker accuracy rose 3.20 grades over the same
+windows even as field-goal percentage stayed similar. Extend the §5.17
+kicker taper from 20 to 25 grades below 84 so fewer middle prospects
+receive the maximum lift. The 25-grade span is a modeling choice.
+The full lift for low grades and the top of the board are unchanged.
+
+For kicks, use the same sampling unit as the play calculation. On
+3baaf93 take all regular-season field goal attempts (80,219 in Year 1
+and 80,696 in Year 2), first averaging within each league and then
+across 72 leagues. These are the 24 short and eight long audit seeds
+plus 14001901–14001916 and 27005401–27005424. Opening accuracy at
+the kick averaged 76.22, power 76.84. Returning accuracy averaged
+75.19 even though the weekly raw starter mean fell just 0.19. Round
+the opening kick inputs to 76 and 77 for the existing comparison.
+Leave the distance, weather, coaching and success formulas alone.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**

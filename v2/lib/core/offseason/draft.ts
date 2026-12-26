@@ -92,6 +92,14 @@ function boardQuality(rank: number, rng: Rng): number {
  */
 const ELITE_QB_SUPPRESSION = 0.34;
 
+// The common board curve undersupplies these positions as the opening
+// starters retire (§5.16). Improve the middle of incoming classes without
+// inflating the top of the board or promoting camp bodies to prospects.
+export function incomingGrade(pos: Position, grade: number): number {
+  const lift = pos === "K" ? 16 : pos === "P" ? 9 : pos === "C" || pos === "OG" ? 4 : pos === "RB" ? 3 : 0;
+  return grade + Math.round(lift * clamp((84 - grade) / (pos === "K" ? 25 : 20), 0, 1));
+}
+
 /** How deep the suppression runs. */
 const ELITE_DEPTH = 48;
 
@@ -156,7 +164,8 @@ export function writeDraftClass(
         const base = POSITION_TARGET[q] * (POSITION_VALUE[q] * 0.5 + 0.6);
         return elite && q === "QB" ? base * ELITE_QB_SUPPRESSION : base;
       });
-      add(boardQuality(rank, rng), pos);
+      const grade = boardQuality(rank, rng);
+      add(state.economyVersion === 2 ? incomingGrade(pos, grade) : grade, pos);
     }
   }
 
@@ -165,7 +174,9 @@ export function writeDraftClass(
     const camp = CAMP_POOL + rng.int(-30, 30);
     for (let i = 0; i < camp; i++) {
       const pos = rng.weighted(POSITIONS, (q) => POSITION_TARGET[q]);
-      add(clamp(Math.round(rng.normal(49, 4)), 40, 60), pos);
+      const grade = clamp(Math.round(rng.normal(49, 4)), 40, 60);
+      // A specialist can make the team without being a board prospect.
+      add(state.economyVersion === 2 && pos === "K" ? incomingGrade(pos, grade) : grade, pos);
     }
   }
 

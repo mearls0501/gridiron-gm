@@ -285,11 +285,11 @@ function checkExtendedStats(st: GameState): void {
     for (const p of g.boxScore.players) {
       // A "long" can legitimately exceed the total: a 6-yard run plus a 2-yard
       // loss is 4 yards with a long of 6. What must hold is that the long is a
-      // plausible single gain, and that a lone attempt IS the long.
+      // plausible single gain, and that a lone attempt sets the long, floored at zero for a loss.
       if (p.passLong < 0 || p.passLong > 99) longBad++;
       if (p.rushLong < 0 || p.rushLong > 99) longBad++;
       if (p.recLong < 0 || p.recLong > 99) longBad++;
-      if (p.passCmp === 1 && p.passLong !== p.passYds) longBad++;
+      if (p.passCmp === 1 && p.passLong !== Math.max(0, p.passYds)) longBad++;
       if (p.rushAtt === 1 && p.rushLong !== Math.max(0, p.rushYds)) longBad++;
       if (p.rec === 1 && p.recLong !== Math.max(0, p.recYds)) longBad++;
       if (p.fumblesLost > p.fumbles) fumBad++;

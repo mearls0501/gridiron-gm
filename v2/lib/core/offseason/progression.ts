@@ -110,7 +110,11 @@ export function developPlayer(
     const wear = 1 + (1 - p.durability / 100) * 0.6;
     // A well-funded training staff does not stop a man ageing, it slows it.
     const kept = p.teamId !== null ? declineMultiplier(state.teams[p.teamId]) : 1;
-    const decline = -declineRate(p.age, p.peakAge) * wear * (1 - coachBonus * 0.4) * kept;
+    // Experienced kickers can retain their technique after athletic peak.
+    // Do not extend their growth window or slow raw athletic aging (§5.19).
+    const declineStart = state.economyVersion === 2 && p.pos === "K"
+      ? Math.max(31, p.peakAge + 2) : p.peakAge;
+    const decline = -declineRate(p.age, declineStart) * wear * (1 - coachBonus * 0.4) * kept;
     delta = rng.normal(decline, 0.9);
   }
 

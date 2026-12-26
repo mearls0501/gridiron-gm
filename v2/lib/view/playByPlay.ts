@@ -127,12 +127,22 @@ export function formatPlay(
       if (e.result === "touchback") return "Kickoff — touchback";
       if (e.result === "td") return `${who || "Returner"} ${e.yards} yd kickoff return TD`;
       return `${who || "Returner"} ${e.yards} yd kickoff return`;
-    case "punt":
+    case "punt": {
+      const receiving = sides && (e.offenseId === sides.homeId || e.offenseId === sides.awayId)
+        ? sides.abbr(e.offenseId === sides.homeId ? sides.awayId : sides.homeId) : "Receiving team";
+      const spot = e.puntSpot == null ? "" : e.puntSpot === 50 ? ` · ${receiving} at midfield`
+        : e.puntSpot > 50 ? ` · ${receiving} at opponent’s ${100 - e.puntSpot}`
+        : ` · ${receiving} at own ${e.puntSpot}`;
+      if (e.result === "blocked") return "Punt blocked";
       if (e.result === "touchback") return `Punt ${e.yards} yds — touchback`;
       if (e.result === "td") return `${who || "Returner"} ${e.yards} yd punt return TD`;
-      if (e.result === "return") return `Punt ${e.yards} yds — ${who || "returner"} returns`;
-      if (e.result === "fair_catch") return `Punt ${e.yards} yds — fair catch`;
-      return `Punt ${e.yards} yds`;
+      if (e.result === "return") {
+        const returner = nameOf(e.puntReturnerId, names);
+        return `Punt ${e.yards} yds — ${returner ? returner + " returns" : "return"}${spot}`;
+      }
+      if (e.result === "fair_catch") return `Punt ${e.yards} yds — fair catch${spot}`;
+      return `Punt ${e.yards} yds${spot}`;
+    }
     case "fg":
       return `${who || "Kicker"} ${e.yards} yd field goal is ${e.result === "good" ? "GOOD" : e.result === "blocked" ? "BLOCKED" : "NO GOOD"}`;
     case "xp":

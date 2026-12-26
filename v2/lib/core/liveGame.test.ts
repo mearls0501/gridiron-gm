@@ -14,7 +14,9 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
-import { openGameSim, simulateGame } from "./sim/game";
+import { incomingGrade } from "./offseason/draft";
+import { conversionPassRate, backRouteWeight, neutralPassRate, seasonSkill, coachPassChance, cohortOffsets, openGameSim, passRead, simulateGame } from "./sim/game";
+import { advanceOffseason, isOffseason } from "./offseason";
 import { startRegularSeason, advance } from "./season/engine";
 import { declareGamedayInactives } from "./inactives";
 import { setCallSheet, userSimOpts } from "./callSheet";
@@ -538,4 +540,158 @@ console.log("ok    liveGame — a finished /play game is the official week resul
   assert.equal(edited.rngState, rngBefore);
   assert.equal(done.rngState, rngBefore);
   console.log("ok    liveGame — a stale kickoff key restarts the called game; a seal shows the seal");
+}
+
+for (const pos of ["C", "RB", "K", "P", "OG"] as const) {
+  assert.ok(incomingGrade(pos, 62) > 62);
+  assert.equal(incomingGrade(pos, 85), 85);
+  for (let grade = 42; grade < 92; grade++)
+    assert.ok(incomingGrade(pos, grade) <= incomingGrade(pos, grade + 1));
+}
+assert.equal(incomingGrade("WR", 62), 62);
+assert.equal(incomingGrade("K", 49), 65);
+assert.equal(incomingGrade("K", 64), 77);
+assert.equal(incomingGrade("P", 64), 73);
+assert.equal(incomingGrade("OG", 62), 66);
+assert.deepEqual([1, 2, 3, 4, 5, 10].map(y => neutralPassRate(3, y)), [0.25, 0.63, 0.84, 0.84, 0.93, 0.93]);
+assert.ok(neutralPassRate(2, 2) < neutralPassRate(3, 2));
+assert.ok(neutralPassRate(4, 2) > neutralPassRate(3, 2));
+assert.ok(neutralPassRate(4, 1) < 0.5);
+assert.ok(conversionPassRate(3, 8, 0, 1) > 0.93);
+assert.ok(conversionPassRate(3, 8, -0.1, 0.8) < conversionPassRate(3, 8, 0, 1));
+assert.equal(conversionPassRate(2, 8, 0, 1), neutralPassRate(2, 8));
+assert.equal(conversionPassRate(3, 1, 0, 1), neutralPassRate(3, 1));
+assert.equal(backRouteWeight(0, 0), 1);
+assert.ok(backRouteWeight(95, 500, 75) > backRouteWeight(95, 500, 60));
+assert.equal(backRouteWeight(60, 500, 75), 1);
+assert.equal(backRouteWeight(60, 500), 1);
+assert.ok(backRouteWeight(80, 500) < backRouteWeight(70, 500));
+assert.ok(backRouteWeight(80, 500) < backRouteWeight(80, 600));
+assert.ok(backRouteWeight(150, 500) > 0.65);
+for (const shift of [-15, -8, 0, 8, 15]) {
+  for (let grade = 0; grade < 99; grade++) {
+    assert.ok(seasonSkill(grade, shift) < seasonSkill(grade + 1, shift));
+    assert.equal(seasonSkill(grade, 0), grade);
+  }
+}
+assert.equal(seasonSkill(70, 8), 78);
+assert.equal(seasonSkill(98, 15), 98.5);
+
+// Tendency evidence belongs to this game and team. Restoring the live
+// generator must reconstruct the same read without persisting another RNG.
+assert.equal(coachPassChance(0.62, false, 5), 0.62);
+assert.equal(coachPassChance(1.2, false, 10), 0.93);
+assert.ok(coachPassChance(0.62, true, 5) < coachPassChance(0.62, true, 10));
+assert.ok(coachPassChance(0.62, true, 10) < 0.62);
+assert.ok(coachPassChance(0.75, true, 5) > coachPassChance(0.55, true, 5));
+assert.equal(coachPassChance(0.15, true, 5), 0.15);
+assert.equal(passRead(7, 7), 0);
+assert.equal(passRead(10, 16), 0);
+assert.ok(passRead(12, 12) > passRead(9, 12));
+assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
+{
+  const st = newGame({ seed: 777, economyVersion: 2 });
+  untilKickoff(st);
+  const game = userGame(st)!;
+  const live = createLiveGame(st, game.id);
+  let view = live.peek();
+  let alerted = false;
+  while (!view.done) {
+    if (view.info.passAlert) {
+      assert.equal(view.info.readPasses, view.info.readSnaps! - (alerted ? 1 : 0));
+      if (!alerted) assert.equal(view.info.runCovered, false);
+      assert.ok(view.info.readSnaps! >= 11 && view.info.readSnaps! <= view.calls.length);
+      assert.ok(view.info.down <= 2 && view.info.toGo > 2);
+      assert.ok(view.calls.length >= 11);
+      assert.ok(view.info.quarter <= 4);
+      if (view.info.quarter % 2 === 0) assert.ok(view.info.clock > 120);
+      if (!alerted) {
+        setCallSheet(st, { snaps: live.snaps(), snapsKey: live.key() });
+        const restored = resumeLiveGame(cloneState(st), game.id);
+        const replay = restored.peek();
+        assert.ok(!replay.done);
+        assert.deepEqual(replay.info, view.info);
+        assert.deepEqual(wire(restored.call("run")), wire(live.call("run")));
+        view = live.peek();
+        if (!view.done && view.info.passAlert) assert.equal(view.info.runCovered, true);
+        alerted = true;
+        continue;
+      }
+    }
+    view = live.call("pass");
+  }
+  assert.ok(alerted, "a predictable attack triggers a visible defensive read");
+  assert.deepEqual(boxOf(view.result), boxOf(simWithInactives(st, view.calls)));
+}
+
+// League comparisons are frozen at kickoff. A single benching must not
+// change the reference, and saved player ratings must never be rewritten.
+{
+  const st = newGame({ seed: 42, economyVersion: 2 });
+  const players = new Map(st.players.map(p => [p.id, p]));
+  assert.deepEqual(cohortOffsets(st.teams.slice(0, 2), players), {});
+  for (const team of st.teams) players.get(team.depthChart.QB[0])!.attrs.tha = 71;
+  const ref = cohortOffsets(st.teams, players);
+  const kickoff = cohortOffsets(st.teams, players, "kickoff");
+  assert.equal(kickoff.QB?.tha, 6);
+  for (const team of st.teams) players.get(team.depthChart.QB[1])!.attrs.tha = 69;
+  const rotation = cohortOffsets(st.teams, players, "rotation");
+  assert.ok(Math.abs(rotation.QB!.tha! - 4) < 1e-9);
+  for (const [pos, count, cov, spd, awr] of [
+    ["LB", 2, 75, 75, 75], ["CB", 3, 73, 73, 73], ["S", 2, 75, 74, 74],
+  ] as const) {
+    const starters = st.teams.flatMap(team => team.depthChart[pos].slice(0, count).map(id => players.get(id)!));
+    for (const [key, target] of [["cov", cov], ["spd", spd], ["awr", awr]] as const) {
+      const mean = starters.reduce((sum, p) => sum + p.attrs[key], 0) / starters.length;
+      assert.equal(rotation[pos]?.[key], Math.min(8, Math.max(-8, target - mean)));
+    }
+    const incomplete = new Map(players);
+    for (const p of starters.slice(0, 9 * count)) incomplete.delete(p.id);
+    assert.equal(cohortOffsets(st.teams, incomplete, "rotation")[pos], undefined);
+  }
+  for (const [pos, key, reference] of [
+    ["DT", "prs", 75], ["DT", "acc", 74], ["EDGE", "prs", 75], ["EDGE", "str", 75],
+    ["OT", "pbk", 75], ["OT", "rbk", 75], ["LB", "pur", 75], ["LB", "tkl", 75],
+  ] as const) {
+    const starters = st.teams.flatMap(team => team.depthChart[pos].slice(0, 2).map(id => players.get(id)!));
+    const mean = starters.reduce((sum, p) => sum + p.attrs[key], 0) / starters.length;
+    assert.equal(rotation[pos]?.[key], Math.min(8, Math.max(-8, reference - mean)));
+  }
+  const kickers = st.teams.map(team => players.get(team.depthChart.K[0])!);
+  for (const k of kickers) k.attrs.kac = 75;
+  assert.equal(cohortOffsets(st.teams, players, "rotation").K?.kac, 1);
+  assert.equal(kickers[0].attrs.kac, 75);
+  assert.deepEqual(rotation.OG, kickoff.OG);
+  assert.deepEqual(kickoff.OG, ref.OG);
+  assert.equal(ref.QB?.tha, 4);
+  for (const key of ["spd", "agi", "acc"] as const) {
+    const mean = st.teams.reduce((sum, team) => sum + players.get(team.depthChart.QB[0])!.attrs[key], 0) / st.teams.length;
+    assert.equal(ref.QB?.[key], Math.min(8, Math.max(-8, (key === "agi" ? 76 : 75) - mean)));
+  }
+  const first = players.get(st.teams[0].depthChart.QB[0])!;
+  assert.equal(first.attrs.tha, 71);
+  for (const team of st.teams) players.get(team.depthChart.QB[0])!.attrs.tha = 40;
+  assert.equal(cohortOffsets(st.teams, players).QB?.tha, 8);
+  assert.equal(ref.QB?.tha, 4);
+}
+
+{
+  const st = newGame({ seed: 777, economyVersion: 2 });
+  untilKickoff(st);
+  assert.equal(st.seasonSkills, undefined);
+  const opening = st.season;
+  for (let i = 0; i < 80 && (st.season === opening || st.phase !== "regular"); i++) {
+    if (isOffseason(st.phase)) advanceOffseason(st);
+    else advance(st);
+  }
+  assert.equal(st.season, opening + 1);
+  assert.equal(st.phase, "regular");
+  const saved = cloneState(st);
+  assert.equal(saved.seasonSkills?.season, saved.season);
+  assert.ok(saved.seasonSkills?.adjustments.QB);
+  assert.deepEqual(saved.seasonSkills, st.seasonSkills);
+  const reference = JSON.stringify(saved.seasonSkills);
+  saved.teams[0].depthChart.QB.reverse();
+  advance(saved);
+  assert.equal(JSON.stringify(saved.seasonSkills), reference);
 }
