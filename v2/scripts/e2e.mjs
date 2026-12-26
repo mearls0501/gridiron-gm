@@ -155,8 +155,22 @@ async function main() {
   });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
 
-  const checkPage = async (label) => {
-    const before = consoleErrors.length;
+  // Network idle does not mean IndexedDB and the save lock are ready.
+  // A timeout is a failure even if the shell finishes during diagnostics.
+  const waitForFranchise = async (label, roster = false) => {
+    try {
+      await page.waitForFunction((needRoster) => {
+        const text = document.body.innerText.trim();
+        if (!text || text === "Loading…") return false;
+        return !needRoster || !!document.querySelector('tbody tr a[href*="/player/"]');
+      }, roster, { timeout: 15000 });
+    } catch (error) {
+      const text = await page.locator("body").innerText().catch(() => "");
+      fail(`${label}: franchise did not become ready at ${page.url()} — ${JSON.stringify(text.slice(0, 180))} (${error.message})`);
+    }
+  };
+
+  const checkPage = async (label, before = consoleErrors.length) => {
     // Next renders a specific error boundary on a client exception.
     const body = await page.evaluate(() => document.body.innerText);
     if (/Application error|Unhandled Runtime Error|client-side exception/i.test(body)) {
@@ -171,9 +185,10 @@ async function main() {
 
   const visitAll = async (phaseLabel) => {
     for (const r of ROUTES) {
+      const before = consoleErrors.length;
       await page.goto(BASE + r, { waitUntil: "networkidle" });
-      await page.waitForTimeout(180);
-      await checkPage(`${phaseLabel} ${r}`);
+      await waitForFranchise(`${phaseLabel} ${r}`, r === "/roster");
+      await checkPage(`${phaseLabel} ${r}`, before);
     }
   };
 
@@ -344,7 +359,14 @@ async function main() {
     await page.waitForTimeout(3000); // schedule generation
   }
   await checkPage("[start season] /");
-  console.log("  ok    season started");
+  const kickoffYear = async () => {
+    const text = await page.locator("body").innerText();
+    const match = text.match(/\b(20\d\d)\s*·\s*Regular Season\s*·\s*Week 1\b/i);
+    return match && await hubPhase(page) === "Regular Season" ? Number(match[1]) : null;
+  };
+  const openingYear = await kickoffYear();
+  if (!openingYear) fail("first regular-season Week 1 was not on the hub");
+  else console.log("  ok    season started", openingYear);
 
   let weeks = 0;
   let playSmoked = await checkPlayLastSnap(page, BASE, report);
@@ -483,9 +505,8 @@ async function main() {
       await page.goto(BASE + "/", { waitUntil: "networkidle" });
       await page.waitForTimeout(400);
     }
-    // Start the Season is one step: a finished camp lands on Week 1, or on
-    // the Preseason door when something blocks it.
-    if (/^(Preseason|Regular Season)$/.test(await hubPhase(page)) && steps > 0) break;
+    // A preseason card or a pending option dialog is not a rollover.
+    if (await hubPhase(page) === "Regular Season" && steps > 0) break;
     if (!draftBoardChecked && await page.getByRole("button", { name: /Finish the Draft/i }).count()) {
       await checkDraftBoard(page, BASE, report);
       draftBoardChecked = true;
@@ -518,6 +539,12 @@ async function main() {
     const yielded = /Finish the Draft|Continue to the Draft/i.test(label);
     await btn.click();
     await page.waitForTimeout(250);
+    const options = page.getByRole("dialog", { name: "Unresolved fifth-year options" });
+    if (await options.count()) {
+      await options.getByRole("button", { name: "Continue to next step" }).click();
+      await options.waitFor({ state: "hidden" });
+      report.ok("acknowledged the fifth-year option deadline");
+    }
     // An illegal 53 opens the cutdown plan instead of the confirm (N1).
     const cutdownApply = page.getByRole("button", { name: /^Apply and start the season$/ });
     if (await cutdownApply.count()) {
@@ -576,17 +603,18 @@ async function main() {
     steps++;
     await visitAll(`[offseason ${i + 1}]`);
     // The hub's phase label, not page text: camp now shows a Preseason card.
-    if (/^(Preseason|Regular Season)$/.test(await hubPhase(page)) && i >= 2) break;
+    if (await hubPhase(page) === "Regular Season" && i >= 2) break;
   }
   console.log(`  ok    completed ${steps} offseason steps`);
   if (steps < 4) fail(`only ${steps} offseason steps — expected 4`);
 
   // ---- Season 2 started? ----------------------------------------------------
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
-  await page.waitForTimeout(400);
-  const body = await page.evaluate(() => document.body.innerText);
-  if (!/Preseason|Regular Season/i.test(body)) fail("did not roll into the next season");
-  else console.log("  ok    rolled into the next season");
+  await waitForFranchise("next season after reload");
+  const nextYear = await kickoffYear();
+  if (!openingYear || nextYear !== openingYear + 1) {
+    fail(`expected next regular-season Week 1 after ${openingYear}, saw ${await hubPhase(page)} in ${nextYear}`);
+  } else console.log(`  ok    reloaded ${nextYear} Regular Season Week 1`);
   if (!reviewChecked) fail("never landed on Season Review to check awards / champion / waivers");
 
   const pickNews = await page.evaluate(() => {

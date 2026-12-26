@@ -532,7 +532,7 @@ type Offsets = NonNullable<GameState["seasonSkills"]>["adjustments"];
 const KICKOFF_QB = { tha: 77, thp: 77, dec: 78, awr: 79, spd: 77, agi: 78, acc: 77 };
 
 export function cohortOffsets(
-  teams: Team[], byId: ReadonlyMap<number, Player>, sample: "weekly" | "kickoff" = "weekly",
+  teams: Team[], byId: ReadonlyMap<number, Player>, sample: "weekly" | "kickoff" | "rotation" = "weekly",
 ): Offsets {
   const offsets: Offsets = {};
   for (const pos of Object.keys(OPENING_SKILLS) as (keyof typeof OPENING_SKILLS)[]) {
@@ -547,11 +547,23 @@ export function cohortOffsets(
     if (group.length < 24 * STARTERS[pos]) continue;
     const limit = pos === "K" || pos === "P" ? 15 : 8;
     const delta: Partial<Record<Skill, number>> = {};
-    const references = pos === "QB" && sample === "kickoff" ? KICKOFF_QB : OPENING_SKILLS[pos];
+    const references = pos === "QB" && sample !== "weekly" ? KICKOFF_QB : OPENING_SKILLS[pos];
+    // The second string also plays. Compare each depth slot to the same
+    // slot at launch, then freeze one common adjustment for all QBs.
+    const backups = pos === "QB" && sample === "rotation" ? teams.flatMap(team => {
+      const p = byId.get(team.depthChart.QB[1]);
+      return p && p.pos === "QB" && p.teamId === team.id ? [p] : [];
+    }) : [];
     for (const [name, reference] of Object.entries(references)) {
       const key = name as Skill;
       const mean = group.reduce((total, p) => total + p.attrs[key], 0) / group.length;
-      delta[key] = clamp(reference - mean, -limit, limit);
+      let shift = reference - mean;
+      if (backups.length >= 24) {
+        const reserveMean = backups.reduce((sum, p) => sum + p.attrs[key], 0) / backups.length;
+        const reserveReference = key === "tha" || key === "spd" ? 65 : 66;
+        shift = 0.8 * shift + 0.2 * (reserveReference - reserveMean);
+      }
+      delta[key] = clamp(shift, -limit, limit);
     }
     offsets[pos] = delta;
   }
@@ -569,9 +581,11 @@ export function neutralPassRate(down: number, yards: number): number {
 
 // A defense can account for a back repeatedly used as a primary receiver.
 // Excess targets accumulate gradually. An ordinary workload needs no penalty.
-export function backRouteWeight(targets: number, team: number): number {
+export function backRouteWeight(targets: number, team: number, skill = 60): number {
   const excess = Math.max(0, targets - 0.12 * team);
-  return 0.65 + 0.35 * Math.exp(-excess / 10);
+  // Good routes and hands help a featured back stay open against attention.
+  const coverage = 0.35 - clamp((skill - 60) * 0.012, 0, 0.18);
+  return 1 - coverage * (1 - Math.exp(-excess / 10));
 }
 
 // Only earlier choice downs give the defense evidence to commit to deep
@@ -579,6 +593,14 @@ export function backRouteWeight(targets: number, team: number): number {
 export function passRead(passes: number, snaps: number): number {
   if (snaps < 8) return 0;
   return clamp((passes / snaps - 0.68) / 0.32, 0, 1) * Math.min(1, (snaps - 7) / 8);
+}
+
+export function conversionPassRate(down: number, yards: number, lean: number, weather: number): number {
+  const base = neutralPassRate(down, yards);
+  // When a draw is unlikely to convert, weather and playbook tendencies
+  // have less room to move the call. Score and clock are applied afterward.
+  if (down >= 3 && yards >= 5) return base + 0.025 + 0.45 * (lean + base * (weather - 1));
+  return (base + lean) * weather;
 }
 
 // Both automatic play callers get the same visible signal as a human.
@@ -2044,7 +2066,7 @@ function* runGameSim(
     const passBlock = unitAtt(ol, "pbk") * 0.75 + unitAtt(ol, "str") * 0.25;
     const passRush = unitAtt(rushers, "prs") * 0.7 + unitAtt(rushers, "acc") * 0.3;
     // Obvious passing down: the rush knows what is coming.
-    const obviousPass = down >= 3 && toGo >= 7;
+    const obviousPass = down >= 3 && toGo >= (usePersonnel ? 5 : 7);
     const pressure = clamp(
       0.34 * (1 - edge(passBlock, passRush, 24)) * 2 * (obviousPass ? 1.18 : 1) * (1 + 0.30 * passAlert),
       0.10, 0.70
@@ -2153,7 +2175,7 @@ function* runGameSim(
       // Keep the same coverage and season concentration limits (§5.15).
       const routeShare = !usePersonnel ? 1
         : p.pos === "TE" ? tightEndWeight(base)
-        : p.pos === "RB" ? backRouteWeight((prior.byPlayer.get(p.id) ?? 0) + mine, prior.team + played)
+        : p.pos === "RB" ? backRouteWeight((prior.byPlayer.get(p.id) ?? 0) + mine, prior.team + played, base)
         : 1;
       return raw * role * routeShare
         * coverageWeight(mine, played, line?.rec ?? 0)
@@ -2217,7 +2239,7 @@ function* runGameSim(
         - 0.095 * passAlert - redZonePenalty - clamp(safetyHelp, -0.06, 0.09)
         // The defense can sit on the sticks on obvious passes. Only the
         // legacy model awards an automatic short-yardage completion bonus.
-        - (obviousPass ? 0.040 : 0) + (!usePersonnel && down >= 3 && toGo <= 2 ? 0.072 : 0))
+        - (obviousPass ? (usePersonnel ? 0.078 : 0.040) : 0) + (!usePersonnel && down >= 3 && toGo <= 2 ? 0.072 : 0))
         * wx.completion * homeEdge * restFor(offenseIsHome),
       0.15, 0.88
     );
@@ -2374,6 +2396,9 @@ function* runGameSim(
      * any league mean.
      */
     const sepEdge = clamp(1 + (separation - coverage) / 180, 0.85, 1.22);
+    // On long conversion downs the defense protects the marker. Some
+    // short completions must be carried through contact to get there.
+    const breakDepth = usePersonnel && toGo >= 8 ? 0.52 : 0.63;
     // Backs usually receive a screen or checkdown, occasionally a wheel
     // route. Tight ends work the middle. Wideouts stretch the field (§5.15).
     const air = outlet
@@ -2386,7 +2411,7 @@ function* runGameSim(
       // the marker instead of wherever it happened to land — the single
       // biggest reason a sim under-converts third down is throwing four-yard
       // routes on third-and-seven.
-      : Math.abs(rng.normal(down >= 3 ? Math.min(9.8, Math.max(4.14, toGo * 0.63)) : 4.14, 3.7))
+      : Math.abs(rng.normal(down >= 3 ? Math.min(9.8, Math.max(4.14, toGo * breakDepth)) : 4.14, 3.7))
     ) * armQuality * sepEdge * (underneath ? 0.68 : 1.055);
     // A defender who is where he should be takes the run-after away.
     const tackleLeverage = defender
@@ -2495,7 +2520,7 @@ function* runGameSim(
   const choosePass = (alert: boolean): boolean => {
     const diff = scoreDiffFor(offenseIsHome);
     const lean = off().coach.passBias * 0.12 + off().script.passLean * 0.42;
-    let p = (neutralPassRate(down, toGo) + lean) * wx.passRate;
+    let p = conversionPassRate(down, toGo, lean, wx.passRate);
     if (!usePersonnel) {
       p = Math.max(0.40, (0.568 + off().coach.passBias * 0.12 + off().script.passLean * 0.42) * wx.passRate);
       if (down === 3 && toGo >= 5) p += 0.28;
@@ -2513,6 +2538,7 @@ function* runGameSim(
       if (diff > 17) p -= 0.26;
       else if (diff > 12) p -= 0.16;
     }
+    if (usePersonnel && down >= 3 && toGo >= 5 && !alert) return rng.chance(clamp(p, 0.15, 0.985));
     return rng.chance(coachPassChance(p, alert, toGo));
   };
 

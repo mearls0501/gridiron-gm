@@ -3528,6 +3528,40 @@ For §5.15 receiving, apply a smooth reduction above 12% of team targets
 for an individual back. Ten excess targets set the decay scale and the
 multiplier approaches 0.65. These are design parameters, not NFL rules.
 
+### 5.18 Long-yardage decisions, substitutions and position supply
+
+Use the same 2021–24 [nflverse play-by-play](https://github.com/nflverse/nflverse-data/releases/tag/pbp)
+sample and gain definition as §5.17. On third down with 5–7 yards to go,
+92.34% were dropbacks and 40.09% gained the line. At 8+ those rates were
+92.43% and 22.80%. At 5ff16e0, using the six §5.16 seeds for the first
+two regular seasons, those pairs were 85.38% / 43.70% and 86.56% / 25.88%.
+The old upper bound of 93% was close to the *average* before accounting
+for weather and conservative game plans. Retain a chance to run, attenuate
+playbook and weather shifts and let defenses anticipate throws from five
+yards out. Shorten underneath routes on long conversion downs. These
+choices apply symmetrically to automatic calls and both defenses.
+
+To isolate sacks, repeat §5.16 on 5ff16e0 with 777, 110530063, 737157368
+and 1244109482. Average the per-league regular-season mean of the pressure
+and conditional escape probabilities at the sack check. In Years 1 and
+12 respectively, pressure averaged 33.87% and 33.10%, escape 29.80%
+and 31.97%. Effective passing accuracy rose from 75.30 to 77.55.
+The kickoff comparison now includes QB2. On the six §5.16 seeds the
+192 opening second-string quarterbacks averaged 65.10 accuracy, 66.21
+power, 65.89 awareness, 65.83 decisions, 65.43 speed, 66.09 agility
+and 65.88 acceleration. Blend QB1 and QB2 shifts 80/20 before bounding
+the league adjustment. This is a modeling weight, not a playing-time quota.
+
+In those four diagnostic leagues, 22 of the top 128 kickers by OVR were
+unsigned at Year 2 kickoff versus seven at launch. After cutdown allow
+one-for-one preseason claims for a healthy accuracy upgrade with a clear
+scouting advantage. Keep the existing financial and waiver priority rules.
+For backs use the §5.15 receiving sample. Among backs with 30+ targets
+the 90th percentile was 75 targets and 466 yards, and the mean annual
+leader had 643 yards. At 5ff16e0 across 24 five-year leagues those figures
+were 75, 461 and 596. Better receiving skills now soften the high-volume
+penalty without eliminating it. All coefficients are design choices.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**

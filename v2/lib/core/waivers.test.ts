@@ -526,3 +526,25 @@ console.log("waivers: ok");
   assert.equal(b.teamId, null, "the undrafted squad man walks");
   console.log("ok    reserve/future deals keep a CPU club's drafted squad men");
 }
+
+// A full CPU roster can improve its only kicker at cutdown without
+// sacrificing a second position, accepting an injury or exceeding the cap.
+for (const scenario of ["upgrade", "hurt", "expensive", "less accurate"]) {
+  const st = newGame({ seed: 777, economyVersion: 2 });
+  const club = waiverPriority(st).find(id => id !== st.userTeamId)!;
+  const kicker = (id: number) => clubPlayers(st, id).find(p => p.pos === "K")!;
+  const out = kicker(club);
+  const incoming = kicker(st.userTeamId);
+  out.ovr = 55;
+  out.attrs.kac = 60;
+  out.contract = makeContract(new Rng(1), LEAGUE_MINIMUM, 1, st.season, 0);
+  incoming.ovr = 90;
+  incoming.attrs.kac = scenario === "less accurate" ? 58 : 88;
+  incoming.injuryWeeks = scenario === "hurt" ? 2 : 0;
+  incoming.contract = makeContract(new Rng(2), scenario === "expensive" ? 1e9 : LEAGUE_MINIMUM, 1, st.season, 0);
+  assert.ok(cutPlayer(st, incoming.id).ok);
+  resolveWaivers(st);
+  assert.equal(kicker(club).id, scenario === "upgrade" ? incoming.id : out.id, scenario);
+  assert.equal(rosterCount(st, club), ROSTER_LIMIT);
+  assert.ok(teamCap(st, club, true).space >= 0);
+}

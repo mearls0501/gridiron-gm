@@ -73,7 +73,7 @@ export function startRegularSeason(state: GameState): string | undefined {
   if (state.economyVersion === 2 && state.history.length) {
     state.seasonSkills = {
       season: state.season,
-      adjustments: cohortOffsets(state.teams, new Map(state.players.map(p => [p.id, p])), "kickoff"),
+      adjustments: cohortOffsets(state.teams, new Map(state.players.map(p => [p.id, p])), "rotation"),
     };
   }
   state.rngState = rng.state;

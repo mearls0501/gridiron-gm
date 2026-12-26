@@ -181,6 +181,17 @@ function worseSurplus(state: GameState, idx: WaiverIdx, teamId: number, incoming
   const outlook = bagOutlook(state, teamId, bag);
   const incomingWorth = bodyWorth(state, teamId, incoming, outlook);
   const roster = bag.members.filter((p) => p.pos === incoming.pos && isActiveRoster(p));
+  // At final cutdown a CPU club has only one healthy kicker. A one-for-one
+  // claim keeps that minimum intact. Require a clear, healthy upgrade and
+  // leave the ordinary cap and dead-money tests in awardClaim in force.
+  if (state.economyVersion === 2 && state.phase === "preseason" &&
+      teamId !== state.userTeamId && incoming.pos === "K" && roster.length === 1) {
+    const incumbent = roster[0];
+    if (incoming.injuryWeeks || incumbent.injuryWeeks || cutFreesNothing(incumbent) ||
+        remainingBonusProration(incumbent.contract) > 0) return null;
+    const grade = cpuVeteranView(state, teamId, incoming).ovr;
+    return grade >= incumbent.ovr + 4 && incoming.attrs.kac > incumbent.attrs.kac ? incumbent : null;
+  }
   if (roster.length <= POSITION_MIN[incoming.pos]) return null;
   // A claim is a choice. The man it replaces is one whose cut frees room
   // and pulls no signing bonus forward: a club does not eat a bonus to swap
