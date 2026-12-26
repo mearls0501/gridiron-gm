@@ -514,8 +514,10 @@ const OPENING_SKILLS = {
   OT: { str: 74 },
   OG: { str: 74, pbk: 74, rbk: 74 },
   C: { str: 79, pbk: 78, rbk: 79 },
-  CB: { cov: 72, awr: 72 },
-  S: { awr: 74 },
+  // Coverage reads use kickoff depth, including both linebackers in nickel.
+  LB: { cov: 75, spd: 75, awr: 75 },
+  CB: { cov: 73, spd: 73, awr: 73 },
+  S: { cov: 75, spd: 74, awr: 74 },
 } as const;
 
 // Taper near the boundary instead of collapsing different elite grades to 99.
@@ -2225,8 +2227,12 @@ function* runGameSim(
     );
     // Help over the top. Safeties are only assigned to tight ends, so without
     // this a great safety had no effect on throws to anybody else.
+    // Keep deep help on the same scale as the primary defender. This
+    // unit read excludes fatigue and scheme modifiers, as before.
+    const safetyMean = (key: "awr" | "cov") => safeties.reduce((sum, p) =>
+      sum + seasonSkill(p.attrs[key], offsets[p.pos]?.[key] ?? 0), 0) / safeties.length;
     const safetyHelp = safeties.length
-      ? (unitAvg(safeties, "awr") * 0.5 + unitAvg(safeties, "cov") * 0.5 - 62) * 0.0045
+      ? (safetyMean("awr") * 0.5 + safetyMean("cov") * 0.5 - 62) * 0.0045
       : 0;
     const homeEdge = offenseIsHome ? HOME_FIELD.homeCompletion : 1;
     // An outlet behind the rush and an underneath crossing route are easier

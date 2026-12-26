@@ -635,6 +635,18 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   for (const team of st.teams) players.get(team.depthChart.QB[1])!.attrs.tha = 69;
   const rotation = cohortOffsets(st.teams, players, "rotation");
   assert.ok(Math.abs(rotation.QB!.tha! - 4) < 1e-9);
+  for (const [pos, count, cov, spd, awr] of [
+    ["LB", 2, 75, 75, 75], ["CB", 3, 73, 73, 73], ["S", 2, 75, 74, 74],
+  ] as const) {
+    const starters = st.teams.flatMap(team => team.depthChart[pos].slice(0, count).map(id => players.get(id)!));
+    for (const [key, target] of [["cov", cov], ["spd", spd], ["awr", awr]] as const) {
+      const mean = starters.reduce((sum, p) => sum + p.attrs[key], 0) / starters.length;
+      assert.equal(rotation[pos]?.[key], Math.min(8, Math.max(-8, target - mean)));
+    }
+    const incomplete = new Map(players);
+    for (const p of starters.slice(0, 9 * count)) incomplete.delete(p.id);
+    assert.equal(cohortOffsets(st.teams, incomplete, "rotation")[pos], undefined);
+  }
   assert.deepEqual(rotation.OG, kickoff.OG);
   assert.deepEqual(kickoff.OG, ref.OG);
   assert.equal(ref.QB?.tha, 4);

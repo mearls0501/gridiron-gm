@@ -3562,6 +3562,41 @@ leader had 643 yards. At 5ff16e0 across 24 five-year leagues those figures
 were 75, 461 and 596. Better receiving skills now soften the high-volume
 penalty without eliminating it. All coefficients are design choices.
 
+### 5.19 Specialist aging and coverage at kickoff
+
+Join [nflverse regular-season player stats](https://github.com/nflverse/nflverse-data/releases/tag/stats_player)
+to [annual rosters](https://github.com/nflverse/nflverse-data/releases/tag/rosters)
+by season and player_id = gsis_id for 2019–24. Take kickers with 15+ FG
+attempts in consecutive seasons. Group by age on September 1 of the first
+year, then average each kicker's change in makes / attempts in percentage
+points. Counts show repeat qualifiers out of all eligible first years.
+
+| Age | Pairs / eligible | Mean change (pp) |
+| --- | ---: | ---: |
+| 18–24 | 20 / 29 | +0.49 |
+| 25–29 | 65 / 73 | +0.20 |
+| 30–34 | 31 / 36 | −1.09 |
+| 35+ | 15 / 22 | −3.87 |
+
+Survivors are selected and distances vary. This supports a later decline in
+technique, without translating percentage points into grades. At d02f0ea
+the eight long-panel leagues returned 192 of 256 starting kickers in Year 2.
+They lost 1.62 accuracy grades on average (3.51 among 55 aged 30–34).
+The 64 replacements averaged 67.94 vs 68.36 for departing starters.
+For v2 kickers, retain the existing peak for growth and physical fade,
+then start the graded decline curve at age 31 or two years after peak,
+whichever comes later. This is a model assumption. Keep the existing
+variance, potential limits and retirement rules.
+
+For the pass defense comparison, repeat the six §5.16 seeds at Week 1
+after prior-season simulation (v2, team 12, preset 2, firing disabled).
+Average coverage, speed and awareness over the first two LBs, three CBs
+and two safeties on each depth chart. LB (384) averaged 74.84/75.27/74.51,
+CB (576) 73.39/72.96/72.81 and S (384) 74.72/74.16/74.48. Round each
+mean to the nearest grade for the existing frozen league adjustments.
+Include deep help in that comparison. Individual differences still matter
+and the comparison leaves saved player attributes intact.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**
