@@ -550,6 +550,8 @@ for (const pos of ["C", "RB", "K", "P", "OG"] as const) {
 }
 assert.equal(incomingGrade("WR", 62), 62);
 assert.equal(incomingGrade("K", 49), 65);
+assert.equal(incomingGrade("K", 64), 77);
+assert.equal(incomingGrade("P", 64), 73);
 assert.equal(incomingGrade("OG", 62), 66);
 assert.deepEqual([1, 2, 3, 4, 5, 10].map(y => neutralPassRate(3, y)), [0.25, 0.63, 0.84, 0.84, 0.93, 0.93]);
 assert.ok(neutralPassRate(2, 2) < neutralPassRate(3, 2));
@@ -646,6 +648,14 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
     const incomplete = new Map(players);
     for (const p of starters.slice(0, 9 * count)) incomplete.delete(p.id);
     assert.equal(cohortOffsets(st.teams, incomplete, "rotation")[pos], undefined);
+  }
+  for (const [pos, key, reference] of [
+    ["DT", "prs", 75], ["DT", "acc", 74], ["EDGE", "prs", 75], ["EDGE", "str", 75],
+    ["OT", "pbk", 75], ["OT", "rbk", 75], ["LB", "pur", 75], ["LB", "tkl", 75],
+  ] as const) {
+    const starters = st.teams.flatMap(team => team.depthChart[pos].slice(0, 2).map(id => players.get(id)!));
+    const mean = starters.reduce((sum, p) => sum + p.attrs[key], 0) / starters.length;
+    assert.equal(rotation[pos]?.[key], Math.min(8, Math.max(-8, reference - mean)));
   }
   assert.deepEqual(rotation.OG, kickoff.OG);
   assert.deepEqual(kickoff.OG, ref.OG);

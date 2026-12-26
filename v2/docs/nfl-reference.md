@@ -3597,6 +3597,22 @@ mean to the nearest grade for the existing frozen league adjustments.
 Include deep help in that comparison. Individual differences still matter
 and the comparison leaves saved player attributes intact.
 
+Repeat that opening sample for the two starters at each front position
+(384 per group). OT pass and run blocking averaged 75.15 and 74.85.
+LB tackling and pursuit were 75.30 and 74.79. EDGE pass rush,
+acceleration, pursuit and strength were 75.29/75.40/75.07/75.08,
+DT 75.03/74.34/75.23/74.70. In 16 additional leagues (seeds
+14001901–14001916) on 47982a5 the unadjusted DT pass-rush grade fell
+3.59 from Years 1–3 to 18–20. Sacks fell 0.093 per team-game and
+rushing TDs rose 0.030. Use the same kickoff comparison for the front
+as for the secondary. The 16 leagues are now development data.
+
+In those leagues, raw kicker accuracy rose 3.20 grades over the same
+windows even as field-goal percentage stayed similar. Extend the §5.17
+kicker taper from 20 to 25 grades below 84 so fewer middle prospects
+receive the maximum lift. The 25-grade span is a modeling choice.
+The full lift for low grades and the top of the board are unchanged.
+
 ## 6. Starter availability — how much time a real starter misses
 
 Added 2026-08-02 for `task/305-availability`. **PARTIAL: skill positions only.**

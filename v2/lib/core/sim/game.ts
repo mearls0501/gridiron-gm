@@ -511,11 +511,13 @@ const OPENING_SKILLS = {
   RB: { car: 78, spd: 79, elu: 79 },
   WR: { spd: 73, elu: 72 },
   TE: { spd: 79, elu: 44 },
-  OT: { str: 74 },
+  OT: { str: 74, pbk: 75, rbk: 75 },
   OG: { str: 74, pbk: 74, rbk: 74 },
   C: { str: 79, pbk: 78, rbk: 79 },
   // Coverage reads use kickoff depth, including both linebackers in nickel.
-  LB: { cov: 75, spd: 75, awr: 75 },
+  LB: { cov: 75, spd: 75, awr: 75, tkl: 75, pur: 75 },
+  EDGE: { prs: 75, acc: 75, pur: 75, str: 75 },
+  DT: { prs: 75, acc: 74, pur: 75, str: 75 },
   CB: { cov: 73, spd: 73, awr: 73 },
   S: { cov: 75, spd: 74, awr: 74 },
 } as const;

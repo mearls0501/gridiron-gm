@@ -97,7 +97,7 @@ const ELITE_QB_SUPPRESSION = 0.34;
 // inflating the top of the board or promoting camp bodies to prospects.
 export function incomingGrade(pos: Position, grade: number): number {
   const lift = pos === "K" ? 16 : pos === "P" ? 9 : pos === "C" || pos === "OG" ? 4 : pos === "RB" ? 3 : 0;
-  return grade + Math.round(lift * clamp((84 - grade) / 20, 0, 1));
+  return grade + Math.round(lift * clamp((84 - grade) / (pos === "K" ? 25 : 20), 0, 1));
 }
 
 /** How deep the suppression runs. */
