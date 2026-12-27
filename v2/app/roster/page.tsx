@@ -39,7 +39,7 @@ import {
 } from "@/lib/core/types";
 import { isActiveRoster } from "@/lib/core/select";
 import {
-  practiceSquadContract, activateFromIr, canDesignateIr, irActivationBlock, canElevateFromPs, canPlaceOnPs, practiceSquadEligible,
+  practiceSquadContract, activateFromIr, canDesignateIr, irActivationBlock, irReturnsRemaining, canElevateFromPs, canPlaceOnPs, practiceSquadEligible,
   designateIr, elevateFromPs,
 } from "@/lib/core/rosterStatus";
 import { rosterCapView } from "@/lib/view/rosterCap";
@@ -466,7 +466,7 @@ export default function RosterPage() {
                         </PracticeReview>
                       ) : irReview === p.id ? (
                         <div className="max-w-xs whitespace-normal text-sm text-left">
-                          <p>Place {playerName(p)} on IR? This frees one active spot. His cap hit stays. In season he must miss {IR_MIN_GAMES} games, recover and have a return designation and an open spot.</p>
+                          <p>Place {playerName(p)} on IR? This frees one active spot. His cap hit stays. In season he must miss {IR_MIN_GAMES} team games, recover and have a return designation and an open spot. A bye counts toward recovery only.</p>
                           <Button writes size="sm" onClick={() => {
                             setIrReview(null);
                             move(s => designateIr(s, p.id), `Designated ${playerName(p)} to IR`);
@@ -565,16 +565,28 @@ export default function RosterPage() {
       <div id="reserve" className="team-anchor">
         <Card
           title={<Term k="injuredReserve">Injured Reserve</Term>}
-          subtitle={`${irList.length} on IR · does not count against ${clip.cap}`}
+          subtitle={`${irList.length} on IR · ${irReturnsRemaining(state, state.userTeamId)} returns left · Excluded from the ${clip.cap}`}
           padded={false}
         >
           {irList.length === 0 ? (
-            <Empty title="No one on injured reserve" hint="Designate a player out at least 4 games to free a 53-man slot." />
+            <Empty title="No one on injured reserve" hint="A player out at least 4 weeks can go on IR to free a roster spot." />
           ) : (
-            <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games", ""]} cols={["key", "key", "sm", "key", "sm", "sm", "key"]} sticky="last">
+            <Table head={["Player", "Pos", "#", "OVR", "Injury", "Games on IR", "Return"]} cols={["key", "sm", "sm", "sm", "sm", "sm", "key"]} sticky="last">
               {irList.map((p) => (
                 <Row key={p.id}>
-                  <Cell align="left"><PlayerIdentity player={p} /></Cell>
+                  <Cell align="left">
+                    <PlayerIdentity player={p}>
+                      <small className="block sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR</small>
+                    </PlayerIdentity>
+                    <div className="mt-2 space-y-1 text-xs sm:hidden">
+                      {p.injuryWeeks > 0 ? (
+                        <div className="text-[var(--color-warning)]">{labelCase(p.injuryDesc ?? "Injured")} · {p.injuryWeeks}w</div>
+                      ) : (
+                        <span className="roster-healthy">Healthy</span>
+                      )}
+                      <div>{p.irGames ?? 0} {(p.irGames ?? 0) === 1 ? "game" : "games"} on IR</div>
+                    </div>
+                  </Cell>
                   <Cell><PosBadge pos={p.pos} /></Cell>
                   <Cell className="tnum text-[var(--color-muted)]">
                     {typeof p.number === "number" ? `#${p.number}` : "—"}
@@ -592,7 +604,7 @@ export default function RosterPage() {
                     {(() => {
                       const block = irActivationBlock(state, p);
                       return (
-                        <div className="flex flex-col items-end gap-1">
+                        <div className="flex flex-col items-end gap-1 whitespace-normal max-sm:w-28">
                           <Button writes
                             size="sm"
                             variant="ghost"

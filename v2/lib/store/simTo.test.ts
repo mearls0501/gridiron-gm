@@ -7,6 +7,7 @@
  * Run: npx tsx lib/store/simTo.test.ts
  */
 import assert from "node:assert/strict";
+import { createLiveGame, writeSealedLive } from "../core/liveGame";
 import { newGame } from "../core/newGame";
 import { advance } from "../core/season/engine";
 import { defaultSettings, type GameState } from "../core/types";
@@ -148,10 +149,22 @@ async function main(): Promise<void> {
     assert.equal(league(stopped), league(open));
   }
 
-  // Seed 90, team 5, week 1: the user's QB1 (still not auto-IR'd) is out 18 weeks.
+  // Plant the injury in the finished game so this tests the pause and
+  // recovery clock independently of the weekly diagnosis distribution.
   {
     const stopped = kickoff(90, true, 5);
-    const open = kickoff(90, false, 5);
+    const game = stopped.games.find(g => g.week === stopped.week &&
+      (g.homeId === stopped.userTeamId || g.awayId === stopped.userTeamId))!;
+    const live = createLiveGame(stopped, game.id);
+    live.finishAuto();
+    const seal = live.seal()!;
+    const playerId = startingQb(stopped).id;
+    seal.injuries = seal.injuries.filter(i => i.playerId !== playerId);
+    seal.injuries.push({ playerId, injuryWeeks: 18, injuryDesc: "Broken leg" });
+    writeSealedLive(stopped, seal);
+    const open = clone(stopped);
+    open.settings!.pauseOnStartingQb = false;
+    const deadline = clone(stopped);
     const yieldState = clone(stopped);
     const msg = runSimTo(stopped, "seasonEnd");
     const yielded = await drainYielding(yieldState, "seasonEnd");
@@ -167,7 +180,6 @@ async function main(): Promise<void> {
     assert.equal(yielded.message, msg);
     assert.equal(league(yieldState), league(stopped));
 
-    const deadline = kickoff(90, true, 5);
     assert.equal(runSimTo(deadline, "deadline"), msg, "every Hub target shares the stop");
 
     const resumed = clone(stopped);

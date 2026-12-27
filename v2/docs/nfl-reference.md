@@ -4300,6 +4300,61 @@ weekly injury *incidence* for every quarterback (only absence-causing
 injuries to QB1s), a duration for injuries that did not cost a game, the
 in-game tier mix, or 17-game-era second moments for other positions.
 
+### 6.11 Recovery clock and position calibration
+
+Repeat the §6.10 club passing-attempt leader analysis on 777 and
+401001–401023, three regular seasons per league after prior-season
+simulation, Denver, economy v2, preset 2 and firing disabled. Count one
+miss per club game with no box row for that club. Classify injury or IR
+at kickoff separately from other absences. A bye neither breaks a streak
+nor adds a game. Season end censors ongoing absences.
+
+At aefa64c, 1,230 of 1,243 one-week contact injuries across those 24
+opening seasons cleared at the same advance. All 302 four-week draws
+fell to three before the roster decision. Healing only existing injuries
+preserved all 4,074 positive-duration draws on replay. With this clock
+alone, QB1 missed 2.47 injury/IR games in 0.78 spells per club-season.
+One-game / two-to-three / four-plus shares were 15.0 / 44.0 / 41.0%.
+Compare with §6.10's 1.77 games in 0.68 spells and 40.2 / 33.3 / 26.4%.
+The former weekly 1.78 multiplier rounded even a one-week draw to two.
+Use the position-table approach in the November 11 proposal, with a
+shorter tail and fewer weekly events. Contact injuries keep their own
+distribution. The weights are model choices, not diagnosis frequencies.
+
+For each opening season, group box rows by team and player, requiring
+at least half of the relevant unit's plays in eight games (§6.5). Count
+all appearances for those qualifiers. With the clock fix alone, mean
+games vs §6.6 were QB 14.00/14.48, RB 15.53/15.31, WR 15.49/15.20,
+TE 16.03/15.51, OL 15.33/15.20, DL 15.81/15.72, LB 15.34/15.51 and
+DB 15.43/15.10. Adjust weekly exposure by position while retaining the
+medical, durability, workload and staff factors. Do not charge healthy
+scratches to injuries or use the all-cause QB mean as an injury target.
+
+In the first re-fit, QB1 injury misses fell to 1.70 but nonmedical
+absences averaged only 0.23. Rank 20 passing yards averaged 3,346 in
+60 unversioned opening seasons (§6.8C, statcheck default plus panel
+IDs 1–59). The revised model moves some weekly one-game weight to
+longer sprains and fractures. It also separates late-season rest from
+injury. With at least 150 attempts and healthy cover, a CPU club can
+rest its starter for a secured first-round bye in the finale. In the
+last two weeks a mathematically eliminated club protects a starter
+aged 32+, or 28+ with missed time. Ties leave the race open. These
+are decision rules, not estimates of individual NFL coaches' behavior.
+
+CPU clubs credit games served before making new IR placements. Of
+4,171 opening-year contact injuries that cost time, all 1,552 newly
+designated players started at zero games served. All 288 CPU four-week
+cases were designated. The other 12 belonged to the user.
+
+In 24 fresh leagues (9070101–9070124, same settings), QB1 injury/IR
+misses average 1.78, with 38.0 / 34.4 / 27.6% of spells lasting one /
+two-to-three / four-plus games. Healthy on-roster absences in the finale
+are 0.14 per club vs 15/128 historically. Earlier healthy absences remain
+low at 0.27 vs 83/128. All-cause misses average 2.26 vs 2.71. Each of
+the eight opening-year groups is within 0.11 games of §6.6 on fresh
+seeds and 0.20 on development seeds. Rank 20 averages 3,285 on the same
+60 unversioned seeds, near the upper guard.
+
 ## 7. People
 
 ### 7.1 Head-coach firings

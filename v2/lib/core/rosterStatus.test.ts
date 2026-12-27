@@ -520,6 +520,8 @@ for (const who of ["cpu", "user"] as const) {
   assert.equal(designateIr(st, user.id).ok, true);
   simulateWeek(st);
   assert.equal(cpu.status, "ir");
+  assert.equal(cpu.irGames, 0, "postgame placement cannot count the game just played");
+  assert.equal(user.irGames, 1, "pregame placement earns credit");
   assert.equal(rosterCount(st, cpuId), ROSTER_LIMIT, "CPU filled the IR slot");
   assert.equal(user.status, "ir");
   assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT - 1, "user slot stays open");

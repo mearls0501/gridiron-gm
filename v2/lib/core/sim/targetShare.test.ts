@@ -324,7 +324,8 @@ console.log("target share saturation: PASS");
 // A screen can be the passer's only completion. The loss counts in both
 // yardage totals, while the longest gain on an all-loss line is zero.
 {
-  const state = newGame({ seed: 20260727 });
+  // Seed 10, Week 3, game 33 has a lone completion for a one-yard loss.
+  const state = newGame({ seed: 10 });
   advance(state);
   let losses = 0;
   while (state.phase === "regular") {

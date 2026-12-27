@@ -2,10 +2,10 @@ import { canFocus } from "./staff";
 import { recordLedger } from "./ledger";
 import {
   GAMEDAY_ACTIVE_LIMIT, GAMEDAY_ACTIVE_LIMIT_EIGHT_OL, GAMEDAY_OL_FOR_EXTRA,
-  GameState, POSITION_GROUP, Player, ROTATION, Team,
+  GameState, GAMES_PER_TEAM, REGULAR_SEASON_WEEKS, POSITION_GROUP, Player, ROTATION, Team,
 } from "./types";
 import { isHoldoutInactive } from "./psychology";
-import { isActiveRoster, rosterCount } from "./select";
+import { computeRecords, isActiveRoster, rosterCount } from "./select";
 import { RosterMoveResult } from "./rosterStatus";
 import { playerById, teamPool } from "./rosterIndex";
 
@@ -184,11 +184,43 @@ function nextCpuScratch(state: GameState, teamId: number): Player | undefined {
   return scratchCandidates(state, teamId)[0];
 }
 
+// Protect a veteran in a dead rubber. A tie in the standings is never
+// treated as settled. A healthy alternative must still be able to dress.
+function restQuarterback(state: GameState, team: Team): void {
+  if (state.phase !== "regular" || state.week < REGULAR_SEASON_WEEKS - 1 ||
+      team.id === state.userTeamId) return;
+  const id = team.depthChart.QB?.[0];
+  if (id === undefined) return;
+  const qb = playerById(state, id);
+  if (!qb || qb.teamId !== team.id || qb.pos !== "QB" || qb.injuryWeeks || !canSit(state, qb)) return;
+  const line = qb.stats.find(l => l.season === state.season);
+  if (!line || line.passAtt < 150) return;
+
+  const records = computeRecords(state);
+  const wins = (t: Team) => {
+    const r = records.get(t.id)!;
+    return r.w + r.t / 2;
+  };
+  const remaining = (t: Team) => {
+    const r = records.get(t.id)!;
+    return GAMES_PER_TEAM - r.w - r.l - r.t;
+  };
+  const rivals = state.teams.filter(t => t.conference === team.conference && t.id !== team.id);
+  const lockedBye = remaining(team) === 1 && rivals.every(t => wins(t) + remaining(t) < wins(team));
+  const ahead = rivals.filter(t => wins(t) > wins(team) + remaining(team));
+  // At most four of the clubs ahead can leave the wild-card race as division winners.
+  const eliminated = ahead.some(t => t.division === team.division) &&
+    ahead.length - new Set(ahead.map(t => t.division)).size >= 3;
+  const protect = qb.age >= 32 || (qb.age >= 28 && line.games < GAMES_PER_TEAM - remaining(team));
+  if (lockedBye || (eliminated && protect)) sitPlayer(state, qb.id);
+}
+
 /** Sit remaining extras so the club is at the 47/48 gameday cap. */
 export function fillGamedayInactives(state: GameState, teamId: number): void {
   if (state.phase !== "regular" && state.phase !== "playoffs") return;
   const before = teamId === state.userTeamId ? new Set(state.teams[teamId]?.inactives ?? []) : null;
   sitHoldouts(state, teamId);
+  restQuarterback(state, state.teams[teamId]);
   while (stillNeedToSit(state, teamId) > 0) {
     const pick = nextCpuScratch(state, teamId);
     if (!pick) break;

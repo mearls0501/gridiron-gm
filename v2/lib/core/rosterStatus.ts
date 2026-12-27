@@ -201,7 +201,7 @@ export function designateIr(state: GameState, playerId: number): RosterMoveResul
   const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (!canDesignateIr(p)) {
-    return { ok: false, reason: "Only an injured active player out at least 4 games can go on IR." };
+    return { ok: false, reason: "Only an injured active player out at least 4 weeks can go on IR." };
   }
   const teamId = p.teamId!;
   p.status = "ir";

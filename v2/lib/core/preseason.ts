@@ -2,7 +2,7 @@ import { isSat } from "./inactives";
 import { Rng } from "./rng";
 import { simulateGame } from "./sim/game";
 import { depthList, refreshDepthCharts } from "./generate";
-import { healWeek } from "./season/injuries";
+import { healWeek, healthySet } from "./season/injuries";
 import {
   CampLine, Game, GameState, PRESEASON_WEEKS, PreseasonGame, PreseasonPlan, PreseasonState,
 } from "./types";
@@ -130,6 +130,7 @@ export function playPreseasonWeek(state: GameState): string {
   const week = ps.week + 1;
 
   refreshDepthCharts(state);
+  const healthyBefore = healthySet(state);
   const pairs = slate(state, ps, week);
   pairs.forEach(([homeId, awayId], i) => {
     const game: Game = {
@@ -158,7 +159,7 @@ export function playPreseasonWeek(state: GameState): string {
     };
     ps.games.push(result);
   });
-  healWeek(state);
+  healWeek(state, healthyBefore);
   ps.week = week;
   delete ps.firstReserveId;
 

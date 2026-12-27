@@ -53,21 +53,33 @@ const WEEKLY_TABLE: InjuryEntry[] = [
   { desc: "Torn ACL", min: 22, max: 44, weight: 0.7 },
 ];
 
+// §6.11. A one-week absence must be possible without changing the
+// contact tiers. These durations only receive the staff recovery factor.
+const QB_WEEKLY_TABLE: InjuryEntry[] = [
+  { desc: "Ankle sprain", min: 1, max: 1, weight: 10 },
+  { desc: "Back spasms", min: 1, max: 1, weight: 10 },
+  { desc: "Shoulder soreness", min: 1, max: 1, weight: 10 },
+  { desc: "Hamstring strain", min: 1, max: 3, weight: 12 },
+  { desc: "Groin strain", min: 2, max: 3, weight: 12 },
+  { desc: "Calf strain", min: 2, max: 4, weight: 8 },
+  { desc: "Quad strain", min: 2, max: 5, weight: 6 },
+  { desc: "High ankle sprain", min: 4, max: 6, weight: 20 },
+  { desc: "Foot fracture", min: 5, max: 9, weight: 10.5 },
+  { desc: "Achilles tear", min: 22, max: 44, weight: 0.8 },
+  { desc: "Torn ACL", min: 22, max: 44, weight: 0.7 },
+];
+
 /**
  * How exposed each position is over a week of practice and play. Backs and
  * receivers pull soft tissue; the trenches grind; specialists barely feature.
  *
- * These are a per-position PROPENSITY, not the availability dial. The first
- * attempt at the S6.5 fit raised every entry here by roughly 2x, which lands
- * the starter moments but also doubles the hazard carried by a fourth
- * cornerback who takes twenty snaps a week — and a real backup does not miss
- * time in proportion to a starter. `WORKLOAD_EXP` below carries the increase
- * instead, and these sit most of the way back toward their original values.
+ * Fit these factors to the snap-qualified groups in §6.11. WORKLOAD_EXP
+ * keeps a reserve's exposure below a full-time starter's at the same position.
  */
 const POSITION_RISK: Record<Position, number> = {
-  QB: 1.62, RB: 1.58, WR: 1.18, TE: 1.36,
-  OT: 1.05, OG: 1.05, C: 0.93,
-  EDGE: 1.19, DT: 1.14, LB: 1.03, CB: 1.29, S: 1.09,
+  QB: 1.22, RB: 2.10, WR: 1.50, TE: 2.50,
+  OT: 1.16, OG: 1.16, C: 1.02,
+  EDGE: 1.30, DT: 1.25, LB: 0.90, CB: 1.85, S: 1.56,
   K: 0.15, P: 0.15,
 };
 
@@ -149,23 +161,14 @@ export function weeklyInjuryChance(p: Player, played: number, staff: number): nu
 /**
  * How long a week's injury keeps each position out, relative to the table.
  *
- * Incidence alone cannot describe availability. A real quarterback is hit less
- * often than anyone else on the field and is still the LEAST available starter
- * in football (nfl-reference.md S6.5: 14.1 games, 34% missing four or more) —
- * he is hurt rarely and out long, and when he does go down the backup tends to
- * keep the job. Fitting the mean games missed by raising incidence alone would
- * land the right total through the wrong mechanism: too many one-week absences
- * and too few long ones.
- *
- * So incidence and duration are fitted JOINTLY, per group, against the two
- * moments S6.5 provides — mean games missed pins the total, share available for
- * 16+ games pins the split between often-and-brief and rare-and-long.
+ * The shared table scales duration by group. QB durations already
+ * include their own mix of short and extended absences (§6.11).
  *
  * This scales a draw that already happened; it adds no RNG draw and does not
  * touch the stream.
  */
 const POSITION_DURATION: Record<Position, number> = {
-  QB: 1.78, RB: 1.6, WR: 1.8, TE: 1.2,
+  QB: 1, RB: 1.6, WR: 1.8, TE: 1.2,
   OT: 1.4, OG: 1.4, C: 1.4,
   EDGE: 1.4, DT: 1.4, LB: 2.0, CB: 1.6, S: 1.6,
   K: 1.0, P: 1.0,
@@ -184,9 +187,9 @@ export const OFFSEASON_RECOVERY_WEEKS = 26;
  * fix: a player hurt this week has not yet sat out a game, so decrementing him
  * in the same breath refunded a week he never missed.
  */
-export function healWeek(state: GameState): void {
+export function healWeek(state: GameState, healthyBefore: ReadonlySet<number>): void {
   for (const p of state.players) {
-    if (p.injuryWeeks > 0) {
+    if (p.injuryWeeks > 0 && !healthyBefore.has(p.id)) {
       p.injuryWeeks -= 1;
       if (p.injuryWeeks <= 0) {
         p.injuryWeeks = 0;
@@ -211,8 +214,8 @@ export function snapsThisWeek(games: Game[]): Map<number, number> {
 /**
  * Roll the week's non-contact injuries.
  *
- * Risk is workload first: a man who took 60 snaps is exposed, a healthy scratch
- * is not, and a club on its bye is not exposed at all. Age and durability then
+ * Players with no game snaps retain a small practice risk, including on a
+ * bye. Game snaps increase exposure. Age and durability then
  * modulate it — a 34-year-old hamstring is not a 24-year-old hamstring, which
  * is the only place in the game where age carries a cost that isn't a rating.
  *
@@ -236,7 +239,7 @@ export function rollWeeklyInjuries(state: GameState, games: Game[]): void {
     const draw = medicalChildRng(state.seed, state.season, state.week, p.id);
     if (!draw.chance(chance)) continue;
 
-    const entry = draw.weighted(WEEKLY_TABLE, (e) => e.weight);
+    const entry = draw.weighted(p.pos === "QB" ? QB_WEEKLY_TABLE : WEEKLY_TABLE, (e) => e.weight);
     p.injuryWeeks = Math.max(
       1,
       Math.round(

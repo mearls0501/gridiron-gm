@@ -159,11 +159,12 @@ console.log("ok    userOffers — successful inquiries add no parent RNG draws (
   }
   assert.equal(st.phase, "offseason-tag");
   // 2026-12-25 Matt approved Section 3 replay. Both builds agreed on both tag saves.
-  assert.equal(st.rngState, 64901252);
+  // 2026-12-26 Matt approved Section 4 replay. Both engines matched on each tag save twice.
+  assert.equal(st.rngState, 2318582426);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 3832271666, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 2926774490, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);

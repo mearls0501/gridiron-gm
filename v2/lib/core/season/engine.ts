@@ -148,12 +148,10 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     });
   }
 
-  // Heal first: everyone carrying an injury has now missed this week's game.
-  // Then take the durability hit for anything serious that happened in it, and
-  // only then roll the week's non-contact injuries — which cost their full
-  // stated duration because nothing decrements them again until next week.
+  // Charge new injuries once. Only injuries carried into the week heal,
+  // including on a bye. IR credit below still requires a game.
   applyGameWear(state, healthyBefore, rng);
-  healWeek(state);
+  healWeek(state, healthyBefore);
   rollWeeklyInjuries(state, games);
   const played = new Set<number>();
   for (const g of games) {
@@ -303,10 +301,11 @@ export function injuredPlayers(state: GameState, teamId: number): Player[] {
 }
 
 function applyCpuIrAndFill(state: GameState, rng: Rng, played?: Set<number>): void {
+  // Only players already on IR at kickoff can earn credit for this game.
+  if (played) tickIrGames(state, played);
   autoDesignateIr(state);
   // Child stream: signing must not move the week's parent draws (trades, next week).
   fillCpuIrReplacements(state, rng);
-  if (played) tickIrGames(state, played);
   autoActivateFromIr(state, (teamId) => freeActiveSlot(state, teamId));
   if (trimCpuRosterSanity(state)) fillCpuRosterShortfall(state, rng);
   coverCpuCapInSeason(state, rng);

@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
+import { blankSeasonLine } from "./season/stats";
 import { rosterCount } from "./select";
 import { simulateGame } from "./sim/game";
 import { startRegularSeason, simulateWeek } from "./season/engine";
@@ -188,6 +189,35 @@ function userGame(st: ReturnType<typeof newGame>) {
   assert.equal(activateFromInactive(st, extras[0].id).ok, true);
   assert.equal(isSat(st.teams[tid], extras[0].id), false);
   assert.equal(rosterCount(st, tid), ROSTER_LIMIT);
+}
+
+// Week 18 with a locked bye, elimination, or a league-wide tie.
+{
+  const original = newGame({ seed: 42 });
+  startRegularSeason(original);
+  for (const situation of ["bye", "eliminated", "tied", "user", "alone", "playoffs"]) {
+    const st = structuredClone(original);
+    st.week = 18;
+    const team = st.teams.find(t => t.id !== st.userTeamId)!;
+    if (situation === "user") st.userTeamId = team.id;
+    if (situation === "playoffs") st.phase = "playoffs";
+    const qb = st.players.find(p => p.id === team.depthChart.QB![0])!;
+    qb.age = 34;
+    qb.stats.push({ ...blankSeasonLine(st.season, team.id), games: 16, passAtt: 450 });
+    if (situation === "alone") {
+      for (const p of clubActive(st, team.id)) if (p.pos === "QB" && p !== qb) p.injuryWeeks = 2;
+    }
+    for (const g of st.games.filter(g => g.week < 18)) {
+      g.played = true;
+      const points = situation === "tied" ? 0 : situation === "eliminated" ? -3 : 3;
+      g.homeScore = 20 + (g.homeId === team.id ? points : 0);
+      g.awayScore = 20 + (g.awayId === team.id ? points : 0);
+    }
+    declareGamedayInactives(st, [team.id]);
+    assert.equal(isSat(team, qb.id), situation === "bye" || situation === "eliminated", situation);
+    assert.equal(qb.injuryWeeks, 0);
+    assert.equal(team.depthChart.QB![0], qb.id);
+  }
 }
 
 console.log("ok    inactives");
