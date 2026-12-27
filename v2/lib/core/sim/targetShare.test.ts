@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { newGame } from "../newGame";
 import { Rng } from "../rng";
 import { advance } from "../season/engine";
-import type { GameState, PlayEvent } from "../types";
+import type { BoxScore, GameState, PlayEvent } from "../types";
 import {
   GAME_TARGET_SHARE_KNEE,
   GAME_TARGET_SHARE_LAMBDA,
@@ -324,29 +324,38 @@ console.log("target share saturation: PASS");
 // A screen can be the passer's only completion. The loss counts in both
 // yardage totals, while the longest gain on an all-loss line is zero.
 {
-  // Seed 10, Week 3, game 33 has a lone completion for a one-yard loss.
   const state = newGame({ seed: 10 });
   advance(state);
   let losses = 0;
+  function checkLosses(box: BoxScore) {
+    for (const qb of box.players.filter(p => p.passCmp === 1 && p.passYds < 0)) {
+      const completions = box.plays!.filter(e => e.kind === "pass" && e.playerId === qb.playerId &&
+        (e.result === "complete" || e.result === "td" || (e.result === "fumble" && e.targetId != null)));
+      assert.equal(completions.length, 1);
+      const [play] = completions;
+      assert.equal(qb.passLong, 0);
+      assert.equal(qb.passYds, play.yards);
+      const catches = box.plays!.filter(e => e.kind === "pass" && e.targetId === play.targetId &&
+        ["complete", "td", "fumble"].includes(e.result));
+      const receiver = box.players.find(p => p.playerId === play.targetId)!;
+      assert.equal(receiver.recYds, catches.reduce((sum, e) => sum + e.yards, 0));
+      assert.equal(receiver.recLong, Math.max(0, ...catches.map(e => e.yards)));
+      losses++;
+    }
+  }
+  // Reproduce the two-yard loss without relying on earlier games, trades
+  // or injury history to land the league stream on this exact play.
+  const isolated = structuredClone(state);
+  const opener = isolated.games.find(g => g.week === 1 &&
+    (g.homeId === isolated.userTeamId || g.awayId === isolated.userTeamId))!;
+  const box = simulateGame(isolated, opener, new Rng(829)).box;
+  assert.ok(box.players.some(p => p.passCmp === 1 && p.passYds === -2));
+  checkLosses(box);
   while (state.phase === "regular") {
     const week = state.week;
     advance(state);
     for (const game of state.games.filter(g => g.week === week && g.played)) {
-      const box = game.boxScore!;
-      for (const qb of box.players.filter(p => p.passCmp === 1 && p.passYds < 0)) {
-        const completions = box.plays!.filter(e => e.kind === "pass" && e.playerId === qb.playerId &&
-          (e.result === "complete" || e.result === "td" || (e.result === "fumble" && e.targetId != null)));
-        assert.equal(completions.length, 1);
-        const [play] = completions;
-        assert.equal(qb.passLong, 0);
-        assert.equal(qb.passYds, play.yards);
-        const catches = box.plays!.filter(e => e.kind === "pass" && e.targetId === play.targetId &&
-          ["complete", "td", "fumble"].includes(e.result));
-        const receiver = box.players.find(p => p.playerId === play.targetId)!;
-        assert.equal(receiver.recYds, catches.reduce((sum, e) => sum + e.yards, 0));
-        assert.equal(receiver.recLong, Math.max(0, ...catches.map(e => e.yards)));
-        losses++;
-      }
+      checkLosses(game.boxScore!);
     }
   }
   assert.ok(losses > 0, "exercise a lone completion for negative yards");

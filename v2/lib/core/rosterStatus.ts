@@ -1,7 +1,7 @@
 import { recordDeparture } from "./cash";
 import { postCharge } from "./accounting";
 import {
-  ACCRUED_SEASON_GAMES, Contract, GameState, IR_MIN_GAMES, IR_RETURN_DESIGNATIONS, LEAGUE_MINIMUM, PRACTICE_SQUAD_LIMIT,
+  ACCRUED_SEASON_GAMES, Contract, GameState, IR_MIN_GAMES, IR_RETURN_DESIGNATIONS, REGULAR_SEASON_WEEKS, STARTERS, LEAGUE_MINIMUM, PRACTICE_SQUAD_LIMIT,
   PRACTICE_SQUAD_SALARY, PRACTICE_SQUAD_VETERAN_SALARY, PRACTICE_SQUAD_VETERAN_SLOTS, PS_ELEVATIONS_PER_PLAYER, Player,
   rosterLimit,
 } from "./types";
@@ -9,7 +9,7 @@ import {
   departureBonus, capHit, deadMoney, irCount, isActiveRoster, practiceSquadCount, rosterCount, settlePaidWeeks,
   startContractNow, teamCap,
 } from "./select";
-import { playerById } from "./rosterIndex";
+import { playerById, teamPool } from "./rosterIndex";
 import { pushLog } from "./news";
 
 export interface RosterMoveResult {
@@ -316,16 +316,38 @@ export function tickIrGames(state: GameState, teamIds: Iterable<number>): void {
   }
 }
 
-/**
- * CPU clubs only. User IR is a /roster decision. Requires remaining
- * injuryWeeks at the 4-game minimum. Return designations gate activate,
- * not the place — a late-season ACL still leaves the 53 after the 8th return.
- */
+// A short absence can cost more on IR when a bye falls inside the
+// four-game minimum. Count likely returns before committing another slot.
+function needsIrSlot(state: GameState, p: Player): boolean {
+  const id = p.teamId!;
+  const weeksLeft = Math.max(0, REGULAR_SEASON_WEEKS - state.week) + 4;
+  if (p.injuryWeeks >= weeksLeft || state.phase === "playoffs") return true;
+  let cover = 0, pending = 0, injured = 0, better = 0;
+  for (const other of teamPool(state, id)) {
+    if (other.teamId !== id || other.retired || other.prospect || other === p) continue;
+    if (other.status === "ir" && other.injuryWeeks < weeksLeft) pending++;
+    if (!isActiveRoster(other)) continue;
+    if (other.injuryWeeks > 0) injured++;
+    if (other.pos !== p.pos) continue;
+    if (other.ovr > p.ovr) better++;
+    if (!other.injuryWeeks) cover++;
+  }
+  const starter = better < STARTERS[p.pos];
+  const depleted = cover < STARTERS[p.pos];
+  const uncommitted = irReturnsRemaining(state, id) - pending;
+  // Keep a route back for a starter. A long-term reserve may still
+  // need to give up his spot when all eight returns are spoken for.
+  if (uncommitted <= 0) return !starter && (p.injuryWeeks >= 8 || depleted);
+  if (depleted) return true;
+  if (p.injuryWeeks === IR_MIN_GAMES && (starter || injured < 4)) return false;
+  return p.injuryWeeks >= 6 || (uncommitted > 1 && (p.injuryWeeks > IR_MIN_GAMES || injured >= 4));
+}
+
 export function autoDesignateIr(state: GameState): void {
   if (state.phase !== "regular" && state.phase !== "playoffs") return;
   for (const p of state.players) {
     if (p.teamId === null || p.teamId === state.userTeamId) continue;
-    if (!canDesignateIr(p)) continue;
+    if (!canDesignateIr(p) || !needsIrSlot(state, p)) continue;
     designateIr(state, p.id);
   }
 }
@@ -336,12 +358,19 @@ export function autoDesignateIr(state: GameState): void {
  */
 export function autoActivateFromIr(state: GameState, freeSlot: (teamId: number) => boolean): void {
   if (state.phase !== "regular" && state.phase !== "playoffs") return;
-  for (const p of state.players) {
-    if (p.teamId === null || p.teamId === state.userTeamId) continue;
-    if (p.status !== "ir") continue;
-    if (p.injuryWeeks > 0) continue;
-    if ((p.irGames ?? 0) < IR_MIN_GAMES) continue;
-    if (irReturnsRemaining(state, p.teamId) <= 0) continue;
+  const candidates = state.players.filter(p => p.teamId !== null && p.teamId !== state.userTeamId &&
+    p.status === "ir" && !p.retired && !p.prospect && (p.irGames ?? 0) >= IR_MIN_GAMES && !p.injuryWeeks);
+  candidates.sort((a, b) => b.ovr - a.ovr || a.id - b.id);
+  for (const p of candidates) {
+    if (p.teamId === null) continue;
+    const left = irReturnsRemaining(state, p.teamId);
+    if (!left) continue;
+    // Reserve scarce designations for better players close to clearance.
+    if (left <= 2 && state.phase === "regular" && state.week < REGULAR_SEASON_WEEKS) {
+      const waiting = teamPool(state, p.teamId).filter(q => q.teamId === p.teamId &&
+        q.status === "ir" && q.ovr > p.ovr && q.injuryWeeks <= IR_MIN_GAMES);
+      if (waiting.length >= left) continue;
+    }
     const hold = rosterLimit(state.phase);
     if (rosterCount(state, p.teamId) >= hold && !freeSlot(p.teamId)) continue;
     activateFromIr(state, p.id);

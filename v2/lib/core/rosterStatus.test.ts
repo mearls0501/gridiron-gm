@@ -612,3 +612,47 @@ console.log("irps: ok");
   assert.equal(healthy.status, undefined);
   assert.equal(injured.status, "ir");
 }
+
+// With cover, preserve a four-week starter's eligibility through the bye.
+// A depleted room still needs a replacement spot.
+{
+  const st = newGame({ seed: 205 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const room = clubPlayers(st, team.id).filter(p => p.pos === "QB" && isActiveRoster(p))
+    .sort((a, b) => b.ovr - a.ovr);
+  assert.ok(room.length >= 2);
+  const qb = room[0];
+  qb.injuryWeeks = IR_MIN_GAMES;
+  autoDesignateIr(st);
+  assert.equal(isActiveRoster(qb), true);
+  for (const backup of room.slice(1)) backup.injuryWeeks = 2;
+  autoDesignateIr(st);
+  assert.equal(qb.status, "ir");
+  assert.equal(qb.irGames, 0);
+}
+
+// The last return goes to the better player even if a reserve clears first.
+{
+  const st = newGame({ seed: 206 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const room = clubPlayers(st, team.id).filter(isActiveRoster).sort((a,b) => a.ovr - b.ovr);
+  const low = room[0], high = room[room.length - 1];
+  team.irReturnsUsed = IR_RETURN_DESIGNATIONS - 1;
+  for (const p of [low, high]) {
+    p.injuryWeeks = 6;
+    assert.ok(designateIr(st, p.id).ok);
+    p.irGames = 5;
+  }
+  low.injuryWeeks = 0;
+  high.injuryWeeks = 1;
+  autoActivateFromIr(st, () => assert.fail("there is an open spot"));
+  assert.equal(low.status, "ir");
+  assert.equal(team.irReturnsUsed, IR_RETURN_DESIGNATIONS - 1);
+  high.injuryWeeks = 0;
+  autoActivateFromIr(st, () => assert.fail("there is an open spot"));
+  assert.equal(isActiveRoster(high), true);
+  assert.equal(low.status, "ir");
+  assert.equal(team.irReturnsUsed, IR_RETURN_DESIGNATIONS);
+}

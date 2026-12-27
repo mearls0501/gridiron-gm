@@ -1083,6 +1083,18 @@ function* runGameSim(
   const rbCentre = rbCentreN > 0 ? rbCentreSum / rbCentreN : RB_CENTRE_FALLBACK;
 
   const rbLevel = state.history.length && rbCentreN ? RB_OPENING_LEVEL : rbCentre;
+  // §5.10. A standout lead runner earns a larger share of the existing
+  // rushing plan only when the next option is a clear step down.
+  const normalShare = new Map<number, number>();
+  for (const ctx of [ctxHome, ctxAway]) {
+    const [lead, next] = ctx.starters.RB;
+    if (!lead || !next || lead.pos !== "RB" || next.pos !== "RB" || opts?.exhibition) continue;
+    const edge = rbSkillOf(lead) - Math.max(rbCentre + 6, rbSkillOf(next) + 5);
+    if (edge <= 0) continue;
+    normalShare.set(lead.id, ctx.script.leadBackShare);
+    const available = 0.93 - ctx.script.leadBackShare;
+    ctx.script.leadBackShare += available * Math.min(0.70, edge / 12);
+  }
 
   /**
    * Credit the twenty-two players on the field for one scrimmage play.
@@ -1180,6 +1192,9 @@ function* runGameSim(
    * and carry share all follow.
    */
   const removeFromUnits = (ctx: Ctx, gone: Player): Player | undefined => {
+    // Extra carries belong to this runner, not his replacement.
+    const base = normalShare.get(gone.id);
+    if (base !== undefined) ctx.script.leadBackShare = base;
     let replacement: Player | undefined;
     for (const posKey of Object.keys(ctx.starters) as Position[]) {
       const unit = ctx.starters[posKey];
@@ -1938,6 +1953,9 @@ function* runGameSim(
     const bo1Slope = rbCarry ? 0.0011 * (RB_SKILL_SLOPE / RB_SKILL_SLOPE_OLD) : 0.0011;
     const bo2Slope = rbCarry ? 0.00054 * (RB_SKILL_SLOPE / RB_SKILL_SLOPE_OLD) : 0.00054;
 
+    // §5.10. Separation matters once the runner beats the front. Keep
+    // short-yardage power and the probability of finding a lane separate.
+    const separation = rbCarry ? clamp((skill - skillCentre - 6) / 10, 0, 1) : 0;
     const goalLineSquash = yardLine >= 88 ? 1.36 : yardLine >= 80 ? 0.72 : 0;
     const homeRun = offenseIsHome ? HOME_FIELD.homeRush : 1;
     // A crowded box limits the initial surge on conversion downs. Inside
@@ -1950,10 +1968,10 @@ function* runGameSim(
     );
     const breakout = clamp(0.40 + advantage * 1.25, 0.40, 1.70);
     if (rng.chance((0.046 + (skillLevel - 60) * 0.0011 + (skill - skillCentre) * bo1Slope) * breakout)) {
-      yards += Math.abs(rng.normal(13, 9));           // through the second level
+      yards += Math.abs(rng.normal(13, 9)) * (1 + 0.25 * separation);           // through the second level
     }
     if (rng.chance((0.0113 + (skillLevel - 60) * 0.00054 + (skill - skillCentre) * bo2Slope) * breakout)) {
-      yards += Math.abs(rng.normal(23, 13.5));          // gone
+      yards += Math.abs(rng.normal(23, 13.5)) * (1 + 0.50 * separation);          // gone
     }
     yards += coordinatorPlayYards(o.team, d.team);
     yards = Math.round(clamp(yards, -6, 100 - yardLine));

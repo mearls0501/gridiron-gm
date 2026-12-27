@@ -4355,6 +4355,59 @@ the eight opening-year groups is within 0.11 games of §6.6 on fresh
 seeds and 0.20 on development seeds. Rank 20 averages 3,285 on the same
 60 unversioned seeds, near the upper guard.
 
+### 6.12 Rushing leaders and healthy availability
+
+At 052bd22 the mean of five 16-league rushing maxima was 1,669.
+Each league starts fresh with the same seed scheme as scripts/tails.ts.
+The 80 regular-season leaders played 16.76 games, lost 0.19 to injury
+or IR and averaged 289 carries at 5.06 yards per carry. Compare §5.10's
+322 at 5.37. Rank five was already near the reference (1,219 vs 1,222).
+The weak maximum was concentrated at the top of the distribution.
+
+Measure the same 80 leagues separately in the gate's default rules and
+economy v2. On each carry, only a runner who beats the front can gain
+extra separation. The existing game plan leans more on a standout lead
+back when there is a clear skill gap to the next back. The six-point
+threshold above the live league center, five-point advantage over the
+next back, maximum of 70% of the gap to the carry ceiling and breakaway factors are
+model choices. The draw count for the decision and the ceiling of 93%
+are unchanged. The bonus ends when the featured runner leaves injured.
+No rating, snap credit or depth order changes.
+
+| 80-league measure | Default before | Default after | v2 before | v2 after |
+|---|---:|---:|---:|---:|
+| Mean of five maxima | 1,669 | 2,104 | 1,687 | 1,991 |
+| Mean leading yards | 1,463 | 1,655 | 1,411 | 1,568 |
+| Mean leading carries | 289 | 306 | 281 | 299 |
+| Leader weighted YPC | 5.06 | 5.40 | 5.03 | 5.24 |
+| Fifth-place yards | 1,219 | 1,262 | 1,185 | 1,217 |
+| Weighted YPC, RB with 100+ carries | 4.52 | 4.55 | 4.38 | 4.40 |
+| 1,800-yard seasons | 0 | 29 | 0 | 9 |
+
+The maximum and the typical winner measure different things. Leaders
+still run less often than the four-year reference. The 100-carry
+population exceeds 4.36, especially on unversioned saves.
+
+Repeat §6.11's 24-league development panel and test fresh seeds
+9090101–9090124. CPU clubs consider healthy cover, injury duration,
+roster pressure and likely returns. In the last two return slots they
+can defer a reserve for a better player nearing clearance. In the
+development trace 25 of 278 four-week CPU draws went on IR. The other
+253 retained eligibility on the active roster. A separate healthy QB
+decision requires three consecutive starts for that club, an available
+alternative, repeated losses and weak performance. Its thresholds
+are judgment calls. No change to medical risk or user selection.
+
+On fresh seeds, 1,660 injured and 78 healthy QB1 games on reserve
+accounted for 44.6% of injury/IR absences, vs 60.4% in the previous
+validation and 42.5% in §6.10 (which includes other reserve lists).
+The 0.55 pre-finale healthy misses compare to 0.65 historically,
+0.18 in the finale to 0.12, 0.08 off roster to 0.18. All-cause
+absences average 2.49 vs 2.71. Injury/IR misses average 1.69 vs
+1.77. Healthy IR weeks per league fell from 75.22 to 40.63. Five of
+2,925 healthy IR player-games followed exhaustion of the return limit. Watch
+for overly conservative use of designations over longer careers.
+
 ## 7. People
 
 ### 7.1 Head-coach firings

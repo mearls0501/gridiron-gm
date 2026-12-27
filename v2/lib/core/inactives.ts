@@ -184,15 +184,42 @@ function nextCpuScratch(state: GameState, teamId: number): Player | undefined {
   return scratchCandidates(state, teamId)[0];
 }
 
+// A healthy scratch is a one-game decision. Require three consecutive
+// starts for this club, so an absence or a trade resets the sample.
+function strugglingPasser(state: GameState, team: Team, qb: Player): boolean {
+  if (state.week === REGULAR_SEASON_WEEKS || qb.yearsPro < 1) return false;
+  const options = healthyActiveAtPos(state, team.id, "QB", qb.id);
+  if (!options.some(p => p.ovr >= qb.ovr - 12 && !isHoldoutInactive(state, p))) return false;
+  const recent = state.games.filter(g => g.season === state.season && g.played && !g.playoffRound &&
+    (g.homeId === team.id || g.awayId === team.id)).sort((a,b) => b.week - a.week).slice(0, 3);
+  if (recent.length < 3) return false;
+  let attempts = 0, yards = 0, touchdowns = 0, picks = 0, losses = 0;
+  for (const g of recent) {
+    const line = g.boxScore?.players.find(p => p.teamId === team.id && p.playerId === qb.id);
+    if (!line?.started || line.passAtt < 15) return false;
+    attempts += line.passAtt;
+    yards += line.passYds;
+    touchdowns += line.passTd;
+    picks += line.passInt;
+    if (g.homeId === team.id ? g.homeScore < g.awayScore : g.awayScore < g.homeScore) losses++;
+  }
+  return losses >= 2 && attempts >= 75 && yards < 6.5 * attempts && picks >= 2 && picks >= touchdowns;
+}
+
 // Protect a veteran in a dead rubber. A tie in the standings is never
 // treated as settled. A healthy alternative must still be able to dress.
-function restQuarterback(state: GameState, team: Team): void {
-  if (state.phase !== "regular" || state.week < REGULAR_SEASON_WEEKS - 1 ||
+function considerQbScratch(state: GameState, team: Team): void {
+  if (state.phase !== "regular" || state.week < 5 ||
       team.id === state.userTeamId) return;
   const id = team.depthChart.QB?.[0];
   if (id === undefined) return;
   const qb = playerById(state, id);
   if (!qb || qb.teamId !== team.id || qb.pos !== "QB" || qb.injuryWeeks || !canSit(state, qb)) return;
+  if (strugglingPasser(state, team, qb)) {
+    sitPlayer(state, qb.id);
+    return;
+  }
+  if (state.week < REGULAR_SEASON_WEEKS - 1) return;
   const line = qb.stats.find(l => l.season === state.season);
   if (!line || line.passAtt < 150) return;
 
@@ -220,7 +247,7 @@ export function fillGamedayInactives(state: GameState, teamId: number): void {
   if (state.phase !== "regular" && state.phase !== "playoffs") return;
   const before = teamId === state.userTeamId ? new Set(state.teams[teamId]?.inactives ?? []) : null;
   sitHoldouts(state, teamId);
-  restQuarterback(state, state.teams[teamId]);
+  considerQbScratch(state, state.teams[teamId]);
   while (stillNeedToSit(state, teamId) > 0) {
     const pick = nextCpuScratch(state, teamId);
     if (!pick) break;

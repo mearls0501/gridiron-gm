@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { createLiveGame, writeSealedLive } from "../core/liveGame";
+import { setCallSheet } from "../core/callSheet";
 import { newGame } from "../core/newGame";
 import { advance } from "../core/season/engine";
 import { defaultSettings, type GameState } from "../core/types";
@@ -76,6 +77,9 @@ function holdoutKickoff(seed: number, holdoutStop: boolean): GameState {
  */
 function plantedHoldoutKickoff(holdoutStop: boolean): GameState {
   const st = holdoutKickoff(30, holdoutStop);
+  // The default opener now leads to a Week 5 injury for Irish. Use the
+  // pass-heavy opener to exercise two distinct, healthy starter holdouts.
+  setCallSheet(st, { passLean: 1 });
   for (const id of [8, 26]) {
     const p = st.players.find((x) => x.id === id)!;
     assert.ok(p.teamId === st.userTeamId && p.contract, `player ${id} is a user starter under contract`);
@@ -272,6 +276,9 @@ async function main(): Promise<void> {
     const next = [...unavailableDemandStarters(again)].filter((id) => id !== baker.id);
     assert.equal(next.length, 1);
     const second = again.players.find((p) => p.id === next[0])!;
+    const injured = clone(again);
+    injured.players.find(p => p.id === second.id)!.injuryWeeks = 2;
+    assert.ok(!unavailableDemandStarters(injured).has(second.id), "injury takes precedence over a new holdout");
     assert.equal(
       againMsg,
       formatSimPauseToast(`your starting ${second.pos} ${second.lastName} began a holdout`, "Week 6 complete"),

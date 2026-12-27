@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
-import { blankSeasonLine } from "./season/stats";
+import { blankPlayerGameStat, blankTeamGameStats, blankSeasonLine } from "./season/stats";
 import { rosterCount } from "./select";
 import { simulateGame } from "./sim/game";
 import { startRegularSeason, simulateWeek } from "./season/engine";
@@ -221,3 +221,41 @@ function userGame(st: ReturnType<typeof newGame>) {
 }
 
 console.log("ok    inactives");
+
+// A cold streak can cost a veteran one game. No prior-club stats,
+// one-off bad game, injury, or missing box can trigger it on its own.
+{
+  const base = newGame({ seed: 42 });
+  startRegularSeason(base);
+  for (const scenario of ["cold", "winning", "missing", "traded", "rookie", "alone", "user", "rebound"]) {
+    const st = structuredClone(base);
+    const team = st.teams.find(t => t.id !== st.userTeamId)!;
+    const qb = st.players.find(p => p.id === team.depthChart.QB[0])!;
+    qb.yearsPro = scenario === "rookie" ? 0 : 4;
+    if (scenario === "user") st.userTeamId = team.id;
+    for (const p of clubActive(st, team.id).filter(p => p.pos === "QB" && p !== qb)) {
+      p.ovr = qb.ovr - 4;
+      if (scenario === "alone") p.injuryWeeks = 2;
+    }
+    st.week = 6;
+    const games = st.games.filter(g => g.week < st.week && (g.homeId === team.id || g.awayId === team.id))
+      .sort((a,b) => b.week - a.week).slice(0, 3);
+    assert.equal(games.length, 3);
+    for (const g of games) {
+      g.played = true;
+      g.homeScore = (g.homeId === team.id) === (scenario === "winning") ? 27 : 13;
+      g.awayScore = 40 - g.homeScore;
+      const row = blankPlayerGameStat(qb.id, team.id, true);
+      Object.assign(row, { passAtt: 31, passYds: 142, passTd: 0, passInt: 2 });
+      if (g === games[0] && scenario === "traded") row.teamId = st.userTeamId;
+      if (g === games[0] && scenario === "rebound") row.passYds = 380;
+      if (g === games[0] && scenario === "missing") continue;
+      g.boxScore = { home: blankTeamGameStats(), away: blankTeamGameStats(), quarters: { home: [], away: [] },
+        scoringPlays: [], players: [row] };
+    }
+    declareGamedayInactives(st, [team.id]);
+    assert.equal(isSat(team, qb.id), scenario === "cold", scenario);
+    assert.equal(qb.injuryWeeks, 0);
+    assert.equal(team.depthChart.QB[0], qb.id);
+  }
+}
