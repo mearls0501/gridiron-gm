@@ -162,11 +162,12 @@ console.log("ok    userOffers — successful inquiries add no parent RNG draws (
   // 2026-12-26 Matt approved Section 4 replay. Both engines matched on each tag save twice.
   // 2026-12-26 Matt approved Section 4 rushing and availability replay. Both engines matched on each tag save twice.
   // 2026-12-27 Matt approved Section 4 QB, rushing and IR replay. Both engines matched on each tag save twice.
-  assert.equal(st.rngState, 1586753471);
+  // 2026-12-27 Matt approved Section 4 offseason IR and passing replay. Both engines matched on each tag save twice.
+  assert.equal(st.rngState, 199445240);
 
   advanceOffseason(st);
   assert.equal(st.phase, "offseason-fa");
-  assert.equal(st.rngState, 2762840008, "inquiry must not move the parent stream");
+  assert.equal(st.rngState, 239742831, "inquiry must not move the parent stream");
 
   const offers = st.tradeOffers ?? [];
   assert.ok(offers.length >= 1, `free agency opened with no calls (${offers.length})`);

@@ -1,3 +1,4 @@
+import { activateFromIr } from "./rosterStatus";
 import { isSat } from "./inactives";
 import { Rng } from "./rng";
 import { simulateGame } from "./sim/game";
@@ -160,6 +161,10 @@ export function playPreseasonWeek(state: GameState): string {
     ps.games.push(result);
   });
   healWeek(state, healthyBefore);
+  for (const p of state.players) {
+    if (p.status === "ir" && p.teamId !== null && p.teamId !== state.userTeamId &&
+        !p.injuryWeeks && !healthyBefore.has(p.id)) activateFromIr(state, p.id);
+  }
   ps.week = week;
   delete ps.firstReserveId;
 

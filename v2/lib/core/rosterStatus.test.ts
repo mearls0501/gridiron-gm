@@ -11,7 +11,8 @@ import { newGame } from "./newGame";
 import {
   returnHealthyReserves, enterDraft, enterCampAfterDraft, finalizeOffseason, simEntireDraft,
 } from "./offseason";
-import { askingPrice, fillRoster, freeActiveSlot, QB_53_MAX, reconcileRoster, signPlayer } from "./offseason/contracts";
+import { playPreseasonWeek } from "./preseason";
+import { askingPrice, fillCampRosters, fillRoster, freeActiveSlot, QB_53_MAX, reconcileRoster, signPlayer } from "./offseason/contracts";
 import { fillCpuIrReplacements } from "./irFill";
 import { startRegularSeason, simulateWeek } from "./season/engine";
 import { resolveWaivers, settleWaivers } from "./waivers";
@@ -678,4 +679,48 @@ for (const situation of ["four games", "bye", "last return", "no pressure"]) {
   for (const g of games) if (g.week <= st.week) g.played = true;
   autoDesignateIr(st);
   assert.equal(reserve.status === "ir", situation === "four games", situation);
+}
+
+// A CPU club must bring last year's healthy reserves to camp before
+// filling the 90, even if the 53 was full at the start of free agency.
+{
+  const st = newGame({ seed: 205 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const [healthy, injured] = clubPlayers(st, team.id).filter(isActiveRoster);
+  for (const p of [healthy, injured]) {
+    p.injuryWeeks = 5;
+    assert.ok(designateIr(st, p.id).ok);
+    p.irGames = 1;
+  }
+  healthy.injuryWeeks = 0;
+  team.irReturnsUsed = IR_RETURN_DESIGNATIONS;
+  st.phase = "offseason-fa";
+  returnHealthyReserves(st);
+  assert.equal(healthy.status, "ir");
+  st.phase = "offseason-draft";
+  returnHealthyReserves(st);
+  assert.ok(isActiveRoster(healthy));
+  assert.equal(healthy.irGames, undefined);
+  assert.equal(healthy.irSeason, undefined);
+  assert.equal(injured.status, "ir");
+  assert.equal(team.irReturnsUsed, IR_RETURN_DESIGNATIONS);
+}
+
+// A player due back during camp needs a spot before optional invitations.
+{
+  const st = newGame({ seed: 207 });
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const [p] = clubPlayers(st, team.id).filter(isActiveRoster);
+  p.status = "ir";
+  p.irGames = 1;
+  p.injuryWeeks = 1;
+  st.phase = "offseason-final";
+  fillCampRosters(st, new Rng(8));
+  assert.ok(rosterCount(st, team.id) < CAMP_ROSTER_LIMIT);
+  playPreseasonWeek(st);
+  assert.equal(p.injuryWeeks, 0);
+  assert.ok(isActiveRoster(p));
+  assert.equal(p.irGames, undefined);
+  assert.ok(rosterCount(st, team.id) <= CAMP_ROSTER_LIMIT);
 }

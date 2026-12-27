@@ -8,7 +8,7 @@ import { campNudge } from "../campGrade";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling, establishedDepthPremium, veteranMinimum } from "../generate";
 import {
-  CAMP_ROSTER_LIMIT, Contract, DraftPick, ROOKIE_WINDOW_SEASONS, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
+  CAMP_ROSTER_LIMIT, PRESEASON_WEEKS, Contract, DraftPick, ROOKIE_WINDOW_SEASONS, FranchiseTagSnapshot, GameState, LEAGUE_MINIMUM, MAX_CONTRACT_SHARE, Player,
   PRACTICE_SQUAD_LIMIT, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, Position,
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, STARTERS, POSITIONS, rosterLimit, salaryCap,
 } from "../types";
@@ -2570,13 +2570,21 @@ export function fillCampRosters(state: GameState, rng: Rng): void {
       for (const p of room.slice(start, start + STARTERS[pos])) waiting.add(p.id);
     }
   }
+  // Leave room for last year's reserves who will clear during camp.
+  const returning = new Map<number, number>();
+  for (const p of state.players) {
+    if (p.teamId !== null && p.status === "ir" && !p.retired && !p.prospect &&
+        p.injuryWeeks > 0 && p.injuryWeeks <= PRESEASON_WEEKS) {
+      returning.set(p.teamId, (returning.get(p.teamId) ?? 0) + 1);
+    }
+  }
   let guard = 0;
   while (guard++ < CAMP_ROSTER_LIMIT) {
     const order = rng.shuffle(state.teams.map((t) => t.id));
     let any = false;
     for (const teamId of order) {
       if (teamId === state.userTeamId) continue;
-      if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) continue;
+      if (rosterCount(state, teamId) + (returning.get(teamId) ?? 0) >= CAMP_ROSTER_LIMIT) continue;
       const pick = bestAffordable(state, teamId, null, null, false, waiting);
       if (!pick) {
         // The street is dry: sign an undrafted camp body, as real clubs fill

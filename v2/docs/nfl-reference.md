@@ -4461,6 +4461,55 @@ The 60-season mean was 3,241.33. Keep the 3,046 ±244 band and report
 the individual-season value separately. The remaining difference from
 the historical mean is real in this sample.
 
+### 6.14 Prior-year reserve clearance and passing depth
+
+Repeat §6.13's eight 12-season leagues and record each IR stint at
+the first regular-season kickoff where it is observed. Count healthy
+player-games on IR separately from injured misses. On 879b4de, 4,909
+of 4,958 healthy IR games belonged to stints first observed with zero
+weeks of injury remaining. Offseason recovery ran for both sides,
+but only the user club tried to activate recovered players. The next
+regular season then applied the four-game minimum to the old stint.
+
+CPU clubs now call the normal activation writer when the roster
+expands. A returning player still injured for up to three weeks
+reserves a place in the 90 before optional invitations. Camp healing
+triggers another check. Injury duration, active limits and in-season
+designation rules stay unchanged.
+
+| Healthy IR games per league season | Years 1–3 | 4–8 | 9–12 | Overall |
+|---|---:|---:|---:|---:|
+| 879b4de | 36.88 | 53.70 | 60.16 | 51.65 |
+| Passing change alone | 39.71 | 56.35 | 62.25 | 54.16 |
+| Both changes | 0.21 | 0.42 | 0.56 | 0.42 |
+
+In the final run all 40 healthy games followed a stint first observed
+while injured. 39 were inside the four-game minimum. On 24 fresh v2
+leagues (9170101–9170124, three seasons each), there were 25 healthy
+IR games, all inside the minimum. No historical target exists for this
+aggregate. These simulations measure the carryover defect.
+
+For passing, repeat §6.13's fixed 60 fresh leagues for each ruleset.
+Rank players by regular-season yards inside each league, then average
+their season lines and individual efficiencies. Compare §5.4's pooled
+rank-specific figures, separate from the 17-game attempt distribution.
+
+| Measure | Default before → after | v2 before → after | Historical |
+|---|---:|---:|---:|
+| Rank 20 passing yards | 3,241 → 3,188 | 3,172 → 3,136 | 3,046 |
+| Rank 20 attempts | 445 → 446 | 447 → 445 | 439 |
+| Rank 20 yards per attempt | 7.36 → 7.20 | 7.15 → 7.09 | 7.04 |
+| Ranks 11–20 yards per attempt | 7.47 → 7.33 | 7.17 → 7.13 | 7.23 |
+| Ranks 11–20 yards | 3,516 → 3,468 | 3,470 → 3,423 | 3,591 |
+
+The model trims intermediate and deep air yards against tight coverage
+on non-outlets outside the last 15 yards. A blended arm score of 88,
+slope of 0.014 and maximum deduction of 0.18 are modeling choices.
+Rank 20 improves in both rulesets. The broader v2 group already ran
+below the reference and loses another 0.04 yards per attempt. Team
+attempts in v2 averaged 566 against the 17-game mean of 570. Avoid
+treating one rank as a stand-in for the full distribution.
+
 ## 7. People
 
 ### 7.1 Head-coach firings

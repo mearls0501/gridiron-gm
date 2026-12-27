@@ -717,11 +717,7 @@ export const SNAP_SHARE: Record<Position, number[]> = {
  */
 const RECEIVER_CARRY_RATE = 0.039;
 
-/**
- * The middle of the starting-quarterback population, and how hard arm quality
- * is levered around it. See `armQuality` in `passPlay` — centring here is what
- * keeps the steepening mean-preserving.
- */
+// Original arm-quality gradient from §5.7.
 const QB_CENTRE = 70;
 const QB_SPREAD = 0.0040;
 
@@ -2401,13 +2397,15 @@ function* runGameSim(
      * (nfl-reference.md §5.7). Real yards per attempt spans 9.3% from the top
      * five passers to ranks 11-20; the sim spanned 4.0%.
      *
-     * The extra slope is centred on QB_CENTRE, the middle of the starting
-     * population, so it is a REDISTRIBUTION and not a raise: an elite arm
-     * gains what a replacement one sheds and the league mean is untouched
-     * (`calibrate.passYds`). Same discipline as `sepEdge` below.
+     * §6.14. Mid-tier passers already have enough separation from
+     * backups in volume. Limit downfield reach against tight coverage,
+     * tapering the adjustment away for strong arms. Keep checkdowns
+     * and throws near the goal line on the original curve.
      */
     const armQ = att(qb, "tha") * 0.5 + att(qb, "thp") * 0.5;
-    const armQuality = 0.865 + armQ / 520 + (armQ - QB_CENTRE) * QB_SPREAD;
+    const reachCost = tightWindow && !outlet && roll < deepP && !jumpBallSpot
+      ? clamp((88 - armQ) * 0.014, 0, 0.18) : 0;
+    const armQuality = 0.865 + armQ / 520 + (armQ - QB_CENTRE) * QB_SPREAD - reachCost;
     /**
      * How far down the field this receiver gets thrown to, relative to the
      * defender across from him.

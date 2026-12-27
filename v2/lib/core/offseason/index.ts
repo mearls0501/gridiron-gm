@@ -3,7 +3,7 @@ import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
 import { refreshDepthCharts, refreshTeamDepthChart } from "../generate";
 import { capHit, teamRoster, TOP_51, applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
-import { GameState, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
+import { GameState, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
@@ -88,7 +88,10 @@ export interface OffseasonState {
 export function returnHealthyReserves(state: GameState): void {
   if (!state.phase.startsWith("offseason")) return;
   for (const p of state.players) {
-    if (p.status === "ir" && p.teamId === state.userTeamId && p.injuryWeeks <= 0)
+    // The CPU reinstates the whole recovered group when the roster
+    // expands, before camp invites compete for those spots.
+    if (p.teamId !== state.userTeamId && !isCampPhase(state.phase)) continue;
+    if (p.status === "ir" && p.teamId !== null && p.injuryWeeks <= 0)
       activateFromIr(state, p.id);
   }
 }
