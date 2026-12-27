@@ -1,3 +1,4 @@
+import { Rng, clamp } from "../rng";
 import { Player, Position, STARTERS, Team } from "../types";
 
 type Units = Record<Position,Player[]>;
@@ -22,12 +23,23 @@ function apprentice(group:Player[], pos:Position): boolean {
 
 // Schedule whole snaps by accumulated share. Keeping the deficits local to
 // this game makes live play and fast simulation use the same substitutions.
-export function rotation(ctx:Personnel, gameId:number) {
+export function rotation(ctx:Personnel, gameId:number, seed = 0) {
+  // A club commits to packages for the game. Keep the play stream untouched
+  // and rebuild the eligible players (not the script) after an injury.
+  // See nfl-reference, Section 5 weekly personnel depth.
+  const plan = new Rng(seed ^ gameId ^ Math.imul(ctx.team.id + 1, 0x9e3779b9));
+  const wide = plan.float(.06, 1.12);
+  const dime = plan.float(0, 1.95);
+  const thirdBack = plan.chance(.60) ? plan.float(.07, .55) : 0;
+  const lineWork = plan.next();
+  const reserveIndex = plan.int(0, line.length - 1);
+  const startBlock = plan.int(2, 6);
+  const trialLength = plan.int(5, 6);
   const pools = new Map<Position,Player[]>();
   const owed = new Map<number,number>();
   const packages = new Set<Position>();
   let injuries = -1;
-  let offense = 0, defense = 0;
+  let offense = 0, defense = 0, reliefSnaps = 0;
   function pool(pos:Position) {
     if (injuries !== ctx.out.size) {
       injuries = ctx.out.size;
@@ -45,8 +57,9 @@ export function rotation(ctx:Personnel, gameId:number) {
     return list;
   }
 
-  return (attack:boolean, positions:Position[], heavy:boolean, decided:boolean, lead:number):Units => {
+  return (attack:boolean, positions:Position[], heavy:boolean, decided:boolean, lead:number, shortYardage = false):Units => {
     const count = attack ? offense++ : defense++;
+    if (attack) reliefSnaps = decided ? reliefSnaps + 1 : 0;
     const slots = (pos:Position) => {
       if (!heavy) return STARTERS[pos];
       if (pos==="TE" || pos==="LB") return STARTERS[pos]+1;
@@ -54,16 +67,18 @@ export function rotation(ctx:Personnel, gameId:number) {
       return STARTERS[pos];
     };
     const units = {...ctx.starters};
-    // Keep one relief lineman at most on ordinary plays. In a close
-    // competition give the understudy full series with the starting unit.
-    if (attack) for (const pos of line) pool(pos);
+    // Preserve the five-man unit. One close competition can earn a
+    // sustained trial. Otherwise spell a single backup for a short stretch.
     const block = Math.floor(count/4);
-    const trial = attack && (block%6===3 || block%6===5)
-      ? line.filter(pos => packages.has(pos) &&
-          pool(pos)[STARTERS[pos]].ovr >= pool(pos)[STARTERS[pos]-1].ovr-5)
-      : [];
-    const spell = trial.length ? trial[(gameId+Math.floor(block/2))%trial.length]
-      : count >= 16 ? line[block%6] : undefined;
+    let spell: Position | undefined;
+    if (attack && block >= startBlock) {
+      const available = line.filter(pos => pool(pos).length > STARTERS[pos]);
+      const trials = available.filter(pos => packages.has(pos) &&
+        pool(pos)[STARTERS[pos]].ovr >= pool(pos)[STARTERS[pos]-1].ovr-5);
+      const options = trials.length ? trials : available;
+      const length = trials.length ? trialLength : lineWork < .48 ? 0 : lineWork < .86 ? 1 : 3;
+      if (options.length && block < startBlock + length) spell = options[reserveIndex % options.length];
+    }
     const used = new Set<number>();
     for (const pos of positions) {
       const n = slots(pos);
@@ -76,19 +91,32 @@ export function rotation(ctx:Personnel, gameId:number) {
       } else if (group.length <= n || !count) {
         selected.push(...group.slice(0,n));
       } else if (!shares) {
-        // One reserve lineman at a time, in short series. Keep the center
-        // and both tackles together except during their own relief snaps.
+        // In a decided game let every room rest its last starter.
         selected.push(...group.slice(0,n));
         if (decided || spell===pos) {
-          const series = Math.floor(block/6) + gameId;
-          if (trial.includes(pos)) selected[n-1] = group[n];
-          else selected[series%n] = group[n + series%(group.length-n)];
+          // A second reserve only follows the first in extended cleanup.
+          const deeper = reliefSnaps > 4 && group.length > n+1;
+          selected[n-1] = group[deeper ? n+1 : n];
         }
       } else {
-        const eligible = group.slice(0,shares.length);
+        const eligible = group.slice(0, pos === "RB" && !thirdBack && !decided ? 2 : shares.length);
         let total = 0;
         const rates = eligible.map((p,i)=>{
-          const base = pos==="RB" ? (i===0 ? lead : (1-lead)*(i===1 ? .68 : .32)) : shares[i];
+          let base = shares[i];
+          if (pos === "RB") {
+            // Keep short-yardage priority. A passing-down back earns work
+            // even when the lead runner dominates carries.
+            const first = shortYardage ? lead : clamp(.60 + (lead - .645) * .78, .42, .86);
+            const third = eligible.length < 3 ? 0 : decided ? .45 : thirdBack;
+            base = i === 0 ? first : (1-first) * (i === 1 ? 1-third : third);
+          }
+          if (i >= STARTERS[pos]) {
+            if (pos === "WR") base *= wide;
+            if (pos === "CB" || pos === "S") {
+              const development = pos === "S" && i === STARTERS[pos] && packages.has(pos);
+              base *= development ? Math.max(.90, dime) : dime * .86;
+            }
+          }
           const relief = i>=STARTERS[pos] ? (decided ? 3 : 1) : 1;
           // More work for the second back, a reserve safety
           // package, and extra series for the first reserve elsewhere.

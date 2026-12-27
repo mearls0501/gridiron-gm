@@ -5156,3 +5156,25 @@ The [NFL Guide for Statisticians, Punts](https://www.nflgsis.com/gsis/documentat
 credits inside-20 punts at the end of a return or the dead-ball spot on
 unreturned punts. A finish at the 20 does not qualify. Measure a touchback
 at the goal line.
+
+### Section 5 · Weekly personnel depth (diagnostic, ungated)
+
+Source S, [nflverse PFR snap counts](https://github.com/nflverse/nflverse-data/releases/tag/snap_counts),
+`snap_counts_{2022,2023,2024,2025}.csv`, REG only. Group by game_id and
+team (2,174 team-games). Sort offense_snaps within OL (C/G/T/OL), RB
+(RB/HB), WR and TE and defense_snaps within DB (CB/S/FS/SS/DB) descending.
+Missing ranks contribute zero. The rank is realized workload, not listed
+depth. Exclude special teams. Round rates and means to one decimal.
+
+| Rank | Any % | At least 10 % | Mean | Quartiles |
+|---|---:|---:|---:|---|
+| OL6 | 74.3 | 38.7 | 9.5 | 0 / 5 / 16.25 |
+| OL7 | 34.5 | 7.6 | 2.2 | 0 / 0 / 2 |
+| WR4 | 98.8 | 72.9 | 15.6 | 9 / 15 / 22 |
+| DB6 | 96.1 | 71.5 | 17.5 | 8 / 17 / 26 |
+| RB2 | 99.7 | 88.1 | 19.3 | 14 / 19 / 25 |
+| RB3 | 65.3 | 19.3 | 4.6 | 0 / 3 / 8 |
+
+The game lacks a sixth-lineman formation, so short extra-blocker appearances
+and true substitutions are not directly interchangeable. The per-game
+package choices are modeling assumptions. Do not use these as pass bands.

@@ -22,7 +22,8 @@ import { declareGamedayInactives } from "./inactives";
 import { setCallSheet, userSimOpts } from "./callSheet";
 import { createLiveGame, resumeLiveGame, writeSealedLive } from "./liveGame";
 import { encodeSave, decodeSave } from "../store/codec";
-import { SnapCall } from "./types";
+import { SnapCall, Player, Position, STARTERS } from "./types";
+import { rotation } from "./sim/rotation";
 
 function userGame(st: ReturnType<typeof newGame>) {
   return st.games.find(
@@ -694,4 +695,32 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   saved.teams[0].depthChart.QB.reverse();
   advance(saved);
   assert.equal(JSON.stringify(saved.seasonSkills), reference);
+}
+
+// The weekly plan belongs to the game, not the order of the roster array.
+{
+  const st = newGame({ seed: 42, userTeamId: 0, economyVersion: 2 });
+  const team = st.teams[0];
+  const roster = st.players.filter(p => p.teamId === team.id);
+  const units = Object.fromEntries(Object.entries(team.depthChart).map(([pos, ids]) =>
+    [pos, ids.map(id => roster.find(p => p.id === id)!)])) as Record<Position, Player[]>;
+  const line: Position[] = ["OT", "OG", "C"];
+  const first = new Set(line.flatMap(pos => units[pos].slice(0, STARTERS[pos])));
+  const simulate = (seed: number) => {
+    const out = new Set<number>();
+    const next = rotation({team, roster, starters:units, out}, 11, seed);
+    const used = new Set<Player>();
+    for (let i = 0; i < 64; i++) {
+      const play = next(true, line, false, false, 0);
+      const five = line.flatMap(pos => play[pos]);
+      assert.equal(new Set(five).size, 5);
+      five.forEach(p => used.add(p));
+      assert.ok(five.filter(p => !first.has(p)).length <= 1);
+    }
+    out.add(units.OT[0].id);
+    assert.ok(!next(true, line, false, false, 0).OT.includes(units.OT[0]));
+    return [...used].map(p => p.id);
+  };
+  assert.deepEqual(simulate(42), simulate(42));
+  assert.ok(simulate(42).length <= 6);
 }

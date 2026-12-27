@@ -11,6 +11,7 @@ import { applyGameStats } from "./stats";
 import { recordGame } from "./records";
 import { applyGameWear, healWeek, healthySet } from "./injuries";
 import { fillCpuIrReplacements } from "../irFill";
+import { refreshTeamDepthChart } from "../generate";
 import { dressEmergencyQuarterbacks } from "../emergencyQb";
 import { coverCpuCapInSeason, fillCpuRosterShortfall, freeActiveSlot, trimCpuRosterSanity } from "../offseason/contracts";
 import { autoActivateFromIr, autoDesignateIr, tickIrGames } from "../rosterStatus";
@@ -192,6 +193,7 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
     dressing.add(g.homeId);
     dressing.add(g.awayId);
   }
+  if (state.economyVersion === 2) for (const id of dressing) refreshTeamDepthChart(state, state.teams[id]);
   declareGamedayInactives(state, dressing);
   dressEmergencyQuarterbacks(state, dressing);
   // Read-only kickoff observation of the user's club. Zero RNG.

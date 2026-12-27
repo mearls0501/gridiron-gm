@@ -92,7 +92,8 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
   dropCpuPlays(state);
   resolveWaivers(state);
   const rng = new Rng(state.rngState);
-  refreshDepthCharts(state);
+  // Older saves run fixed units and keep their original pre-trim order.
+  if (state.economyVersion !== 2) refreshDepthCharts(state);
   // Cuts do not draw. A child stream is opened only when a club is actually
   // short, so a legal week does not move the parent RNG.
   if (trimCpuRosterSanity(state)) {
@@ -100,6 +101,8 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     fillCpuRosterShortfall(state, fillRng);
   }
 
+  // Include replacements signed by the final roster trim before choosing inactives.
+  if (state.economyVersion === 2) refreshDepthCharts(state);
   const games = state.games.filter(
     (g) => g.season === state.season && g.week === state.week && !g.played && g.playoffRound === null
   );

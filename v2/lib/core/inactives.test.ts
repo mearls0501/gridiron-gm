@@ -281,3 +281,23 @@ console.log("ok    inactives");
     }
   }
 }
+
+// A replacement signed into a short roster must be on the kickoff chart
+// before the club chooses who sits.
+{
+  const st = newGame({seed: 42, userTeamId: 12, economyVersion: 2});
+  assert.equal(startRegularSeason(st), undefined);
+  const club = st.teams.find(t => t.id !== st.userTeamId)!;
+  const before = clubActive(st, club.id);
+  const removed = before.find(p => p.pos === "WR")!;
+  removed.retired = true;
+  let checked = false;
+  simulateWeek(st, (kickoff) => {
+    const active = clubActive(kickoff, club.id);
+    assert.equal(active.length, ROSTER_LIMIT);
+    assert.ok(active.some(p => !before.includes(p)));
+    for (const p of active) assert.ok(club.depthChart[p.pos].includes(p.id));
+    checked = true;
+  });
+  assert.ok(checked);
+}

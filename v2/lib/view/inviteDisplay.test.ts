@@ -17,7 +17,7 @@ import { userVeteranView, visibleOvr } from "../core/scouting";
 import { briefingGroupOvr, briefingStarters, buildBriefing } from "../core/season/briefing";
 import { describeAsset } from "../core/trades";
 import { Player, Position, STARTERS, TradeAsset } from "../core/types";
-import { DEPTH_CHART_HELP, starterCountLabel } from "./depthChartCopy";
+import { depthRoles, DEPTH_CHART_HELP, starterCountLabel } from "./depthChartCopy";
 import { draftYearLabel } from "./draftYear";
 import { UNCOMMITTED_BUDGET_WARNING } from "./budgetLeave";
 import { formatMoney } from "../core/select";
@@ -321,3 +321,21 @@ console.log("ok    invite display — depth copy, week fog, clock offers, FA yea
   assert.equal(briefingStarters(st, rival, ["QB"])[0].id, p.id, "preseason demand is not an inactive holdout");
 }
 console.log("ok    matchup advice — availability, manual order, replacements, empty groups and read purity");
+
+{
+  const state = newGame({ seed: 42, userTeamId: 0 });
+  const team = state.teams[0];
+  const wr = team.depthChart.WR.map(id => state.players.find(p => p.id === id)!);
+  const order = wr.map(p => p.id);
+  for (const p of wr) { p.injuryWeeks = 0; delete p.status; }
+  wr[0].injuryWeeks = 4;
+  team.inactives = [wr[1].id];
+  assert.deepEqual(depthRoles(state, team, wr, 3).slice(0,5),
+    ["Out", "Inactive", "Starter", "Starter", "Starter"]);
+  wr[0].injuryWeeks = 0;
+  wr[2].status = "ir";
+  wr[3].status = "ps";
+  assert.deepEqual(depthRoles(state, team, wr, 3).slice(0,5),
+    ["Starter", "Inactive", "Injured reserve", "Practice squad", "Starter"]);
+  assert.deepEqual(team.depthChart.WR, order);
+}
