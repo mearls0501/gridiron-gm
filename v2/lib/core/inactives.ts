@@ -184,14 +184,23 @@ function nextCpuScratch(state: GameState, teamId: number): Player | undefined {
   return scratchCandidates(state, teamId)[0];
 }
 
-// A healthy scratch is a one-game decision. Require three consecutive
-// starts for this club, so an absence or a trade resets the sample.
-function strugglingPasser(state: GameState, team: Team, qb: Player): boolean {
-  if (state.week === REGULAR_SEASON_WEEKS || qb.yearsPro < 1) return false;
-  const options = healthyActiveAtPos(state, team.id, "QB", qb.id);
-  if (!options.some(p => p.ovr >= qb.ovr - 12 && !isHoldoutInactive(state, p))) return false;
+// A replacement can earn another start. A bye preserves the trial, but
+// injury relief, holdouts and resting starters never start one.
+function tryReplacement(state: GameState, team: Team, qb: Player, next: Player): boolean {
+  if (qb.yearsPro < 1) return false;
+  if (next.ovr < qb.ovr - 12 || isHoldoutInactive(state, next)) return false;
   const recent = state.games.filter(g => g.season === state.season && g.played && !g.playoffRound &&
     (g.homeId === team.id || g.awayId === team.id)).sort((a,b) => b.week - a.week).slice(0, 3);
+  const trial = team.qbTrial;
+  const last = recent[0];
+  if (trial?.season === state.season && trial.week === last?.week &&
+      trial.incumbent === qb.id && trial.replacement === next.id && last.boxScore?.inactives?.includes(qb.id)) {
+    const line = last.boxScore.players.find(p => p.teamId === team.id && p.playerId === next.id);
+    const won = last.homeId === team.id ? last.homeScore > last.awayScore : last.awayScore > last.homeScore;
+    return !!line?.started && line.passAtt >= 15 && line.passInt <= line.passTd &&
+      line.passYds >= (won ? 5.5 : 7) * line.passAtt;
+  }
+  if (state.week === REGULAR_SEASON_WEEKS) return false;
   if (recent.length < 3) return false;
   let attempts = 0, yards = 0, touchdowns = 0, picks = 0, losses = 0;
   for (const g of recent) {
@@ -215,8 +224,10 @@ function considerQbScratch(state: GameState, team: Team): void {
   if (id === undefined) return;
   const qb = playerById(state, id);
   if (!qb || qb.teamId !== team.id || qb.pos !== "QB" || qb.injuryWeeks || !canSit(state, qb)) return;
-  if (strugglingPasser(state, team, qb)) {
-    sitPlayer(state, qb.id);
+  const options = healthyActiveAtPos(state, team.id, "QB", qb.id);
+  const next = team.depthChart.QB.map(id => options.find(p => p.id === id)).find(p => p);
+  if (next && tryReplacement(state, team, qb, next) && sitPlayer(state, qb.id).ok) {
+    team.qbTrial = { season: state.season, week: state.week, incumbent: qb.id, replacement: next.id };
     return;
   }
   if (state.week < REGULAR_SEASON_WEEKS - 1) return;
@@ -238,7 +249,7 @@ function considerQbScratch(state: GameState, team: Team): void {
   // At most four of the clubs ahead can leave the wild-card race as division winners.
   const eliminated = ahead.some(t => t.division === team.division) &&
     ahead.length - new Set(ahead.map(t => t.division)).size >= 3;
-  const protect = qb.age >= 32 || (qb.age >= 28 && line.games < GAMES_PER_TEAM - remaining(team));
+  const protect = qb.age >= 34 || (qb.age >= 32 && line.games < GAMES_PER_TEAM - remaining(team));
   if (lockedBye || (eliminated && protect)) sitPlayer(state, qb.id);
 }
 

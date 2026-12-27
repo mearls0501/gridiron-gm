@@ -348,7 +348,7 @@ console.log("target share saturation: PASS");
   const isolated = structuredClone(state);
   const opener = isolated.games.find(g => g.week === 1 &&
     (g.homeId === isolated.userTeamId || g.awayId === isolated.userTeamId))!;
-  const box = simulateGame(isolated, opener, new Rng(829)).box;
+  const box = simulateGame(isolated, opener, new Rng(4045)).box;
   assert.ok(box.players.some(p => p.passCmp === 1 && p.passYds === -2));
   checkLosses(box);
   while (state.phase === "regular") {

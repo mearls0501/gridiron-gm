@@ -339,8 +339,15 @@ function needsIrSlot(state: GameState, p: Player): boolean {
   // need to give up his spot when all eight returns are spoken for.
   if (uncommitted <= 0) return !starter && (p.injuryWeeks >= 8 || depleted);
   if (depleted) return true;
-  if (p.injuryWeeks === IR_MIN_GAMES && (starter || injured < 4)) return false;
-  return p.injuryWeeks >= 6 || (uncommitted > 1 && (p.injuryWeeks > IR_MIN_GAMES || injured >= 4));
+  if (p.injuryWeeks === IR_MIN_GAMES) {
+    if (starter || injured < 2 || uncommitted <= 1) return false;
+    // Healing runs through byes. Only commit a covered reserve if the
+    // next four calendar weeks actually contain four team games.
+    return state.games.filter(g => g.season === state.season && !g.played &&
+      g.week >= state.week && g.week <= state.week + IR_MIN_GAMES &&
+      (g.homeId === id || g.awayId === id)).length === IR_MIN_GAMES;
+  }
+  return p.injuryWeeks >= 6 || uncommitted > 1;
 }
 
 export function autoDesignateIr(state: GameState): void {

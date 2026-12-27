@@ -1961,8 +1961,12 @@ function* runGameSim(
     // A crowded box limits the initial surge on conversion downs. Inside
     // the 12 the red-zone compression above already accounts for that.
     const shortYardageAdjustment = down >= 3 && toGo <= 2 && yardLine < 88 ? (usePersonnel ? -0.85 : 0.38) : 0;
+    // §6.13. Fixed personnel overstates ordinary RB gains more than live packages.
+    // Preserve conversion downs and compressed red-zone runs.
+    const runFit = rbCarry && !opts?.exhibition && yardLine < 80 && toGo > 2
+      ? (usePersonnel ? 0.06 : 0.24) * (1 - 0.5 * separation) : 0;
     let yards = rng.normal(
-      (0.93 + passAlert * 0.60 + shortYardageAdjustment - goalLineSquash + advantage * 3.10 + skillTerm)
+      (0.93 - runFit + passAlert * 0.60 + shortYardageAdjustment - goalLineSquash + advantage * 3.10 + skillTerm)
         * homeRun * restFor(offenseIsHome),
       3.30
     );

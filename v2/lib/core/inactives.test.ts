@@ -222,7 +222,7 @@ function userGame(st: ReturnType<typeof newGame>) {
 
 console.log("ok    inactives");
 
-// A cold streak can cost a veteran one game. No prior-club stats,
+// A cold streak can open a QB competition. No prior-club stats,
 // one-off bad game, injury, or missing box can trigger it on its own.
 {
   const base = newGame({ seed: 42 });
@@ -257,5 +257,27 @@ console.log("ok    inactives");
     assert.equal(isSat(team, qb.id), scenario === "cold", scenario);
     assert.equal(qb.injuryWeeks, 0);
     assert.equal(team.depthChart.QB[0], qb.id);
+    if (scenario !== "cold") continue;
+    assert.ok(team.qbTrial);
+    for (const result of ["win", "poor", "hurt", "stale", "relief", "bye", "productive loss"]) {
+      const copy: typeof st = JSON.parse(JSON.stringify(st));
+      const club = copy.teams[team.id];
+      const trial = club.qbTrial!;
+      const backup = copy.players.find(p => p.id === trial.replacement)!;
+      if (result === "hurt") backup.injuryWeeks = 1;
+      const game = copy.games.find(g => g.week === 6 && (g.homeId === team.id || g.awayId === team.id))!;
+      game.played = true;
+      game.homeScore = (game.homeId === team.id) !== (result === "productive loss") ? 27 : 13;
+      game.awayScore = 40 - game.homeScore;
+      const row = blankPlayerGameStat(backup.id, team.id, true);
+      Object.assign(row, { passAtt: 30, passYds: result === "poor" ? 120 : 230, passTd: 2, passInt: 1 });
+      game.boxScore = { ...games[0].boxScore!, players: [row], inactives: result === "relief" ? [] : [qb.id] };
+      if (result === "stale") trial.season--;
+      delete club.inactives;
+      copy.week = result === "bye" ? 8 : 7;
+      declareGamedayInactives(copy, [club.id]);
+      assert.equal(isSat(club, qb.id), ["win", "bye", "productive loss"].includes(result), result);
+      assert.equal(club.depthChart.QB[0], qb.id);
+    }
   }
 }

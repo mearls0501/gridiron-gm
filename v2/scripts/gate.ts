@@ -205,7 +205,7 @@ const FAST: Step[] = [
   // `statcheck.leadTackles` row reads four regular seasons in this tier; one
   // season's leader has a standard deviation near 8 against a 92–128 band.
   { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts", "--lead-tackles-panel", "4"], exitGates: false },
-  { name: "rbpanel", cmd: "npx", args: ["tsx", "scripts/rbPanel.ts"], exitGates: true, ownsPanel: true },
+  { name: "rbpanel", cmd: "npx", args: ["tsx", "scripts/rbPanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["statcheck.qb20PassYds"] },
   { name: "wrpanel", cmd: "npx", args: ["tsx", "scripts/wrPanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["statcheck.wr10RecYds"] },
   { name: "byepanel", cmd: "npx", args: ["tsx", "scripts/byePanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["conditions.byeWinPct"] },
   { name: "leverage",    cmd: "npx", args: ["tsx", "scripts/leverage.ts", "150"],  exitGates: false },
@@ -347,7 +347,7 @@ const FULL: Step[] = [
   { name: "sweep",       cmd: "npx", args: ["tsx", "scripts/sweep.ts", "25", "2"], exitGates: true },
   { name: "calibrate",   cmd: "npx", args: ["tsx", "scripts/calibrate.ts", "300"], exitGates: false },
   { name: "statcheck",   cmd: "npx", args: ["tsx", "scripts/statcheck.ts"],        exitGates: false },
-  { name: "rbpanel", cmd: "npx", args: ["tsx", "scripts/rbPanel.ts"], exitGates: true, ownsPanel: true },
+  { name: "rbpanel", cmd: "npx", args: ["tsx", "scripts/rbPanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["statcheck.qb20PassYds"] },
   { name: "wrpanel", cmd: "npx", args: ["tsx", "scripts/wrPanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["statcheck.wr10RecYds"] },
   { name: "byepanel", cmd: "npx", args: ["tsx", "scripts/byePanel.ts"], exitGates: true, ownsPanel: true, requiredMetrics: ["conditions.byeWinPct"] },
   { name: "leverage",    cmd: "npx", args: ["tsx", "scripts/leverage.ts", "150"],  exitGates: false },

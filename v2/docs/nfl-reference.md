@@ -4408,6 +4408,59 @@ absences average 2.49 vs 2.71. Injury/IR misses average 1.69 vs
 2,925 healthy IR player-games followed exhaustion of the return limit. Watch
 for overly conservative use of designations over longer careers.
 
+### 6.13 CPU quarterback trials, rushing efficiency and reserve use
+
+For the historical definitions see §6.10 and §5.10. Decisions below
+are model choices. They do not change player ratings or medical risk.
+
+A CPU club remembers the quarterbacks and week of a performance
+benching. A healthy replacement can keep the job after 15 attempts,
+at least as many TDs as interceptions and 5.5 yards per attempt in
+a win or 7 otherwise. An intervening game, different passer, missing
+box or emergency activation ends that evidence. Rest after elimination
+now requires age 34 or age 32 with prior absences. The absence test
+uses games played, so it does not establish an injury diagnosis.
+
+Repeat §6.12's 24 development leagues and use fresh seeds 9140101–9140124,
+three regular seasons each. On fresh seeds, QB1 healthy misses before
+the finale averaged 0.608 against 0.648 historically. Finale misses
+averaged 0.100 against 0.117. All-cause spells lasting one game fell
+from 51.78% in the previous validation to 44.05% vs 42.6% historically.
+The new sample has different seeds. The repeat panel measured 45.36%.
+Fresh injury or IR misses were 1.774 and all-cause misses 2.548.
+Off-roster misses remain low at 0.066. All 1,001 CPU trial games
+started the intended replacement. Eighteen incumbents were reactivated
+during play and 17 recorded snaps.
+
+Across the same 80 fresh seeds per ruleset as §6.12, ordinary RB gains
+were high across the rating groups in fixed personnel. Reduce the
+initial run mean by 0.24 yards there and by 0.06 in live personnel,
+tapering by up to half for elite separation. Exclude exhibitions,
+the last 20 yards and two or fewer yards to go. Carry-weighted YPC
+for backs with 100+ carries moved from 4.551 to 4.368 in default and
+4.402 to 4.367 in v2 vs 4.360 historically. Mean block maxima were
+2,091 and 1,877. Typical leaders still trailed the four-year reference
+at 1,619 and 1,560 yards.
+
+Covered reserves with four-week injuries can free a slot under pressure
+when four games fit before clearance and more than one return is free.
+For eight matched v2 leagues (9120101–9120108), 12 seasons each, healthy
+IR games per league season moved from 53.41 to 51.65. Of 4,958, the
+minimum accounted for 4,948 and exhausted returns for five vs three
+previously. In years 9–12 the mean reached 60.16 vs 61.25 previously.
+The later increase in missed time warrants monitoring. These paired
+runs combine all three changes and cannot isolate the effect of IR policy.
+
+With Matt's approval the QB20 guard uses §6.8C's 60 seasons in both
+tiers. Use panelSeed(8675309, i) for i = 0 through 59, each exactly
+once, including the default season. Rank by regular-season passing yards
+within each league, then average the twentieth values. Reuse the 59
+overlapping seasons from the RB panel without changing its membership.
+The default 3,309 and five-seed mean 3,339.2 exceeded the upper bound.
+The 60-season mean was 3,241.33. Keep the 3,046 ±244 band and report
+the individual-season value separately. The remaining difference from
+the historical mean is real in this sample.
+
 ## 7. People
 
 ### 7.1 Head-coach firings

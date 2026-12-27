@@ -656,3 +656,26 @@ console.log("irps: ok");
   assert.equal(low.status, "ir");
   assert.equal(team.irReturnsUsed, IR_RETURN_DESIGNATIONS);
 }
+
+// A covered reserve can free a slot under pressure, unless a bye would
+// extend the absence or the club has just one uncommitted return.
+for (const situation of ["four games", "bye", "last return", "no pressure"]) {
+  const st = newGame({ seed: 205 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const room = clubPlayers(st, team.id).filter(isActiveRoster);
+  const qbs = room.filter(p => p.pos === "QB").sort((a,b) => b.ovr - a.ovr);
+  const reserve = qbs[1];
+  reserve.ovr = qbs[0].ovr - 1;
+  reserve.injuryWeeks = IR_MIN_GAMES;
+  if (situation !== "no pressure") {
+    for (const p of room.filter(p => p.pos !== "QB").slice(0, 2)) p.injuryWeeks = 1;
+  }
+  if (situation === "last return") team.irReturnsUsed = IR_RETURN_DESIGNATIONS - 1;
+  const games = st.games.filter(g => g.homeId === team.id || g.awayId === team.id);
+  st.week = situation === "bye" ? Array.from({length: 18}, (_, i) => i + 1)
+    .find(w => !games.some(g => g.week === w))! - 1 : 1;
+  for (const g of games) if (g.week <= st.week) g.played = true;
+  autoDesignateIr(st);
+  assert.equal(reserve.status === "ir", situation === "four games", situation);
+}
