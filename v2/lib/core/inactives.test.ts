@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
+import { blankPlayerGameStat, blankTeamGameStats, blankSeasonLine } from "./season/stats";
 import { rosterCount } from "./select";
 import { simulateGame } from "./sim/game";
 import { startRegularSeason, simulateWeek } from "./season/engine";
@@ -190,4 +191,93 @@ function userGame(st: ReturnType<typeof newGame>) {
   assert.equal(rosterCount(st, tid), ROSTER_LIMIT);
 }
 
+// Week 18 with a locked bye, elimination, or a league-wide tie.
+{
+  const original = newGame({ seed: 42 });
+  startRegularSeason(original);
+  for (const situation of ["bye", "eliminated", "tied", "user", "alone", "playoffs"]) {
+    const st = structuredClone(original);
+    st.week = 18;
+    const team = st.teams.find(t => t.id !== st.userTeamId)!;
+    if (situation === "user") st.userTeamId = team.id;
+    if (situation === "playoffs") st.phase = "playoffs";
+    const qb = st.players.find(p => p.id === team.depthChart.QB![0])!;
+    qb.age = 34;
+    qb.stats.push({ ...blankSeasonLine(st.season, team.id), games: 16, passAtt: 450 });
+    if (situation === "alone") {
+      for (const p of clubActive(st, team.id)) if (p.pos === "QB" && p !== qb) p.injuryWeeks = 2;
+    }
+    for (const g of st.games.filter(g => g.week < 18)) {
+      g.played = true;
+      const points = situation === "tied" ? 0 : situation === "eliminated" ? -3 : 3;
+      g.homeScore = 20 + (g.homeId === team.id ? points : 0);
+      g.awayScore = 20 + (g.awayId === team.id ? points : 0);
+    }
+    declareGamedayInactives(st, [team.id]);
+    assert.equal(isSat(team, qb.id), situation === "bye" || situation === "eliminated", situation);
+    assert.equal(qb.injuryWeeks, 0);
+    assert.equal(team.depthChart.QB![0], qb.id);
+  }
+}
+
 console.log("ok    inactives");
+
+// A cold streak can open a QB competition. No prior-club stats,
+// one-off bad game, injury, or missing box can trigger it on its own.
+{
+  const base = newGame({ seed: 42 });
+  startRegularSeason(base);
+  for (const scenario of ["cold", "winning", "missing", "traded", "rookie", "alone", "user", "rebound"]) {
+    const st = structuredClone(base);
+    const team = st.teams.find(t => t.id !== st.userTeamId)!;
+    const qb = st.players.find(p => p.id === team.depthChart.QB[0])!;
+    qb.yearsPro = scenario === "rookie" ? 0 : 4;
+    if (scenario === "user") st.userTeamId = team.id;
+    for (const p of clubActive(st, team.id).filter(p => p.pos === "QB" && p !== qb)) {
+      p.ovr = qb.ovr - 4;
+      if (scenario === "alone") p.injuryWeeks = 2;
+    }
+    st.week = 6;
+    const games = st.games.filter(g => g.week < st.week && (g.homeId === team.id || g.awayId === team.id))
+      .sort((a,b) => b.week - a.week).slice(0, 3);
+    assert.equal(games.length, 3);
+    for (const g of games) {
+      g.played = true;
+      g.homeScore = (g.homeId === team.id) === (scenario === "winning") ? 27 : 13;
+      g.awayScore = 40 - g.homeScore;
+      const row = blankPlayerGameStat(qb.id, team.id, true);
+      Object.assign(row, { passAtt: 31, passYds: 142, passTd: 0, passInt: 2 });
+      if (g === games[0] && scenario === "traded") row.teamId = st.userTeamId;
+      if (g === games[0] && scenario === "rebound") row.passYds = 380;
+      if (g === games[0] && scenario === "missing") continue;
+      g.boxScore = { home: blankTeamGameStats(), away: blankTeamGameStats(), quarters: { home: [], away: [] },
+        scoringPlays: [], players: [row] };
+    }
+    declareGamedayInactives(st, [team.id]);
+    assert.equal(isSat(team, qb.id), scenario === "cold", scenario);
+    assert.equal(qb.injuryWeeks, 0);
+    assert.equal(team.depthChart.QB[0], qb.id);
+    if (scenario !== "cold") continue;
+    assert.ok(team.qbTrial);
+    for (const result of ["win", "poor", "hurt", "stale", "relief", "bye", "productive loss"]) {
+      const copy: typeof st = JSON.parse(JSON.stringify(st));
+      const club = copy.teams[team.id];
+      const trial = club.qbTrial!;
+      const backup = copy.players.find(p => p.id === trial.replacement)!;
+      if (result === "hurt") backup.injuryWeeks = 1;
+      const game = copy.games.find(g => g.week === 6 && (g.homeId === team.id || g.awayId === team.id))!;
+      game.played = true;
+      game.homeScore = (game.homeId === team.id) !== (result === "productive loss") ? 27 : 13;
+      game.awayScore = 40 - game.homeScore;
+      const row = blankPlayerGameStat(backup.id, team.id, true);
+      Object.assign(row, { passAtt: 30, passYds: result === "poor" ? 120 : 230, passTd: 2, passInt: 1 });
+      game.boxScore = { ...games[0].boxScore!, players: [row], inactives: result === "relief" ? [] : [qb.id] };
+      if (result === "stale") trial.season--;
+      delete club.inactives;
+      copy.week = result === "bye" ? 8 : 7;
+      declareGamedayInactives(copy, [club.id]);
+      assert.equal(isSat(club, qb.id), ["win", "bye", "productive loss"].includes(result), result);
+      assert.equal(club.depthChart.QB[0], qb.id);
+    }
+  }
+}

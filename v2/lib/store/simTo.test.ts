@@ -7,6 +7,8 @@
  * Run: npx tsx lib/store/simTo.test.ts
  */
 import assert from "node:assert/strict";
+import { createLiveGame, writeSealedLive } from "../core/liveGame";
+import { setCallSheet } from "../core/callSheet";
 import { newGame } from "../core/newGame";
 import { advance } from "../core/season/engine";
 import { defaultSettings, type GameState } from "../core/types";
@@ -75,6 +77,9 @@ function holdoutKickoff(seed: number, holdoutStop: boolean): GameState {
  */
 function plantedHoldoutKickoff(holdoutStop: boolean): GameState {
   const st = holdoutKickoff(30, holdoutStop);
+  // The default opener now leads to a Week 5 injury for Irish. Use the
+  // pass-heavy opener to exercise two distinct, healthy starter holdouts.
+  setCallSheet(st, { passLean: 1 });
   for (const id of [8, 26]) {
     const p = st.players.find((x) => x.id === id)!;
     assert.ok(p.teamId === st.userTeamId && p.contract, `player ${id} is a user starter under contract`);
@@ -148,10 +153,22 @@ async function main(): Promise<void> {
     assert.equal(league(stopped), league(open));
   }
 
-  // Seed 90, team 5, week 1: the user's QB1 (still not auto-IR'd) is out 18 weeks.
+  // Plant the injury in the finished game so this tests the pause and
+  // recovery clock independently of the weekly diagnosis distribution.
   {
     const stopped = kickoff(90, true, 5);
-    const open = kickoff(90, false, 5);
+    const game = stopped.games.find(g => g.week === stopped.week &&
+      (g.homeId === stopped.userTeamId || g.awayId === stopped.userTeamId))!;
+    const live = createLiveGame(stopped, game.id);
+    live.finishAuto();
+    const seal = live.seal()!;
+    const playerId = startingQb(stopped).id;
+    seal.injuries = seal.injuries.filter(i => i.playerId !== playerId);
+    seal.injuries.push({ playerId, injuryWeeks: 18, injuryDesc: "Broken leg" });
+    writeSealedLive(stopped, seal);
+    const open = clone(stopped);
+    open.settings!.pauseOnStartingQb = false;
+    const deadline = clone(stopped);
     const yieldState = clone(stopped);
     const msg = runSimTo(stopped, "seasonEnd");
     const yielded = await drainYielding(yieldState, "seasonEnd");
@@ -167,7 +184,6 @@ async function main(): Promise<void> {
     assert.equal(yielded.message, msg);
     assert.equal(league(yieldState), league(stopped));
 
-    const deadline = kickoff(90, true, 5);
     assert.equal(runSimTo(deadline, "deadline"), msg, "every Hub target shares the stop");
 
     const resumed = clone(stopped);
@@ -260,6 +276,9 @@ async function main(): Promise<void> {
     const next = [...unavailableDemandStarters(again)].filter((id) => id !== baker.id);
     assert.equal(next.length, 1);
     const second = again.players.find((p) => p.id === next[0])!;
+    const injured = clone(again);
+    injured.players.find(p => p.id === second.id)!.injuryWeeks = 2;
+    assert.ok(!unavailableDemandStarters(injured).has(second.id), "injury takes precedence over a new holdout");
     assert.equal(
       againMsg,
       formatSimPauseToast(`your starting ${second.pos} ${second.lastName} began a holdout`, "Week 6 complete"),

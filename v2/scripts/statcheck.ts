@@ -164,7 +164,7 @@ emitAll({
   "statcheck.fortyPlusGames": scores.filter((s) => s >= 40).length,
   "statcheck.qb5PassYds": rankAt("passYds", 5),
   "statcheck.qb10PassYds": rankAt("passYds", 10),
-  "statcheck.qb20PassYds": rankAt("passYds", 20),
+  "statcheck.qb20PassYdsSample": rankAt("passYds", 20),
   // Canonical guards are emitted by rbPanel.ts / wrPanel.ts in both tiers.
   "statcheck.rb5RushYdsSample": rankAt("rushYds", 5),
   "statcheck.wr10RecYdsSample": rankAt("recYds", 10),

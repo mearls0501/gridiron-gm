@@ -11,7 +11,8 @@ import { newGame } from "./newGame";
 import {
   returnHealthyReserves, enterDraft, enterCampAfterDraft, finalizeOffseason, simEntireDraft,
 } from "./offseason";
-import { askingPrice, fillRoster, freeActiveSlot, QB_53_MAX, reconcileRoster, signPlayer } from "./offseason/contracts";
+import { playPreseasonWeek } from "./preseason";
+import { askingPrice, fillCampRosters, fillRoster, freeActiveSlot, QB_53_MAX, reconcileRoster, signPlayer } from "./offseason/contracts";
 import { fillCpuIrReplacements } from "./irFill";
 import { startRegularSeason, simulateWeek } from "./season/engine";
 import { resolveWaivers, settleWaivers } from "./waivers";
@@ -520,6 +521,8 @@ for (const who of ["cpu", "user"] as const) {
   assert.equal(designateIr(st, user.id).ok, true);
   simulateWeek(st);
   assert.equal(cpu.status, "ir");
+  assert.equal(cpu.irGames, 0, "postgame placement cannot count the game just played");
+  assert.equal(user.irGames, 1, "pregame placement earns credit");
   assert.equal(rosterCount(st, cpuId), ROSTER_LIMIT, "CPU filled the IR slot");
   assert.equal(user.status, "ir");
   assert.equal(rosterCount(st, st.userTeamId), ROSTER_LIMIT - 1, "user slot stays open");
@@ -609,4 +612,115 @@ console.log("irps: ok");
   returnHealthyReserves(state);
   assert.equal(healthy.status, undefined);
   assert.equal(injured.status, "ir");
+}
+
+// With cover, preserve a four-week starter's eligibility through the bye.
+// A depleted room still needs a replacement spot.
+{
+  const st = newGame({ seed: 205 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const room = clubPlayers(st, team.id).filter(p => p.pos === "QB" && isActiveRoster(p))
+    .sort((a, b) => b.ovr - a.ovr);
+  assert.ok(room.length >= 2);
+  const qb = room[0];
+  qb.injuryWeeks = IR_MIN_GAMES;
+  autoDesignateIr(st);
+  assert.equal(isActiveRoster(qb), true);
+  for (const backup of room.slice(1)) backup.injuryWeeks = 2;
+  autoDesignateIr(st);
+  assert.equal(qb.status, "ir");
+  assert.equal(qb.irGames, 0);
+}
+
+// The last return goes to the better player even if a reserve clears first.
+{
+  const st = newGame({ seed: 206 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const room = clubPlayers(st, team.id).filter(isActiveRoster).sort((a,b) => a.ovr - b.ovr);
+  const low = room[0], high = room[room.length - 1];
+  team.irReturnsUsed = IR_RETURN_DESIGNATIONS - 1;
+  for (const p of [low, high]) {
+    p.injuryWeeks = 6;
+    assert.ok(designateIr(st, p.id).ok);
+    p.irGames = 5;
+  }
+  low.injuryWeeks = 0;
+  high.injuryWeeks = 1;
+  autoActivateFromIr(st, () => assert.fail("there is an open spot"));
+  assert.equal(low.status, "ir");
+  assert.equal(team.irReturnsUsed, IR_RETURN_DESIGNATIONS - 1);
+  high.injuryWeeks = 0;
+  autoActivateFromIr(st, () => assert.fail("there is an open spot"));
+  assert.equal(isActiveRoster(high), true);
+  assert.equal(low.status, "ir");
+  assert.equal(team.irReturnsUsed, IR_RETURN_DESIGNATIONS);
+}
+
+// A covered reserve can free a slot under pressure, unless a bye would
+// extend the absence or the club has just one uncommitted return.
+for (const situation of ["four games", "bye", "last return", "no pressure"]) {
+  const st = newGame({ seed: 205 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const room = clubPlayers(st, team.id).filter(isActiveRoster);
+  const qbs = room.filter(p => p.pos === "QB").sort((a,b) => b.ovr - a.ovr);
+  const reserve = qbs[1];
+  reserve.ovr = qbs[0].ovr - 1;
+  reserve.injuryWeeks = IR_MIN_GAMES;
+  if (situation !== "no pressure") {
+    for (const p of room.filter(p => p.pos !== "QB").slice(0, 2)) p.injuryWeeks = 1;
+  }
+  if (situation === "last return") team.irReturnsUsed = IR_RETURN_DESIGNATIONS - 1;
+  const games = st.games.filter(g => g.homeId === team.id || g.awayId === team.id);
+  st.week = situation === "bye" ? Array.from({length: 18}, (_, i) => i + 1)
+    .find(w => !games.some(g => g.week === w))! - 1 : 1;
+  for (const g of games) if (g.week <= st.week) g.played = true;
+  autoDesignateIr(st);
+  assert.equal(reserve.status === "ir", situation === "four games", situation);
+}
+
+// A CPU club must bring last year's healthy reserves to camp before
+// filling the 90, even if the 53 was full at the start of free agency.
+{
+  const st = newGame({ seed: 205 });
+  startRegularSeason(st);
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const [healthy, injured] = clubPlayers(st, team.id).filter(isActiveRoster);
+  for (const p of [healthy, injured]) {
+    p.injuryWeeks = 5;
+    assert.ok(designateIr(st, p.id).ok);
+    p.irGames = 1;
+  }
+  healthy.injuryWeeks = 0;
+  team.irReturnsUsed = IR_RETURN_DESIGNATIONS;
+  st.phase = "offseason-fa";
+  returnHealthyReserves(st);
+  assert.equal(healthy.status, "ir");
+  st.phase = "offseason-draft";
+  returnHealthyReserves(st);
+  assert.ok(isActiveRoster(healthy));
+  assert.equal(healthy.irGames, undefined);
+  assert.equal(healthy.irSeason, undefined);
+  assert.equal(injured.status, "ir");
+  assert.equal(team.irReturnsUsed, IR_RETURN_DESIGNATIONS);
+}
+
+// A player due back during camp needs a spot before optional invitations.
+{
+  const st = newGame({ seed: 207 });
+  const team = st.teams.find(t => t.id !== st.userTeamId)!;
+  const [p] = clubPlayers(st, team.id).filter(isActiveRoster);
+  p.status = "ir";
+  p.irGames = 1;
+  p.injuryWeeks = 1;
+  st.phase = "offseason-final";
+  fillCampRosters(st, new Rng(8));
+  assert.ok(rosterCount(st, team.id) < CAMP_ROSTER_LIMIT);
+  playPreseasonWeek(st);
+  assert.equal(p.injuryWeeks, 0);
+  assert.ok(isActiveRoster(p));
+  assert.equal(p.irGames, undefined);
+  assert.ok(rosterCount(st, team.id) <= CAMP_ROSTER_LIMIT);
 }

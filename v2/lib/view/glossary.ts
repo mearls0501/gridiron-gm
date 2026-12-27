@@ -185,7 +185,7 @@ export const GLOSSARY = {
     term: "Injured reserve (IR)",
     group: "Roster",
     definition:
-      "A player out at least 4 games can go on IR, freeing his spot on the 53. He must miss 4 games before he returns, and each club has 8 return designations a season; once they are used, the rest stay on IR for the year.",
+      "IR frees a spot on the 53 for an injury lasting at least 4 weeks. A player must miss 4 games and be healthy to return, so he sits at least 4 games even if a bye helps him heal. Each club has 8 return designations per season.",
     aliases: ["IR", "designate", "return designation"],
   },
   gamedayInactives: {

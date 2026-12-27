@@ -26,6 +26,16 @@ export function insideBand(value: number, band: { lo: number; hi: number }): boo
 }
 
 // Fixed diagnostic expansion: preserve the original five and include every ID through 100.
+// §6.8C and §6.13. Include the unmodified default seed as panel zero.
+export const QB20_PANEL = Object.freeze(Array.from({ length: 60 }, (_, i) => i));
+export function qb20PanelMean(samples: readonly { panel: number; yards: number }[]): number {
+  if (samples.length !== QB20_PANEL.length || new Set(samples.map(s => s.panel)).size !== QB20_PANEL.length ||
+      samples.some(s => !QB20_PANEL.includes(s.panel) || !Number.isSafeInteger(s.yards) || s.yards <= 0)) {
+    throw new Error("QB20 requires each panel 0–59 exactly once");
+  }
+  return samples.reduce((sum, s) => sum + s.yards, 0) / QB20_PANEL.length;
+}
+
 export const RB_PANEL = Object.freeze(Array.from({ length: 100 }, (_, i) => i + 1));
 export function rushingPanelMean(samples: readonly { panel: number; yards: number }[]): number {
   if (samples.length !== RB_PANEL.length || new Set(samples.map((s) => s.panel)).size !== RB_PANEL.length ||

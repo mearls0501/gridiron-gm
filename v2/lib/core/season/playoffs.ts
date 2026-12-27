@@ -255,7 +255,7 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
   // non-contact injuries — only fourteen clubs are playing and the rest of the
   // league is already home.
   applyGameWear(state, healthyBefore, rng);
-  healWeek(state);
+  healWeek(state, healthyBefore);
   const played = new Set<number>();
   for (const g of games) {
     if (!g.played) continue;
@@ -263,9 +263,10 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
     played.add(g.awayId);
   }
   const fillRng = new Rng(rng.int(1, 0x7ffffffe));
+  // Only players already on IR at kickoff can earn credit for this game.
+  tickIrGames(state, played);
   autoDesignateIr(state);
   fillCpuIrReplacements(state, fillRng);
-  tickIrGames(state, played);
   autoActivateFromIr(state, (teamId) => freeActiveSlot(state, teamId));
   if (trimCpuRosterSanity(state)) fillCpuRosterShortfall(state, fillRng);
   coverCpuCapInSeason(state, fillRng);

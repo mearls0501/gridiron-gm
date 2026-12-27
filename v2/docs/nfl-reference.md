@@ -4300,6 +4300,216 @@ weekly injury *incidence* for every quarterback (only absence-causing
 injuries to QB1s), a duration for injuries that did not cost a game, the
 in-game tier mix, or 17-game-era second moments for other positions.
 
+### 6.11 Recovery clock and position calibration
+
+Repeat the §6.10 club passing-attempt leader analysis on 777 and
+401001–401023, three regular seasons per league after prior-season
+simulation, Denver, economy v2, preset 2 and firing disabled. Count one
+miss per club game with no box row for that club. Classify injury or IR
+at kickoff separately from other absences. A bye neither breaks a streak
+nor adds a game. Season end censors ongoing absences.
+
+At aefa64c, 1,230 of 1,243 one-week contact injuries across those 24
+opening seasons cleared at the same advance. All 302 four-week draws
+fell to three before the roster decision. Healing only existing injuries
+preserved all 4,074 positive-duration draws on replay. With this clock
+alone, QB1 missed 2.47 injury/IR games in 0.78 spells per club-season.
+One-game / two-to-three / four-plus shares were 15.0 / 44.0 / 41.0%.
+Compare with §6.10's 1.77 games in 0.68 spells and 40.2 / 33.3 / 26.4%.
+The former weekly 1.78 multiplier rounded even a one-week draw to two.
+Use the position-table approach in the November 11 proposal, with a
+shorter tail and fewer weekly events. Contact injuries keep their own
+distribution. The weights are model choices, not diagnosis frequencies.
+
+For each opening season, group box rows by team and player, requiring
+at least half of the relevant unit's plays in eight games (§6.5). Count
+all appearances for those qualifiers. With the clock fix alone, mean
+games vs §6.6 were QB 14.00/14.48, RB 15.53/15.31, WR 15.49/15.20,
+TE 16.03/15.51, OL 15.33/15.20, DL 15.81/15.72, LB 15.34/15.51 and
+DB 15.43/15.10. Adjust weekly exposure by position while retaining the
+medical, durability, workload and staff factors. Do not charge healthy
+scratches to injuries or use the all-cause QB mean as an injury target.
+
+In the first re-fit, QB1 injury misses fell to 1.70 but nonmedical
+absences averaged only 0.23. Rank 20 passing yards averaged 3,346 in
+60 unversioned opening seasons (§6.8C, statcheck default plus panel
+IDs 1–59). The revised model moves some weekly one-game weight to
+longer sprains and fractures. It also separates late-season rest from
+injury. With at least 150 attempts and healthy cover, a CPU club can
+rest its starter for a secured first-round bye in the finale. In the
+last two weeks a mathematically eliminated club protects a starter
+aged 32+, or 28+ with missed time. Ties leave the race open. These
+are decision rules, not estimates of individual NFL coaches' behavior.
+
+CPU clubs credit games served before making new IR placements. Of
+4,171 opening-year contact injuries that cost time, all 1,552 newly
+designated players started at zero games served. All 288 CPU four-week
+cases were designated. The other 12 belonged to the user.
+
+In 24 fresh leagues (9070101–9070124, same settings), QB1 injury/IR
+misses average 1.78, with 38.0 / 34.4 / 27.6% of spells lasting one /
+two-to-three / four-plus games. Healthy on-roster absences in the finale
+are 0.14 per club vs 15/128 historically. Earlier healthy absences remain
+low at 0.27 vs 83/128. All-cause misses average 2.26 vs 2.71. Each of
+the eight opening-year groups is within 0.11 games of §6.6 on fresh
+seeds and 0.20 on development seeds. Rank 20 averages 3,285 on the same
+60 unversioned seeds, near the upper guard.
+
+### 6.12 Rushing leaders and healthy availability
+
+At 052bd22 the mean of five 16-league rushing maxima was 1,669.
+Each league starts fresh with the same seed scheme as scripts/tails.ts.
+The 80 regular-season leaders played 16.76 games, lost 0.19 to injury
+or IR and averaged 289 carries at 5.06 yards per carry. Compare §5.10's
+322 at 5.37. Rank five was already near the reference (1,219 vs 1,222).
+The weak maximum was concentrated at the top of the distribution.
+
+Measure the same 80 leagues separately in the gate's default rules and
+economy v2. On each carry, only a runner who beats the front can gain
+extra separation. The existing game plan leans more on a standout lead
+back when there is a clear skill gap to the next back. The six-point
+threshold above the live league center, five-point advantage over the
+next back, maximum of 70% of the gap to the carry ceiling and breakaway factors are
+model choices. The draw count for the decision and the ceiling of 93%
+are unchanged. The bonus ends when the featured runner leaves injured.
+No rating, snap credit or depth order changes.
+
+| 80-league measure | Default before | Default after | v2 before | v2 after |
+|---|---:|---:|---:|---:|
+| Mean of five maxima | 1,669 | 2,104 | 1,687 | 1,991 |
+| Mean leading yards | 1,463 | 1,655 | 1,411 | 1,568 |
+| Mean leading carries | 289 | 306 | 281 | 299 |
+| Leader weighted YPC | 5.06 | 5.40 | 5.03 | 5.24 |
+| Fifth-place yards | 1,219 | 1,262 | 1,185 | 1,217 |
+| Weighted YPC, RB with 100+ carries | 4.52 | 4.55 | 4.38 | 4.40 |
+| 1,800-yard seasons | 0 | 29 | 0 | 9 |
+
+The maximum and the typical winner measure different things. Leaders
+still run less often than the four-year reference. The 100-carry
+population exceeds 4.36, especially on unversioned saves.
+
+Repeat §6.11's 24-league development panel and test fresh seeds
+9090101–9090124. CPU clubs consider healthy cover, injury duration,
+roster pressure and likely returns. In the last two return slots they
+can defer a reserve for a better player nearing clearance. In the
+development trace 25 of 278 four-week CPU draws went on IR. The other
+253 retained eligibility on the active roster. A separate healthy QB
+decision requires three consecutive starts for that club, an available
+alternative, repeated losses and weak performance. Its thresholds
+are judgment calls. No change to medical risk or user selection.
+
+On fresh seeds, 1,660 injured and 78 healthy QB1 games on reserve
+accounted for 44.6% of injury/IR absences, vs 60.4% in the previous
+validation and 42.5% in §6.10 (which includes other reserve lists).
+The 0.55 pre-finale healthy misses compare to 0.65 historically,
+0.18 in the finale to 0.12, 0.08 off roster to 0.18. All-cause
+absences average 2.49 vs 2.71. Injury/IR misses average 1.69 vs
+1.77. Healthy IR weeks per league fell from 75.22 to 40.63. Five of
+2,925 healthy IR player-games followed exhaustion of the return limit. Watch
+for overly conservative use of designations over longer careers.
+
+### 6.13 CPU quarterback trials, rushing efficiency and reserve use
+
+For the historical definitions see §6.10 and §5.10. Decisions below
+are model choices. They do not change player ratings or medical risk.
+
+A CPU club remembers the quarterbacks and week of a performance
+benching. A healthy replacement can keep the job after 15 attempts,
+at least as many TDs as interceptions and 5.5 yards per attempt in
+a win or 7 otherwise. An intervening game, different passer, missing
+box or emergency activation ends that evidence. Rest after elimination
+now requires age 34 or age 32 with prior absences. The absence test
+uses games played, so it does not establish an injury diagnosis.
+
+Repeat §6.12's 24 development leagues and use fresh seeds 9140101–9140124,
+three regular seasons each. On fresh seeds, QB1 healthy misses before
+the finale averaged 0.608 against 0.648 historically. Finale misses
+averaged 0.100 against 0.117. All-cause spells lasting one game fell
+from 51.78% in the previous validation to 44.05% vs 42.6% historically.
+The new sample has different seeds. The repeat panel measured 45.36%.
+Fresh injury or IR misses were 1.774 and all-cause misses 2.548.
+Off-roster misses remain low at 0.066. All 1,001 CPU trial games
+started the intended replacement. Eighteen incumbents were reactivated
+during play and 17 recorded snaps.
+
+Across the same 80 fresh seeds per ruleset as §6.12, ordinary RB gains
+were high across the rating groups in fixed personnel. Reduce the
+initial run mean by 0.24 yards there and by 0.06 in live personnel,
+tapering by up to half for elite separation. Exclude exhibitions,
+the last 20 yards and two or fewer yards to go. Carry-weighted YPC
+for backs with 100+ carries moved from 4.551 to 4.368 in default and
+4.402 to 4.367 in v2 vs 4.360 historically. Mean block maxima were
+2,091 and 1,877. Typical leaders still trailed the four-year reference
+at 1,619 and 1,560 yards.
+
+Covered reserves with four-week injuries can free a slot under pressure
+when four games fit before clearance and more than one return is free.
+For eight matched v2 leagues (9120101–9120108), 12 seasons each, healthy
+IR games per league season moved from 53.41 to 51.65. Of 4,958, the
+minimum accounted for 4,948 and exhausted returns for five vs three
+previously. In years 9–12 the mean reached 60.16 vs 61.25 previously.
+The later increase in missed time warrants monitoring. These paired
+runs combine all three changes and cannot isolate the effect of IR policy.
+
+With Matt's approval the QB20 guard uses §6.8C's 60 seasons in both
+tiers. Use panelSeed(8675309, i) for i = 0 through 59, each exactly
+once, including the default season. Rank by regular-season passing yards
+within each league, then average the twentieth values. Reuse the 59
+overlapping seasons from the RB panel without changing its membership.
+The default 3,309 and five-seed mean 3,339.2 exceeded the upper bound.
+The 60-season mean was 3,241.33. Keep the 3,046 ±244 band and report
+the individual-season value separately. The remaining difference from
+the historical mean is real in this sample.
+
+### 6.14 Prior-year reserve clearance and passing depth
+
+Repeat §6.13's eight 12-season leagues and record each IR stint at
+the first regular-season kickoff where it is observed. Count healthy
+player-games on IR separately from injured misses. On 879b4de, 4,909
+of 4,958 healthy IR games belonged to stints first observed with zero
+weeks of injury remaining. Offseason recovery ran for both sides,
+but only the user club tried to activate recovered players. The next
+regular season then applied the four-game minimum to the old stint.
+
+CPU clubs now call the normal activation writer when the roster
+expands. A returning player still injured for up to three weeks
+reserves a place in the 90 before optional invitations. Camp healing
+triggers another check. Injury duration, active limits and in-season
+designation rules stay unchanged.
+
+| Healthy IR games per league season | Years 1–3 | 4–8 | 9–12 | Overall |
+|---|---:|---:|---:|---:|
+| 879b4de | 36.88 | 53.70 | 60.16 | 51.65 |
+| Passing change alone | 39.71 | 56.35 | 62.25 | 54.16 |
+| Both changes | 0.21 | 0.42 | 0.56 | 0.42 |
+
+In the final run all 40 healthy games followed a stint first observed
+while injured. 39 were inside the four-game minimum. On 24 fresh v2
+leagues (9170101–9170124, three seasons each), there were 25 healthy
+IR games, all inside the minimum. No historical target exists for this
+aggregate. These simulations measure the carryover defect.
+
+For passing, repeat §6.13's fixed 60 fresh leagues for each ruleset.
+Rank players by regular-season yards inside each league, then average
+their season lines and individual efficiencies. Compare §5.4's pooled
+rank-specific figures, separate from the 17-game attempt distribution.
+
+| Measure | Default before → after | v2 before → after | Historical |
+|---|---:|---:|---:|
+| Rank 20 passing yards | 3,241 → 3,188 | 3,172 → 3,136 | 3,046 |
+| Rank 20 attempts | 445 → 446 | 447 → 445 | 439 |
+| Rank 20 yards per attempt | 7.36 → 7.20 | 7.15 → 7.09 | 7.04 |
+| Ranks 11–20 yards per attempt | 7.47 → 7.33 | 7.17 → 7.13 | 7.23 |
+| Ranks 11–20 yards | 3,516 → 3,468 | 3,470 → 3,423 | 3,591 |
+
+The model trims intermediate and deep air yards against tight coverage
+on non-outlets outside the last 15 yards. A blended arm score of 88,
+slope of 0.014 and maximum deduction of 0.18 are modeling choices.
+Rank 20 improves in both rulesets. The broader v2 group already ran
+below the reference and loses another 0.04 yards per attempt. Team
+attempts in v2 averaged 566 against the 17-game mean of 570. Avoid
+treating one rank as a stand-in for the full distribution.
+
 ## 7. People
 
 ### 7.1 Head-coach firings

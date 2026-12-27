@@ -2,9 +2,18 @@ import assert from "node:assert/strict";
 import { newGame } from "../lib/core/newGame";
 import { startRegularSeason } from "../lib/core/season/engine";
 import { blankPlayerGameStat, blankSeasonLine, blankTeamGameStats } from "../lib/core/season/stats";
-import { bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean, BYE_PANEL, BYE_SEASONS_PER_PANEL, byePanelSummary, captureByeRecord, WR_PANEL, receivingPanelMean, captureReceivingRank10, fieldGoalKicks, madeFgSummary } from "./guardMeasurements";
+import { QB20_PANEL, qb20PanelMean, bandLimits, captureRushingRank5, insideBand, lockedBand, RB_PANEL, rushingPanelMean, BYE_PANEL, BYE_SEASONS_PER_PANEL, byePanelSummary, captureByeRecord, WR_PANEL, receivingPanelMean, captureReceivingRank10, fieldGoalKicks, madeFgSummary } from "./guardMeasurements";
 import { compareCounts, GAME_THRESHOLDS, SEASON_THRESHOLDS, REFERENCE_GAMES } from "./milestoneComparisons";
 import { panelSeed, seedFor } from "./metrics";
+
+const qbSamples = QB20_PANEL.map(panel => ({ panel, yards: 3000 + panel }));
+assert.equal(qbSamples.length, 60);
+assert.equal(qb20PanelMean([...qbSamples].reverse()), 3029.5);
+assert.throws(() => qb20PanelMean(qbSamples.slice(1)), /QB20/);
+for (const invalid of [qbSamples[1], { panel: 60, yards: 3000 }, { panel: 0, yards: NaN }]) {
+  assert.throws(() => qb20PanelMean([invalid, ...qbSamples.slice(1)]), /QB20/);
+}
+assert.ok(!insideBand(qb20PanelMean(qbSamples.map(s => ({ ...s, yards: 3291 }))), lockedBand("statcheck.qb20PassYds")));
 
 const home = lockedBand("conditions.homeWinPct");
 assert.deepEqual(home, { lo: 51.439, hi: 57.439 });

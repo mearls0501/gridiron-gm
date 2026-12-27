@@ -517,6 +517,8 @@ export interface Team {
    * saves load. Still on the 53; cleared after the game.
    */
   inactives?: number[];
+  /** Last CPU performance benching. Valid only for the immediately preceding club game. */
+  qbTrial?: { season: number; week: number; incumbent: number; replacement: number };
   /**
    * This-week play-calling sheet. Missing = coach passBias / aggression, so
    * older saves load. Cleared after the week. CPU clubs never write one.
