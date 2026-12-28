@@ -13,7 +13,7 @@ import {
   POSITION_ACTIVE_MAX, POSITION_MIN, POSITION_TARGET, STARTERS, POSITIONS, rosterLimit, salaryCap,
 } from "../types";
 import {
-  departureBonus, releaseDead, priorEarnings, chargedBase, bonusCharge, releaseRoom, teamRoster, TOP_51, top51Applies, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
+  departureBonus, releaseDead, priorEarnings, chargedBase, bonusCharge, releaseRoom, teamRoster, campCharge, changeInRoom, top51Applies, annualCapHit, capHit, deadMoney, departingPaidOut, expiresAtRollover, formatMoney,
   isActiveRoster, isOnWaivers,
   positionCount, practiceSquadCount, regularWeeksPaid, remainingBonusProration, rosterCount,
   settlePaidWeeks, startContractNow, startSeason, teamCap, capCarryoverBank, unusedCapSpace,
@@ -713,6 +713,9 @@ export function expireContracts(state: GameState): Player[] {
     // A playoff signing starts now: this roll is its first league year.
     if (p.contract.startsNextLeagueYear) {
       delete p.contract.startsNextLeagueYear;
+      // A postseason promotion settled the previous squad deal through week 18.
+      // The active contract starts with a full year of unpaid base.
+      if (state.economyVersion === 2) delete p.contract.weeksBefore;
       continue;
     }
 
@@ -825,7 +828,7 @@ export function juneDesignation(state: GameState,p: Player) {
       c.conversions?.some(b => b.season === state.season+1)) return null;
   const {now,deferred} = departureBonus(state,c,true);
   if (!deferred || !cutAffordableForJune(state,p,c,deferred)) return null;
-  return {playerId:p.id,hit:capHit(c),bonus:now,deferred};
+  return {playerId:p.id,hit:capHit(c),bonus:now,deferred,exempt:campCharge(state,p,c).exempt};
 }
 
 function cutAffordableForJune(state: GameState,p: Player,c: Contract,deferred: number) {
@@ -933,9 +936,8 @@ export function signPlayer(
 
   const contract = startDealFor(state, teamId, leagueContract(state, rng, offer, yrs, state.season, defaultGuaranteedYears(offer, yrs)));
   const gross = signingHit(state, contract);
-  const displaced = state.settings?.difficulty && teamId === state.userTeamId && top51Applies(state.phase)
-    ? teamRoster(state,teamId).map(x=>capHit(x.contract)).sort((a,b)=>b-a)[TOP_51-1] ?? 0 : 0;
-  const hit = Math.max(0,gross-displaced);
+  const hit = top51Applies(state.phase) && (state.economyVersion===2 || state.settings?.difficulty && teamId===state.userTeamId)
+    ? -changeInRoom(state,teamId,p,contract) : gross;
   const room = signingRoom(state, teamId);
   if (state.economyVersion === 2 && hit > 0) {
     const reserve = projectedRookieBill(state,teamId).bill + pendingOffers(state,teamId);
@@ -1723,8 +1725,9 @@ export function restructurePreview(
     const deal = convertedDeal(state,teamId,c,0,p.yearsPro);
     if (!deal) return {ok:false, reason:"No convertible salary remaining.", ...empty};
     const oldHit = capHit(c), newHit = capHit(deal);
-    if (newHit >= oldHit) return {ok:false, reason:"No cap savings.", ...empty};
-    return {ok:true, oldHit, newHit, savings:oldHit-newHit, convert:deal.conversions!.at(-1)!.amount};
+    const savings = top51Applies(state.phase) ? changeInRoom(state,teamId,p,deal) : oldHit-newHit;
+    if (savings <= 0) return {ok:false, reason:"No additional cap room.", ...empty};
+    return {ok:true, oldHit, newHit, savings, convert:deal.conversions!.at(-1)!.amount};
   }
   const { convert, newBase } = restructureConversion(state, c);
   if (convert <= 0) {
@@ -1804,8 +1807,9 @@ export function addVoidYearsPreview(
     const deal = convertedDeal(state,teamId,c,add,p.yearsPro);
     if (!deal) return {ok:false,reason:"Void years require a new salary conversion.",...empty};
     const oldHit = capHit(c), newHit = capHit(deal);
-    if (newHit >= oldHit) return {ok:false, reason:"No cap savings.", ...empty};
-    return {ok:true, add, savings:oldHit-newHit, oldHit, newHit};
+    const savings = top51Applies(state.phase) ? changeInRoom(state,teamId,p,deal) : oldHit-newHit;
+    if (savings <= 0) return {ok:false, reason:"No additional cap room.", ...empty};
+    return {ok:true, add, savings, oldHit, newHit};
   }
   const add = clamp(Math.round(n), 1, MAX_VOID_YEARS - have);
   if (add <= 0) {

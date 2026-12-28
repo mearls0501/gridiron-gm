@@ -437,7 +437,7 @@ export interface Team {
   lastCashSettlement?: import("./cash").CashPeriod;
   departedBonuses?: number;
   guaranteesPaid?: number;
-  juneHolds?: { playerId:number; hit:number; bonus:number; deferred:number }[];
+  juneHolds?: { exempt?:number; playerId:number; hit:number; bonus:number; deferred:number }[];
   book?: import("./accounting").ClubBook;
   coachSeverance?: { name: string; annual: number; through: number }[];
   venue?: "foundry";

@@ -14,7 +14,7 @@ export function KickoffRoom({ state }: { state: GameState }) {
         </span>
       </div>
       <p className="text-xs text-[var(--color-muted)] mt-1">
-        {tag ? "Expiring deals drop off unless renewed or tagged." : "Only the 51 largest hits count now."}{" "}
+        {tag ? "Expiring deals drop off unless renewed or tagged." : "Bonuses and excess base pay still count outside the top 51."}{" "}
         Kickoff counts all current commitments before further signings or cuts.
       </p>
     </aside>
