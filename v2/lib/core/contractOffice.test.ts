@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { preset } from "./difficulty";
-import { plantDemand } from "./psychology";
+import { plantDemand, runPsychology } from "./psychology";
 import { newGame } from "./newGame";
 import { makeContract, marketApy } from "./generate";
 import { Rng } from "./rng";
@@ -231,7 +231,11 @@ function ok(label: string) { console.log("ok   ", label); }
   plantDemand(s,p.id,"tradeRequest","role");
   assert.equal(extensionResponse(s,id,p),"market");
   assert.match(applyOfficeExtension(s,id,p.id).reason ?? "",/starting role/);
+  team.depthChart.TE=[p.id,...team.depthChart.TE.filter(x=>x!==p.id)];
+  assert.match(applyOfficeExtension(s,id,p.id).reason ?? "",/starting role/);
   s.phase="regular";
+  runPsychology(s);
+  assert.ok(!p.psychology?.tradeRequest || p.psychology.rolePending === false);
   const added = officeDeal(s,p,2,21300000,true);
   assert.equal(added.guaranteedYears,2);
   assert.equal(added.baseSalary[0],p.contract.baseSalary[0]);
@@ -499,4 +503,94 @@ import { BACKUP_QB_APY_SHARE } from "./qbPlan";
   assert.equal(renewal(true,65,0),"not established starter");
   assert.equal(renewal(true,78,35),"QB plan");
   ok("older starting QBs and affordable QB2s must fit the returning room and its budget");
+}
+
+import { applyTagExtension, runCpuTagExtensions, applyVoidYears, cpuRenewalQuotes, extensionLock, submitOfficeOffer } from "./offseason/contracts";
+import { runFreeAgencyOpen } from "./offseason";
+
+{
+  const s = newGame({seed:777,userTeamId:12,economyVersion:2,settings:{difficulty:preset(2)}});
+  const id = s.userTeamId;
+  const p = clubActive(s,id).find(q => q.id === s.teams[id].depthChart.QB[0])!;
+  p.contract = makeContract(new Rng(7),10_000_000,2,s.season);
+  p.age = 32; // Leave a fifth slot for a separate void-year conversion trial.
+  p.yearsPro = 5;
+  p.priorSeason = {...blankSeasonLine(s.season-1,id),games:17,gamesStarted:17};
+  assert.match(extensionLeverage(s,id,p).factors,/Established starter/);
+  const line = {...blankSeasonLine(s.season,id),games:3,gamesStarted:0};
+  p.stats.push(line);
+  assert.match(extensionLeverage(s,id,p).factors,/Established starter/);
+  line.games++;
+  assert.match(extensionLeverage(s,id,p).factors,/Reserve usage/);
+  p.stats.pop();
+  const quote = () => [extensionAskingApy(s,id,p),counterApy(s,id,p),officeExtensionTerms(s,id,p)];
+  const before = quote();
+  s.teams[id].depthChart.QB.reverse();
+  assert.deepEqual(quote(),before);
+  const signed = submitOfficeOffer(s,id,p.id,true);
+  assert.ok(signed.ok,signed.message);
+  assert.ok(p.contract.yearsRemaining < 6);
+  const copy = structuredClone(s);
+  const player = copy.players.find(q=>q.id === p.id)!;
+  assert.equal(isOfficeExtensionEligible(copy,player),false);
+  assert.match(submitOfficeOffer(copy,id,p.id,true).message,/Already extended/);
+  assert.deepEqual(player.contract,p.contract);
+  assert.ok(restructurePreview(copy,id,player).ok);
+  assert.ok(applyRestructure(copy,id,player.id).ok);
+  assert.match(submitOfficeOffer(copy,id,player.id,true).message,/Already extended/);
+  assert.ok(applyVoidYears(s,id,p.id,1).ok);
+  assert.match(submitOfficeOffer(s,id,p.id,true).message,/Already extended/);
+  copy.phase = "offseason-tag";
+  assert.equal(extensionLock(copy,player),null);
+  ok("demotion leaves terms intact and the extension lock survives reload without blocking restructuring");
+}
+
+{
+  const s = newGame({seed:42,userTeamId:12,economyVersion:2,settings:{difficulty:preset(2)}});
+  s.phase = "offseason-tag";
+  const quotes = cpuRenewalQuotes(s)!;
+  const pool = s.players.filter(p=>p.teamId !== null && p.teamId !== s.userTeamId &&
+    p.contract?.yearsRemaining === 1 && isOfficeExtensionEligible(s,p));
+  const refused = pool.filter(p=>extensionResponse(s,p.teamId!,p)==="market");
+  const counters = pool.filter(p=>extensionResponse(s,p.teamId!,p)==="counter");
+  assert.ok(refused.length && counters.length);
+  for (const p of refused) assert.ok(!quotes.has(p.id));
+  for (const p of counters) assert.equal(quotes.get(p.id)?.apy,counterApy(s,p.teamId!,p));
+  runFreeAgencyOpen(s);
+  for (const p of refused) assert.equal(p.teamId,null);
+  const retained = counters.filter(p=>p.contract);
+  assert.ok(retained.length);
+  for (const p of retained) {
+    assert.ok(p.contract!.apy! >= quotes.get(p.id)!.apy);
+    assert.equal(p.contract!.yearsRemaining,quotes.get(p.id)!.years);
+    assert.match(extensionLock(s,p)!,/Already extended/);
+    s.season++;
+    s.phase = "regular";
+    assert.ok(extensionLock(s,p));
+    s.phase = "offseason-tag";
+    assert.equal(extensionLock(s,p),null);
+    s.season--;
+  }
+  ok("expiry honors refusals, counter prices, terms and the new league year");
+}
+
+for (const managed of [false,true]) {
+  const s = newGame({seed:2026,userTeamId:12,economyVersion:2,settings:{difficulty:preset(2)}});
+  s.phase = "offseason-tag";
+  const id = managed ? s.userTeamId : 10;
+  const p = clubActive(s,id).find(q=>q.pos==="TE")!;
+  p.contract = makeContract(new Rng(8),3_000_000,1,s.season);
+  p.contract.marketRefusal = {season:s.season,teamId:id};
+  const rng = new Rng(1);
+  const tag = applyFranchiseTag(s,id,p.id,rng,"comingYear");
+  assert.ok(tag.ok,tag.reason ?? "tag should fit");
+  assert.ok(s.franchiseTags?.some(t=>t.playerId===p.id && t.testingMarket));
+  expireContracts(s);
+  s.phase = "offseason-final";
+  p.ovr = 55; // Without the recorded refusal the new tender would be accepted.
+  const tender = structuredClone(p.contract);
+  assert.match(applyTagExtension(s,id,p.id,rng).reason ?? "",/test free agency/);
+  runCpuTagExtensions(s,rng);
+  assert.deepEqual(p.contract,tender);
+  ok("a refusal survives the " + (managed ? "user" : "CPU") + " tag and July extension desk");
 }

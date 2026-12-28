@@ -238,7 +238,11 @@ function demandResolved(state: GameState, p: Player, orders: RoleOrders): boolea
   if (p.teamId === null || p.retired || p.prospect) return true;
   if (psy.teamId !== undefined && psy.teamId !== p.teamId) return true;
   if (psy.holdout && !moneyDiscontent(state, p) && payRatio(state, p) >= HOLDOUT_PAY + 0.08) return true;
-  if (psy.tradeRequest && openReason(state, p, orders) === null) return true;
+  if (psy.tradeRequest) {
+    const remaining = openReason(state, p, orders);
+    if (remaining === null) return true;
+    if (state.economyVersion === 2) psy.rolePending = remaining !== "money";
+  }
   return false;
 }
 
@@ -309,6 +313,7 @@ function fileDemand(
     holdout: kind === "holdout",
     tradeRequest: kind === "tradeRequest",
     reason,
+    rolePending: kind === "tradeRequest" && reason !== "money",
     filedSeason: state.season,
     filedWeek: state.week,
     teamId: p.teamId ?? undefined,
