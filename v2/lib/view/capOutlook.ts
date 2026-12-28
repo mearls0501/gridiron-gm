@@ -38,7 +38,7 @@ export function capOutlook(state: GameState) {
       if (line && !line.acceleration) continue;
       if (!charges.some(c => c.season === season - 1 && !c.acceleration)) continue;
       if (!isActiveRoster(p) || !team.depthChart[p.pos].slice(0, STARTERS[p.pos]).includes(p.id)) continue;
-      starters.push({p, cost:marketApy(p.ovr,p.pos,p.age, state.season + offset,first)});
+      starters.push({p, cost:marketApy(p.ovr,p.pos,p.age, state.season + offset,first,state.economyVersion)});
     }
     starters.sort((a,b) => b.cost - a.cost);
     return {season,cap,salaries,dead,starters,room:cap + credit + (offset === 1 && (state.economyVersion === 2 || state.settings?.difficulty) ? carry : 0) - salaries - dead};

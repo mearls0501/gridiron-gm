@@ -1,3 +1,4 @@
+import { fillCpuFocus } from "./staff";
 import { openingBooks } from "./openingLeague";
 import { ensureCoaches } from "./coaches";
 import { Rng } from "./rng";
@@ -38,6 +39,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
   state.tradeOffers = [];
   state.nextTradeId = 1;
 
+  fillCpuFocus(state);
   refreshDepthCharts(state, true);
   ensureJerseyNumbers(state);
   ensureCoaches(state);

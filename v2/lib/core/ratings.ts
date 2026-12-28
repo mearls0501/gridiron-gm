@@ -102,6 +102,23 @@ export function growthRate(age: number, peakAge: number): number {
   return 0.13;
 }
 
+/** Once at generation, after entry age is known. Running backs already
+ * draw an earlier peak. Other short-window positions peak a year sooner.
+ * The age increment precedes progression, so reserve a full growth event. */
+export function setDevelopmentWindow(p: Player): void {
+  if (p.pos === "RB" || p.pos === "WR" || p.pos === "TE" || p.pos === "CB" || p.pos === "S") {
+    p.earlyGrowth = true;
+    if (p.pos !== "RB") p.peakAge = Math.max(24, p.peakAge - 1);
+  }
+  if (p.yearsPro === 0) p.peakAge = Math.max(p.peakAge, p.age + 2);
+}
+
+/** Close more of the existing gap in fewer seasons. Forecasts and the
+ * progression roll share this rate, without revealing individual talent. */
+export function playerGrowthRate(p: Player, age: number): number {
+  return growthRate(age, p.peakAge) * (p.earlyGrowth ? 1.5 : 1);
+}
+
 // Shared with player generation. Forecasts use the population mean, never
 // an individual's hidden ceiling or development speed.
 export const MEAN_REALIZATION = 0.50;
@@ -112,7 +129,7 @@ function prePeakGrade(p: Player, realization: number, minimum = 1): number {
   if (p.retired || p.age + 1 >= p.peakAge || p.pot <= p.ovr) return shown;
   let remaining = 1;
   for (let age = p.age + 1; age < p.peakAge; age++) {
-    remaining *= 1 - growthRate(age, p.peakAge);
+    remaining *= 1 - playerGrowthRate(p, age);
   }
   const opportunity = (p.pot - p.ovr) * (1 - remaining);
   const gain = Math.max(minimum, Math.round(opportunity * realization));
@@ -126,7 +143,7 @@ export function reachableShare(p: Player, history: readonly { season: number }[]
   let age = p.age;
   for (let i = history.length - 1; i >= 0; i--) {
     if (p.draftClassSeason !== null && history[i].season <= p.draftClassSeason) break;
-    unspent *= 1 - growthRate(age--, p.peakAge);
+    unspent *= 1 - playerGrowthRate(p, age--);
   }
   // The unreachable share of the original gap is unchanged. As development
   // consumes the rest, it makes up a larger fraction of the remaining gap.
@@ -157,7 +174,7 @@ export function projectedPotential(p: Player, history: readonly { season: number
   // Reconstruct last year's ordinary opportunity, allowing for typical
   // playing time. Never read the player's private speed or ceiling.
   const priorShare = reachableShare({ ...p, age: p.age - 1 }, history.slice(0, -1));
-  const expected = Math.max(0, p.pot - row.before) * priorShare * growthRate(p.age, p.peakAge) * 1.15;
+  const expected = Math.max(0, p.pot - row.before) * priorShare * playerGrowthRate(p, p.age) * 1.15;
   // Repeated-season trials support carrying forward about 60% of a surprise.
   // Fade near peak and bound the effect of a single unusually good/bad year.
   const surprise = Math.max(0, row.after - row.before) - expected;

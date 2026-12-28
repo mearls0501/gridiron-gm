@@ -1,6 +1,6 @@
 import { postCharge, settlePending } from "../accounting";
 import { Rng, clamp } from "../rng";
-import { growthRate, refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
+import { playerGrowthRate, refreshOvr, relevantAttrs, POSITION_WEIGHTS } from "../ratings";
 import { AttrKey, Contract, GameState, Player, Team, ROOKIE_WINDOW_SEASONS, SeasonHistory } from "../types";
 export { ROOKIE_WINDOW_SEASONS } from "../types";
 import { isReceivingLeaderPos, playedSnaps } from "../season/stats";
@@ -42,6 +42,21 @@ function declineRate(age: number, peakAge: number): number {
   if (d === 4) return 3.30;
   if (d === 5) return 4.10;
   return 4.10 + (d - 5) * 1.30;
+}
+
+// Section 6 contributor ages. Keep growth and scouting tied to personal peak.
+// QB technique buys a plateau. Faster wear phases in over several seasons
+// for positions where older players are less likely to retain regular roles.
+function declineAge(p: Player): number {
+  const past = p.age - p.peakAge;
+  switch (p.pos) {
+    case "K": return p.age - Math.max(2, 31 - p.peakAge);
+    case "QB": return p.age - Math.max(4, 31 - p.peakAge);
+    case "RB": case "TE": return p.age + Math.min(3, past + 1);
+    case "WR": case "CB": case "S": return p.age + Math.min(2, past + 1);
+    case "EDGE": case "DT": case "LB": return p.age + Math.min(1, past);
+    default: return p.age;
+  }
 }
 
 /**
@@ -103,18 +118,15 @@ export function developPlayer(
 
   let delta: number;
   if (growing) {
-    const rate = growthRate(p.age, p.peakAge);
+    const rate = playerGrowthRate(p, p.age);
     const growth = room * rate * p.devSpeed * (1 + coachBonus + snapShare * 0.35) * staff;
     delta = Math.min(rng.normal(growth, 0.9), room);
   } else {
     const wear = 1 + (1 - p.durability / 100) * 0.6;
     // A well-funded training staff does not stop a man ageing, it slows it.
     const kept = p.teamId !== null ? declineMultiplier(state.teams[p.teamId]) : 1;
-    // Experienced kickers can retain their technique after athletic peak.
-    // Do not extend their growth window or slow raw athletic aging (§5.19).
-    const declineStart = state.economyVersion === 2 && p.pos === "K"
-      ? Math.max(31, p.peakAge + 2) : p.peakAge;
-    const decline = -declineRate(p.age, declineStart) * wear * (1 - coachBonus * 0.4) * kept;
+    const wearAge = state.economyVersion === 2 ? declineAge(p) : p.age;
+    const decline = -declineRate(wearAge, p.peakAge) * wear * (1 - coachBonus * 0.4) * kept;
     delta = rng.normal(decline, 0.9);
   }
 

@@ -1,3 +1,4 @@
+import { setDevelopmentWindow } from "./ratings";
 import { Rng, clamp } from "./rng";
 import { Contract, GameState, MAX_CONTRACT_SHARE, Player, POSITIONS, STARTERS, salaryCap } from "./types";
 import { defaultGuaranteedYears, leagueContract, makePlayer, marketApy, positionalCeiling, establishedDepthPremium, veteranMinimum } from "./generate";
@@ -367,7 +368,7 @@ export function openingBooks(state: GameState) {
   placeQuarterbacks(state);
   assignOrigins(state,rng);
   for (const p of state.players) {
-    if (p.teamId !== null && !p.yearsPro) p.peakAge = Math.max(p.peakAge, p.age + 1);
+    setDevelopmentWindow(p);
     if (p.age >= p.peakAge) p.pot = p.ceiling = p.ovr;
   }
   // Leave the progression model intact. New rookies below

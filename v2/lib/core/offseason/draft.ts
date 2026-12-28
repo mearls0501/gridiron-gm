@@ -3,7 +3,7 @@ import { watchUserClub } from "../ledger";
 import { Rng, clamp } from "../rng";
 import { defaultGuaranteedYears, leagueContract, makePlayer, signingBonusFor } from "../generate";
 import { assignJerseyOnJoin, ensureJerseyNumbers } from "../jersey";
-import { POSITION_VALUE } from "../ratings";
+import { POSITION_VALUE, setDevelopmentWindow } from "../ratings";
 import {
   CAMP_ROSTER_LIMIT, DraftPick, DraftState, GameState, LEAGUE_MINIMUM, Player, PickOwnership,
   Position, POSITION_TARGET, POSITIONS, salaryCap, STARTERS,
@@ -147,6 +147,7 @@ export function writeDraftClass(
     });
     p.draftClassSeason = season;
     p.yearsPro = 0;
+    if (state.economyVersion === 2) setDevelopmentWindow(p);
     // His public identity: school, measurements, testing numbers, and the
     // hidden risk grades scouting can reveal. Same child stream, so class
     // size still cannot couple to the league's simulation stream.

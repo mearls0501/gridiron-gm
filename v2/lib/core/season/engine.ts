@@ -1,3 +1,4 @@
+import { fillCpuFocus } from "../staff";
 import { bookError } from "../accounting";
 import { captureCapCarryover, teamCap, formatMoney } from "../select";
 import { Rng } from "../rng";
@@ -70,6 +71,7 @@ export function startRegularSeason(state: GameState): string | undefined {
   refreshDepthCharts(state);
   const fillRng = new Rng(rng.int(1, 0x7ffffffe));
   applyCpuIrAndFill(state, fillRng);
+  fillCpuFocus(state);
   if (state.economyVersion === 2 && state.history.length) {
     state.seasonSkills = {
       season: state.season,
@@ -202,6 +204,7 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
   }
 
   state.rngState = rng.state;
+  fillCpuFocus(state);
   // College news for classes that are not this year's. Child stream only —
   // the week's parent state is already stored.
   tickFutureClasses(state);

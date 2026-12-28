@@ -182,6 +182,7 @@ export default function FrontOfficePage() {
   }
 
   const focus = eligibleFocus(state, team);
+  const openSlots = MAX_FOCUS - focus.length;
   const priorities = roster.filter(p => focus.includes(p.id));
   const comparisons = projects.map(project => {
     const on = focus.includes(project.p.id);
@@ -383,7 +384,7 @@ export default function FrontOfficePage() {
         id="development"
         className="scroll-mt-24"
         title="Development Focus"
-        subtitle={`${MAX_FOCUS - focus.length} open slots · Select a priority again to remove it.`}
+        subtitle={`${openSlots} open ${openSlots === 1 ? "slot" : "slots"} · Select a priority again to remove it.`}
       >
         {projects.length === 0 ? (
           <Empty title="Nobody left to develop" hint="No player has growth room before reaching peak age next offseason." />
@@ -415,6 +416,9 @@ export default function FrontOfficePage() {
             <p className="text-xs text-[var(--color-muted)]">Focused coaching is split equally. The percentages apply to growth speed. Focus gain estimates the extra OVR next offseason. Actual gains vary.</p>
             <details className="decision-filters mb-3">
               <summary>How development works</summary>
+              {state.economyVersion === 2 && (
+                <p className="mt-2">Give young backs, receivers, tight ends and defensive backs snaps early. They tend to peak sooner and decline faster. Quarterbacks can hold their level for several seasons after growth ends.</p>
+              )}
               <p className="mt-2">Upside estimates total growth before peak age without focus. Only players with growth room next offseason qualify. For returning players, last offseason’s results can move the estimate up or down. Small gains can show as &lt;1 even when the rounded potential equals overall.</p>
               <p className="mt-2">Focus estimates use your current staff, budget and snaps played, up to 700. The baseline stays fixed so you can compare players.</p>
             </details>
