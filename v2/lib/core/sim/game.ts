@@ -2575,7 +2575,7 @@ function* runGameSim(
   // -------------------------------------------------------------------------
 
   off().stats.possessions++;
-  const personnel = new Map([ctxHome,ctxAway].map(c=>[c,rotation(c,game.id)]));
+  const personnel = new Map([ctxHome,ctxAway].map(c=>[c,rotation(c,game.id, rng.state)]));
   const dressSnap = (o:Ctx,d:Ctx) => {
     const offense = o.starters, defense = d.starters, coverage = o.coverage;
     const margin = scoreDiffFor(o===ctxHome);
@@ -2583,7 +2583,7 @@ function* runGameSim(
     const short = toGo<=2 || yardLine>=93;
     const heavy = o.stats.plays>0 && o.stats.plays % (short ? 2 : 4) === 1 &&
       o.roster.filter(p=>p.pos==="TE" && !o.out.has(p.id)).length>=2;
-    o.starters = personnel.get(o)!(true,OFFENSE_UNITS,heavy,rest,short ? .89 : o.script.leadBackShare);
+    o.starters = personnel.get(o)!(true,OFFENSE_UNITS,heavy,rest,short ? .89 : o.script.leadBackShare,short);
     d.starters = personnel.get(d)!(false,DEFENSE_UNITS,heavy,garbageTime(),0);
     o.coverage = new Map();
     // Preserve the matchup if both players are still on the field.

@@ -24,7 +24,7 @@ import {
   OvrBadge,
   Pill,
   Tabs, Help } from "@/components/ui";
-import { DEPTH_CHART_HELP, starterCountLabel } from "@/lib/view/depthChartCopy";
+import { depthRoles, DEPTH_CHART_HELP, starterCountLabel } from "@/lib/view/depthChartCopy";
 import { presentedOvr } from "@/lib/core/ratings";
 import { Term } from "@/components/Term";
 
@@ -171,7 +171,7 @@ export default function DepthChartPage() {
             </Help>
           </div>
           <div className="depth-legend">
-            <span>Highlighted slots are starters. Injured players are skipped. Ratings show overall ability.</span>
+            <span>Highlighted players start in the base lineup. Unavailable players keep their manual rank.</span>
             {team.depthChartManual && (
               <>
                 <Pill tone="neutral">Manual</Pill>
@@ -200,12 +200,14 @@ export default function DepthChartPage() {
         <div className="depth-grid">
           {sections.map(({ pos, players }) => {
             const starters = STARTERS[pos];
-            const displaced = players.filter(p => !p.status && !p.injuryWeeks)[starters - 1];
+            const roles = depthRoles(state, team, players, starters);
+            const active = players.filter((_, i) => roles[i] === "Starter");
+            const displaced = active[starters - 1];
             return (
               <div key={pos} id={`depth-${pos}`} className="team-anchor min-w-0">
               <Card
                 title={<><b>{pos}</b> {POSITION_NAMES[pos]}{positionIsManual(team, pos) && " · Manual"}</>}
-                subtitle={`${players.length} player${players.length === 1 ? "" : "s"} · ${starterCountLabel(starters)}`}
+                subtitle={`${players.length} player${players.length === 1 ? "" : "s"} · ${starterCountLabel(active.length)}${active.length < starters ? ` of ${starters} available` : ""}`}
                 padded={false}
               >
                 {players.length === 0 ? (
@@ -213,15 +215,15 @@ export default function DepthChartPage() {
                 ) : (
                   <ol aria-label={POSITION_NAMES[pos]}>
                     {players.map((p, i) => (
-                      <li key={p.id} data-starter={i < starters && !p.status || undefined} data-depth-focus={p.id === focusId ? p.id : undefined}>
+                      <li key={p.id} data-starter={roles[i] === "Starter" || undefined} data-depth-focus={p.id === focusId ? p.id : undefined}>
                         <span className="depth-rank">{i + 1}</span>
                         <PlayerIdentity player={p}>
                           <small>
                             {typeof p.number === "number" && `#${p.number} · `}
-                            {p.status === "ir" ? "Injured reserve" : p.status === "ps" ? "Practice squad" : i < starters ? "Starter" : "Backup"}
+                            {roles[i]}
                             {p.id === focusId && " · Selected"}
                           </small>
-                          {displaced && i > players.indexOf(displaced) && !p.status && !p.injuryWeeks && (
+                          {displaced && roles[i] === "Backup" && (
                             <small>Start replaces {displaced.lastName} · {presentedOvr(pos,p.ovr) >= presentedOvr(pos,displaced.ovr) ? "+" : ""}{presentedOvr(pos,p.ovr) - presentedOvr(pos,displaced.ovr)} OVR</small>
                           )}
                           {p.injuryWeeks > 0 && <small className="depth-out">{labelCase(p.injuryDesc ?? "Injured")} · {p.injuryWeeks}w</small>}
@@ -237,7 +239,7 @@ export default function DepthChartPage() {
                             onClick={() => move(pos, i, -1)}>↑</Button>
                           <Button writes size="sm" variant="ghost" disabled={i === players.length - 1} title="Move down"
                             onClick={() => move(pos, i, 1)}>↓</Button>
-                          {i >= starters && p.injuryWeeks === 0 && !p.status && (
+                          {roles[i] === "Backup" && (
                             <Button writes size="sm" variant="ghost"
                               className="depth-wide" title="Promote to starter: move to the top of this position. Everyone else keeps their order."
                               onClick={() => move(pos, i, -i)}>Start</Button>
