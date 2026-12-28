@@ -39,14 +39,14 @@ export const GLOSSARY = {
     term: "Cap space",
     group: "Cap and contracts",
     definition:
-      "What you can still spend: the cap plus any carryover, minus every cap hit on your club (injured reserve and the practice squad included) and your dead money. From free agency through the cutdown only your 51 largest cap hits count (the top-51 rule).",
+      "What you can still spend: the cap plus any carryover, minus every cap hit on your club (injured reserve and the practice squad included) and your dead money. From free agency through the cutdown the top-51 rule excludes some base pay on lower-ranked contracts.",
     aliases: ["cap room", "room"],
   },
   top51: {
     term: "Top-51 rule",
     group: "Cap and contracts",
     definition:
-      "From free agency through the cutdown, only a club's 51 largest cap hits count against the cap, plus all dead money, so a 90-man camp fits. Once the season starts every contract counts, and no club may start it over the cap.",
+      "From free agency through the cutdown, the 51 largest hits count in full, along with dead money. Below the cutoff, bonuses still count, as does base pay above twice the service minimum (one minimum for undrafted rookies). Once the season starts every contract counts, and no club may start it over the cap.",
     aliases: ["top 51", "top-51", "offseason cap"],
   },
   capHit: {

@@ -2,7 +2,7 @@ import { openJuneWindow, projectedRoomAfterRookies, type RookieRoom } from "../c
 import { rookieContract } from "../core/offseason/draft";
 import { Rng } from "../core/rng";
 import { settleWaivers, userHasClaim } from "../core/waivers";
-import { capHit, teamRoster, teamCap, top51Sum, formatMoney } from "../core/select";
+import { campCharge, campCharges, teamCap, campTotal, formatMoney } from "../core/select";
 import { GameState } from "../core/types";
 
 /**
@@ -59,13 +59,13 @@ export function draftFinishCap(state: GameState): DraftFinishCap | null {
     if (pending) settleWaivers(settled);
     if (deferred) openJuneWindow(settled);
     const rng = new Rng(1);
-    const hits = teamRoster(settled,id).map(p=>capHit(p.contract));
-    const current = top51Sum(hits);
+    const hits = campCharges(settled,id);
+    const current = campTotal(hits);
     for (const slot of state.draft.picks.slice(state.draft.onClock)) {
       if (slot.teamId===id && slot.playerId===null)
-        hits.push(capHit(rookieContract(state,slot.round,rng,slot.pick)));
+        hits.push(campCharge(settled,{yearsPro:0,draftedRound:slot.round},rookieContract(state,slot.round,rng,slot.pick)));
     }
-    const roomAfter = teamCap(settled,id).space - (top51Sum(hits)-current);
+    const roomAfter = teamCap(settled,id).space - (campTotal(hits)-current);
     const fullRoom = teamCap(settled,id,true).space-r.bill;
     const line = "Remaining rookie deals (" + r.picks + ") total " + formatMoney(r.bill) +
       ". Camp top-51 room" + (pending ? " after waivers" : "") + " " + formatMoney(r.room) + " → " + formatMoney(roomAfter) +

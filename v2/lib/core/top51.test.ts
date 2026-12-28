@@ -19,7 +19,8 @@ import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
 import { finalizeOffseason, openFaBidding, runFaWave, runFreeAgencyOpen, FA_ROUNDS } from "./offseason";
-import { coverCpuCapInSeason, fillCampRosters, projectedRookieBill, rookieBillsByTeam } from "./offseason/contracts";
+import { promoteFromPracticeSquad } from "./rosterStatus";
+import { expireContracts, restructurePreview, applyRestructure, addVoidYearsPreview, applyVoidYears, coverCpuCapInSeason, fillCampRosters, projectedRookieBill, rookieBillsByTeam } from "./offseason/contracts";
 import { kickoffSpace, capHit, captureCapCarryover, capCarryoverBank, rosterCount, rosterIssues, TOP_51, teamCap, top51Applies } from "./select";
 import { screenCap } from "../view/resignStep";
 import { GameState, ROSTER_LIMIT } from "./types";
@@ -196,4 +197,68 @@ function sum(a: number[]): number { return a.reduce((x, y) => x + y, 0); }
     const count = rosterCount(st,t.id);
     assert.ok(count>=53 && count<=90);
   }
+}
+
+// Current economy. The 52nd base is partly exempt, its bonuses are never exempt.
+{
+  const id = 12;
+  const st = newGame({seed:777,userTeamId:id,economyVersion:2});
+  st.phase = "offseason-final";
+  const club = st.players.filter(p=>p.teamId===id && !p.retired && !p.prospect);
+  assert.equal(club.length,53);
+  for (const [i,p] of club.entries()) {
+    p.yearsPro = 4;
+    const base = i<50 ? 3000000 : i===50 ? 2200000 : i===51 ? 1800000 : 1100000;
+    p.contract = {years:3,yearsRemaining:3,baseSalary:[base,base,base],signingBonus:i===52 ? 200000 : 0,
+      bonusProrationYears:2,signedSeason:st.season,guaranteedYears:0,apy:base};
+  }
+  const below = club[52];
+  below.yearsPro=0;
+  below.draftedRound=null;
+  const discount = () => teamCap(st,id,true).committed-teamCap(st,id).committed;
+  assert.equal(discount(),1800000+795000);
+  below.draftedRound=7;
+  assert.equal(discount(),1800000+1100000);
+  below.contract!.baseSalary[0]=1650000;
+  assert.equal(discount(),1800000+1590000);
+  below.contract!.baseSalary[0]=1100000;
+  const before = teamCap(st,id).space;
+  for (const [preview,apply] of [[restructurePreview,applyRestructure],[addVoidYearsPreview,applyVoidYears]] as const) {
+    const copy = structuredClone(st);
+    const p = club[50];
+    const offer = preview(st,id,p);
+    assert.ok(offer.ok && offer.newHit<1800000);
+    assert.equal(offer.savings,preview===restructurePreview ? 64167 : 198500);
+    assert.ok(apply(copy,id,p.id).ok);
+    assert.equal(teamCap(copy,id).space-before,offer.savings);
+    assert.equal(apply(copy,id,p.id).ok,false);
+    assert.equal(teamCap(copy,id).space-before,offer.savings);
+    assert.equal(preview(st,id,club[51]).ok,false,"no relief below cutoff");
+  }
+  st.teams[id].juneHolds=[{playerId:-1,hit:1500000,bonus:500000,deferred:500000}];
+  assert.equal(teamCap(st,id).space,before-500000);
+  st.teams[id].juneHolds[0].exempt=795000;
+  assert.equal(teamCap(st,id).space,before-705000);
+  st.phase="regular";
+  assert.equal(discount(),0);
+  ok("camp counts bonus and excess base, preserves holds and quotes net room once");
+}
+
+{
+  const st = newGame({seed:2026,userTeamId:12,economyVersion:2});
+  const p = st.players.find(x=>x.teamId===12 && x.contract)!;
+  st.phase="playoffs";
+  p.status="ps";
+  p.contract={years:1,yearsRemaining:1,baseSalary:[225000],signingBonus:0,bonusProrationYears:0,
+    guaranteedYears:0,signedSeason:st.season,apy:225000,weeksBefore:14};
+  const before = teamCap(st,12).committed;
+  assert.equal(capHit(p.contract),50000);
+  promoteFromPracticeSquad(st,p);
+  delete p.status;
+  assert.equal(teamCap(st,12).committed,before,"four squad weeks paid exactly once");
+  assert.equal(capHit(p.contract),0);
+  st.phase="offseason-tag";
+  expireContracts(st);
+  assert.equal(capHit(p.contract),795000,"no settled squad weeks on next year's active salary");
+  ok("playoff elevation settles the squad deal and charges the new year in full");
 }

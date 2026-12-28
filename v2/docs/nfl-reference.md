@@ -1168,14 +1168,16 @@ churn model was tuned against; the real values are 70.7% / 65.2% / 53.6% /
   anywhere in this sim), the pro-rata in-season base after a deadline
   deal, and salary retention by the trading club. Ungated published
   rule — no band.
-- **Top-51 rule (offseason cap count).** Added 2026-12-09 (Matt
-  approved). Not in T/D/S/P. 2020 NFL-NFLPA CBA Article 13 (Salary Cap):
-  from the start of the league year until the regular season, a club's
-  Team Salary counts only its 51 highest Salary Cap charges, plus dead
-  money and other charges that are not player contracts; once the season
-  starts every contract counts. The exact section was not re-read from
-  the session that wrote this row (the rule is the one cap trackers such
-  as Over The Cap label "Top 51"). This sim
+- **Top-51 rule (offseason cap count).** Section 7, current economy.
+  [CBA Article 13 §6(a)(i) and §6(b)](https://overthecap.com/collective-bargaining-agreement/article/13)
+  exempts only limited base salary outside the highest 51 contracts. Count
+  bonus proration and base above one minimum for undrafted rookies or two
+  for other players. [Article 26 §1(a)](https://overthecap.com/collective-bargaining-agreement/article/26)
+  gives active minima in thousands. Use the 2024 column in the game's
+  fixed minimum units, 795/915/985/1055/1125/1210 × $1,000 for 0/1/2/3/4–6/7+
+  years. Elapsed years approximate credited seasons. Rank by total hit,
+  then by larger exempt base for equal hits (simulation convention).
+  Legacy economies still omit the entire hit below the cutoff. The sim
   applies it from free agency through the cutdown (`offseason-fa`,
   `offseason-draft`, `offseason-final`) in `teamCap`, to every club
   including the user's (header, signing rules and the camp Start the

@@ -884,7 +884,7 @@ export default function FreeAgencyPage() {
               {top51Applies(state.phase) && <p className="text-sm">
                 {review.plan.bidding ? "Bids reserve the full first-year charge until settled." :
                   "Current top-51 cost · " + formatMoney(review.plan.roomBefore-review.plan.roomAfter) + "."}
-                {" "}Only the 51 highest charges count in camp. Every contract counts at kickoff.
+                {" "}Camp counts the top 51 plus other bonuses and excess base pay. Every contract counts at kickoff.
               </p>}
               <p className="text-sm">{pendingMessage(review.plan.message)}</p>
               {review.plan.bidding && (

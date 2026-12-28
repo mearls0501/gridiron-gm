@@ -2,7 +2,7 @@ import { closeBook, postCharge } from "./accounting";
 import { capCredit } from "./difficulty";
 import {
   GameState, Phase, Player, Position, Team, TeamRecord, Contract,
-  REGULAR_SEASON_WEEKS, ROSTER_LIMIT, rosterLimit, salaryCap,
+  LEAGUE_MINIMUM, REGULAR_SEASON_WEEKS, ROSTER_LIMIT, rosterLimit, salaryCap,
 } from "./types";
 import { playerById, teamPool } from "./rosterIndex";
 
@@ -284,9 +284,7 @@ export function releaseRoom(state: GameState, p: Player, deal = p.contract): num
   const full = state.economyVersion === 2
     ? capHit(deal) - departingPaidOut(state,deal) - releaseDead(state,deal) : capSavingsFromCut(deal);
   if (!top51Applies(state.phase) || p.teamId === null) return full;
-  const hits = teamPool(state,p.teamId).filter(x => x.teamId === p.teamId && !x.retired && !x.prospect)
-    .map(x => capHit(x.contract)).concat((state.teams[p.teamId].juneHolds ?? []).map(h=>h.hit)).sort((a,b) => b-a);
-  return full - Math.min(capHit(deal),hits[TOP_51] ?? 0);
+  return full - capHit(deal) + changeInRoom(state,p.teamId,p,null);
 }
 
 export interface CapSummary {
@@ -301,50 +299,69 @@ export interface CapSummary {
   carryover: number;
 }
 
-/**
- * The NFL's top-51 rule. From the start of the league year until the season
- * starts, a club's cap number counts only its 51 largest cap hits, plus all
- * dead money (2020 CBA Article 13; `docs/nfl-reference.md` §4). Here that
- * is free agency through the cutdown: `offseason-fa`, `offseason-draft` and
- * camp (`offseason-final`). The franchise-tag window prices the coming
- * league year on its own meter (`tagWindowCap`) and keeps the full count.
- */
+/** Free agency through camp. The tag window has a separate full-count meter. */
 export const TOP_51 = 51;
 
 export function top51Applies(phase: Phase): boolean {
   return phase === "offseason-fa" || phase === "offseason-draft" || phase === "offseason-final";
 }
 
-/** Sum of the `TOP_51` largest of `hits`. Sorts `hits` in place. */
-export function top51Sum(hits: number[]): number {
-  hits.sort((a, b) => b - a);
-  let sum = 0;
-  for (let i = 0; i < Math.min(TOP_51, hits.length); i++) sum += hits[i];
-  return sum;
+// Article 13 §6 and Article 26 §1, on the game's 2024 dollar scale.
+// yearsPro approximates credited seasons. Ties count the larger exempt base first.
+export type CampCharge = { hit:number; exempt:number };
+export function campCharge(state: GameState, p: Pick<Player,"yearsPro"|"draftedRound">, c: Contract | null): CampCharge {
+  const hit = capHit(c);
+  if (state.economyVersion !== 2) return {hit, exempt:hit};
+  const service = p.yearsPro;
+  const minimum = service >= 7 ? 1210000 : service >= 4 ? 1125000 : service >= 3 ? 1055000
+    : service === 2 ? 985000 : service === 1 ? 915000 : LEAGUE_MINIMUM;
+  const limit = service === 0 && p.draftedRound == null ? minimum : 2 * minimum;
+  return {hit, exempt:Math.min(hit,chargedBase(c),limit)};
 }
 
-/**
- * The club's cap sheet. In the top-51 phases (`top51Applies`) `committed`
- * counts the 51 largest player hits; `fullCount` reads every hit regardless
- * (carryover capture, and the cutdown's check before the season).
- */
+function holdCharge(state: GameState, h: NonNullable<Team["juneHolds"]>[number]): CampCharge {
+  // Older saves only recorded the hit and bonus. A released player can already be elsewhere.
+  return {hit:h.hit, exempt:state.economyVersion === 2 ? h.exempt ?? Math.max(0,h.hit-h.bonus) : h.hit};
+}
+
+export function campCharges(state: GameState, id: number, omit?: number): CampCharge[] {
+  const rows = teamRoster(state,id).filter(p=>p.id!==omit).map(p=>campCharge(state,p,p.contract));
+  for (const h of state.teams[id].juneHolds ?? []) rows.push(holdCharge(state,h));
+  return rows;
+}
+
+/** Sorts a disposable list. All bonus and excess salary below the line still count. */
+export function campTotal(rows: CampCharge[]): number {
+  rows.sort((a,b)=>b.hit-a.hit || b.exempt-a.exempt);
+  return rows.reduce((n,r,i)=>n+r.hit-(i<TOP_51 ? 0 : r.exempt),0);
+}
+
+/** Positive means more room. Includes the player crossing the cutoff in either direction. */
+export function changeInRoom(state: GameState, id: number, p: Player, next: Contract | null): number {
+  const old = p.teamId===id ? p.contract : null;
+  if (!top51Applies(state.phase)) return capHit(old)-capHit(next);
+  const others = campCharges(state,id,p.id);
+  return campTotal([...others,campCharge(state,p,old)]) - campTotal([...others,campCharge(state,p,next)]);
+}
+
+/** Full count includes every contract for kickoff and carryover. */
 export function teamCap(state: GameState, teamId: number, fullCount = false): CapSummary {
   const cap = salaryCap(state.season, startSeason(state));
   let committed = 0;
   let players = 0;
-  const top51: number[] | null = !fullCount && top51Applies(state.phase) ? [] : null;
+  const top51: CampCharge[] | null = !fullCount && top51Applies(state.phase) ? [] : null;
   for (const p of teamPool(state, teamId)) {
     if (p.teamId !== teamId || p.retired || p.prospect) continue;
     const hit = capHit(p.contract);
     committed += hit;
-    top51?.push(hit);
+    top51?.push(campCharge(state,p,p.contract));
     players++;
   }
   for (const hold of state.teams[teamId]?.juneHolds ?? []) {
-    top51?.push(hold.hit);
+    top51?.push(holdCharge(state,hold));
     committed += hold.hit;
   }
-  if (top51 && top51.length > TOP_51) committed = top51Sum(top51);
+  if (top51 && top51.length > TOP_51) committed = campTotal(top51);
   const dead = state.teams[teamId]?.deadCap ?? 0;
   const paidOut = state.teams[teamId]?.salaryPaidOut ?? 0;
   const carryover = state.teams[teamId]?.capCarryover ?? 0;

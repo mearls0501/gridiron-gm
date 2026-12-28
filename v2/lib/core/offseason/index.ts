@@ -3,7 +3,7 @@ import { closeCashYear } from "../cash";
 import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
 import { refreshDepthCharts, refreshTeamDepthChart } from "../generate";
-import { capHit, teamRoster, TOP_51, applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
+import { teamRoster, applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
 import { GameState, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
@@ -336,23 +336,18 @@ export function enterCampAfterDraft(state: GameState, rng: Rng): number {
 function coverCampDeficit(state: GameState, id: number, reserve = 0): void {
   let gap = reserve - teamCap(state,id).space;
   if (gap <= 0) return;
-  const roster = teamRoster(state,id).map(p => ({
-    id:p.id, hit:capHit(p.contract), preview:restructurePreview(state,id,p),
-  }));
+  // Reprice after each conversion. The replacement's exempt base can change
+  // even when the next largest total hit is unchanged.
+  const trial = {...state, players:teamRoster(state,id).map(p=>({...p})), log:[]};
   const plan: number[] = [];
   while (gap > 0) {
-    roster.sort((a,b) => b.hit-a.hit || a.id-b.id);
-    const next = roster[TOP_51]?.hit ?? 0;
-    const options = roster.slice(0,TOP_51)
-      .filter(r => r.preview.ok)
-      .map(r => ({r, net:r.hit - Math.max(next,r.preview.newHit)}))
-      .filter(d => d.net > 0)
-      .sort((a,b) => a.net-b.net || a.r.id-b.r.id);
-    const best = options.find(d => d.net >= gap) ?? options.at(-1);
-    if (!best) return;
-    plan.push(best.r.id);
-    best.r.hit = best.r.preview.newHit;
-    gap -= best.net;
+    const options = teamRoster(trial,id).map(p=>({id:p.id, preview:restructurePreview(trial,id,p)}))
+      .filter(r=>r.preview.ok && r.preview.savings>0)
+      .sort((a,b)=>a.preview.savings-b.preview.savings || a.id-b.id);
+    const best = options.find(r=>r.preview.savings>=gap) ?? options.at(-1);
+    if (!best || !applyRestructure(trial,id,best.id).ok) return;
+    plan.push(best.id);
+    gap = reserve - teamCap(trial,id).space;
   }
   for (const playerId of plan) applyRestructure(state,id,playerId);
 }

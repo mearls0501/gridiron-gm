@@ -90,7 +90,7 @@ export function CutdownReview({
         </p>
       ) : (
         <p className="text-sm">
-          Your 53 is set, but camp counts only your 51 largest cap hits. When the season starts, every contract counts.
+          Your 53 is set, but camp excludes some base pay outside the top 51. When the season starts, every contract counts.
         </p>
       )}
       {hasCuts && (
@@ -99,7 +99,7 @@ export function CutdownReview({
         </ul>
       )}
       <div className="text-sm tnum space-y-1" data-cutdown-cap>
-        <p>Cap space now: {formatMoney(plan.capBefore)} (camp count: your 51 largest cap hits).</p>
+        <p>Cap space now: {formatMoney(plan.capBefore)} (camp count includes bonuses and excess base pay outside the top 51).</p>
         <p>
           When the season starts: <span data-cutdown-cap-after className={plan.capAfter < 0 ? "text-[var(--color-bad)]" : undefined}>{formatMoney(plan.capAfter)}</span>
           {door && <> · {door.roster} active</>} (every contract, {hasCuts ? "dead money from this plan, " : "dead money, "}practice squad and IR counted).
