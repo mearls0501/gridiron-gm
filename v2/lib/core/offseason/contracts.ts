@@ -919,6 +919,10 @@ export function signPlayer(
 ): SignResult {
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
+  if (state.phase === "offseason-fa" && !state.fa?.complete)
+    return {ok:false,reason:"Place a bid while free agency is open."};
+  if (p.prospect) return {ok:false,reason:"Draft prospects cannot sign as free agents."};
+  if (!Number.isFinite(apy) || apy <= 0 || !Number.isFinite(years)) return {ok:false,reason:"Invalid offer."};
   if (p.retired) return { ok: false, reason: "Player has retired" };
   if (p.teamId !== null) return { ok: false, reason: "Player is already under contract" };
   if (isOnWaivers(state, p.id)) return { ok: false, reason: "Player is on waivers." };
@@ -935,7 +939,7 @@ export function signPlayer(
     return { ok: false, reason: `${p.lastName} wants at least ${formatFloor(floor)} per year.` };
   }
 
-  const contract = startDealFor(state, teamId, leagueContract(state, rng, offer, yrs, state.season, defaultGuaranteedYears(offer, yrs)));
+  const contract = startDealFor(state, teamId, freeAgentContract(state,p,rng,offer,yrs));
   const gross = signingHit(state, contract);
   const hit = top51Applies(state.phase) && (state.economyVersion===2 || state.settings?.difficulty && teamId===state.userTeamId)
     ? -changeInRoom(state,teamId,p,contract) : gross;
@@ -972,7 +976,7 @@ export function practiceMarketOpen(state: GameState): boolean {
 
 export function practiceCandidate(state: GameState, p: Player): boolean {
   return practiceMarketOpen(state) && p.teamId === null && !p.retired && !p.prospect
-    && !isOnWaivers(state, p.id) && askingPrice(state, p) <= LEAGUE_MINIMUM
+    && !isOnWaivers(state, p.id) && veteranAsk(state,p,believedOvr(state,state.userTeamId,p)) <= LEAGUE_MINIMUM
     && practiceSquadEligible(state, p, state.userTeamId);
 }
 
@@ -998,14 +1002,21 @@ export function signPracticeFreeAgent(state: GameState, playerId: number): SignR
 /** Share of his asking price below which a free agent will not listen. */
 export const FA_ASKING_FLOOR = 0.92;
 
-/**
- * The least a free agent will take, in whole dollars rounded up: the one
- * number both the in-season signing check and the offseason bid floor use,
- * and the one their refusal messages quote. Offers are whole dollars, so
- * `offer >= this` is the same test as `offer >= asking * FA_ASKING_FLOOR`.
- */
+/** The service band at signing, scaled to the first payable league year. */
+export function freeAgentMinimum(state: GameState, p: Player): number {
+  if (state.economyVersion !== 2 || !p.yearsPro) return LEAGUE_MINIMUM;
+  const season = state.season + Number(state.phase === "playoffs" ||
+    (state.phase.startsWith("offseason-") && state.phase !== "offseason-recap"));
+  return Math.round(veteranMinimum(p.yearsPro) * salaryCap(season,startSeason(state)) / salaryCap(0,0));
+}
+
+export function freeAgentContract(state: GameState, p: Player, rng: Rng, apy: number, years: number) {
+  return leagueContract(state,rng,apy,years,state.season,defaultGuaranteedYears(apy,years),
+    false,undefined,freeAgentMinimum(state,p));
+}
+
 export function minimumAcceptableApy(state: GameState, p: Player): number {
-  return Math.ceil(askingPrice(state, p) * FA_ASKING_FLOOR);
+  return Math.max(freeAgentMinimum(state,p), Math.ceil(askingPrice(state, p) * FA_ASKING_FLOOR));
 }
 
 /**
@@ -1049,7 +1060,8 @@ function believedOvr(state: GameState, teamId: number, p: Player): number {
 export function askingPrice(state: GameState, p: Player, forTeamId?: number): number {
   if (forTeamId === undefined && p.teamId !== null) return trueAskingPrice(state, p);
   const club = forTeamId ?? state.userTeamId;
-  return veteranAsk(state,p,believedOvr(state,club,p));
+  const ask = veteranAsk(state,p,believedOvr(state,club,p));
+  return p.teamId === null && !p.prospect ? Math.max(ask,freeAgentMinimum(state,p)) : ask;
 }
 
 /**

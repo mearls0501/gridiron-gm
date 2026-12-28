@@ -226,14 +226,7 @@ export function openFaBidding(state: GameState): void {
   });
 }
 
-/**
- * Advance the market one wave.
- *
- * Resolves the user's outstanding bids against CPU counter-offers first, then
- * runs the ordinary offscreen wave. With no user bids outstanding — which is
- * every headless run — this is exactly the old `runCpuFaRound` call, so
- * `verify`, `drift` and `sweep` see unchanged behaviour.
- */
+/** Settle the published board for all clubs and open the next wave. */
 export function runFaWave(state: GameState, round: number) {
   // The free-agency page calls this directly, outside an engine step.
   return withRosterIndex(state, () => {

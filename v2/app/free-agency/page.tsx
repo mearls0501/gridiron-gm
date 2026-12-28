@@ -12,7 +12,7 @@ import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
-import { askingPrice, deskSuggestedYears } from "@/lib/core/offseason/contracts";
+import { askingPrice, formatFloor, minimumAcceptableApy, deskSuggestedYears } from "@/lib/core/offseason/contracts";
 import { userVeteranView, visibleOvr } from "@/lib/core/scouting";
 import {
   FA_ROUNDS, faPool, liveBids, userBids, withdrawUserBid,
@@ -193,6 +193,8 @@ export default function FreeAgencyPage() {
   const marketRound = state.fa?.round ?? 1;
   const marketMax = state.fa?.maxRounds ?? FA_ROUNDS;
   const marketDone = !!state.fa?.complete;
+  const voided = faPhase && !marketDone ? state.fa?.bids.filter(b => b.teamId === teamId &&
+    !myBids.some(live => live.playerId === b.playerId)) ?? [] : [];
   const veterans = pool.filter(p => p.yearsPro > 0 && (pos === "ALL" || p.pos === pos)).length;
   const veteranCount = `${veterans} ${pos === "ALL" ? "" : pos + " "}veteran${veterans === 1 ? "" : "s"} available`;
   const best = pool[0] ?? null;
@@ -233,7 +235,7 @@ export default function FreeAgencyPage() {
     setOffer({
       playerId: p.id,
       years: String(existing?.years ?? deskSuggestedYears(state, p)),
-      apyM: ((existing?.apy ?? asking) / 1_000_000).toFixed(2),
+      apyM: existing ? String(existing.apy / 1_000_000) : asking < 1_000_000 ? (Math.ceil(asking / 1000) / 1000).toFixed(3) : (Math.ceil(asking / 10_000) / 100).toFixed(2),
     });
   }
 
@@ -315,6 +317,9 @@ export default function FreeAgencyPage() {
       return `Wave ${round}: ${captured.length} free agent${captured.length === 1 ? "" : "s"} signed elsewhere`;
     });
     setSelectedRound(null);
+    setPos("ALL");
+    setQuery("");
+    setShowAll(false);
     setView("results");
     setOffer(null);
   }
@@ -323,7 +328,7 @@ export default function FreeAgencyPage() {
     <Button size="sm" onClick={() => setOffer(null)}>Cancel hidden offer</Button>
   ) : faPhase && !marketDone ? (
     <Button writes size="sm" variant="primary" onClick={advanceMarket}
-      disabled={pool.length === 0 || !!offer}
+      disabled={!!offer}
       title={offer ? "Finish or cancel the offer first" : "Resolve this wave, including rival bids"}>
       Advance free agency
     </Button>
@@ -359,10 +364,23 @@ export default function FreeAgencyPage() {
               ? `Final bidding wave · ${veteranCount}. Fill priority needs now. The pool shrinks when teams fill camp rosters.`
               : "Advancing a wave leaves scouting open."}</p>
           </div>
+          {voided.map(b => {
+            const p = playerById.get(b.playerId);
+            return <div key={b.playerId} role="status">
+              <p>{p ? playerName(p) : "Former target"} · Bid voided. {p && pool.includes(p)
+                ? `The minimum offer is now ${formatFloor(minimumAcceptableApy(state,p))} per year. Submit a new bid to compete.`
+                : "This player is no longer available."}</p>
+              <Button writes size="sm" onClick={() => apply(s => { withdrawUserBid(s,b.playerId); })}>Dismiss</Button>
+            </div>;
+          })}
           <div className="flex flex-wrap gap-2" role="group" aria-label="Market views">
             <Button size="sm" pressed={view === "available"} onClick={() => setView("available")}>Available ({pool.length})</Button>
-            <Button size="sm" disabled={!!offer} pressed={view === "mine"} onClick={() => setView("mine")}>My bids ({myBids.length})</Button>
-            <Button size="sm" disabled={!!offer || !cpuBids.length} pressed={view === "rivals"} onClick={() => setView("rivals")}>Rivals ({cpuBids.length})</Button>
+            {!marketDone && <Button size="sm" disabled={!!offer} pressed={view === "mine"} onClick={() => setView("mine")}>My bids ({myBids.length})</Button>}
+            {!marketDone && <Button size="sm" disabled={!!offer || !cpuBids.length} pressed={view === "rivals"} onClick={() => setView("rivals")}>Rivals ({cpuBids.length})</Button>}
+            {view === "results" && marketDone && <Button size="sm" variant="primary" onClick={() => {
+              setQuery(""); setPos("ALL"); setView("available");
+            }}>Sign remaining players</Button>}
+            {(view === "results" || view === "rivals" || (view === "mine" && !myBids.length)) && advanceButton}
             {waves.length > 0 && <Button size="sm" disabled={!!offer} pressed={view === "results"} onClick={() => setView("results")}>Results</Button>}
           </div>
         </section>
@@ -406,7 +424,7 @@ export default function FreeAgencyPage() {
             const lead = leadingOfferCell(state, player.id);
             return {
               player, label: bids ? `${bids} bid${bids === 1 ? "" : "s"}` : "Available",
-              detail: lead ? `Leads · ${lead.text}` : `Asking ${formatMoney(askingPrice(state, player))}/yr`,
+              detail: lead ? `Leads · ${lead.text}` : `Asking ${formatFloor(askingPrice(state, player))}/yr`,
             };
           })} />
       )}
@@ -454,7 +472,7 @@ export default function FreeAgencyPage() {
                     <OvrBadge ovr={visibleOvr(state,p)} size="sm" />
                   </div>
                   <div className="flex-1 basis-56 tnum">
-                    <b>{b.years} yr · {formatMoney(b.apy)}/yr</b> · {formatMoney(bidGuaranteed(b,state.season))} guaranteed
+                    <b>{b.years} yr · {formatMoney(b.apy)}/yr</b> · {formatMoney(bidGuaranteed(b,state))} guaranteed
                     <p className="text-xs text-[var(--color-muted)]">Leading offer · {leadingOfferCell(state,p.id)?.text ?? "—"}</p>
                   </div>
                   <div className="flex gap-2">
@@ -628,7 +646,7 @@ export default function FreeAgencyPage() {
             placeholder="Search free agents…"
             className="max-sm:order-first max-sm:w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm placeholder:text-[var(--color-faint)] outline-none focus:border-[var(--color-accent)] transition-colors min-w-[180px]"
           />
-          {faPhase && (
+          {faPhase && !marketDone && (
             <span className="text-xs text-[var(--color-faint)]">
               Leading offer — based on pay, guarantees and team record. Rivals may still counter.
             </span>
@@ -643,7 +661,7 @@ export default function FreeAgencyPage() {
                 setSortKey("ovr");
               }}
             >
-              Reset
+              Clear filters
             </Button>
           )}
         </div>
@@ -669,7 +687,7 @@ export default function FreeAgencyPage() {
             }
           />
         ) : (
-          <Table head={["Player", "Pos", "Age", "OVR", practiceOnly ? "PS rate" : <Term key="ask" k="askingPrice">Asking</Term>, <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span>, "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "sm", "sm", "key"]} sticky="last">
+          <Table head={["Player", "Pos", "Age", "OVR", practiceOnly ? "PS rate" : <Term key="ask" k="askingPrice">Asking</Term>, !faPhase ? <span key="direct" title="Rivals may still counter during open bidding waves only. Direct signings show the minimum instead.">Leading offer / minimum</span> : !marketDone ? <span key="bid" title="The bid on the board he would take now, by his own read: money against his asking price, how much is up front, and the club's last-season record. Rivals may still counter when the market advances.">Leading offer</span> : "Min. per year", "Sug. Yrs", ""]} cols={["key", "sm", "sm", "key", "key", "sm", "sm", "key"]} sticky="last">
             {visible.map((p) => {
               const asking = askingPrice(state, p);
               const lead = cpuBids.some((b) => b.playerId === p.id) || myBids.some((b) => b.playerId === p.id)
@@ -697,13 +715,13 @@ export default function FreeAgencyPage() {
                     <OvrBadge ovr={visibleOvr(state, p)} size="sm" />
                   </Cell>
                   <Cell className={cx((psDeal ? capHit(psDeal) : asking) > cap.space && "text-[var(--color-bad)]")}>
-                    {formatMoney(psDeal?.baseSalary[0] ?? asking)}
+                    {psDeal ? formatMoney(psDeal.baseSalary[0]) : formatFloor(asking)}
                     {lead && <div className="sm:hidden text-[var(--color-info)] text-[11px] whitespace-normal">Lead {lead.text}</div>}
                   </Cell>
                   <Cell
                     className={lead ? (lead.mine ? "text-[var(--color-good)]" : "text-[var(--color-info)]") : "text-[var(--color-faint)]"}
                   >
-                    {lead ? <span title={lead.title}>{lead.text}</span> : "—"}
+                    {lead ? <span title={lead.title}>{lead.text}</span> : (faPhase && !marketDone) || psDeal ? "—" : formatFloor(minimumAcceptableApy(state,p))}
                   </Cell>
                   <Cell className="text-[var(--color-muted)]">{psDeal ? 1 : deskSuggestedYears(state, p)}</Cell>
                   <Cell>
@@ -724,7 +742,7 @@ export default function FreeAgencyPage() {
                       <OfferEditor name={playerName(p)} close={() => setOffer(null)}>
                         <div className="w-full md:hidden space-y-1">
                           <strong>{playerName(p)} · {p.pos} · {visibleOvr(state,p)} OVR</strong>
-                          <p>Ask {formatMoney(asking)}/yr · {lead ? "Lead " + lead.text : "No leading bid"}</p>
+                          <p>Ask {formatFloor(asking)}/yr · {faPhase && !marketDone ? (lead ? "Lead " + lead.text : "No leading bid") : "Minimum " + formatFloor(minimumAcceptableApy(state,p))}</p>
                         </div>
                         {guide && (
                           <div data-bid-guide className="w-full rounded-lg border border-sky-300/30 bg-sky-400/5 p-2.5 text-left text-xs whitespace-normal space-y-2">
@@ -738,7 +756,7 @@ export default function FreeAgencyPage() {
                                 </Button>
                               ))}
                             </div>
-                            <p>{guide.rivals ? `${guide.rivals} rival bid${guide.rivals === 1 ? "" : "s"}. The lower suggested price would lead for now.` : "No rival bids yet."} {guide.opening ? "Top targets often draw late counters." : "Other clubs can still enter."}</p>
+                            <p>{guide.rivals ? `${guide.rivals} rival bid${guide.rivals === 1 ? "" : "s"}. The lower suggested price would lead for now.` : "No competing bids this wave."}</p>
                             <p className="text-[var(--color-muted)]">Estimate only · {formatMoney(guide.room)} left after rookies and other bids.</p>
                             {Number(offer.apyM) > 0 && Number.isFinite(total) && <p className="font-medium">
                               Estimated room with this bid · {formatMoney(guide.roomAfter(Math.round(Number(offer.apyM) * 1e6)))}
@@ -769,7 +787,7 @@ export default function FreeAgencyPage() {
                           type="number"
                           min={0}
                           aria-label="Annual salary in millions"
-                          step={0.05}
+                          step={0.001}
                           value={offer.apyM}
                           onChange={(e) => setOffer({ ...offer, apyM: e.target.value })}
                           className="w-24 bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-2 py-1 text-sm tnum text-right outline-none focus:border-[var(--color-accent)] transition-colors"
@@ -817,13 +835,10 @@ export default function FreeAgencyPage() {
       </Card>
 
       <p className="text-xs text-[var(--color-faint)] text-center">
-        {practiceOnly ? "Squad pay is shown at the annual rate. Review the remaining cap charge before you sign." : <>Offers below about 92% of a player&apos;s asking price are refused, and no deal can
+        {practiceOnly ? "Squad pay is shown at the annual rate. Review the remaining cap charge before you sign." : <>Offers must meet both the service minimum and 92% of asking. No deal can
         put you over the cap or past {limit} players.{" "}
-        {faPhase ? (
-          <>
-            Place a bid and advance the market — rival clubs answer, and the player
-            picks. CPU clubs have already bid. Your club is never auto-bid for.
-          </>
+        {faPhase ? marketDone ? "Review and confirm a signing to add the player immediately." : (
+          <>Place a bid and advance the market. Players compare offers from the clubs on the board.</>
         ) : (
           <Pill>Regular market</Pill>
         )}</>}
@@ -844,7 +859,7 @@ export default function FreeAgencyPage() {
             <ReviewIdentity
               state={state}
               player={reviewPlayer}
-              extra={`asking ${formatMoney(askingPrice(state, reviewPlayer))}/yr`}
+              extra={`asking ${formatFloor(askingPrice(state, reviewPlayer))}/yr`}
             />
           )}
           {review.plan.bidding && guide && (
@@ -875,7 +890,7 @@ export default function FreeAgencyPage() {
           )}
           <p className="text-sm text-[var(--color-muted)]">
             {review.plan.bidding
-              ? "A bid is not a signed contract. Rival clubs can answer it when the market advances; the deal below is what you sign if it holds."
+              ? "The player chooses when the wave advances. These terms apply if you win."
               : "This signs him as soon as you confirm."}
           </p>
           {review.plan.ok ? (

@@ -2,7 +2,6 @@ import { cashStatus } from "../cash";
 import { factor } from "../difficulty";
 import { kUsd, recordLedger } from "../ledger";
 import { Rng, clamp } from "../rng";
-import { defaultGuaranteedYears, leagueContract, signingBonusFor } from "../generate";
 import { assignJerseyOnJoin } from "../jersey";
 import { POSITION_VALUE, presentedOvr } from "../ratings";
 import {
@@ -10,7 +9,7 @@ import {
 } from "../types";
 import { capHit, isActiveRoster, isOnWaivers, positionCount, rosterCount, teamCap } from "../select";
 import {
-  FA_ASKING_FLOOR, askingPrice, cutPlayer, formatFloor, minimumAcceptableApy, negotiatedApy, rookieBillsByTeam, marketTerm, suggestedYears,
+  FA_ASKING_FLOOR, freeAgentMinimum, freeAgentContract, askingPrice, cutPlayer, formatFloor, minimumAcceptableApy, negotiatedApy, rookieBillsByTeam, marketTerm, suggestedYears,
 } from "./contracts";
 import {
   FrontOffice, Posture, SPEND_FLOOR, evaluate, frontOffice, spendBudget, teamOutlook,
@@ -24,7 +23,7 @@ import { pushLog } from "../news";
  * Free agency.
  *
  * CPU teams bid against the user in waves. Bids sit on `state.fa` so the user
- * can see them and sign a target before the wave lands. Every signing is
+ * can see and compete with offers before the wave lands. Every signing is
  * validated against the same cap and roster rules the user faces — the old
  * build let the CPU sign 40 players with no cap check while the user could
  * grab any star for the league minimum through an unguarded endpoint.
@@ -140,11 +139,21 @@ export function ensureFaState(state: GameState): FaState {
 /** Outstanding bids on players who are still free agents. */
 export function liveBids(state: GameState): FaBid[] {
   if (!state.fa) return [];
-  const free = new Set<number>();
+  const free = new Map<number,Player>();
   for (const p of teamPool(state, null)) {
-    if (p.teamId === null && !p.retired && !p.prospect && !isOnWaivers(state, p.id)) free.add(p.id);
+    if (p.teamId === null && !p.retired && !p.prospect && !isOnWaivers(state,p.id)) free.set(p.id,p);
   }
-  return state.fa.bids.filter((b) => free.has(b.playerId));
+  const live: FaBid[] = [];
+  for (const b of state.fa.bids) {
+    const p = free.get(b.playerId);
+    if (!p || !Number.isFinite(b.apy) || !Number.isInteger(b.years) || b.years < 1 || b.years > 6) continue;
+    if (!meetsAskingFloor(state,p,b.apy)) continue;
+    const minimum = freeAgentMinimum(state,p);
+    // An older save may have reserved a larger bonus against the generic minimum.
+    const maxBonus = (b.apy - minimum) * b.years;
+    live.push(b.signingBonus > maxBonus ? {...b,signingBonus:maxBonus} : b);
+  }
+  return live;
 }
 
 /** Highest live bid on this player, if any. */
@@ -165,16 +174,15 @@ function pruneDeadBids(state: GameState): void {
   fa.bids = liveBids(state);
 }
 
-function contractForBid(state: GameState, bid: FaBid, rng: Rng) {
-  return leagueContract(state,
-    rng, bid.apy, bid.years, state.season, defaultGuaranteedYears(bid.apy, bid.years)
-  );
+export function contractForBid(state: GameState, bid: FaBid, rng = new Rng(1)) {
+  return freeAgentContract(state,playerById(state,bid.playerId)!,rng,bid.apy,bid.years);
 }
 
 function pendingLoad(state: GameState, teamId: number, rng: Rng): { spots: number; hit: number } {
   let spots = 0;
   let hit = 0;
-  for (const b of liveBids(state)) {
+  // Board construction starts with pruned offers and adds only legal bids.
+  for (const b of state.fa!.bids) {
     if (b.teamId !== teamId) continue;
     spots++;
     hit += capHit(contractForBid(state, b, rng));
@@ -182,13 +190,6 @@ function pendingLoad(state: GameState, teamId: number, rng: Rng): { spots: numbe
   return { spots, hit };
 }
 
-function claimedIds(state: GameState): Set<number> {
-  const ids = new Set<number>();
-  for (const b of liveBids(state)) ids.add(b.playerId);
-  return ids;
-}
-
-/** Keep looking past expensive targets until the club has real choices. */
 export function affordableBids(ranked: {p: Player}[], quote: (p: Player) => FaBid | null) {
   const options: FaBid[] = [];
   for (const {p} of ranked) {
@@ -247,13 +248,22 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
   if (state.economyVersion === 2) {
     for (const id of teamOrder) boards.set(id,marketDepth(state,id));
   }
-  const claimed = claimedIds(state);
+  // The same three-club shortlist used for stars also applies to depth.
+  // A human bid neither reserves a slot nor creates extra CPU challengers.
+  const suitors = new Map<number, Set<number>>();
+  function remember(b: FaBid) {
+    if (b.teamId === state.userTeamId) return;
+    const clubs = suitors.get(b.playerId) ?? new Set<number>();
+    clubs.add(b.teamId);
+    suitors.set(b.playerId, clubs);
+  }
+  fa.bids.forEach(remember);
   const rookies = cpuRookieHold(state);
 
   // Price elite upgrades before clubs reserve their money for depth.
   if (state.settings?.difficulty) for (const p of pool.slice().sort((a,b) => b.ovr - a.ovr)) {
     if (presentedOvr(p.pos,p.ovr) < 85) continue;
-    const bidders = new Set(fa.bids.filter(b => b.playerId === p.id).map(b => b.teamId));
+    const bidders = suitors.get(p.id) ?? new Set<number>();
     const candidates = teamOrder.filter(id => !bidders.has(id))
       .map(id => ({id, value:interest(state,id,p,teamOutlook(state,id).posture,rng,boards.get(id))*(1+roomPremium(id))}))
       .filter(x => x.value > 0).sort((a,b) => b.value - a.value);
@@ -268,13 +278,13 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       const premium = (round === 1 ? 1.12 : 1.04) + 0.16 * fo.capAggression + roomPremium(id);
       const apy = Math.min(plan.ceiling, negotiatedApy(state,id,p,premium * factor(state,"market")));
       if (!meetsAskingFloor(state,p,apy)) continue;
-      const bid = bidFor(id,p,marketTerm(state,id,p,apy,contractYears(p,fo,posture)),apy);
+      const bid = bidFor(state,id,p,marketTerm(state,id,p,apy,contractYears(p,fo,posture)),apy);
       const budget = spendBudget(state,id,posture) - cap.committed;
       if (bidCapHit(state,bid) + load.hit > Math.min(budget,cap.space - rookies(id))) continue;
       fa.bids.push(bid);
       boards.get(id)?.offer(p,apy);
       bidders.add(id);
-      claimed.add(p.id);
+      remember(bid);
     }
   }
 
@@ -310,7 +320,10 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       if (rosterCount(state, teamId) + load.spots >= ROSTER_LIMIT) break;
 
       const available = pool.filter(
-        (p) => p.teamId === null && !p.retired && !claimed.has(p.id)
+        (p) => {
+          const clubs = suitors.get(p.id);
+          return !clubs || (clubs.size < 3 && !clubs.has(teamId));
+        }
       );
       if (available.length === 0) break;
 
@@ -334,7 +347,7 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
         );
         if (apy > plan.ceiling) return null;
         const years = marketTerm(state,teamId,player,apy,contractYears(player, fo, posture));
-        const probe = leagueContract(state, rng, apy, years, state.season, defaultGuaranteedYears(apy, years));
+        const probe = freeAgentContract(state,player,rng,apy,years);
         const hit = capHit(probe);
         if (hit > space || (!belowFloor && hit > headroom)) return null;
         if (!belowFloor && grade < 80 && hit > space * 0.5) return null;
@@ -354,7 +367,7 @@ function placeCpuBids(state: GameState, rng: Rng, round: number): void {
       const apy = bid.apy;
       fa.bids.push(bid);
       boards.get(teamId)?.offer(player,apy);
-      claimed.add(player.id);
+      remember(bid);
     }
   }
 }
@@ -374,69 +387,93 @@ function cpuRookieHold(state: GameState): (teamId: number) => number {
   };
 }
 
-/** Land the highest live bid on each still-available player. */
-function resolveFaBids(state: GameState, rng: Rng): FaSigning[] {
-  const fa = ensureFaState(state);
-  const signings: FaSigning[] = [];
-  const byPlayer = new Map<number, FaBid[]>();
-  for (const b of liveBids(state)) {
-    const arr = byPlayer.get(b.playerId) ?? [];
-    arr.push(b);
-    byPlayer.set(b.playerId, arr);
+// Each club can improve an elite offer once against the opening field.
+// Reserve its entire board, including raises already made in this wave.
+function counterOffers(state: GameState, bids: FaBid[], rookies: (id: number) => number) {
+  if (!state.settings?.difficulty) return;
+  const leads = new Map<number, number>();
+  const holds = new Map<number, number>();
+  for (const b of bids) {
+    holds.set(b.teamId, (holds.get(b.teamId) ?? 0) + bidCapHit(state,b));
+    const p = playerById(state,b.playerId)!;
+    if (presentedOvr(p.pos,p.ovr) >= 85)
+      leads.set(p.id, Math.max(leads.get(p.id) ?? 0, offerAppeal(state,p,b).appeal));
   }
+  for (const [i,b] of bids.entries()) {
+    const id = b.teamId;
+    if (id === state.userTeamId || !leads.has(b.playerId)) continue;
+    const p = playerById(state,b.playerId)!;
+    if (offerAppeal(state,p,b).appeal >= leads.get(p.id)!) continue;
+    const cap = teamCap(state,id);
+    const limit = Math.min(cap.space - rookies(id),spendBudget(state,id,teamOutlook(state,id).posture) - cap.committed);
+    const appetite = new Rng(state.seed ^ Math.imul(state.season,0x9e3779b9) ^
+      Math.imul(p.id,0x85ebca6b) ^ Math.imul(id+1,0xc2b2ae35)).next();
+    const stretch = 1.12 + appetite * 0.22 + 0.16 * frontOffice(state,id).capAggression;
+    const apy = Math.min(cpuQbPlan(state,id,p,cpuVeteranView(state,id,p).ovr).ceiling,
+      negotiatedApy(state,id,p,stretch * factor(state,"market")));
+    if (apy <= b.apy) continue;
+    const counter = bidFor(state,id,p,b.years,apy);
+    const load = holds.get(id)! - bidCapHit(state,b) + bidCapHit(state,counter);
+    if (load > limit) continue;
+    bids[i] = counter;
+    holds.set(id,load);
+  }
+}
 
-  const winners: FaBid[] = [];
-  for (const bids of byPlayer.values()) {
-    if (state.economyVersion === 2 && bids.length > 1) {
-      const player = playerById(state,bids[0].playerId)!;
-      // Equally priced offers compete on guarantees, team outlook and
-      // a stable player preference, independent of the club numbering.
-      const tie = (b: FaBid) => offerAppeal(state,player,b).appeal +
-        new Rng(state.seed ^ Math.imul(player.id,0x85ebca6b) ^
-          Math.imul(b.teamId+1,0xc2b2ae35) ^ state.season).next() * CHOICE_NOISE_SD;
-      const scores = new Map(bids.map(b=>[b,tie(b)]));
-      bids.sort((a,b)=>b.apy-a.apy || scores.get(b)!-scores.get(a)!);
-    } else bids.sort((a, b) => b.apy - a.apy || a.teamId - b.teamId);
-    winners.push(bids[0]);
-  }
-  winners.sort((a, b) => a.teamId - b.teamId || a.playerId - b.playerId);
+function resolveFaBids(state: GameState, rng: Rng, round: number): WaveOutcome {
+  const out: WaveOutcome = {signings: [], won: [], lost: []};
   const rookies = cpuRookieHold(state);
-
-  for (const bid of winners) {
-    const player = playerById(state, bid.playerId);
-    if (!player || player.teamId !== null || player.retired || player.prospect) continue;
-    if (rosterCount(state, bid.teamId) >= ROSTER_LIMIT) continue;
-
-    const probe = contractForBid(state, bid, rng);
-    const hit = capHit(probe);
-    const cap = teamCap(state, bid.teamId);
-    if (hit > cap.space - rookies(bid.teamId)) continue;
-
-    // Read again before he joins: a club that already landed a starter in
-    // this wave does not land a second one, and a club that bought a new
-    // starter releases the paid one he replaces rather than carry both.
-    const plan = bid.teamId === state.userTeamId
-      ? null
-      : cpuQbPlan(state, bid.teamId, player, cpuVeteranView(state, bid.teamId, player).ovr);
-    if (plan && bid.apy > plan.ceiling) continue;
-    if (state.economyVersion === 2 && bid.teamId !== state.userTeamId &&
-        player.pos !== "QB" && bid.apy > cap.cap * 0.025 &&
-        cpuVeteranView(state, bid.teamId, player).ovr <= lastStarterOvr(state, bid.teamId, player.pos)) continue;
-    const moveOn = plan?.moveOn ?? null;
-    player.teamId = bid.teamId;
-    rosterMoved(state);
-    player.contract = probe;
-    assignJerseyOnJoin(state, player);
-    signings.push({ player, teamId: bid.teamId, years: bid.years, apy: bid.apy });
-    if (moveOn) cutPlayer(state, moveOn.id);
-    pushLog(state, {
-      season: state.season, week: state.week, kind: "transaction",
-      text: `${state.teams[bid.teamId].abbr} signed ${player.firstName} ${player.lastName} (${player.pos}) — ${bid.years}yr / $${(bid.apy / 1e6).toFixed(1)}M per year`,
-    });
+  // Canonical order also settles competing claims on the last roster spot.
+  const bids = liveBids(state).sort((a,b) => a.playerId - b.playerId || a.teamId - b.teamId);
+  counterOffers(state,bids,rookies);
+  const fields = new Map<number,FaBid[]>();
+  for (const b of bids) {
+    const field = fields.get(b.playerId) ?? [];
+    field.push(b);
+    fields.set(b.playerId,field);
   }
-
-  fa.bids = [];
-  return signings;
+  for (const [id,field] of fields) {
+    const p = playerById(state,id)!;
+    const userBid = field.find(b => b.teamId === state.userTeamId);
+    const ranked = field.map(b => {
+      const preference = new Rng(state.seed ^ Math.imul(state.season,0x9e3779b9) ^
+        Math.imul(round,0x27d4eb2d) ^ Math.imul(id,0x85ebca6b) ^ Math.imul(b.teamId+1,0xc2b2ae35));
+      return {b, score: field.length === 1 ? 1 : offerScore(state,p,b,preference)};
+    }).sort((a,b) => b.score - a.score || a.b.teamId - b.b.teamId);
+    for (const {b} of ranked) {
+      const team = b.teamId;
+      if (rosterCount(state,team) >= ROSTER_LIMIT) continue;
+      const contract = contractForBid(state,b,rng);
+      const cap = teamCap(state,team);
+      if (capHit(contract) > cap.space - rookies(team)) continue;
+      const plan = team === state.userTeamId ? null :
+        cpuQbPlan(state,team,p,cpuVeteranView(state,team,p).ovr);
+      if (plan && b.apy > plan.ceiling) continue;
+      if (plan && state.economyVersion === 2 && p.pos !== "QB" && b.apy > cap.cap * 0.025 &&
+          cpuVeteranView(state,team,p).ovr <= lastStarterOvr(state,team,p.pos)) continue;
+      const rec = {player:p, teamId:team, years:b.years, apy:b.apy};
+      if (!userBid) out.signings.push(rec);
+      else {
+        if (team === state.userTeamId) out.won.push(rec);
+        else out.lost.push({...rec,userBid,userAppeal:offerAppeal(state,p,userBid),winnerAppeal:offerAppeal(state,p,b)});
+        recordLedger(state, team === state.userTeamId
+          ? { k: "bidWon", a: 1, c: "fa", p: [id], n: [b.years, kUsd(b.apy)] }
+          : { k: "bidLost", a: 1, c: "fa", p: [id], t: team, n: [b.years, kUsd(b.apy)] });
+      }
+      p.teamId = team;
+      rosterMoved(state);
+      p.contract = contract;
+      assignJerseyOnJoin(state,p);
+      if (plan?.moveOn) cutPlayer(state,plan.moveOn.id);
+      pushLog(state, {
+        season: state.season, week: state.week, kind: "transaction",
+        text: `${state.teams[team].abbr} signed ${p.firstName} ${p.lastName} (${p.pos}) — ${b.years}yr / $${(b.apy / 1e6).toFixed(1)}M per year${field.length > 1 ? ` (${field.length} clubs bid)` : ""}`,
+      });
+      break;
+    }
+  }
+  state.fa!.bids = [];
+  return out;
 }
 
 /**
@@ -447,10 +484,9 @@ export function openCpuBidding(state: GameState, rng: Rng): void {
   const fa = ensureFaState(state);
   if (fa.complete) return;
   pruneDeadBids(state);
-  if (fa.bids.length > 0) return;
-  const round = fa.round < 1 ? 1 : fa.round;
-  placeCpuBids(state, rng, round);
-  fa.round = round;
+  if (fa.round >= 1 || fa.bids.some(b => b.teamId !== state.userTeamId)) return;
+  placeCpuBids(state, rng, 1);
+  fa.round = 1;
 }
 
 /**
@@ -458,20 +494,12 @@ export function openCpuBidding(state: GameState, rng: Rng): void {
  * written so the market is never an empty stub while rounds remain.
  */
 export function runCpuFaRound(state: GameState, rng: Rng, round: number): FaSigning[] {
+  const result = resolveFaWave(state,rng,round);
+  return [...result.signings, ...result.won, ...result.lost];
+}
+
+function advanceBoard(state: GameState, rng: Rng, current: number) {
   const fa = ensureFaState(state);
-  pruneDeadBids(state);
-  if (fa.complete) return [];
-
-  const current = fa.bids.length > 0 ? (fa.round < 1 ? 1 : fa.round) : clamp(round, 1, fa.maxRounds);
-
-  let signings: FaSigning[] = [];
-  if (fa.bids.length > 0) {
-    signings = resolveFaBids(state, rng);
-  } else {
-    placeCpuBids(state, rng, current);
-    signings = resolveFaBids(state, rng);
-  }
-
   if (current >= fa.maxRounds) {
     fa.complete = true;
     fa.round = fa.maxRounds;
@@ -480,7 +508,6 @@ export function runCpuFaRound(state: GameState, rng: Rng, round: number): FaSign
     placeCpuBids(state, rng, next);
     fa.round = next;
   }
-  return signings;
 }
 
 /** Term length, read through the club's own preference for youth and now. */
@@ -532,27 +559,24 @@ export function openMarket(state: GameState): void {
   ensureFaState(state);
 }
 
-function bidFor(teamId: number, p: Player, years: number, apy: number): FaBid {
+function bidFor(state: GameState, teamId: number, p: Player, years: number, apy: number): FaBid {
   const yrs = clamp(Math.round(years), 1, 6);
   const rate = Math.max(LEAGUE_MINIMUM, Math.round(apy));
   return {
     teamId, playerId: p.id, years: yrs, apy: rate,
     totalValue: rate * yrs,
-    signingBonus: Math.min(signingBonusFor(rate, yrs), (rate - LEAGUE_MINIMUM) * yrs),
+    signingBonus: freeAgentContract(state,p,new Rng(1),rate,yrs).signingBonus,
   };
 }
 
 /** The bid `placeUserBid` would write for these terms. Pure; for display. */
 export function previewUserBid(state: GameState, p: Player, years: number, apy: number): FaBid {
-  return bidFor(state.userTeamId, p, years, apy);
+  return bidFor(state,state.userTeamId, p, years, apy);
 }
 
 /** Cap hit of a bid. Seed is constant because `makeContract` does not consume RNG. */
 export function bidCapHit(state: GameState, bid: FaBid): number {
-  return capHit(leagueContract(state,
-    new Rng(1), bid.apy, bid.years, state.season,
-    defaultGuaranteedYears(bid.apy, bid.years)
-  ));
+  return capHit(contractForBid(state,bid));
 }
 
 export interface BidResult { ok: boolean; reason?: string }
@@ -567,7 +591,7 @@ export { FA_ASKING_FLOOR };
  * on a user target already used this rule.
  */
 export function meetsAskingFloor(state: GameState, p: Player, apy: number): boolean {
-  return apy >= askingPrice(state, p) * FA_ASKING_FLOOR;
+  return apy >= askingFloor(state,p);
 }
 
 /**
@@ -597,10 +621,12 @@ export function placeUserBid(
   if (!state.fa || state.fa.complete) return { ok: false, reason: "The market is not open." };
   const p = playerById(state, playerId);
   if (!p) return { ok: false, reason: "No such player" };
+  if (p.prospect || isOnWaivers(state,p.id)) return {ok:false,reason:"Player is not available in free agency."};
+  if (!Number.isFinite(apy) || apy <= 0 || !Number.isInteger(years) || years < 1 || years > 6) return {ok:false,reason:"Invalid bid."};
   if (p.retired) return { ok: false, reason: "Player has retired" };
   if (p.teamId !== null) return { ok: false, reason: "Player is already under contract" };
 
-  const bid = bidFor(state.userTeamId, p, years, apy);
+  const bid = bidFor(state,state.userTeamId, p, years, apy);
   // The reply quotes the floor the check uses, rounded up (`formatFloor`),
   // not his asking price: offering the quoted figure is always heard. Bids are
   // whole dollars, so this is `meetsAskingFloor`.
@@ -613,7 +639,7 @@ export function placeUserBid(
   // this one — otherwise he could bid his whole cap on four players and win all
   // four.
   const probe = bidCapHit(state, bid);
-  const others = state.fa.bids
+  const others = userBids(state)
     .filter((b) => b.teamId === state.userTeamId && b.playerId !== playerId)
     .reduce((sum, b) => sum + bidCapHit(state, b), 0);
   const cap = teamCap(state, state.userTeamId);
@@ -630,7 +656,7 @@ export function placeUserBid(
   }
 
   const openSpots = ROSTER_LIMIT - rosterCount(state, state.userTeamId);
-  if (state.fa.bids.filter((b) => b.teamId === state.userTeamId && b.playerId !== playerId).length + 1 > openSpots) {
+  if (userBids(state).filter((b) => b.playerId !== playerId).length + 1 > openSpots) {
     return { ok: false, reason: `Only ${openSpots} roster spot${openSpots === 1 ? "" : "s"} open.` };
   }
 
@@ -649,7 +675,7 @@ export function withdrawUserBid(state: GameState, playerId: number): void {
 }
 
 export function userBids(state: GameState): FaBid[] {
-  return state.fa?.bids.filter((b) => b.teamId === state.userTeamId) ?? [];
+  return liveBids(state).filter((b) => b.teamId === state.userTeamId);
 }
 
 /**
@@ -736,153 +762,14 @@ export interface WaveOutcome {
   lost: LostBid[];
 }
 
-/**
- * Resolve one wave: contested bids first, then the rest of the market.
- *
- * Contested players are settled BEFORE `runCpuFaRound` so a club that loses the
- * auction still has its money and can go spend it, which is what stops the
- * user's bids from quietly suppressing CPU activity. With no user bids this
- * is exactly `runCpuFaRound` — headless `verify` / `drift` / `sweep` are
- * unchanged, including the PR #3 bid-on-board path.
- */
+/** Resolve the published board and prepare the next wave once. */
 export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOutcome {
-  const out: WaveOutcome = { signings: [], won: [], lost: [] };
   const fa = ensureFaState(state);
-  if (fa.complete) return out;
+  if (fa.complete) return { signings: [], won: [], lost: [] };
   const current = clamp(fa.round || round, 1, fa.maxRounds);
-
-  const pending = fa ? fa.bids.filter((b) => b.teamId === state.userTeamId) : [];
-  const rookies = cpuRookieHold(state);
-  for (const userBid of pending) {
-    const p = playerById(state, userBid.playerId);
-    if (!p || p.teamId !== null || p.retired) continue;
-
-    const rivals: FaBid[] = [];
-    const already = new Set<number>([state.userTeamId]);
-
-    // CPU bids already on the board for this player are in the auction.
-    if (fa) {
-      for (const b of fa.bids) {
-        if (b.playerId !== p.id || b.teamId === state.userTeamId) continue;
-        let offer = b;
-        // A returning bidder can improve its offer, up to its own
-        // valuation. Keep the rest of its board and rookie class funded.
-        if (state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85 &&
-            offerAppeal(state,p,b).appeal < offerAppeal(state,p,userBid).appeal) {
-          const id = b.teamId;
-          const cap = teamCap(state,id);
-          const other = fa.bids.filter(x => x.teamId === id && x.playerId !== p.id)
-            .reduce((sum,x) => sum + bidCapHit(state,x),0);
-          const limit = Math.min(cap.space - rookies(id),spendBudget(state,id,teamOutlook(state,id).posture) - cap.committed);
-          // Each club has its own stable walk-away price. No matching the
-          // user's dollars, no new roll when the bid is edited or reloaded.
-          const appetite = new Rng(state.seed ^ Math.imul(state.season,0x9e3779b9) ^
-            Math.imul(p.id,0x85ebca6b) ^ Math.imul(id+1,0xc2b2ae35)).next();
-          const stretch = 1.12 + appetite * 0.22
-            + 0.16 * frontOffice(state,id).capAggression;
-          const apy = Math.min(cpuQbPlan(state,id,p,cpuVeteranView(state,id,p).ovr).ceiling,
-            negotiatedApy(state,id,p,stretch * factor(state,"market")));
-          const counter = bidFor(id,p,b.years,apy);
-          if (apy > b.apy && other + bidCapHit(state,counter) <= limit) offer = counter;
-        }
-        rivals.push(offer);
-        already.add(b.teamId);
-      }
-    }
-
-    // Which other clubs would counter, ranked by how badly they want him.
-    // Capped so a single free agent does not pull all 31 clubs into one auction.
-    const keen = state.teams
-      .map((t) => t.id)
-      .filter((id) => !already.has(id))
-      .filter((id) => rosterCount(state, id) + (state.economyVersion === 2 ?
-        fa.bids.filter(b=>b.teamId===id).length : 0) < ROSTER_LIMIT)
-      .map((id) => ({ id, v: interest(state, id, p, teamOutlook(state, id).posture, rng,
-        state.economyVersion === 2 ? marketDepth(state,id) : undefined) }))
-      .filter((x) => x.v > 0)
-      .sort((a, b) => b.v - a.v)
-      .slice(0, state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85 ? Math.max(0,3 - rivals.length) : 4);
-
-    for (const { id } of keen) {
-      const posture = teamOutlook(state, id).posture;
-      const fo = frontOffice(state, id);
-      // A club that wants him will stretch past its usual discipline to match a
-      // rival's number, but only within the ceiling `negotiatedApy` enforces.
-      const eagerness = 1 + (fo.capAggression - 0.5) * 0.14 + (posture === "contend" ? 0.08 : -0.03);
-      const plan = cpuQbPlan(state, id, p, cpuVeteranView(state, id, p).ovr);
-      const level = state.settings?.difficulty?.market ?? 0;
-      const elite = state.settings?.difficulty && presentedOvr(p.pos,p.ovr) >= 85;
-      const premium = elite ? [0,0.05,0.12,0.15,0.17][level] : p.pos !== "K" && p.pos !== "P" && cpuVeteranView(state, id, p).ovr >= 88
-        ? [0, 0.01, 0.05, 0.08, 0.10][level] : 0;
-      const apy = Math.min(negotiatedApy(state, id, p, eagerness * (1.05 + premium) * factor(state, "market")), plan.ceiling);
-      const years = marketTerm(state,id,p,apy,contractYears(p, fo, posture));
-      const rival = bidFor(id, p, years, apy);
-      const cap = teamCap(state,id);
-      const limit = state.economyVersion === 2
-        ? Math.min(cap.space-rookies(id),spendBudget(state,id,posture)-cap.committed)
-          - fa.bids.reduce((sum,b)=>sum+(b.teamId===id ? bidCapHit(state,b) : 0),0)
-        : cap.space-rookies(id);
-      if (bidCapHit(state, rival) > limit) continue;
-      if (!meetsAskingFloor(state, p, rival.apy)) continue;
-      rivals.push(rival);
-    }
-
-    const field = [userBid, ...rivals];
-    // Read before the signing moves anyone; `teamOutlook` draws nothing.
-    const appeals = new Map(field.map((b) => [b, offerAppeal(state, p, b)]));
-    const scored = field.map((b) => ({ b, s: offerScore(state, p, b, rng) }));
-    scored.sort((a, b) => b.s - a.s);
-    const winner = scored[0].b;
-
-    const contract = leagueContract(state, rng, winner.apy, winner.years, state.season,
-      defaultGuaranteedYears(winner.apy, winner.years));
-    if (capHit(contract) > teamCap(state, winner.teamId).space - rookies(winner.teamId)) continue;
-
-    const moveOn = winner.teamId === state.userTeamId
-      ? null
-      : cpuQbPlan(state, winner.teamId, p, cpuVeteranView(state, winner.teamId, p).ovr).moveOn;
-    p.teamId = winner.teamId;
-    rosterMoved(state);
-    p.contract = contract;
-    assignJerseyOnJoin(state, p);
-    if (moveOn) cutPlayer(state, moveOn.id);
-    const rec = { player: p, teamId: winner.teamId, years: winner.years, apy: winner.apy };
-    if (winner.teamId === state.userTeamId) out.won.push(rec);
-    else out.lost.push({ ...rec, userBid, userAppeal: appeals.get(userBid)!, winnerAppeal: appeals.get(winner)! });
-    recordLedger(state, winner.teamId === state.userTeamId
-      ? { k: "bidWon", a: 1, c: "fa", p: [p.id], n: [winner.years, kUsd(winner.apy)] }
-      : { k: "bidLost", a: 1, c: "fa", p: [p.id], t: winner.teamId, n: [winner.years, kUsd(winner.apy)] });
-
-    pushLog(state, {
-      season: state.season, week: state.week, kind: "transaction",
-      text: `${state.teams[winner.teamId].abbr} signed ${p.firstName} ${p.lastName} (${p.pos}) — ${winner.years}yr / $${(winner.apy / 1e6).toFixed(1)}M per year${field.length > 1 ? ` (${field.length} clubs bid)` : ""}`,
-    });
-  }
-
-  // User bids must not go through `resolveFaBids` (highest APY, no offerScore).
-  // Hold any still-live user bids aside, let PR #3 resolve/place CPU bids,
-  // then put them back on players who are still free.
-  const held = fa ? fa.bids.filter((b) => b.teamId === state.userTeamId) : [];
-  if (fa) {
-    fa.bids = fa.bids.filter((b) => {
-      if (b.teamId === state.userTeamId) return false;
-      const p = playerById(state, b.playerId);
-      return p != null && p.teamId === null && !p.retired;
-    });
-  }
-
-  out.signings = runCpuFaRound(state, rng, current);
-
-  if (fa) {
-    for (const b of held) {
-      const p = playerById(state, b.playerId);
-      if (p && p.teamId === null && !p.retired) fa.bids.push(b);
-      // Signed elsewhere in the CPU round: the user's bid is gone.
-      else if (p && p.teamId !== null && p.teamId !== state.userTeamId && !out.lost.some((r) => r.player.id === p.id)) {
-        recordLedger(state, { k: "bidLost", a: 1, c: "fa", p: [p.id], t: p.teamId });
-      }
-    }
-  }
+  if (!fa.round) openCpuBidding(state,rng);
+  const out = resolveFaBids(state,rng,current);
+  advanceBoard(state,rng,current);
   // Keep the terms and scouting read as seen on signing day. Never embed
   // live player objects (contracts, ratings and clubs change after the wave).
   const row = (sg: FaSigning, key: number) => ({
@@ -896,10 +783,6 @@ export function resolveFaWave(state: GameState, rng: Rng, round: number): WaveOu
       apy: sg.apy, userBid: { ...sg.userBid }, userAppeal: sg.userAppeal, winnerAppeal: sg.winnerAppeal,
     } })),
   };
-  for (const sg of out.signings) {
-    if (sg.teamId !== state.userTeamId && held.some(b => b.playerId === sg.player.id)
-      && !out.lost.some(l => l.player.id === sg.player.id)) result.lost.push(row(sg,result.lost.length));
-  }
   fa.results = [...(fa.results ?? []).filter(r => r.round < current), result];
   return out;
 }

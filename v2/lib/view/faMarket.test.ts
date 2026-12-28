@@ -18,9 +18,10 @@
 import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
 import { Rng } from "../core/rng";
-import { askingPrice } from "../core/offseason/contracts";
+import { presentedOvr } from "../core/ratings";
+import { askingPrice, freeAgentMinimum, minimumAcceptableApy, signPlayer } from "../core/offseason/contracts";
 import {
-  ensureFaState, leadingOfferByAppeal, offerAppeal, placeUserBid, previewUserBid, resolveFaWave,
+  contractForBid, faPool, liveBids, withdrawUserBid, ensureFaState, leadingOfferByAppeal, offerAppeal, placeUserBid, previewUserBid, resolveFaWave,
 } from "../core/offseason/freeAgency";
 import { teamOutlook } from "../core/frontOffice";
 import { FA_ROUNDS, openFaBidding, runFaWave, runFreeAgencyOpen } from "../core/offseason";
@@ -56,6 +57,9 @@ function market(seed: number): { st: GameState; p: Player; jax: number } {
   // Room for a $45M bid: the test is about his choice, not the user's cap.
   st.teams[uid].capCarryover = 80_000_000;
   st.teams[jax].capCarryover = 80_000_000;
+  // Both bidders need a legal roster spot for the preference test.
+  const rivalSpare = st.players.find(x => x.teamId === jax && !x.prospect)!;
+  rivalSpare.status = "ir";
   // And an open roster spot.
   const spare = st.players.filter((x) => x.teamId === uid && !x.prospect).sort((a, b) => a.ovr - b.ovr || a.id - b.id)[0];
   spare.teamId = null;
@@ -205,6 +209,76 @@ function market(seed: number): { st: GameState; p: Player; jax: number } {
   st.fa!.complete = true;
   assert.equal(bidGuide(st, p, 3, true), null);
   ok("bid estimate beats visible rival appeal, never double counts revisions, and leaves the save untouched");
+}
+
+
+// Identical fields must survive a revision, withdrawal, and save round-trip.
+{
+  const st = newGame({seed:42, economyVersion:2});
+  st.phase = "offseason-fa";
+  st.teams[st.userTeamId].capCarryover = 90e6;
+  runFreeAgencyOpen(st);
+  openFaBidding(st);
+  const board = liveBids(st);
+  const fields = new Map<number,Set<number>>();
+  for (const b of board) {
+    const clubs = fields.get(b.playerId) ?? new Set<number>();
+    assert.ok(!clubs.has(b.teamId));
+    clubs.add(b.teamId);
+    fields.set(b.playerId,clubs);
+  }
+  const targets = faPool(st).filter(p => fields.has(p.id) && presentedOvr(p.pos,p.ovr) < 85);
+  assert.ok(targets.some(p => fields.get(p.id)!.size > 1));
+  const chosen = targets.filter(p => askingPrice(st,p) < 10e6).slice(0,3);
+  assert.equal(chosen.length,3);
+  for (const p of chosen) assert.ok(placeUserBid(st,p.id,2,askingPrice(st,p)).ok);
+  const copy:GameState = JSON.parse(JSON.stringify(st));
+  const first = chosen[0];
+  withdrawUserBid(copy,first.id);
+  assert.ok(placeUserBid(copy,first.id,2,askingPrice(st,first)).ok);
+  copy.fa!.bids.reverse();
+  const a = runFaWave(st,1);
+  runFaWave(copy,1);
+  assert.deepEqual(copy.fa,st.fa);
+  assert.equal(copy.rngState,st.rngState);
+  assert.equal(a.won.length+a.lost.length,3);
+  for (const x of a.lost) assert.ok(fields.get(x.player.id)!.has(x.teamId));
+  ok("published rivals only, stable results and next board across bid permutations");
+}
+
+{
+  const {st,p} = market(42);
+  st.economyVersion = 2;
+  st.fa!.round = st.fa!.maxRounds;
+  p.yearsPro = 10;
+  const minimum = freeAgentMinimum(st,p);
+  assert.ok(minimum >= 1_210_000);
+  assert.equal(placeUserBid(st,p.id,2,800000).ok,false);
+  const deal = contractForBid(st,previewUserBid(st,p,3,minimum+1000));
+  assert.ok(deal.baseSalary.every(s => s >= minimum));
+  assert.equal(deal.baseSalary.reduce((a,b)=>a+b,deal.signingBonus),3*(minimum+1000));
+  const rate = Math.max(minimum,askingPrice(st,p));
+  assert.equal(signPlayer(st,p.id,st.userTeamId,1,rate,new Rng(1)).ok,false);
+  assert.equal(placeUserBid(st,p.id,7,rate).ok,false);
+  assert.ok(placeUserBid(st,p.id,1,rate).ok);
+  const stale = structuredClone(st);
+  const tooLow = minimumAcceptableApy(st,p) - 1;
+  assert.ok(tooLow >= minimum);
+  stale.fa!.bids = [previewUserBid(st,p,1,tooLow)];
+  assert.equal(liveBids(stale).length,0);
+  assert.equal(runFaWave(stale,stale.fa!.round).won.length,0);
+  for (const prospect of [true,false]) {
+    const copy:GameState = JSON.parse(JSON.stringify(st));
+    const target = copy.players.find(x => x.id === p.id)!;
+    if (prospect) target.prospect = true;
+    else copy.waivers = [{playerId:p.id,originalTeamId:1}];
+    assert.equal(placeUserBid(copy,p.id,1,rate).ok,false);
+    assert.equal(liveBids(copy).length,0);
+    runFaWave(copy,copy.fa!.round);
+    assert.equal(target.teamId,null);
+    assert.equal(signPlayer(copy,p.id,copy.userTeamId,1,rate,new Rng(1)).ok,false);
+  }
+  ok("service minimum survives bonus allocation and ineligible bids cannot settle");
 }
 
 console.log("faMarket: all ok");

@@ -12,6 +12,7 @@
  * far-above-market amount is confirmed. They never block a legitimate
  * overpay.
  */
+import { userBids } from "../core/offseason/freeAgency";
 import { askingPrice, projectedRoomAfterRookies } from "../core/offseason/contracts";
 import { marketApy } from "../core/generate";
 import { knowsTrueRatings, veteranIntel, visibleOvr } from "../core/scouting";
@@ -186,6 +187,6 @@ export function rosterFillWarning(
 export function rosterAfterOffer(state: GameState, playerId: number, bidding: boolean): number {
   const now = rosterCount(state, state.userTeamId);
   if (!bidding) return now + 1;
-  const others = (state.fa?.bids ?? []).filter((b) => b.teamId === state.userTeamId && b.playerId !== playerId).length;
+  const others = userBids(state).filter(b => b.playerId !== playerId).length;
   return now + others + 1;
 }
