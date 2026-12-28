@@ -8,7 +8,7 @@ import { GameState, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } f
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, cpuRenewalQuotes, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -104,9 +104,10 @@ export function runRecap(state: GameState): OffseasonReport {
 
   // An agent's refusal predates the ratings change at the end of Review.
   if (state.settings?.difficulty) for (const p of state.players) {
-    if (p.teamId === state.userTeamId && !p.retired && p.contract?.yearsRemaining === 1 &&
-        extensionResponse(state,state.userTeamId,p) === "market") {
-      p.contract.marketRefusal = {season:state.season, teamId:state.userTeamId};
+    if (p.teamId !== null && (state.economyVersion === 2 || p.teamId === state.userTeamId) &&
+        !p.retired && !p.prospect && p.contract?.yearsRemaining === 1 &&
+        extensionResponse(state,p.teamId,p) === "market") {
+      p.contract.marketRefusal = {season:state.season, teamId:p.teamId};
     }
   }
   // Close the full roster before retirement, expiry and new-year spending.
@@ -179,6 +180,7 @@ export function runFreeAgencyOpen(state: GameState): void {
   // acquisition or an injured starter may have no stats with this club.
   const incumbents = state.settings?.difficulty
     ? new Map(state.players.map(p => [p.id, p.teamId])) : null;
+  const quotes = cpuRenewalQuotes(state);
   const expiring = watchUserClub(state, "expiry", () => expireContracts(state));
   closeExpiredDemands(state, expiring);
 
@@ -195,7 +197,7 @@ export function runFreeAgencyOpen(state: GameState): void {
   }
   const reserves = incumbents ? rookieBillsByTeam(state) : null;
   for (const [teamId, players] of byTeam) {
-    cpuResign(state, teamId, players, rng, reserves?.get(teamId) ?? 0);
+    cpuResign(state, teamId, players, rng, reserves?.get(teamId) ?? 0, quotes);
   }
 
   // The board is open: from here the user bids and clubs bid back.

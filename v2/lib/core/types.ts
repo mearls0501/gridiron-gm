@@ -164,7 +164,7 @@ export interface Contract {
   signedSeason: number;
   /** Newly extended players stay through this negotiation window. */
   marketRefusal?: { season: number; teamId: number };
-  extensionWindow?: { season: number; week: number; offseason: boolean };
+  extensionWindow?: { season: number; week: number; offseason: boolean; leagueYear?: number };
   /** Protected annual salary in the first year after the fully guaranteed prefix. */
   partialGuarantee?: number;
   guaranteedYears: number; // leading years that cannot be cut without full cost
@@ -206,6 +206,8 @@ export interface PlayerPsychology {
   holdout?: boolean;
   tradeRequest?: boolean;
   reason?: PsychReason;
+  /** Role component still open at the latest weekly demand evaluation. */
+  rolePending?: boolean;
   filedSeason?: number;
   filedWeek?: number;
   /** Club he filed against. A trade clears the demand. */

@@ -18,7 +18,7 @@ import { leagueYear } from "@/lib/view/leagueYear";
 import {
   addVoidYearsPreview,
   extensionAskingApy,
-  isOfficeExtensionEligible, rookieLock, extensionResponse,
+  isOfficeExtensionEligible, extensionLock, extensionResponse,
   officeExtensionTerms,
   restructurePreview,
 } from "@/lib/core/offseason/contracts";
@@ -318,7 +318,7 @@ export default function FinancesPage() {
               const dead = releaseDead(state,deal);
               const later = departureBonus(state,deal).deferred;
               const savings = releaseRoom(state,p,deal);
-              const lock = rookieLock(state, p);
+              const lock = extensionLock(state, p);
               const eligible = isOfficeExtensionEligible(state, p);
               const testing = eligible && extensionResponse(state,teamId,p) === "market";
               const canExtend = eligible && !testing;
@@ -339,6 +339,7 @@ export default function FinancesPage() {
                     <PlayerIdentity player={p}>
                       <small className="sm:hidden">{p.pos} · {presentedOvr(p.pos, p.ovr)} OVR · {deal?.yearsRemaining ?? 0} yr</small>
                     </PlayerIdentity>
+                    {lock && <small className="block text-[var(--color-muted)]">{lock}</small>}
                     {testing && <small className="block text-[var(--color-warning)]">Testing free agency</small>}
                     {holding && (
                       <div className="text-[11px] uppercase tracking-wider text-[var(--color-bad)]">Holding out · inactive</div>
