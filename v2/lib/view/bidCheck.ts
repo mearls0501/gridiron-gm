@@ -106,7 +106,7 @@ export function marketRange(state: GameState, p: Player): { low: number; high: n
   const [lo, hi] = knowsTrueRatings(state, p)
     ? [p.ovr, p.ovr]
     : (() => { const i = veteranIntel(state, p); return [i.ovrLow, i.ovrHigh]; })();
-  const price = (ovr: number) => marketApy(ovr, p.pos, p.age, state.season, startSeason(state));
+  const price = (ovr: number) => marketApy(ovr, p.pos, p.age, state.season, startSeason(state), state.economyVersion);
   const ask = askingPrice(state, p);
   return {
     low: Math.min(price(lo), ask),

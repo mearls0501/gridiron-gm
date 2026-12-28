@@ -15,7 +15,7 @@ import { makeName, makeCoachName, FRANCHISES } from "./names";
 import { dedupeOwnerAndCoachNames } from "./peopleNames";
 import { computeOvr, MAX_GENERATED_PEAK, MEAN_REALIZATION, relevantAttrs, POSITION_VALUE } from "./ratings";
 import { blankRecordBook } from "./season/records";
-import { assignFrontOffices } from "./frontOffice";
+import { assignFrontOffices, veteranWearYears } from "./frontOffice";
 import {
   Attributes, ATTR_KEYS, Coach, Contract, GameSettings, GameState, LEAGUE_MINIMUM, Player,
   POSITION_TARGET, Position, POSITIONS, STARTERS, ROSTER_LIMIT, STATE_VERSION, Team,
@@ -105,7 +105,10 @@ export function positionalCeiling(pos: Position, age: number, cap: number): numb
  * age. Convex in OVR — stars cost disproportionately more, which is what makes
  * "three good players or one great one" an actual decision.
  */
-export function marketApy(ovr: number, pos: Position, age: number, season: number, startSeason: number): number {
+export function marketApy(
+  ovr: number, pos: Position, age: number, season: number, startSeason: number,
+  economyVersion?: GameState["economyVersion"],
+): number {
   const cap = salaryCap(season, startSeason);
   const posMult = POSITION_VALUE[pos];
 
@@ -113,7 +116,14 @@ export function marketApy(ovr: number, pos: Position, age: number, season: numbe
   const quality = Math.max(0, (ovr - 55) / 40);
   const curve = Math.pow(quality, 2.4);
 
-  const ageMult = contractAgeMult(age);
+  let ageMult = contractAgeMult(age);
+  if (economyVersion === 2 && age > 23) {
+    // Approximate the three-year contribution curve without repricing
+    // inherited deals. Keep the original positional ceiling and minimum.
+    const years = veteranWearYears(pos, age);
+    if (pos === "QB") ageMult = Math.max(0.5, 1 - 0.08 * years);
+    if (pos === "RB" || pos === "TE") ageMult = Math.max(0.5, Math.min(ageMult, 1 - 0.06 * years));
+  }
 
   // The raw convex curve, as a share of the cap.
   const raw = 0.135 * curve * posMult * ageMult;

@@ -1018,7 +1018,7 @@ export function formatFloor(v: number): string {
 
 /** True-OVR market. CPU / trades / 2-arg rostered callers stay here so the parent stream cannot move. */
 function veteranAsk(state: GameState, p: Player, rating: number): number {
-  const ask = marketApy(rating,p.pos,p.age,state.season,startSeason(state));
+  const ask = marketApy(rating,p.pos,p.age,state.season,startSeason(state),state.economyVersion);
   if (state.economyVersion !== 2 || !state.veteranPremium || ask === LEAGUE_MINIMUM) return ask;
   const cap = salaryCap(state.season,startSeason(state));
   const ceiling = Math.min(positionalCeiling(p.pos,p.age,cap),cap * MAX_CONTRACT_SHARE);
@@ -1371,7 +1371,7 @@ function renewalPrice(state: GameState, teamId: number, p: Player, asking: boole
   const year = state.season + wait;
   const cap = salaryCap(year,startSeason(state));
   const rating = believedOvr(state,teamId,p);
-  const market = marketApy(rating,p.pos,age,year,startSeason(state));
+  const market = marketApy(rating,p.pos,age,year,startSeason(state),state.economyVersion);
   const premium = market === LEAGUE_MINIMUM ? 0 : state.veteranPremium ?? 0;
   const signingCap = teamCap(state,teamId).cap;
   const base = market * (1 + premium) + establishedDepthPremium(p.pos,rating,market,cap);

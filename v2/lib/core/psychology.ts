@@ -119,7 +119,7 @@ export function contractApy(p: Player): number {
 }
 
 export function marketValue(state: GameState, p: Player): number {
-  return marketApy(p.ovr, p.pos, p.age, state.season, startSeason(state));
+  return marketApy(p.ovr, p.pos, p.age, state.season, startSeason(state), state.economyVersion);
 }
 
 export function payRatio(state: GameState, p: Player): number {

@@ -4,6 +4,13 @@ import { computeRecords, teamCap, capHit, teamRoster } from "./select";
 
 export type { FrontOffice };
 
+/** Public age signal for expected remaining production. Preserve individual
+ * uncertainty by keeping hidden peak age and durability out of this clock. */
+export function veteranWearYears(pos: Position, age: number): number {
+  const start = pos === "QB" ? 30 : pos === "RB" ? 25 : pos === "TE" ? 26 : 28;
+  return Math.max(0, age - start);
+}
+
 /**
  * Front offices.
  *
@@ -288,7 +295,7 @@ export function evaluate(
   const upsideValue = upside * (0.15 + horizon * 0.45) * (0.6 + fo.risk * 0.8);
 
   // Age is read through the club's own lens, and a contender barely cares.
-  const over = Math.max(0, p.age - 28);
+  const over = state.economyVersion === 2 ? veteranWearYears(p.pos, p.age) : Math.max(0, p.age - 28);
   const agePenalty = over * (0.8 + fo.youthPreference * 3.4) * (posture === "contend" ? 0.5 : 1);
 
   const bias = fo.posBias[p.pos] ?? 1;

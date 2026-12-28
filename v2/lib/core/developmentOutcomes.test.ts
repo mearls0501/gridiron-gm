@@ -14,6 +14,9 @@ import { canFocus, eligibleFocus, fillCpuFocus, MAX_FOCUS } from "./staff";
 import { migrate } from "../store/save";
 import { developPlayer } from "./offseason/progression";
 import { Rng } from "./rng";
+import { evaluate } from "./frontOffice";
+import { marketApy } from "./generate";
+import { focusGain } from "../view/focus";
 import { growthRate, playerGrowthRate, setDevelopmentWindow } from "./ratings";
 import { newGame } from "./newGame";
 import { advance } from "./season/engine";
@@ -314,3 +317,33 @@ console.log(`DEVELOPMENT OUTCOMES PASSED: ${steps} steps matched with/without ob
   }
 }
 console.log("Development priorities, first growth window, save repair and position aging passed");
+
+// Identical current ability, different expected runway. Asks and club
+// preferences must agree without leaking an individual's hidden peak.
+{
+  const s = newGame({ seed: 777, userTeamId: 12, economyVersion: 2 });
+  const rng = s.rngState;
+  const legacy = { ...s, economyVersion: undefined };
+  for (const pos of ["QB", "RB", "TE", "OT"] as const) {
+    const age = pos === "QB" ? 32 : 28;
+    const p = { ...s.players.find(q => q.pos === pos)!, age, ovr: 80, pot: 80 };
+    const quote = (a: number, v?: GameState["economyVersion"]) =>
+      marketApy(80, pos, a, s.season, s.season, v);
+    const direction = pos === "QB" ? 1 : pos === "OT" ? 0 : -1;
+    assert.equal(Math.sign(quote(age, 2) - quote(age)), direction);
+    assert.equal(quote(age, 1), quote(age));
+    for (let a = 25; a <= 40; a++) assert.ok(quote(a, 2) <= quote(a - 1, 2));
+    for (const posture of ["rebuild", "retool", "contend"] as const) {
+      const price = evaluate(s, 1, p, posture, 1);
+      assert.equal(Math.sign(price - evaluate(legacy, 1, p, posture, 1)), direction);
+      assert.equal(evaluate(s, 1, { ...p, peakAge: 35 }, posture, 1), price);
+    }
+  }
+  const project = s.players.find(p => p.earlyGrowth && p.teamId === s.userTeamId && canFocus(p))!;
+  for (const slots of [1, 2, 3]) {
+    const estimate = focusGain(s, project, slots, 700);
+    assert.ok(estimate > 0);
+    assert.equal(estimate, focusGain(s, { ...project, ceiling: project.ovr, devSpeed: 0.3 }, slots, 1100));
+  }
+  assert.equal(s.rngState, rng);
+}
