@@ -10,6 +10,11 @@
  *   5. Both histories keep the last ten seasons.
  */
 import assert from "node:assert/strict";
+import { canFocus, eligibleFocus, fillCpuFocus, MAX_FOCUS } from "./staff";
+import { migrate } from "../store/save";
+import { developPlayer } from "./offseason/progression";
+import { Rng } from "./rng";
+import { growthRate, playerGrowthRate, setDevelopmentWindow } from "./ratings";
 import { newGame } from "./newGame";
 import { advance } from "./season/engine";
 import { seasonProjection } from "../view/seasonProjection";
@@ -235,3 +240,77 @@ assert.match(mineRow!.thisLine, /^\d+ GP · \d+ GS · \d+ snaps · /);
 assert.match(mineRow!.priorLine ?? "", /^3 GP · 1 GS · 90 snaps · /);
 
 console.log(`DEVELOPMENT OUTCOMES PASSED: ${steps} steps matched with/without observer (rng ${withObs.rngState}), ${observedKickoffs} user kickoffs, ${review.players.length} players snapshotted, codec, legacy, 10-season trim`);
+
+// Opening priorities, roster turnover and the first offseason of development.
+{
+  const s = newGame({ seed: 42, userTeamId: 12, economyVersion: 2 });
+  const user = s.teams[s.userTeamId];
+  assert.equal(user.devFocus?.length ?? 0, 0);
+  for (const team of s.teams) {
+    if (team === user) continue;
+    assert.equal(eligibleFocus(s, team).length, MAX_FOCUS);
+  }
+  const cpu = s.teams[0];
+  const [lost, ...kept] = cpu.devFocus!;
+  const moved = s.players.find(p => p.id === lost)!;
+  moved.teamId = user.id;
+  user.devFocus = [lost];
+  cpu.devFocus = [lost, ...kept, kept[0]];
+  const budgets = s.teams.map(t => JSON.stringify(t.staff));
+  const rng = s.rngState;
+  fillCpuFocus(s);
+  assert.deepEqual(cpu.devFocus!.slice(0, kept.length), kept);
+  assert.equal(eligibleFocus(s, cpu).length, MAX_FOCUS);
+  assert.deepEqual(user.devFocus, [lost]);
+  assert.deepEqual(s.teams.map(t => JSON.stringify(t.staff)), budgets);
+  assert.equal(s.rngState, rng);
+  const rookies = s.players.filter(p => !p.yearsPro && !p.retired);
+  assert.ok(rookies.some(p => p.prospect && p.draftClassSeason! > s.season));
+  assert.ok(rookies.some(p => p.prospect && p.draftClassSeason === s.season));
+  assert.ok(rookies.every(p => p.peakAge >= p.age + 2));
+  const receiver = rookies.find(p => p.pos === "WR" && p.prospect)!;
+  assert.ok(receiver.earlyGrowth);
+  const original = { ...receiver, earlyGrowth: undefined, age: 22, peakAge: 28 };
+  const fresh = { ...original };
+  setDevelopmentWindow(fresh);
+  assert.equal(fresh.peakAge, 27);
+  assert.equal(playerGrowthRate(fresh, 26), 1.5 * growthRate(26, 27));
+  assert.equal(playerGrowthRate(fresh, 27), 0);
+  assert.equal(playerGrowthRate(original, 26), growthRate(26, 28));
+  const restored = decodeSave(encodeSave(s)).players.find(p => p.id === receiver.id)!;
+  assert.equal(restored.earlyGrowth, true);
+  const rookie = rookies.find(p => p.teamId !== null && p.pot > p.ovr)!;
+  const vet = s.players.find(p => p.yearsPro > 1)!;
+  rookie.peakAge = rookie.age + 1;
+  vet.peakAge = vet.age;
+  assert.ok(!canFocus(rookie));
+  migrate(s);
+  migrate(s);
+  assert.equal(rookie.peakAge, rookie.age + 2);
+  assert.ok(canFocus(rookie));
+  assert.equal(vet.peakAge, vet.age);
+  rookie.age++;
+  assert.ok(!canFocus(rookie));
+}
+
+{
+  const s = newGame({ seed: 777, economyVersion: 2 });
+  const legacy = { ...s, economyVersion: undefined };
+  for (const pos of ["QB", "RB", "TE", "WR", "CB", "S", "EDGE", "LB", "DT", "OT", "K"] as const) {
+    // A player from an existing save retains his original growth schedule.
+    const player = { ...s.players.find(p => p.pos === pos && p.teamId !== null)!, earlyGrowth: undefined };
+    const total = (state: GameState, age: number) => {
+      let sum = 0;
+      for (let i = 1; i <= 100; i++) {
+        sum += developPlayer(state, { ...player, age, peakAge: 28, attrs: { ...player.attrs } }, new Rng(i));
+      }
+      return sum;
+    };
+    assert.equal(total(s, 27), total(legacy, 27), pos);
+    const change = total(s, 30) - total(legacy, 30);
+    if (pos === "QB" || pos === "K") assert.ok(change > 0, pos);
+    else if (pos === "OT") assert.equal(change, 0);
+    else assert.ok(change < 0, pos);
+  }
+}
+console.log("Development priorities, first growth window, save repair and position aging passed");

@@ -734,6 +734,10 @@ export function migrate(state: GameState): GameState {
   // Void years are additive; missing = 0 so an old deal loads unchanged.
   for (const p of state.players) {
     if (p.contract && typeof p.contract.voidYears !== "number") p.contract.voidYears = 0;
+    // Older current-economy classes could reach peak before their first growth roll.
+    if (state.economyVersion === 2 && !p.retired && p.yearsPro === 0) {
+      p.peakAge = Math.max(p.peakAge, p.age + 2);
+    }
   }
   // HC / OC / DC / STC + owner. Child stream. A club with no people layer
   // is filled here; coordinators draw their own ratings. An existing staff

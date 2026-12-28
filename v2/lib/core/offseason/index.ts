@@ -1,3 +1,4 @@
+import { fillCpuFocus } from "../staff";
 import { closeCashYear } from "../cash";
 import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
@@ -138,6 +139,7 @@ export function runRecap(state: GameState): OffseasonReport {
   // Labels use this season's OVR, before aging. Zero RNG.
   tickHofCareerLabels(state);
 
+  fillCpuFocus(state);
   // Read-only before/after OVR snapshot of the user's roster. Zero RNG.
   const developmentRows = snapshotDevelopmentBefore(state);
   const report = watchUserClub(state, "retire", () => runProgression(state, rng, seasonDevelopment));

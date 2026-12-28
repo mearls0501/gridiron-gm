@@ -5178,3 +5178,26 @@ depth. Exclude special teams. Round rates and means to one decimal.
 The game lacks a sixth-lineman formation, so short extra-blocker appearances
 and true substitutions are not directly interchangeable. The per-game
 package choices are modeling assumptions. Do not use these as pass bands.
+
+### Section 6 QA · Age of regular contributors (diagnostic only)
+
+Join nflverse [regular-season snaps](https://github.com/nflverse/nflverse-data/releases/tag/snap_counts)
+to [birth dates](https://github.com/nflverse/nflverse-data/releases/tag/players)
+by PFR ID. Sum offense and defense across clubs by player and season for
+2022–24. Count each season with at least 300 such snaps once. Age is on
+September 1. Compare with integer season ages in simulated years 1–3 and
+5–7. The older share is age 30+ except for QB (32+).
+
+| Position | Player-seasons | Older share |
+|---|---:|---:|
+| QB | 125 | 20.0% |
+| RB | 145 | 6.2% |
+| WR | 369 | 10.8% |
+| TE | 207 | 12.6% |
+| OL | 597 | 21.3% |
+| Defensive front and LB | 902 | 15.6% |
+| CB and S | 643 | 10.4% |
+
+These small samples describe who plays. Incoming ages, injuries, retention,
+and coaching decisions also affect the results. They cannot identify an
+individual's peak or establish an exact annual rate of skill loss.

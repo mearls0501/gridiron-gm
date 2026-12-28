@@ -569,6 +569,28 @@ export function cpuDevelopmentFocus(state: GameState, teamId: number): number[] 
     .map((x) => x.p.id);
 }
 
+/** Keep season-long assignments. Replace lost priorities after roster moves
+ * without changing staff budgets or making selections for the user. */
+export function fillCpuFocus(state: GameState): void {
+  if (state.economyVersion !== 2) return;
+  const byId = new Map(state.players.map(p => [p.id, p]));
+  for (const team of state.teams) {
+    if (team.id === state.userTeamId) continue;
+    const kept = new Set<number>();
+    for (const id of team.devFocus ?? []) {
+      const p = byId.get(id);
+      if (p?.teamId === team.id && !p.status && canFocus(p)) kept.add(id);
+    }
+    if (kept.size < MAX_FOCUS) {
+      for (const id of cpuDevelopmentFocus(state, team.id)) {
+        kept.add(id);
+        if (kept.size === MAX_FOCUS) break;
+      }
+    }
+    team.devFocus = [...kept].slice(0, MAX_FOCUS);
+  }
+}
+
 /** Set every CPU club's allocation for the season. Called at the rollover. */
 export function refreshCpuStaff(state: GameState): void {
   for (const t of state.teams) {

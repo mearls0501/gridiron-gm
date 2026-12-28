@@ -274,6 +274,8 @@ export interface Player {
   // Development
   devSpeed: number;        // 0.5 slow .. 1.5 fast
   peakAge: number;
+  /** Generated with a shorter development window. Absent on existing players. */
+  earlyGrowth?: true;
   /**
    * The rating he will ACTUALLY top out at, as opposed to `pot`, which is the
    * ceiling he projects to. Most players never come close to their projection.

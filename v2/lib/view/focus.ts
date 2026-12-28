@@ -1,5 +1,5 @@
 import { focusBonus, recoveryShare, canFocus, NEUTRAL_SHARE, share, schemeDevelopmentMultiplier } from "../core/staff";
-import { growthRate, reachableShare } from "../core/ratings";
+import { playerGrowthRate, reachableShare } from "../core/ratings";
 import { playedSnaps } from "../core/season/stats";
 import { headCoachDevelopment } from "../core/offseason/progression";
 import type { GameState, Player, Team } from "../core/types";
@@ -18,7 +18,7 @@ export function focusGain(state: GameState, p: Player, count: number, projectedS
   const broad = 1 + (share(team, "development") - NEUTRAL_SHARE) * 0.9;
   const coach = (headCoachDevelopment(team) - 50) / 220;
   const usage = Math.max(0, Math.min(1, (projectedSnaps ?? playedSnaps(p, state.season)) / 700));
-  const rate = growthRate(p.age + 1, p.peakAge) * (1 + coach + usage * 0.35)
+  const rate = playerGrowthRate(p, p.age + 1) * (1 + coach + usage * 0.35)
     * broad * schemeDevelopmentMultiplier(state, p);
   const withFocus = Math.min(1, rate * (1 + focusBonus(team, count))) * (baseline + recovered);
   const rawLift = withFocus - Math.min(1, rate) * baseline;
