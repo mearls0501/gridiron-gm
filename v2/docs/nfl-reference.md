@@ -5203,3 +5203,21 @@ September 1. Compare with integer season ages in simulated years 1–3 and
 These small samples describe who plays. Incoming ages, injuries, retention,
 and coaching decisions also affect the results. They cannot identify an
 individual's peak or establish an exact annual rate of skill loss.
+
+### Draft cohorts (Section 12, 2018–2025)
+
+Source [nflverse draft picks](https://github.com/nflverse/nflverse-data/releases/download/draft_picks/draft_picks.csv)
+from [Pro Football Reference](https://nflreadr.nflverse.com/reference/load_draft_picks.html).
+Filter season 2018 through 2025 inclusive, all 2,059 picks. Count position K
+or P by season, 35 total (4.375 per draft), earliest pick 99. Age 24+ accounts
+for 273 of 2,056 known ages. Average each season's mean age by overall pick,
+then average seasons equally, giving 21.76 at 1–32 and 22.78 after 160.
+Mean distinct college strings per draft 96.25, first 32 picks 21.75.
+Mean of the largest college count per year 12.25. These are descriptive,
+ungated comparisons. Grade interpolation, fictional school weights, remaining
+eligibility and specialist opportunity cost are game assumptions.
+
+[NFL eligibility rules](https://operations.nfl.com/calendar-events/nfl-draft/nfl-draft-rules)
+require at least three years out of high school. The game represents an
+eligible sophomore as a redshirt sophomore and projects standing at draft time.
+It does not simulate individual high school graduation dates or waivers.

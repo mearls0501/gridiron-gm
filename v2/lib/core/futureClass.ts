@@ -149,15 +149,43 @@ function underclass(p: Player): boolean {
   return y === "SO" || y === "JR";
 }
 
+/** Old saves moved the date without updating draft age or standing. Replay
+ * only recorded moves, once, without changing class membership or pro history. */
+export function reconcileClassMoves(state: GameState): void {
+  for (const p of state.players) {
+    const pipe = p.pipeline;
+    if (!p.prospect || p.retired || !p.profile || !pipe || pipe.classMove || pipe.camp) continue;
+    for (const note of new Set(pipe.notes)) {
+      if (/^Staying in school\. Now in the \d{4} class\.$/.test(note)) {
+        p.age++;
+        p.profile.classYear = p.profile.classYear === "SO" ? "JR"
+          : p.profile.classYear === "JR" ? "SR" : "RS_SR";
+        pipe.classMove = "return";
+      } else if (/^Declared early\. Now in the \d{4} class\.$/.test(note)) {
+        p.age = Math.max(20, p.age - 1);
+        p.profile.classYear = "SO";
+        pipe.classMove = "declare";
+      }
+    }
+  }
+}
+
 function applyMove(state: GameState, p: Player, rng: Rng, week: number): void {
   if (p.retired || p.draftClassSeason == null) return;
   const pipe = pipelineOf(p);
   if (pipe.moveSeason === state.season) return;
-  if (!underclass(p)) return;
+  if (!underclass(p) || !p.profile) return;
   // Nearest future class can go back to school. Farther classes can
   // declare. Neither move is allowed to enter the class being scouted.
+  const modern = state.economyVersion === 2;
   if (p.draftClassSeason === state.season + 1) {
+    if (modern && pipe.classMove) return;
     if (!rng.chance(FUTURE_CLASS_RATES.returnPerWeek)) return;
+    if (modern) {
+      pipe.classMove = "return";
+      p.age++;
+      p.profile.classYear = p.profile.classYear === "SO" ? "JR" : "SR";
+    }
     pipe.moveSeason = state.season;
     p.draftClassSeason += 1;
     const text = `Staying in school. Now in the ${p.draftClassSeason} class.`;
@@ -166,7 +194,13 @@ function applyMove(state: GameState, p: Player, rng: Rng, week: number): void {
     return;
   }
   if (p.draftClassSeason >= state.season + 2) {
+    if (modern && (pipe.classMove || p.age <= 20 || p.profile.classYear !== "JR")) return;
     if (!rng.chance(FUTURE_CLASS_RATES.declarePerWeek)) return;
+    if (modern) {
+      pipe.classMove = "declare";
+      p.age--;
+      p.profile.classYear = "SO";
+    }
     pipe.moveSeason = state.season;
     p.draftClassSeason -= 1;
     const text = `Declared early. Now in the ${p.draftClassSeason} class.`;
@@ -195,6 +229,7 @@ export function tickFutureClasses(state: GameState, week = state.week): void {
   const tick = state.futureClassTick;
   if (tick && tick.season === state.season && tick.week >= week) return;
   ensureFutureClasses(state);
+  if (state.economyVersion === 2) reconcileClassMoves(state);
   applyWeek(state, week);
   state.futureClassTick = { season: state.season, week };
 }
@@ -206,6 +241,7 @@ export function tickFutureClasses(state: GameState, week = state.week): void {
  */
 export function catchUpFutureClasses(state: GameState): void {
   ensureFutureClasses(state);
+  if (state.economyVersion === 2) reconcileClassMoves(state);
   const last =
     state.phase === "regular"
       ? Math.max(0, state.week - 1)
@@ -271,11 +307,11 @@ export function futureSeasons(state: GameState): number[] {
   return out;
 }
 
-function classYearLabel(year: string | undefined): string {
+export function classYearLabel(year: string | undefined): string {
   if (year === "RS_SR") return "RS Senior";
   if (year === "SR") return "Senior";
   if (year === "JR") return "Junior";
-  if (year === "SO") return "Sophomore";
+  if (year === "SO") return "RS Sophomore";
   return year ?? "—";
 }
 

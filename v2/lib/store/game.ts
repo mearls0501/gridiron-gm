@@ -1,5 +1,6 @@
 "use client";
 
+import { reconcileClassMoves } from "../core/futureClass";
 import { create } from "zustand";
 import { updatePortraits } from "../view/portraits";
 import { GameState } from "../core/types";
@@ -275,6 +276,7 @@ interface Store {
 // Always reconcile before publishing a roster, including intermediate draft
 // and sim steps. Store the assignments on the same document queued for saving.
 function publishedState(s: GameState) {
+  if (s.economyVersion !== 2) reconcileClassMoves(s);
   // Upgrade playable saves prospectively. Never reprice their existing deals.
   s.economyVersion = 2;
   updatePortraits(s);

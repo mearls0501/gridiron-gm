@@ -149,3 +149,47 @@ assert.equal((old.futureClassTick as { week: number } | undefined)?.week, 5);
 ok("an old save grows future classes without moving rngState or this year's board");
 
 console.log("future class pipeline ok");
+
+// Projected age and academic standing travel with the draft date. A new
+// calendar year alone must not age an already projected prospect twice.
+{
+  const league = newGame({ seed: 42, economyVersion: 2 });
+  const cohort = league.players.filter(p => p.prospect && !p.retired);
+  assert.ok(cohort.some(p => p.age >= 24));
+  assert.ok(cohort.every(p => p.age < 24 || p.profile?.classYear === "RS_SR"));
+  const before = new Map(cohort.map(p => [p.id, {
+    season: p.draftClassSeason!, age: p.age, standing: p.profile!.classYear,
+  }]));
+  for (let week = 1; week <= 18; week++) tickFutureClasses(league, week);
+  const moved = cohort.filter(p => p.draftClassSeason !== before.get(p.id)!.season);
+  assert.ok(moved.some(p => p.pipeline?.notes.some(n => n.startsWith("Declared early."))));
+  assert.ok(moved.some(p => p.pipeline?.notes.some(n => n.startsWith("Staying in school."))));
+  const years = ["SO", "JR", "SR", "RS_SR"];
+  for (const p of moved) {
+    const prior = before.get(p.id)!;
+    const delta = p.draftClassSeason! - prior.season;
+    assert.equal(p.age - prior.age, delta);
+    assert.equal(years.indexOf(p.profile!.classYear) - years.indexOf(prior.standing), delta);
+  }
+  ok("modern draft cohorts have older entrants and coherent declarations and returns");
+}
+
+{
+  const league = newGame({ seed: 2026, economyVersion: 2 });
+  const junior = league.players.find(p => isFutureProspect(league, p) && p.profile?.classYear === "JR")!;
+  const note = "Staying in school. Now in the 2028 class.";
+  junior.pipeline = { notes: [note, note, "Staying in school. Again."] };
+  const age = junior.age;
+  tickFutureClasses(league, 1);
+  assert.equal(junior.age, age + 1);
+  assert.equal(junior.profile!.classYear, "SR");
+  assert.equal(junior.pipeline.classMove, "return");
+  const loaded = clone(league);
+  const saved = loaded.players.find(p => p.id === junior.id)!;
+  tickFutureClasses(loaded, 2);
+  assert.equal(saved.age, age + 1);
+  saved.pipeline!.notes = [];
+  tickFutureClasses(loaded, 3);
+  assert.equal(saved.pipeline!.classMove, "return");
+  ok("old return notes repair standing once and eligibility outlives news");
+}

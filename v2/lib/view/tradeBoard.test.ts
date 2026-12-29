@@ -175,3 +175,7 @@ console.log("ok    tradeBoard — rival OVR matches the scouted player page");
 }
 
 console.log("ok    tradeBoard — compensatory pick labels as Comp and does not crash");
+
+assert.equal(presentNewsText("Declared early. Now in the 2028 class."), "Declared early. Now in the 2029 Draft.");
+assert.equal(presentNewsText("Lee (WR, 2029 class): Staying in school. Now in the 2029 class."),
+  "Lee (WR, 2030 Draft): Staying in school. Now in the 2030 Draft.");

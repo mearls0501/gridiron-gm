@@ -427,7 +427,7 @@ function grade(rng: Rng, clean: number, minor: number, moderate: number): RiskGr
  * noise: a 4.3 forty genuinely means speed. That is why combine data is public
  * AND real — it reveals tools, not football.
  */
-export function generateProspectProfile(rng: Rng, p: Player): void {
+export function generateProspectProfile(rng: Rng, p: Player, modern = false): void {
   const [hM, hS, wM, wS] = BUILD[p.pos];
   const a = p.attrs;
   const heightIn = Math.round(clamp(rng.normal(hM, hS), hM - 4, hM + 4));
@@ -451,11 +451,35 @@ export function generateProspectProfile(rng: Rng, p: Player): void {
   if (rng.chance(0.7)) combine.shortShuttle = r2(clamp(4.65 - a.agi * 0.006 + w * 0.0026 + rng.normal(0, 0.05), 3.85, 5.1));
 
   const yr = rng.next();
-  const profile: ProspectProfile = {
-    college: rng.chance(0.85)
+  // Keep the original program draws for pre-economy class streams.
+  let college: string;
+  let classYear: ProspectProfile["classYear"];
+  if (!modern) {
+    college = rng.chance(0.85)
       ? `${rng.pick(COLLEGE_REGIONS as unknown as string[])} ${rng.pick(SCHOOL_KIND as unknown as string[])}`
-      : rng.pick(COLLEGE_REGIONS as unknown as string[]),
-    classYear: yr < 0.1 ? "SO" : yr < 0.52 ? "JR" : yr < 0.88 ? "SR" : "RS_SR",
+      : rng.pick(COLLEGE_REGIONS as unknown as string[]);
+    classYear = yr < 0.1 ? "SO" : yr < 0.52 ? "JR" : yr < 0.88 ? "SR" : "RS_SR";
+  } else {
+    // Stable fictional programs within the existing recruiting regions.
+    // Top prospects cluster at a handful of flagships, with a long small-school tail.
+    const talent = clamp((p.ovr - 56) / 20, 0, 1);
+    const tier = rng.next();
+    const flagship = tier < 0.29 + 0.50 * talent;
+    const national = tier < 0.14 + 0.48 * talent;
+    const school = rng.int(0, (national ? 12 : COLLEGE_REGIONS.length) - 1);
+    // Each region has one flagship and five smaller programs of varying size.
+    const share = [43, 26, 16, 10, 5];
+    const kind = flagship ? school % SCHOOL_KIND.length
+      : (school % SCHOOL_KIND.length + rng.weighted([1, 2, 3, 4, 5], (_, i) => share[i])) % (SCHOOL_KIND.length + 1);
+    const suffix = SCHOOL_KIND[kind];
+    college = [COLLEGE_REGIONS[school], suffix].filter(Boolean).join(" ");
+    classYear = p.age <= 20 ? "SO" : p.age === 21 ? (yr < 0.18 ? "SO" : "JR")
+      : p.age === 22 ? (yr < 0.32 ? "JR" : "SR")
+      : p.age === 23 && yr < 0.45 ? "SR" : "RS_SR";
+  }
+  const profile: ProspectProfile = {
+    college,
+    classYear,
     heightIn,
     weightLb,
     combine,
