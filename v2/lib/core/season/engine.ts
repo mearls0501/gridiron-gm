@@ -12,9 +12,9 @@ import { recordGame } from "./records";
 import { dropCpuPlays, ensureCurrentRoundGames, initPlayoffs, simulatePlayoffRound } from "./playoffs";
 import { applyGameWear, healWeek, healthySet, rollWeeklyInjuries } from "./injuries";
 import { generateUserOffers, pruneStaleTradeInbox, runCpuTrades } from "../trades";
-import { fillCpuIrReplacements } from "../irFill";
+import { fillCpuIrReplacements, prepareCpuLineups } from "../irFill";
 import { dressEmergencyQuarterbacks } from "../emergencyQb";
-import { coverCpuCapInSeason, fillCpuRosterShortfall, freeActiveSlot, trimCpuRosterSanity } from "../offseason/contracts";
+import { replenishCpuSquads, coverCpuCapInSeason, fillCpuRosterShortfall, freeActiveSlot, trimCpuRosterSanity } from "../offseason/contracts";
 import { autoActivateFromIr, autoDesignateIr, tickIrGames } from "../rosterStatus";
 import { clearInactives, declareGamedayInactives } from "../inactives";
 import { clearCallSheets, userSimOpts } from "../callSheet";
@@ -71,6 +71,7 @@ export function startRegularSeason(state: GameState): string | undefined {
   refreshDepthCharts(state);
   const fillRng = new Rng(rng.int(1, 0x7ffffffe));
   applyCpuIrAndFill(state, fillRng);
+  replenishCpuSquads(state);
   fillCpuFocus(state);
   if (state.economyVersion === 2 && state.history.length) {
     state.seasonSkills = {
@@ -103,6 +104,7 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     fillCpuRosterShortfall(state, fillRng);
   }
 
+  prepareCpuLineups(state);
   // Include replacements signed by the final roster trim before choosing inactives.
   if (state.economyVersion === 2) refreshDepthCharts(state);
   const games = state.games.filter(
@@ -203,6 +205,8 @@ export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserve
     pruneStaleTradeInbox(state);
   }
 
+  prepareCpuLineups(state);
+  replenishCpuSquads(state);
   state.rngState = rng.state;
   fillCpuFocus(state);
   // College news for classes that are not this year's. Child stream only —
@@ -315,4 +319,5 @@ function applyCpuIrAndFill(state: GameState, rng: Rng, played?: Set<number>): vo
   autoActivateFromIr(state, (teamId) => freeActiveSlot(state, teamId));
   if (trimCpuRosterSanity(state)) fillCpuRosterShortfall(state, rng);
   coverCpuCapInSeason(state, rng);
+  prepareCpuLineups(state);
 }

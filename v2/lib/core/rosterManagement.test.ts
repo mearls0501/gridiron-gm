@@ -18,12 +18,14 @@ import assert from "node:assert/strict";
 import { positionOrders } from "./depthChart";
 import { depthList, refreshUserDepthChart } from "./generate";
 import { newGame } from "./newGame";
+import { createLiveGame } from "./liveGame";
 import { makeContract, makePlayer, autoSortDepthChart, markDepthManual, refreshDepthCharts } from "./generate";
 import {
-  enforceCap, fillCpuRosterShortfall, fillOpenActiveSlots, fillUserMinimum, freeActiveSlot,
+  replenishCpuSquads, enforceCap, fillCpuRosterShortfall, fillOpenActiveSlots, fillUserMinimum, freeActiveSlot,
   refillCpuRostersAfterWaivers, trimCpuRosterSanity,
 } from "./offseason/contracts";
 import { cutPlayer } from "./offseason/contracts";
+import { prepareCpuLineups } from "./irFill";
 import { dressEmergencyQuarterbacks } from "./emergencyQb";
 import { sitPlayer, isSat } from "./inactives";
 import { Rng } from "./rng";
@@ -625,4 +627,103 @@ function attemptsOf(box: { players: { playerId: number; passAtt?: number; snaps:
   }
 }
 
+
+// A full roster must still be able to field a unit. Force concurrent
+// injuries on the CPU opponent, off a pre-existing save before kickoff.
+{
+  const st = newGame({seed:42, economyVersion:2});
+  startRegularSeason(st);
+  const g = reachUserGame(st);
+  const id = g.homeId === st.userTeamId ? g.awayId : g.homeId;
+  const club = clubActive(st,id);
+  const injured = new Set<number>();
+  for (const pos of ["QB","K","P","OG"] as const) {
+    const group = club.filter(p => p.pos === pos);
+    assert.ok(group.length);
+    for (const p of group.slice(pos === "OG" ? 1 : 0)) {
+      p.injuryWeeks = 2;
+      injured.add(p.id);
+    }
+  }
+  const before = JSON.stringify(st);
+  const view = createLiveGame(st,g.id).finishAuto();
+  assert.ok(view.done);
+  assert.equal(JSON.stringify(st),before);
+  const passers = view.result.box.players.filter(p => p.teamId === id && p.passAtt > 0);
+  assert.ok(passers.length);
+  let checked = false;
+  advance(st, state => {
+    const dresses = (pos: Position) => clubActive(state,id).filter(p =>
+      p.pos === pos && !p.injuryWeeks && !isSat(state.teams[id],p.id));
+    for (const pos of ["QB","K","P","OG"] as const) {
+      assert.ok(dresses(pos).length >= (pos === "OG" ? 2 : 1),pos);
+    }
+    assert.ok(passers.every(line => dresses("QB").some(p => p.id === line.playerId)));
+    assert.ok(clubActive(state,id).filter(p => injured.has(p.id)).length === injured.size);
+    assert.equal(rosterCount(state,id),53);
+    assert.ok(teamCap(state,id,true).space >= 0);
+    checked = true;
+  });
+  assert.ok(checked);
+}
+
+// A depleted squad is replenished with real cleared players, within the cap.
+// The GM's squad and existing free agents on waivers are left alone.
+{
+  const st = newGame({seed:23,economyVersion:2});
+  const id = st.teams.find(t => t.id !== st.userTeamId)!.id;
+  const user = JSON.stringify(st.players.filter(p => p.teamId === st.userTeamId));
+  for (let i=0;i<30;i++) {
+    const p = addBody(st,null,"S",38);
+    p.yearsPro = 0;
+    p.contract = null;
+  }
+  replenishCpuSquads(st);
+  assert.ok(practiceSquadCount(st,id)>0);
+  for (const team of st.teams) {
+    assert.ok(practiceSquadCount(st,team.id)<=PRACTICE_SQUAD_LIMIT);
+    assert.ok(teamCap(st,team.id,true).space >= 0);
+  }
+  assert.equal(JSON.stringify(st.players.filter(p => p.teamId === st.userTeamId)),user);
+}
+// A second absence at the position ceiling must not strand a specialist.
+// Run the same trim and refill the engine uses when the original returns.
+{
+  const st = newGame({seed:42,economyVersion:2});
+  startRegularSeason(st);
+  const id = st.teams.find(t => t.id !== st.userTeamId)!.id;
+  for (const pos of ["K","P"] as const) {
+    const group = () => clubActive(st,id).filter(p => p.pos === pos);
+    const starter = group()[0];
+    starter.injuryWeeks = 2;
+    prepareCpuLineups(st);
+    const replacement = group().find(p => !p.injuryWeeks)!;
+    assert.ok(replacement);
+    replacement.injuryWeeks = 5;
+    prepareCpuLineups(st);
+    assert.equal(replacement.status,"ir");
+    assert.equal(group().filter(p => !p.injuryWeeks).length,1);
+    starter.injuryWeeks = 0;
+    if (trimCpuRosterSanity(st)) fillCpuRosterShortfall(st,new Rng(st.rngState));
+    prepareCpuLineups(st);
+    assert.equal(group().length,1);
+    assert.equal(rosterCount(st,id),53);
+    assert.ok(teamCap(st,id,true).space >= 0);
+  }
+}
+
+// An expensive rookie with no game film is not a disposable fourth QB.
+{
+  const st = newGame({seed:42,economyVersion:2});
+  const id = st.teams.find(t => t.id !== st.userTeamId)!.id;
+  st.phase = "regular";
+  while (positionCount(st,id,"QB") < 3) addBody(st,id,"QB",70);
+  const rookie = addBody(st,id,"QB",45);
+  rookie.yearsPro = 0;
+  rookie.draftedRound = 1;
+  rookie.draftClassSeason = st.season;
+  trimCpuRosterSanity(st);
+  assert.equal(rookie.teamId,id);
+  assert.ok(positionCount(st,id,"QB")<=3);
+}
 console.log("ok    roster management");

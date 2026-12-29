@@ -1,3 +1,7 @@
+import { prepareCpuLineups } from "./irFill";
+import { resolveWaivers } from "./waivers";
+import { trimCpuRosterSanity, fillCpuRosterShortfall } from "./offseason/contracts";
+import { refreshTeamDepthChart } from "./generate";
 import { declareGamedayInactives } from "./inactives";
 import { SnapInfo } from "./callSheet";
 import { openGameSim, type LiveSnap, type SimResult } from "./sim/game";
@@ -79,6 +83,18 @@ export function createLiveGame(state: GameState, gameId: number) {
   const kickoff = JSON.parse(JSON.stringify(state)) as GameState;
   const game = kickoff.games.find((g) => g.id === gameId);
   if (!game) throw new Error("No such game");
+  // Reproduce the league's pregame moves on the live copy. A save
+  // opened midweek may still have pending claims or a vacant QB room.
+  if (kickoff.economyVersion === 2 && (kickoff.phase === "regular" || kickoff.phase === "playoffs")) {
+    resolveWaivers(kickoff);
+    if (trimCpuRosterSanity(kickoff)) {
+      fillCpuRosterShortfall(kickoff,new Rng(new Rng(kickoff.rngState).int(1,0x7ffffffe)));
+    }
+    prepareCpuLineups(kickoff);
+    for (const id of [game.homeId,game.awayId]) {
+      if (id !== kickoff.userTeamId) refreshTeamDepthChart(kickoff,kickoff.teams[id]);
+    }
+  }
   declareGamedayInactives(kickoff, [game.homeId, game.awayId]);
   const calls: SnapCall[] = [];
   const logAtKickoff = kickoff.log.length;

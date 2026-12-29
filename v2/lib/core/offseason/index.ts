@@ -8,7 +8,7 @@ import { GameState, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } f
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, cpuRenewalQuotes, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { replenishCpuSquads, retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, cpuRenewalQuotes, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -543,6 +543,7 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   if (userCutdown && teamCap(state, state.userTeamId, true).space < 0) {
     watchUserClub(state, "cap", () => coverAutomatedCutdown(state));
   }
+  replenishCpuSquads(state);
   // Waiver claims and cap repairs occur after the earlier depth refresh.
   if (state.economyVersion === 2) {
     for (const t of state.teams) if (t.id !== state.userTeamId) {

@@ -18,11 +18,11 @@ import {
   positionCount, practiceSquadCount, regularWeeksPaid, remainingBonusProration, rosterCount,
   settlePaidWeeks, startContractNow, startSeason, teamCap, capCarryoverBank, unusedCapSpace,
 } from "../select";
-import { resolveDemand } from "../psychology";
+import { isHoldoutInactive, resolveDemand } from "../psychology";
 import { THIN_QB2_OVR } from "../qbRoom";
 import { cpuQbPlan } from "../qbPlan";
 import { estimateSigningApy, stampApy } from "../contractApy";
-import { clearRosterSlot, isPracticeSquadContract, placeOnPs, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "../rosterStatus";
+import { canDesignateIr, designateIr, elevateFromPs, elevationsLeft, promotionCost, clearRosterSlot, isPracticeSquadContract, placeOnPs, practiceSquadContract, practiceSquadEligible, signPracticeSquadContract } from "../rosterStatus";
 import { POSITION_VALUE, presentedOvr } from "../ratings";
 import { evaluate, frontOffice, spendBudget, teamOutlook, SPEND_FLOOR, payroll, type Posture } from "../frontOffice";
 import { cpuVeteranView } from "../scouting";
@@ -988,6 +988,11 @@ export function signPracticeFreeAgent(state: GameState, playerId: number): SignR
   const contract = practiceSquadContract(state, p);
   if (capHit(contract) > teamCap(state, id).space) return { ok: false, reason: "Not enough cap space for the practice-squad deal." };
   if (!hasFreeJersey(state, id, p)) return { ok: false, reason: "No available jersey number." };
+  addPracticePlayer(state,id,p,contract);
+  return { ok: true };
+}
+
+function addPracticePlayer(state: GameState, id: number, p: Player, contract: Contract): void {
   clearRosterSlot(p);
   p.teamId = id;
   p.contract = contract;
@@ -996,7 +1001,51 @@ export function signPracticeFreeAgent(state: GameState, playerId: number): SignR
   assignJerseyOnJoin(state, p);
   pushLog(state, { season: state.season, week: state.week, kind: "transaction",
     text: state.teams[id].abbr + " signed " + p.firstName + " " + p.lastName + " to the practice squad." });
-  return { ok: true };
+}
+
+// Refill from cleared minimum-market players only. Give thin rooms first
+// choice and spread signings across positions before doubling up.
+export function replenishCpuSquads(state: GameState): void {
+  if (state.economyVersion !== 2 || !practiceMarketOpen(state)) return;
+  const clubs = state.teams.filter(t => t.id !== state.userTeamId &&
+    practiceSquadCount(state,t.id) < PRACTICE_SQUAD_LIMIT);
+  if (!clubs.length) return;
+  const available = state.players.filter(p => p.teamId === null && !p.retired && !p.prospect &&
+    !p.injuryWeeks && !isOnWaivers(state,p.id) && trueAskingPrice(state,p) <= LEAGUE_MINIMUM)
+    .sort((a,b) => b.ovr-a.ovr || a.age-b.age || a.id-b.id);
+  for (const {id} of clubs) {
+    const roster = teamRoster(state,id);
+    const counts = activeAt(roster.filter(p => p.status === "ps"));
+    const depth = activeAt(roster.filter(p => isActiveRoster(p) && !p.injuryWeeks));
+    let slots = PRACTICE_SQUAD_LIMIT - practiceSquadCount(state,id);
+    let room = teamCap(state,id,true).space;
+    const rate = capHit(practiceSquadContract(state));
+    // Rebuild at cutdown. During the season defer salary only when the
+    // squad has fallen below half strength and there are actual candidates.
+    const depleted = slots > PRACTICE_SQUAD_LIMIT / (state.phase === "preseason" ? 4 : 2);
+    if (depleted && room < slots * rate && hasFreeJersey(state,id) &&
+        available.some(p => p.teamId === null && practiceSquadEligible(state,p,id))) {
+      const option = roster.filter(isActiveRoster)
+        .map(p => ({p, quote:restructurePreview(state,id,p)}))
+        .filter(x => x.quote.ok && x.quote.savings + room >= slots * rate)
+        .sort((a,b) => a.quote.savings-b.quote.savings)[0];
+      if (option && applyRestructure(state,id,option.p.id).ok) room = teamCap(state,id,true).space;
+    }
+    while (slots-- > 0 && room >= rate && hasFreeJersey(state,id)) {
+      const priority = (pos: Position) => (counts.get(pos) ?? 0)*10 +
+        ((depth.get(pos) ?? 0) - POSITION_MIN[pos]) + (pos === "K" || pos === "P" ? 5 : 0);
+      let best: Player | undefined;
+      for (const p of available) {
+        if (p.teamId !== null || (best && priority(p.pos) >= priority(best.pos))) continue;
+        if (!practiceSquadEligible(state,p,id) || capHit(practiceSquadContract(state,p)) > room) continue;
+        best = p;
+      }
+      if (!best) break;
+      addPracticePlayer(state,id,best,practiceSquadContract(state,best));
+      room -= capHit(best.contract);
+      counts.set(best.pos,(counts.get(best.pos) ?? 0)+1);
+    }
+  }
 }
 
 /** Share of his asking price below which a free agent will not listen. */
@@ -2134,7 +2183,7 @@ export function cpuResign(state: GameState, teamId: number, candidates: Player[]
  */
 function activeLimit(state: GameState, teamId: number, pos: Position) {
   if (state.economyVersion === 2 && teamId !== state.userTeamId && (pos === "P" || pos === "K") &&
-      !teamRoster(state, teamId).some(p => p.pos === pos && isActiveRoster(p) && p.injuryWeeks > 0))
+      !teamRoster(state, teamId).some(p => p.pos === pos && isActiveRoster(p) && (p.injuryWeeks > 0 || isHoldoutInactive(state,p))))
     return 1;
   return POSITION_ACTIVE_MAX[pos];
 }
@@ -2732,7 +2781,8 @@ function cutWorstActiveQuarterback(state: GameState, teamId: number): boolean {
   if (qbs.length <= QB_53_MAX) return false;
   // One outlook for this sort. The roster does not change until the cut returns.
   const { posture } = teamOutlook(state, teamId);
-  const worst = firstAffordable(state, qbs.slice().sort(
+  const unprotected = qbs.filter(p => !protectedRookie(state,p));
+  const worst = firstAffordable(state, (unprotected.length ? unprotected : qbs).sort(
     (a, b) => quarterbackKeepWorth(state, teamId, a, posture) - quarterbackKeepWorth(state, teamId, b, posture) || a.id - b.id,
   ));
   if (!worst) return false;
@@ -2934,6 +2984,95 @@ export function fillUserMinimum(
   return { signed, spent };
 }
 
+// A roster can be full and still unable to field a unit. Price the replacement
+// before waiving anyone, including the guaranteed money if the cut clears.
+export function coverCpuPositions(state: GameState, teamId: number, rng: Rng): boolean {
+  if (state.economyVersion !== 2 || teamId === state.userTeamId || !inSeasonRosterPhase(state)) return false;
+  let changed = false;
+  const active = teamRoster(state, teamId).filter(isActiveRoster);
+  const count = activeAt(active);
+  const available = (p: Player) => !p.injuryWeeks && !isHoldoutInactive(state,p);
+  const healthy = activeAt(active.filter(available));
+  const need = (pos: Position) => Math.max(POSITION_MIN[pos] - (count.get(pos) ?? 0),
+    STARTERS[pos] - (healthy.get(pos) ?? 0));
+  const priorities = POSITIONS.filter(pos => need(pos) > 0).sort((a,b) => {
+    const rank = (pos: Position) => (healthy.get(pos) ?? 0) >= STARTERS[pos] ? 2
+      : pos === "QB" || pos === "K" || pos === "P" ? 0 : 1;
+    return rank(a) - rank(b);
+  });
+  for (const pos of priorities) {
+    while (need(pos) > 0) {
+      const urgent = (healthy.get(pos) ?? 0) < STARTERS[pos];
+      // If even the replacement is unavailable, another cross-position
+      // cut cannot help. Use legal IR first, then a depth contract at the
+      // same position. Never waive an early rookie or a long-term starter.
+      const capped = atActiveMax(state,teamId,pos);
+      const blocked = capped ? teamRoster(state,teamId).filter(p =>
+        isActiveRoster(p) && p.pos === pos && !available(p)) : [];
+      const reserve = blocked.find(canDesignateIr);
+      if (reserve && designateIr(state,reserve.id).ok) {
+        count.set(pos,count.get(pos)!-1);
+        changed = true;
+        continue;
+      }
+      const full = rosterCount(state,teamId) >= ROSTER_LIMIT;
+      const expendable = (p: Player) => !(p.draftedRound && p.draftedRound <= 3 && p.yearsPro === 0);
+      const spare = capped ? blocked.filter(p => expendable(p) && p.contract?.years === 1 &&
+        capHit(p.contract) <= 2 * LEAGUE_MINIMUM).sort((a,b) => a.ovr-b.ovr || a.id-b.id)
+        : full ? surplusOrder(state,teamId,pos).candidates.filter(p =>
+          available(p) && (healthy.get(p.pos) ?? 0) > STARTERS[p.pos] && expendable(p)) : [];
+      if ((full || capped) && !spare.length) break;
+      const squad = teamRoster(state, teamId).filter(p => p.status === "ps" && p.pos === pos &&
+        available(p) && elevationsLeft(p) > 0).sort((a,b) => b.ovr-a.ovr || a.id-b.id)[0];
+      const room = teamCap(state, teamId, true).space;
+      const budget = Math.max(LEAGUE_MINIMUM, Math.min(2 * LEAGUE_MINIMUM, room));
+      const street = squad ? [] : state.players.filter(p => p.teamId === null && !p.retired && !p.prospect &&
+        available(p) && p.pos === pos && !isOnWaivers(state,p.id))
+        .map(p => ({p, ask: Math.max(freeAgentMinimum(state,p), trueAskingPrice(state,p))}))
+        .filter(x => x.ask <= 2 * LEAGUE_MINIMUM)
+        .sort((a,b) => Number(b.ask <= budget) - Number(a.ask <= budget) ||
+          (a.ask <= budget ? b.p.ovr-a.p.ovr : a.ask-b.ask) || a.p.id-b.p.id);
+      const recruit = squad ?? street[0]?.p ?? rollReplacement(rng,state.nextPlayerId,pos,state.season,namePool(state.players));
+      const deal = squad ? null : startContractNow(state,freeAgentContract(state,recruit,rng,
+        street[0]?.ask ?? Math.max(freeAgentMinimum(state,recruit),trueAskingPrice(state,recruit)),1));
+      const cost = deal ? capHit(deal) : promotionCost(state,recruit);
+      const cut = spare.find(p => room + releaseRoom(state,p) >= cost);
+      if ((full || capped) ? !cut : room < cost) {
+        if (!urgent) break;
+        const extra = cost - room - (spare.length ? Math.max(...spare.map(p => releaseRoom(state,p))) : 0);
+        const convert = teamRoster(state,teamId).filter(p => !spare.includes(p) && isActiveRoster(p))
+          .map(p => ({p, quote:restructurePreview(state,teamId,p)}))
+          .filter(x => x.quote.ok && x.quote.savings >= extra)
+          .sort((a,b) => a.quote.savings-b.quote.savings)[0];
+        if (!convert || !applyRestructure(state,teamId,convert.p.id).ok) break;
+        continue;
+      }
+      if (cut) {
+        if (!cutPlayer(state,cut.id).ok) break;
+        count.set(cut.pos,count.get(cut.pos)!-1);
+        if (!capped) healthy.set(cut.pos,healthy.get(cut.pos)!-1);
+      }
+      if (deal) {
+        if (!street.length) {
+          state.nextPlayerId++;
+          state.players.push(recruit);
+        }
+        recruit.teamId = teamId;
+        recruit.contract = deal;
+        clearRosterSlot(recruit);
+        rosterMoved(state);
+        assignJerseyOnJoin(state,recruit);
+        pushLog(state,{season:state.season,week:state.week,kind:"transaction",
+          text:state.teams[teamId].abbr + " signed " + recruit.firstName + " " + recruit.lastName + " (" + pos + ") for depth."});
+      } else if (!elevateFromPs(state,recruit.id).ok) break;
+      count.set(pos,(count.get(pos) ?? 0)+1);
+      healthy.set(pos,(healthy.get(pos) ?? 0)+1);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /**
  * Sign into open 53 slots only. Never cuts or stashes — IR already made the
  * room. Position mins first, then any street / generated body up to 53.
@@ -3001,7 +3140,7 @@ function worstSurplus(
     }
     return userWorstSurplus(state, teamId, candidates);
   }
-  return firstAffordable(state, candidates) ?? null;
+  return firstAffordable(state, candidates.filter(p => !protectedRookie(state,p))) ?? firstAffordable(state,candidates) ?? null;
 }
 
 /**
@@ -3058,7 +3197,7 @@ function cutWorstActiveAt(state: GameState, teamId: number, pos: Position): bool
   if (roster.length <= activeLimit(state, teamId, pos)) return false;
   const { posture } = teamOutlook(state, teamId);
   roster.sort((a, b) => surplusWorth(state, teamId, a, posture) - surplusWorth(state, teamId, b, posture) || a.id - b.id);
-  const target = firstAffordable(state, roster);
+  const target = firstAffordable(state,roster.filter(p => !protectedRookie(state,p))) ?? firstAffordable(state, roster);
   return !!target && cutPlayer(state, target.id).ok;
 }
 
@@ -3323,7 +3462,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
     for (const p of roster) {
       if (positionCount(state, teamId, p.pos) <= POSITION_MIN[p.pos]) continue;
       // An upgrade is a choice. Not one that pays a man in full to leave.
-      if (cutFreesNothing(p)) continue;
+      if (cutFreesNothing(p) || protectedRookie(state,p)) continue;
       const cur = worstAt.get(p.pos);
       if (!cur || held(p) < held(cur)) worstAt.set(p.pos, p);
     }
@@ -3438,6 +3577,13 @@ function capCutTier(dead: number, savings: number): number {
   return dead <= 0 ? 0 : dead < savings ? 1 : 2;
 }
 
+// A first-round contract is a multi-year commitment. Do not dump it
+// before the first game to finance camp bodies or a marginal upgrade.
+function protectedRookie(state: GameState, p: Player): boolean {
+  return state.economyVersion === 2 && p.teamId !== state.userTeamId &&
+    p.draftedRound === 1 && p.yearsPro === 0;
+}
+
 /**
  * Bring a team under the cap by releasing the worst value-for-money contracts.
  * Deals that leave no dead money go first, whatever the ratio says.
@@ -3454,6 +3600,7 @@ export function enforceCap(state: GameState, teamId: number): void {
     // turns the bottom of the roster over.
     const refill = rosterCount(state, teamId) <= ROSTER_LIMIT ? LEAGUE_MINIMUM : 0;
     const priced = roster
+      .filter(p => !protectedRookie(state,p))
       .filter((p) => !isActiveRoster(p) || positionCount(state, teamId, p.pos) > POSITION_MIN[p.pos])
       .map((p) => {
         const { dead, gross } = releaseNow(state, p.contract);

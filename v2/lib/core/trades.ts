@@ -390,6 +390,9 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
         if (p.teamId !== teamId) {
           return { ok: false, reason: `${p.lastName} is not on that roster.` };
         }
+        if (state.economyVersion === 2 && p.status === "ps") {
+          return {ok:false, reason:p.lastName + " is on the practice squad."};
+        }
         const lock = p.contract?.extensionWindow;
         if (lock && lock.season === state.season && !commissioner(state) &&
             (lock.offseason ? state.phase.startsWith("offseason") :
@@ -704,6 +707,7 @@ function tradeableFrom(state: GameState, teamId: number, posture: Posture): Play
   const roster = teamRoster(state, teamId);
   const surplus = (p: Player) => positionCount(state, teamId, p.pos) > POSITION_MIN[p.pos];
   return roster.filter((p) => {
+    if (state.economyVersion === 2 && !isActiveRoster(p)) return false;
     if (!p.contract || !surplus(p)) return false;
     // A rebuild will sell anyone who will not be here for the next good team —
     // including its best player, which is the only way a blockbuster ever
@@ -1170,6 +1174,7 @@ function pickDepthChip(
   const team = state.teams[teamId];
   const pool: { p: Player; depth: number }[] = [];
   for (const p of teamRoster(state, teamId)) {
+    if (state.economyVersion === 2 && !isActiveRoster(p)) continue;
     if (!p.contract || except.has(p.id)) continue;
     if (positionCount(state, teamId, p.pos) <= POSITION_MIN[p.pos]) continue;
     const chart = team.depthChart[p.pos] ?? [];
@@ -1189,6 +1194,9 @@ function proposeCutdownDump(
   const wants = new Set(needsOf(state, buyerId));
   const chips = teamRoster(state, sellerId).filter((p) => {
     if (!p.contract || !wants.has(p.pos)) return false;
+    // Current early picks are development investments, not final-cut dumps.
+    if (state.economyVersion === 2 && (!isActiveRoster(p) ||
+        (p.draftClassSeason === state.season && p.draftedRound && p.draftedRound <= 3))) return false;
     if (positionCount(state, sellerId, p.pos) <= POSITION_MIN[p.pos]) return false;
     const chart = state.teams[sellerId].depthChart[p.pos] ?? [];
     const idx = chart.indexOf(p.id);

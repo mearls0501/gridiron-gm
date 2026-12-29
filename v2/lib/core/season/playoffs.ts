@@ -10,7 +10,7 @@ import { makeConditions } from "../weather";
 import { applyGameStats } from "./stats";
 import { recordGame } from "./records";
 import { applyGameWear, healWeek, healthySet } from "./injuries";
-import { fillCpuIrReplacements } from "../irFill";
+import { fillCpuIrReplacements, prepareCpuLineups } from "../irFill";
 import { refreshTeamDepthChart } from "../generate";
 import { dressEmergencyQuarterbacks } from "../emergencyQb";
 import { coverCpuCapInSeason, fillCpuRosterShortfall, freeActiveSlot, trimCpuRosterSanity } from "../offseason/contracts";
@@ -193,6 +193,7 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
     dressing.add(g.homeId);
     dressing.add(g.awayId);
   }
+  prepareCpuLineups(state);
   if (state.economyVersion === 2) for (const id of dressing) refreshTeamDepthChart(state, state.teams[id]);
   declareGamedayInactives(state, dressing);
   dressEmergencyQuarterbacks(state, dressing);
@@ -272,6 +273,7 @@ export function simulatePlayoffRound(state: GameState, rng: Rng): void {
   autoActivateFromIr(state, (teamId) => freeActiveSlot(state, teamId));
   if (trimCpuRosterSanity(state)) fillCpuRosterShortfall(state, fillRng);
   coverCpuCapInSeason(state, fillRng);
+  prepareCpuLineups(state);
   clearInactives(state);
   clearCallSheets(state);
   clearSealedLive(state);
