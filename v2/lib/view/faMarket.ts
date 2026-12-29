@@ -64,13 +64,13 @@ export function leadingOfferCell(state: GameState, playerId: number): { text: st
     text: `${abbr} ${formatMoney(lead.bid.apy)}${lessMoney ? " · team pull" : ""}`,
     title: `Strongest offer on the board as he reads it: money against his asking price, how much is up front, and the club's last-season record (${wins(lead.appeal.wins)}).${
       lessMoney ? ` It leads a bigger ${formatMoney(top!.apy)}/yr offer from ${top!.teamId === state.userTeamId ? "you" : state.teams[top!.teamId]?.abbr ?? "CPU"}.` : ""
-    } Clubs not on the board yet can still bid when the market advances.`,
+    } The player decides when the wave advances.`,
     mine,
   };
 }
 
 function topApyBid(state: GameState, playerId: number): FaBid | undefined {
-  return state.fa?.bids
+  return liveBids(state)
     .filter((b) => b.playerId === playerId)
     .sort((a, b) => b.apy - a.apy || a.teamId - b.teamId)[0];
 }
@@ -89,8 +89,8 @@ export function bidPullNote(state: GameState, playerId: number, years: number, a
   const head = state.settings?.difficulty
     ? `He weighs salary, signing bonus and last season’s record. Losing teams need a larger offer to compete at equal guarantees. Your club had ${wins(yourWins)}.`
     : `Money is not all he weighs. He also counts how much is up front and the bidding club's last-season record — each win is worth about ${perWin}% of salary to him (your club: ${wins(yourWins)}).`;
-  const rivals = (state.fa?.bids ?? []).filter((b) => b.playerId === playerId && b.teamId !== uid);
-  if (rivals.length === 0) return `${head} Rival clubs can still join when the market advances.`;
+  const rivals = liveBids(state).filter((b) => b.playerId === playerId && b.teamId !== uid);
+  if (rivals.length === 0) return `${head} No other club has bid this wave.`;
   const yours: OfferAppeal = offerAppeal(state, p, previewUserBid(state, p, years, apy));
   let best: { b: FaBid; a: OfferAppeal } | null = null;
   for (const b of rivals) {
@@ -99,7 +99,7 @@ export function bidPullNote(state: GameState, playerId: number, years: number, a
   }
   const abbr = state.teams[best!.b.teamId]?.abbr ?? "CPU";
   const verdict = yours.appeal >= best!.a.appeal
-    ? `As he reads it today, this beats ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}). He adds a little of his own judgement, and clubs not on the board can still join.`
+    ? `As he reads it today, this beats ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}). His final choice can still differ.`
     : `As he reads it today, ${abbr}'s ${formatMoney(best!.b.apy)}/yr (${wins(best!.a.wins)}) still beats this — to lead it on money alone you need about ${formatMoney(Math.ceil(apy * best!.a.appeal / yours.appeal / 50_000) * 50_000)}/yr.`;
   return `${head} ${verdict}`;
 }

@@ -102,8 +102,8 @@ const own = (s: GameState) => s.players.filter((p) => p.teamId === s.userTeamId 
     const plan = planFreeAgentOffer(st, x!.p.id, years, apy);
     if (!plan.ok || !plan.bidding) continue;
     const bid = plan.state!.fa!.bids.find((b) => b.playerId === x!.p.id && b.teamId === st.userTeamId)!;
-    assert.equal(bidGuaranteed(bid, st.season), contractTotals(plan.contract)!.guaranteed, `${years}yr $${apy}`);
-    if (defaultGuaranteedYears(apy, years) > 0) assert.ok(bidGuaranteed(bid, st.season) > bid.signingBonus, "guarantee is more than the bonus");
+    assert.equal(bidGuaranteed(bid, st), contractTotals(plan.contract)!.guaranteed, `${years}yr $${apy}`);
+    if (defaultGuaranteedYears(apy, years) > 0) assert.ok(bidGuaranteed(bid, st) > bid.signingBonus, "guarantee is more than the bonus");
     checked++;
   }
   assert.ok(checked >= 2, `checked ${checked} bids`);

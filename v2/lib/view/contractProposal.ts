@@ -12,10 +12,10 @@
  * `officeExtensionTerms().apy`; Meet asking sends `max(ask, club number)`.
  * Both go through `submitOfficeOffer`. There is no editable amount.
  */
-import { Contract, GameState, Player, MAX_CONTRACT_SHARE, salaryCap } from "../core/types";
+import { Contract, FaBid, GameState, Player, MAX_CONTRACT_SHARE, salaryCap } from "../core/types";
 import { Rng } from "../core/rng";
 import { leagueYear } from "./leagueYear";
-import { defaultGuaranteedYears, makeContract, refreshUserDepthChart } from "../core/generate";
+import { refreshUserDepthChart } from "../core/generate";
 import { startSeason, chargedBase, departureBonus, releaseDead, capHit, deadMoney, formatMoney, remainingBonusProration } from "../core/select";
 import {
   rolledContract,
@@ -30,7 +30,7 @@ import {
   signPlayer,
   submitOfficeOffer,
 } from "../core/offseason/contracts";
-import { placeUserBid } from "../core/offseason/freeAgency";
+import { contractForBid, placeUserBid, userBids } from "../core/offseason/freeAgency";
 import { screenCap, screenContract } from "./resignStep";
 import { rookieBillSigningWarning } from "./rookieBill";
 
@@ -290,9 +290,8 @@ export function restructureSummary(before: Contract | null, after: Contract | nu
  * bonus, built the same way the bid review builds it (`planFreeAgentOffer`),
  * so the outstanding-bids table and the dialog show one number.
  */
-export function bidGuaranteed(bid: { apy: number; years: number }, season: number): number {
-  const c = makeContract(new Rng(1), bid.apy, bid.years, season, defaultGuaranteedYears(bid.apy, bid.years));
-  return contractTotals(c)!.guaranteed;
+export function bidGuaranteed(bid: FaBid, state: GameState): number {
+  return contractTotals(contractForBid(state,bid))!.guaranteed;
 }
 
 /**
@@ -477,12 +476,10 @@ export function planFreeAgentOffer(
       rookieWarning: rookieBillSigningWarning(state, roomBefore, roomAfter),
     };
   }
-  const mine = copy.fa!.bids.filter((b) => b.teamId === copy.userTeamId);
-  const hit = (b: { apy: number; years: number }) =>
-    capHit(makeContract(new Rng(1), b.apy, b.years, copy.season, defaultGuaranteedYears(b.apy, b.years)));
+  const mine = userBids(copy);
   const bid = mine.find((b) => b.playerId === playerId)!;
-  const contract = makeContract(new Rng(1), bid.apy, bid.years, copy.season, defaultGuaranteedYears(bid.apy, bid.years));
-  const reserved = mine.filter((b) => b.playerId !== playerId).reduce((n, b) => n + hit(b), 0);
+  const contract = contractForBid(copy,bid);
+  const reserved = mine.filter(b => b.playerId !== playerId).reduce((n,b) => n + capHit(contractForBid(copy,b)),0);
   const roomAfter = roomBefore - reserved - capHit(contract);
   return {
     ok: true, message: result.message, bidding, state: copy, contract,
