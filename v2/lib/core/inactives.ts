@@ -2,7 +2,7 @@ import { canFocus } from "./staff";
 import { recordLedger } from "./ledger";
 import {
   GAMEDAY_ACTIVE_LIMIT, GAMEDAY_ACTIVE_LIMIT_EIGHT_OL, GAMEDAY_OL_FOR_EXTRA,
-  GameState, GAMES_PER_TEAM, REGULAR_SEASON_WEEKS, POSITION_GROUP, Player, ROTATION, Team,
+  GameState, GAMES_PER_TEAM, REGULAR_SEASON_WEEKS, POSITION_GROUP, Player, ROTATION, STARTERS, Team,
 } from "./types";
 import { isHoldoutInactive } from "./psychology";
 import { computeRecords, isActiveRoster, rosterCount } from "./select";
@@ -161,6 +161,8 @@ export function scratchCandidates(state: GameState, teamId: number): Player[] {
     if (p.injuryWeeks > 0) continue;
     if (isSat(team, p.id)) continue;
     if (!canSit(state, p)) continue;
+    if (state.economyVersion === 2 && teamId !== state.userTeamId &&
+        healthyActiveAtPos(state,teamId,p.pos,p.id).length < STARTERS[p.pos]) continue;
     candidates.push(p);
   }
   candidates.sort((a, b) => {

@@ -1,4 +1,5 @@
-import { fillOpenActiveSlots } from "./offseason/contracts";
+import { refreshTeamDepthChart } from "./generate";
+import { coverCpuPositions, fillOpenActiveSlots } from "./offseason/contracts";
 import { canElevateFromPs, elevateFromPs } from "./rosterStatus";
 import { positionCount, rosterCount } from "./select";
 import { GameState, POSITION_ACTIVE_MAX, POSITION_MIN, Position, rosterLimit } from "./types";
@@ -18,7 +19,7 @@ function elevateBestPs(state: GameState, teamId: number): boolean {
     (pos) => positionCount(state, teamId, pos) < POSITION_MIN[pos]
   );
   const pool = teamPool(state, teamId).filter(
-    (p) => canElevateFromPs(state, p) && p.teamId === teamId && positionCount(state, teamId, p.pos) < POSITION_ACTIVE_MAX[p.pos],
+    (p) => (state.economyVersion !== 2 || !p.injuryWeeks) && canElevateFromPs(state, p) && p.teamId === teamId && positionCount(state, teamId, p.pos) < POSITION_ACTIVE_MAX[p.pos],
   );
   if (pool.length === 0) return false;
   pool.sort((a, b) => {
@@ -35,10 +36,20 @@ export function fillCpuIrReplacements(state: GameState, rng: Rng): void {
   const hold = rosterLimit(state.phase);
   for (const t of state.teams) {
     if (t.id === state.userTeamId) continue;
+    if (rosterCount(state, t.id) < hold) coverCpuPositions(state,t.id,rng);
     let guard = 0;
     while (rosterCount(state, t.id) < hold && guard++ < 20) {
       if (!elevateBestPs(state, t.id)) break;
     }
     if (rosterCount(state, t.id) < hold) fillOpenActiveSlots(state, t.id, rng);
+  }
+}
+
+// Also run after returns, cap repairs and late roster moves, even at 53.
+export function prepareCpuLineups(state: GameState): void {
+  if (state.economyVersion !== 2) return;
+  for (const t of state.teams) {
+    const rng = new Rng(state.rngState ^ (t.id + 1));
+    if (coverCpuPositions(state,t.id,rng)) refreshTeamDepthChart(state,t);
   }
 }
