@@ -6,14 +6,14 @@ import { Rng, clamp } from "./rng";
 import { POSITION_VALUE } from "./ratings";
 import {
   DraftPick, GameState, PICK_HORIZON, PickOwnership, Player, POSITION_MIN, POSITION_TARGET,
-  Position, ROSTER_LIMIT, STARTERS, TRADE_DEADLINE_WEEK, TradeAsset, TradeOffer, isCampPhase,
+  Position, ROSTER_LIMIT, STARTERS, TRADE_DEADLINE_WEEK, TradeAsset, TradeOffer, isCampPhase, rosterLimit,
 } from "./types";
 import {
-  formatMoney, departureBonus, annualCapHit, arrivingCapHit, capHit, departingPaidOut, isActiveRoster, positionCount,
+  deadMoney, formatMoney, departureBonus, annualCapHit, arrivingCapHit, capHit, departingPaidOut, isActiveRoster, positionCount,
   bonusCharge, remainingBonusProration, rosterCount, settlePaidWeeks, teamCap, teamRoster,
 } from "./select";
 import { Posture, REPLACEMENT_OVR, evaluate, frontOffice, teamOutlook } from "./frontOffice";
-import { pendingOffers, tradeRookieHold, askingPrice, transactionContract, tagWindowCap } from "./offseason/contracts";
+import { cutPlayer, pendingOffers, tradeRookieHold, askingPrice, transactionContract, tagWindowCap } from "./offseason/contracts";
 import { draftOrder } from "./season/standings";
 import { playerById, rosterMoved, teamPool } from "./rosterIndex";
 import { assignJerseyOnJoin } from "./jersey";
@@ -291,9 +291,10 @@ export function playerTradeValue(
   const durable = 0.85 + (p.durability / 100) * 0.3;
 
   const value = Math.max(0, (raw + contractAdj) * health * durable) + accelAdj;
-  if (!state.settings?.difficulty || p.teamId !== state.userTeamId || teamId === state.userTeamId) return value;
+  if (teamId === state.userTeamId || (state.economyVersion !== 2 &&
+      (!state.settings?.difficulty || p.teamId !== state.userTeamId))) return value;
 
-  // A rival negotiating with the GM prices the job it can offer. A cheap
+  // Every buyer prices the job it can offer. A cheap
   // backup cannot earn a starting QB premium or unlimited upside credit.
   const grade = cpuVeteranView(state, teamId, p).ovr;
   const years = Math.max(1, deal?.yearsRemaining ?? 1);
@@ -304,7 +305,23 @@ export function playerTradeValue(
   // up gradually as a depth player approaches starter quality.
   const depthPrice = (2 + Math.max(0, grade - 62) * 0.65 + Math.max(0, grade - 70) ** 2 * 0.65)
     * (p.age <= 24 ? 1.25 : p.age >= 30 ? 0.65 : 1);
-  return Math.min(remainingValue, depthPrice * health);
+  if (p.teamId === teamId) {
+    // A rebuilding seller can dislike the remaining years and still solicit
+    // bids from contenders. Price the salary that actually follows the player.
+    const transfer = (market - acquiredCapHit(deal)) / Math.max(1, teamCap(state, teamId).cap);
+    const bid = ((grade - REPLACEMENT_OVR) * POSITION_VALUE[p.pos] + clamp(transfer * 340, -70, 45))
+      * health * durable / (1 + age * 0.18);
+    const depth = state.teams[teamId].depthChart[p.pos]?.indexOf(p.id) ?? -1;
+    const spare = depth < 0 || depth >= STARTERS[p.pos];
+    const ask = Math.max(value - accelAdj, bid * 0.8);
+    return Math.min(ask, depthPrice * health) * (spare ? 0.78 : 1) + accelAdj;
+  }
+  // Until another game changes demand, rivals know what this club just
+  // paid. A quick resale remains possible, at the observed clearing price.
+  const last = p.lastTrade;
+  const recent = last && last.season === state.season && last.teamId === p.teamId &&
+    last.week === marketWeek(state) ? last.price : Infinity;
+  return Math.min(remainingValue, depthPrice * health, recent);
 }
 
 /** Bonus a trade would charge now that staying put would charge in later years. */
@@ -365,6 +382,26 @@ export function incomingOffersOnTheTable(state: GameState): TradeOffer[] {
   return offers.filter(o => currentInboxOffer(state, o) && !offerNamesUnavailableAsset(state, o));
 }
 
+// Only a CPU buyer paying solely in picks may waive a surplus reserve.
+// The same plan is checked without side effects, then committed after both
+// clubs pass. Never spend guarantees, break a position floor or cut a starter.
+function tradeRelease(state: GameState, offer: TradeOffer): Player | undefined {
+  const id = offer.fromTeamId;
+  if (state.economyVersion !== 2 || id === state.userTeamId || offer.toTeamId === state.userTeamId ||
+      offer.get.filter(a => a.kind === "player").length !== 1 || offer.give.some(a => a.kind === "player") ||
+      rosterCount(state, id) !== rosterLimit(state.phase)) return;
+  const target = playerById(state, offer.get.find(a => a.kind === "player")!.playerId);
+  if (!target || !isActiveRoster(target)) return;
+  return teamRoster(state, id).filter(p => {
+    if (!p.contract || !isActiveRoster(p) || p.injuryWeeks || deadMoney(p.contract) > 0 ||
+        (p.lastTrade?.season === state.season && p.lastTrade.week === marketWeek(state)) ||
+        p.pos === "QB" || p.pos === "K" || p.pos === "P" || p.ovr >= target.ovr ||
+        (p.draftedRound && state.season - (p.draftClassSeason ?? 0) <= 1)) return false;
+    const rank = state.teams[id].depthChart[p.pos]?.indexOf(p.id) ?? -1;
+    return (rank < 0 || rank >= STARTERS[p.pos]) && positionCount(state, id, p.pos) > POSITION_MIN[p.pos];
+  }).sort((a,b) => a.ovr - b.ovr || a.id - b.id)[0];
+}
+
 /**
  * Can this deal actually be executed.
  *
@@ -374,6 +411,18 @@ export function incomingOffersOnTheTable(state: GameState): TradeOffer[] {
 export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
   if (!tradeWindowOpen(state)) {
     return { ok: false, reason: "The trade window is closed." };
+  }
+  if (!Number.isInteger(offer.fromTeamId) || !Number.isInteger(offer.toTeamId) ||
+      offer.fromTeamId === offer.toTeamId || !state.teams[offer.fromTeamId] || !state.teams[offer.toTeamId]) {
+    return { ok: false, reason: "Choose two different clubs." };
+  }
+  if (!Array.isArray(offer.give) || !Array.isArray(offer.get)) return { ok: false, reason: "Invalid trade package." };
+  const seen = new Set<string>();
+  for (const a of [...offer.give, ...offer.get]) {
+    if (!a || (a.kind !== "player" && a.kind !== "pick")) return { ok: false, reason: "Invalid trade asset." };
+    const key = a.kind === "player" ? "p" + a.playerId : [a.season, a.round, a.originalTeamId].join("/");
+    if (seen.has(key)) return { ok: false, reason: "A player or pick can only be traded once per deal." };
+    seen.add(key);
   }
   if (offer.give.length === 0 && offer.get.length === 0) {
     return { ok: false, reason: "Nothing is being traded." };
@@ -387,6 +436,7 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
       if (a.kind === "player") {
         const p = playerById(state, a.playerId);
         if (!p) return { ok: false, reason: "A player in this deal no longer exists." };
+        if (!p.contract) return { ok: false, reason: "A player in this deal has no contract." };
         if (p.teamId !== teamId) {
           return { ok: false, reason: `${p.lastName} is not on that roster.` };
         }
@@ -433,11 +483,11 @@ export function checkTrade(state: GameState, offer: TradeOffer): TradeCheck {
       return !!p && isActiveRoster(p);
     }).length;
     const after = rosterCount(state, teamId) - leaving + arriving;
-    // Offseason rosters sit over 53 after the draft and the UDFA chase;
-    // finalize's cutdown brings them back. Blocking those deals is why the
-    // late-August window in docs/nfl-reference.md §1.2 (~16 trades, ~17% of
-    // the year) produced nothing.
-    if (after > ROSTER_LIMIT && !state.phase.startsWith("offseason")) {
+    // Legacy offseasons predate the 90-man camp. New saves enforce the
+    // active limit on the transaction itself, before final reconciliation.
+    const excess = state.economyVersion === 2 ? after > rosterLimit(state.phase)
+      : after > ROSTER_LIMIT && !state.phase.startsWith("offseason");
+    if (excess && (teamId !== offer.fromTeamId || !tradeRelease(state, offer))) {
       return { ok: false, reason: `${state.teams[teamId].abbr} would be at ${after} players.` };
     }
 
@@ -579,10 +629,41 @@ export function describeAsset(state: GameState, a: TradeAsset): string {
   return `${pick.season} R${pick.round}${origin}`;
 }
 
+function marketWeek(state: GameState): number {
+  return state.phase.startsWith("offseason") ? 0 : state.week;
+}
+
+// Price both directions before moving anyone. Deduct change and split the
+// remaining consideration across players so a bundle cannot be resold at
+// its full price once per player.
+function recordTradePrices(state: GameState, offer: TradeOffer): void {
+  const quotes = new Map<Player, NonNullable<Player["lastTrade"]>>();
+  for (const [id, paid, received] of [
+    [offer.fromTeamId, offer.give, offer.get],
+    [offer.toTeamId, offer.get, offer.give],
+  ] as const) {
+    const players = received.filter(a => a.kind === "player");
+    if (!players.length) continue;
+    const { posture } = teamOutlook(state, id);
+    const net = Math.max(0, packageValue(state, id, paid, posture) -
+      packageValue(state, id, received.filter(a => a.kind === "pick"), posture));
+    const weights = players.map(a => assetValue(state, id, a, posture));
+    const total = weights.reduce((a,b) => a + b, 0);
+    players.forEach((a,i) => quotes.set(playerById(state, a.playerId)!, {
+      season: state.season, week: marketWeek(state), teamId: id, cutdown: state.phase === "offseason-final",
+      price: total > 0 ? net * weights[i] / total : net / players.length,
+    }));
+  }
+  for (const [p, quote] of quotes) p.lastTrade = quote;
+}
+
 export function executeTrade(state: GameState, offer: TradeOffer): TradeCheck {
   const check = checkTrade(state, offer);
   if (!check.ok) return check;
 
+  const release = tradeRelease(state, offer);
+  if (release && !cutPlayer(state, release.id).ok) return { ok: false, reason: "Unable to clear a roster spot." };
+  if (state.economyVersion === 2) recordTradePrices(state, offer);
   for (const a of offer.give) moveAsset(state, a, offer.toTeamId);
   for (const a of offer.get) moveAsset(state, a, offer.fromTeamId);
   syncLiveDraftOwners(state);
@@ -655,10 +736,11 @@ export interface OfferVerdict {
 
 /** Does the receiving club like this enough to say yes. */
 export function evaluateOffer(state: GameState, offer: TradeOffer): OfferVerdict {
+  const legality = checkTrade(state, offer);
+  if (!legality.ok) return { accept: false, legal: false, illegalReason: legality.reason, incoming: 0, outgoing: 0, margin: 0 };
   const { posture } = teamOutlook(state, offer.toTeamId);
   const incoming = packageValue(state, offer.toTeamId, offer.give, posture);
   const outgoing = packageValue(state, offer.toTeamId, offer.get, posture);
-  const legality = checkTrade(state, offer);
   const userProposal = offer.fromTeamId === state.userTeamId;
   if (userProposal && commissioner(state)) {
     return { accept: legality.ok, margin: incoming - outgoing, incoming, outgoing, legal: legality.ok, illegalReason: legality.reason };
@@ -709,6 +791,8 @@ function tradeableFrom(state: GameState, teamId: number, posture: Posture): Play
   return roster.filter((p) => {
     if (state.economyVersion === 2 && !isActiveRoster(p)) return false;
     if (!p.contract || !surplus(p)) return false;
+    if (state.economyVersion === 2 && teamId !== state.userTeamId &&
+        (p.injuryWeeks || (p.lastTrade?.season === state.season && p.lastTrade.week === marketWeek(state)) || (p.draftedRound && p.draftedRound <= 3 && p.yearsPro === 0))) return false;
     // A rebuild will sell anyone who will not be here for the next good team —
     // including its best player, which is the only way a blockbuster ever
     // happens. A contender moves spare parts and surplus at stacked positions.
@@ -840,6 +924,17 @@ export function proposeTrade(
   // buyer's own books (`myGain`) still have to like it.
   let targets = tradeableFrom(state, toTeamId, theirs)
     .filter((p) => wants.has(p.pos) && wantsQbAtPrice(state, fromTeamId, p));
+  if (state.economyVersion === 2 && state.phase === "regular" && toTeamId !== state.userTeamId) {
+    // A nominal shortage does not justify buying another healthy reserve.
+    // Spend in season for a starting upgrade or an injury replacement.
+    const roster = teamRoster(state, fromTeamId);
+    targets = targets.filter(p => {
+      const group = roster.filter(q => q.pos === p.pos && isActiveRoster(q) && !q.injuryWeeks);
+      const grade = cpuVeteranView(state, fromTeamId, p).ovr;
+      return grade >= REPLACEMENT_OVR && group.filter(q =>
+        cpuVeteranView(state, fromTeamId, q).ovr + 4 >= grade).length < STARTERS[p.pos];
+    });
+  }
   if (targets.length === 0 && pool === "inquiry") {
     const asked = new Set<number>();
     for (const o of state.tradeOffers ?? []) {
@@ -871,15 +966,26 @@ export function proposeTrade(
   if (targets.length === 0) return null;
 
   const target = rng.weighted(targets, (_, i) => Math.max(0.1, 1 - i * 0.22));
+  if (state.economyVersion === 2 && toTeamId !== state.userTeamId) {
+    // Shop the same package shapes as the inbox. A club with a spare
+    // reserve can also offer clean draft capital and open a slot itself.
+    const shapes: IncomingShape[] = ["one", "two", "mixed", "player"];
+    const shape = rng.weighted(shapes, k => k === "mixed" ? 2 : k === "player" ? 0.4 : 1);
+    const give = rollIncomingGive(state, fromTeamId, toTeamId, target, rng, shape);
+    if (!give) return null;
+    return {
+      id: state.nextTradeId ?? 1, fromTeamId, toTeamId, give,
+      get: [{ kind: "player", playerId: target.id }],
+      season: state.season, week: state.week, rationale: rationaleFor(posture, true),
+    };
+  }
   // Build the package a shade above what the seller thinks he is worth: the
   // seller then still has to come out ahead on his own books, so aiming at
   // exactly his valuation produced a deal that was rejected almost every time.
   const price = playerTradeValue(state, toTeamId, target, theirs) * 1.18;
 
   // Assemble a package: picks first, then a spare body if picks fall short.
-  // The user inbox does not keep this package. `reshapeUserOffer` rebuilds it
-  // on a child stream. CPU-CPU deals stay here so their draws, and which
-  // trades actually execute, do not move.
+  // Retain the original seed proposal for inbox reshaping and legacy saves.
   const give: TradeAsset[] = [];
   let offered = 0;
 
@@ -974,7 +1080,7 @@ export function proposeTrade(
  * round 1 is 8% (§1.4). Picking uniformly would trade far too many firsts.
  */
 function proposePickSwap(
-  state: GameState, fromTeamId: number, toTeamId: number, rng: Rng
+  state: GameState, fromTeamId: number, toTeamId: number, rng: Rng, draftWeekend = false
 ): TradeOffer | null {
   const { posture } = teamOutlook(state, fromTeamId);
   const { posture: theirs } = teamOutlook(state, toTeamId);
@@ -1040,11 +1146,35 @@ function proposePickSwap(
     const need = price - offered;
     // Room to round up on the last piece — somebody always does, to close it.
     const slack = slot === 2 ? 3 : 1.5;
-    const fit = mine.find((m) => !used.has(m.pk) && m.v <= need * slack);
+    // On draft weekend close a near-complete package with the cheapest
+    // acceptable counter, instead of filling every slot with smaller picks.
+    const close = state.economyVersion === 2 && draftWeekend && slot > 0
+      ? mine.filter(m => !used.has(m.pk) && m.v >= need && m.v <= need * slack)
+        .sort((a,b) => a.v / a.edge - b.v / b.edge)[0] : undefined;
+    const fit = close ?? mine.find((m) => !used.has(m.pk) && m.v <= need * slack);
     if (!fit) break;
     used.add(fit.pk);
     give.push({ kind: "pick", season: fit.pk.season, round: fit.pk.round, originalTeamId: fit.pk.originalTeamId });
     offered += fit.v;
+  }
+  // A greedy bundle often misses a middle-round move by one small pick.
+  // Before walking, quote a two-pick counter against BOTH clubs' budgets.
+  if (draftWeekend && state.economyVersion === 2 && target.round >= 3) {
+    let budget = pickValue(state, fromTeamId, target);
+    if (offered >= price) budget = Math.min(budget, packageValue(state, fromTeamId, give, posture));
+    for (let i = 0; i < mine.length; i++) {
+      const a = mine[i];
+      if (a.v >= price) continue;
+      for (let j = i + 1; j < mine.length; j++) {
+        const b = mine[j];
+        const cost = a.v / a.edge + b.v / b.edge;
+        if (cost >= budget || a.v + b.v < price) continue;
+        budget = cost;
+        offered = a.v + b.v;
+        give.length = 0;
+        for (const { pk } of [a,b]) give.push({kind:"pick", season:pk.season, round:pk.round, originalTeamId:pk.originalTeamId});
+      }
+    }
   }
   if (!give.length || offered < price) return null;
 
@@ -1155,7 +1285,7 @@ export function runDraftDayTradeAttempts(state: GameState, rng: Rng, attempts: n
   for (let i = 0; i < attempts; i++) {
     const from = rng.pick(ids);
     const to = rng.pick(ids.filter((id) => id !== from));
-    const offer = proposePickSwap(state, from, to, rng);
+    const offer = proposePickSwap(state, from, to, rng, true);
     if (!offer) continue;
     if (!evaluateOffer(state, offer).accept) continue;
     state.nextTradeId = (state.nextTradeId ?? 1) + 1;
@@ -1194,6 +1324,7 @@ function proposeCutdownDump(
   const wants = new Set(needsOf(state, buyerId));
   const chips = teamRoster(state, sellerId).filter((p) => {
     if (!p.contract || !wants.has(p.pos)) return false;
+    if (p.lastTrade?.season === state.season && p.lastTrade.week === marketWeek(state)) return false;
     // Current early picks are development investments, not final-cut dumps.
     if (state.economyVersion === 2 && (!isActiveRoster(p) ||
         (p.draftClassSeason === state.season && p.draftedRound && p.draftedRound <= 3))) return false;
@@ -1204,28 +1335,51 @@ function proposeCutdownDump(
   });
   if (!chips.length) return null;
 
-  const target = rng.weighted(chips, (p) => {
+  // A bubble player still has to compete for the buyer's final roster.
+  const pool = state.economyVersion === 2 ? chips.filter(p => !p.injuryWeeks &&
+    playerTradeValue(state, buyerId, p, buyerP) > 1) : chips;
+  if (!pool.length) return null;
+  const target = rng.weighted(pool, (p) => {
     const chart = state.teams[sellerId].depthChart[p.pos] ?? [];
     const idx = chart.indexOf(p.id);
     return idx < 0 ? 8 : Math.max(0.5, idx);
   });
 
-  // One Day-3 pick. The seller is about to cut this man for nothing
+  // A Day-3 pick or a move up on Day 3. The seller is about to cut this man for nothing
   // (§1.4: 70% of veterans fetch a fifth or worse). Bundling three
   // late picks, as the regular builder does, emptied the pool that
   // in-season deals also spend.
   const buyerVal = playerTradeValue(state, buyerId, target, buyerP);
-  const pick = picksOwnedBy(state, buyerId)
-    .filter((pk) => pk.round >= 5)
-    .map((pk) => ({ pk, cost: pickValue(state, buyerId, pk) }))
-    .filter((x) => x.cost > 0 && x.cost < buyerVal)
-    .sort((a, b) => a.cost - b.cost)[0];
+  const picks = picksOwnedBy(state, buyerId)
+    .filter(pk => pk.round >= 5)
+    .map(pk => ({ pk, cost: pickValue(state, buyerId, pk) }));
+  const bid = state.economyVersion === 2 ? buyerVal / 2 : 0;
+  let pick = picks.filter(x => x.cost > 0 && x.cost < buyerVal)
+    .sort((a,b) => Math.abs(a.cost - bid) - Math.abs(b.cost - bid))[0];
+  let change: PickOwnership | undefined;
+  if (state.economyVersion === 2) {
+    // A late pick coming back can bridge the gap between two whole rounds.
+    // The seller must improve its own draft capital on its own board.
+    // Prefer the simple offer if the compensation is already close.
+    let miss = pick ? Math.abs(pick.cost - bid) * 0.5 : Infinity;
+    for (const back of picksOwnedBy(state, sellerId).filter(pk => pk.round >= 6)) {
+      for (const row of picks) {
+        if (row.pk.round >= back.round) continue;
+        const net = row.cost - pickValue(state, buyerId, back);
+        if (net <= 0 || net >= buyerVal || Math.abs(net - bid) >= miss ||
+            pickValue(state, sellerId, row.pk) <= pickValue(state, sellerId, back)) continue;
+        miss = Math.abs(net - bid);
+        pick = row;
+        change = back;
+      }
+    }
+  }
   if (!pick) return null;
-
-  const give: TradeAsset[] = [
-    { kind: "pick", season: pick.pk.season, round: pick.pk.round, originalTeamId: pick.pk.originalTeamId },
-  ];
+  const asPick = ({season, round, originalTeamId}: PickOwnership): TradeAsset =>
+    ({ kind: "pick", season, round, originalTeamId });
+  const give = [asPick(pick.pk)];
   const get: TradeAsset[] = [{ kind: "player", playerId: target.id }];
+  if (change) get.push(asPick(change));
   if (packageValue(state, buyerId, get, buyerP) <= packageValue(state, buyerId, give, buyerP)) {
     return null;
   }
@@ -1474,7 +1628,7 @@ function rollIncomingGive(
     const p = rng.weighted(fit, (x) => Math.pow(x.v / x.ours, 2)).p;
     give = [{ kind: "player", playerId: p.id }];
   } else if (shape === "one" || shape === "two") {
-    const needChip = incomingNeedsBody(state, fromTeamId, []);
+    const needChip = (state.economyVersion !== 2 || toTeamId === state.userTeamId) && incomingNeedsBody(state, fromTeamId, []);
     const chip = needChip ? chipAsset() : null;
     if (needChip && !chip) return null;
     const already = chip ? assetValue(state, toTeamId, chip, theirs) : 0;

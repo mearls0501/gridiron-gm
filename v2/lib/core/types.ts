@@ -295,6 +295,8 @@ export interface Player {
   durability: number;      // 0..100, higher = fewer injuries
 
   contract: Contract | null;
+  /** Clearing price for immediate resale. Older saves have no recent quote. */
+  lastTrade?: { season: number; week: number; teamId: number; price: number; cutdown?: boolean };
   /** Simulated before takeover. Never folded into franchise records. */
   priorSeason?: SeasonStatLine & { injuryAbsences?: number };
   yearsPro: number;
