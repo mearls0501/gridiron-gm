@@ -5252,3 +5252,12 @@ valuation and eligibility checks. These rates, the 180 opening attempts
 and 14% candidate interest on user turns are modeling choices. Measure
 completed deals and late-round availability separately. No cumulative
 trade cutoff applies. A buyer selects the player behind its premium.
+
+For CPU clubs in economy 2, reserve the cost of the remaining draft
+inventory before the first selection. Attempt restructuring first.
+If there is insufficient convertible salary, apply the existing cap-cut
+ordering against the remaining reserve. No automatic release for the
+user. Measure projected room, actual room and the immediate cost to
+release a fully protected rookie separately.
+At the position minimum, only consider a non-QB backup with enough
+higher-rated players to start and positive savings after replacement.

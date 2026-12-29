@@ -29,7 +29,8 @@ import {
   rookieSlotShare,
   udfaContract,
 } from "./offseason/draft";
-import { enterDraft } from "./offseason";
+import { enterDraft, fundDraftClasses, rookieBillsByTeam } from "./offseason";
+import { teamCap } from "./select";
 
 function plantUfa(
   st: ReturnType<typeof newGame>,
@@ -321,4 +322,38 @@ console.log("ok    year 30 rookie quotes, guarantees and cash follow the economy
     assert.equal(deal.guaranteedYears === 4, slot <= 48);
     if (slot === 1) assert.ok(Math.abs(deal.signingBonus / (4 * deal.apy!) - .66) < .001);
   }
+}
+
+// No convertible salaries. A CPU team must still fund the class before
+// picking, without touching the user's roster or reserving the bill twice.
+{
+  const s = newGame({ seed: 42, userTeamId: 12, economyVersion: 2 });
+  s.phase = "offseason-draft";
+  s.draft = initDraft(s, new Rng(42));
+  const [club, bill] = [...rookieBillsByTeam(s)].find(([id, cost]) => id !== s.userTeamId && cost > 2_000_000)!;
+  for (const p of s.players.filter(p => p.teamId === club && p.contract)) {
+    p.contract = makeContract(new Rng(42), 3_000_000, 1, s.season, 0);
+  }
+  // No position above the regular-season minimum. Only the reserve
+  // center can leave without sacrificing a starter or a quarterback.
+  const centers = s.players.filter(p => p.teamId === club && p.pos === "C" && p.contract).slice(0, 2);
+  assert.equal(centers.length, 2);
+  centers[0].ovr = 80;
+  centers[1].ovr = 55;
+  centers[1].yearsPro = 5;
+  centers[1].draftClassSeason = s.season - 5;
+  const qbs = s.players.filter(p => p.teamId === club && p.pos === "QB" && p.contract).slice(0, 2);
+  s.players = s.players.filter(p => p.teamId !== club || centers.includes(p) || qbs.includes(p));
+  const user = teamCap(s, s.userTeamId);
+  s.teams[club].deadCap = (s.teams[club].deadCap ?? 0) + teamCap(s, club).space - bill + 1_000_000;
+  assert.equal(teamCap(s, club).space, bill - 1_000_000);
+  fundDraftClasses(s);
+  const funded = teamCap(s, club);
+  assert.ok(funded.space >= bill);
+  assert.equal(centers[0].teamId, club);
+  assert.notEqual(centers[1].teamId, club);
+  assert.ok(qbs.every(q => q.teamId === club));
+  fundDraftClasses(s);
+  assert.deepEqual(teamCap(s, club), funded);
+  assert.deepEqual(teamCap(s, s.userTeamId), user);
 }

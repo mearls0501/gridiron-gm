@@ -8,7 +8,7 @@ import { GameState, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } f
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { replenishCpuSquads, retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, cpuRenewalQuotes, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { enforceCap, replenishCpuSquads, retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, cpuRenewalQuotes, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -260,7 +260,11 @@ export function fundDraftClasses(state: GameState): void {
     if (p.status === "future") delete p.status;
   }
   for (const [id, bill] of rookieBillsByTeam(state)) {
-    if (id !== state.userTeamId) coverCampDeficit(state,id,bill);
+    if (id === state.userTeamId) continue;
+    coverCampDeficit(state, id, bill);
+    // A club with no convertible salaries still owes its draft class.
+    // Use the normal CPU cap process before committing those salaries.
+    if (teamCap(state, id).space < bill) enforceCap(state, id, bill);
   }
 }
 

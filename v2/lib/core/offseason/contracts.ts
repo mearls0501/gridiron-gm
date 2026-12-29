@@ -3600,9 +3600,9 @@ function protectedRookie(state: GameState, p: Player): boolean {
  * Bring a team under the cap by releasing the worst value-for-money contracts.
  * Deals that leave no dead money go first, whatever the ratio says.
  */
-export function enforceCap(state: GameState, teamId: number): void {
+export function enforceCap(state: GameState, teamId: number, reserve = 0): void {
   let guard = 0;
-  while (teamCap(state, teamId).space < 0 && guard++ < 60) {
+  while (teamCap(state, teamId).space < reserve && guard++ < 60) {
     const roster = state.players.filter(
       (p) => p.teamId === teamId && !p.retired && !p.prospect && p.contract
     );
@@ -3611,14 +3611,23 @@ export function enforceCap(state: GameState, teamId: number): void {
     // the minimum. Releasing a minimum deal there clears nothing and only
     // turns the bottom of the roster over.
     const refill = rosterCount(state, teamId) <= ROSTER_LIMIT ? LEAGUE_MINIMUM : 0;
-    const priced = roster
+    const priceCuts = (draftBackup: boolean) => roster
       .filter(p => !protectedRookie(state,p))
-      .filter((p) => !isActiveRoster(p) || positionCount(state, teamId, p.pos) > POSITION_MIN[p.pos])
+      .filter(p => draftBackup
+        ? p.pos !== "QB" && isActiveRoster(p) &&
+          roster.filter(q => q.pos === p.pos && isActiveRoster(q) && q.ovr > p.ovr).length >= STARTERS[p.pos]
+        : !isActiveRoster(p) || positionCount(state, teamId, p.pos) > POSITION_MIN[p.pos])
       .map((p) => {
         const { dead, gross } = releaseNow(state, p.contract);
         const savings = gross - (isActiveRoster(p) ? refill : 0);
         return { p, dead, gross, savings, tier: capCutTier(dead, savings), cost: Math.pow(Math.max(1, p.ovr - 45), 1.6) };
       });
+    let priced = priceCuts(false);
+    // In April a thin club can have no surplus until rookies arrive.
+    // Only replace a backup if savings also cover his minimum replacement.
+    if (reserve > 0 && !priced.some(c => c.savings > 0)) {
+      priced = priceCuts(true).filter(c => c.savings > 0);
+    }
     const nets = priced.filter((c) => c.savings > 0);
     // Nobody clears room net of his replacement: the old gross order, so a
     // club that can still reach a legal book does.
