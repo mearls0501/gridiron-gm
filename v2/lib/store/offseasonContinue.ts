@@ -201,7 +201,10 @@ export function offseasonContinueStepper(s: GameState): () => ContinueStep {
             return { done: false, label: draftPickLabel(s) };
           }
         }
-        if (s.draft) s.draft.complete = true;
+        if (s.draft && !s.draft.complete) {
+          s.rngState = rng.state;
+          return finish("Draft paused. Open a roster spot before your pick.");
+        }
         s.rngState = rng.state;
         stage = "camp";
         return { done: false, label: CAMP };

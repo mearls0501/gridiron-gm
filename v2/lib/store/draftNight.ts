@@ -70,7 +70,7 @@ export function draftNightStepper(s: GameState, mode: DraftNightMode): () => Dra
     }
 
     if (d.complete || guard >= FULL_DRAFT_PICK_GUARD) {
-      d.complete = true;
+      if (!d.complete) return finish("Draft paused. Check roster space.", []);
       dropSpentInboxOffers(s);
       return finish(simEntireDraftToast(d.picks, s.userTeamId));
     }
@@ -81,7 +81,7 @@ export function draftNightStepper(s: GameState, mode: DraftNightMode): () => Dra
     const events = ok ? draftStepEvents(s, before) : [];
     const live = s.draft;
     if (!ok || !live || live.complete) {
-      if (live) live.complete = true;
+      if (live && !live.complete) return finish("Draft paused. Open a roster spot before your pick.", events);
       dropSpentInboxOffers(s);
       const picks = s.draft?.picks ?? d.picks;
       return finish(simEntireDraftToast(picks, s.userTeamId), events);

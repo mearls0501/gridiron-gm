@@ -15,6 +15,7 @@ import { applyGameStats, blankPlayerGameStat, blankSeasonLine, blankTeamGameStat
 import { Game, salaryCap, LEAGUE_MINIMUM, PickOwnership, Player } from "./types";
 import {
   awardCompensatoryPicks,
+  acceptMoveUp, availableProspects, moveUpReview, signUdfa, stepFullDraft,
   buildDraftPicks,
   COMP_PICK_ORIGIN,
   computeCompensatoryAwards,
@@ -278,3 +279,46 @@ for (const economyVersion of [1, 2] as const) {
   assert.equal(udfa.signingBonus, 0);
 }
 console.log("ok    year 30 rookie quotes, guarantees and cash follow the economy version");
+
+// The user can spend only the picks they saw. Invalid reviews are read-only.
+{
+  const state = newGame({ seed: 42, userTeamId: 12, economyVersion: 2 });
+  enterDraft(state);
+  const draft = state.draft!;
+  const rng = new Rng(state.rngState);
+  const future = state.players.find(p => p.prospect && p.draftClassSeason! > state.season)!;
+  const pool = availableProspects(state, state.season);
+  assert.ok(future);
+  assert.equal(makePick(state, future.id, rng), false);
+  const active = state.players.filter(p => !p.retired && !p.prospect && p.teamId !== null && !p.status);
+  const full = structuredClone(state);
+  const own = active.filter(p => p.teamId === state.userTeamId).length;
+  for (const p of active.filter(p => p.teamId !== state.userTeamId).slice(0, 90 - own)) {
+    full.players.find(q => q.id === p.id)!.teamId = state.userTeamId;
+  }
+  assert.equal(makePick(full, pool[0].id, rng), false);
+  assert.equal(stepFullDraft(full, rng), false);
+  assert.deepEqual(full.draft, draft);
+
+  assert.ok(makePick(state, pool[0].id, rng));
+  const review = moveUpReview(state);
+  assert.ok(review?.assets?.length);
+  const before = JSON.stringify(state);
+  for (const change of [{ save: "stale" }, { seller: -1 }, { pick: -1 }, { assets: [] }]) {
+    assert.equal(acceptMoveUp(state, { ...review, ...change }), null);
+  }
+  assert.equal(JSON.stringify(state), before);
+  assert.deepEqual(acceptMoveUp(state, review), review.assets);
+  assert.equal(acceptMoveUp(state, review), null);
+  assert.equal(draft.picks[draft.onClock].teamId, state.userTeamId);
+  assert.equal(signUdfa(state, state.userTeamId, pool[1].id, rng), false);
+  draft.complete = true;
+  assert.equal(signUdfa(state, state.userTeamId, future.id, rng), false);
+  draft.udfaDone = true;
+  assert.equal(signUdfa(state, state.userTeamId, pool[1].id, rng), false);
+  for (const slot of [1, 32, 33, 48, 49, 64]) {
+    const deal = rookieContract(state, slot <= 32 ? 1 : 2, rng, slot);
+    assert.equal(deal.guaranteedYears === 4, slot <= 48);
+    if (slot === 1) assert.ok(Math.abs(deal.signingBonus / (4 * deal.apy!) - .66) < .001);
+  }
+}

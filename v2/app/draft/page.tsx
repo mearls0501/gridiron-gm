@@ -20,7 +20,7 @@ import {
   isUserOnClock,
   makePick,
   positionsOfNeed,
-  quoteMoveUp,
+  moveUpReview, type MoveUpReview,
   rookieContract,
   signUdfa,
   udfaContract,
@@ -188,7 +188,7 @@ export default function DraftPage() {
     if (focusId !== null) document.getElementById("war-room")?.scrollIntoView({ block: "start" });
   }, [focusId]);
   const [noteDraft, setNoteDraft] = useState("");
-  const [moveUpQuote, setMoveUpQuote] = useState<string | null>(null);
+  const [reviewedMove, setMoveUpQuote] = useState<MoveUpReview | null>(null);
   const [reviewOfferId, setReviewOfferId] = useState<number | null>(null);
   const [futureSeason, setFutureSeason] = useState<number | null>(null);
   const [futureOpen, setFutureOpen] = useState(false);
@@ -322,7 +322,8 @@ export default function DraftPage() {
   const remaining = d ? availableProspects(state, d.season).length : pool.length;
   const udfaPrice = d?.complete && !d.udfaDone ? formatMoney(udfaContract(state, new Rng(state.rngState)).apy!) : "";
   const udfaTaken = udfaSignedCount(state, teamId);
-  const udfaFull = udfaTaken >= UDFA_SIGNINGS_MAX;
+  const rosterFull = clip.count >= clip.cap;
+  const udfaFull = rosterFull || udfaTaken >= UDFA_SIGNINGS_MAX;
 
   const mine = userPicks(state);
   const myUpcoming = mine.filter((p) => p.playerId === null);
@@ -462,36 +463,24 @@ export default function DraftPage() {
     });
   }
 
-  function getMoveUpQuote() {
-    if (!state) return;
-    const bundle = quoteMoveUp(state);
-    if (!bundle) {
-      setMoveUpQuote("NO_DEAL");
-      return;
-    }
-    setMoveUpQuote(bundle.map((a) => tradeBoardAssetLabel(state, a)).join(" + "));
-  }
+  const moveUpQuote = reviewedMove && reviewedMove.save === state.id && reviewedMove.season === state.season
+    && reviewedMove.buyer === teamId && reviewedMove.pick === onClock?.pick && reviewedMove.seller === onClock.teamId
+    ? reviewedMove : null;
 
-  function doMoveUp(price: string | null) {
-    const pickNo = onClock?.pick;
+  function doMoveUp(review: MoveUpReview) {
     cancelDraftRun();
     setMoveUpQuote(null);
-    apply((s) => {
-      const ok = acceptMoveUp(s);
-      if (!ok) return "The club on the clock walked away.";
-      const slot = s.draft ? s.draft.picks[s.draft.onClock] : null;
-      return `You are on the clock at pick ${slot?.pick ?? "?"}.`;
+    const sent: string[] = [];
+    const applied = apply((s) => {
+      const paid = acceptMoveUp(s, review);
+      if (!paid) return "The pick or price changed. Ask for a new quote.";
+      sent.push(...paid.map(a => tradeBoardAssetLabel(s, a)));
+      return `You are on the clock at pick ${review.pick}.`;
     });
-    const toast = useGame.getState().toast;
-    if (price && price !== "NO_DEAL" && pickNo != null && toast?.startsWith("You are on the clock")) {
-      pushDraftTape({
-        kind: "trade",
-        pick: pickNo,
-        club: "You",
-        text: `You move up to #${pickNo} — send ${price}`,
-        sent: price.split(" + "),
-      });
-    }
+    if (applied && sent.length) pushDraftTape({
+      kind: "trade", pick: review.pick, club: "You",
+      text: `You move up to #${review.pick} — send ${sent.join(" + ")}`, sent,
+    });
   }
 
   function signPriority(p: Player) {
@@ -848,7 +837,7 @@ export default function DraftPage() {
                 size="sm"
                 variant={myTurn ? "ghost" : "default"}
                 onClick={simAll}
-                disabled={d.complete || simming || busy || draftAlert !== null}
+                disabled={d.complete || simming || busy || draftAlert !== null || (myTurn && rosterFull)}
                 title={
                   d.complete
                     ? "The draft is complete"
@@ -867,7 +856,7 @@ export default function DraftPage() {
               data-draft-finish-confirm
               className={`mb-3 rounded-lg border px-3 py-2.5 space-y-2 ${finishCap.over ? "border-[var(--color-bad)]" : "border-[var(--color-line)]"}`}
             >
-              <p className="text-sm">The sim auto-picks your remaining selections and signs their rookie deals.</p>
+              <p className="text-sm">Staff selects your remaining picks using its own grades and team needs. My board rankings stay personal. Rookie deals are signed automatically.</p>
               <p className={`text-sm tnum ${finishCap.over ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}`}>
                 {finishCap.line}
               </p>
@@ -1026,7 +1015,8 @@ export default function DraftPage() {
             </span>
           </div>
           {(() => {
-            const bundle = quoteMoveUp(state);
+            const review = moveUpReview(state);
+            const bundle = review?.assets;
             const price = bundle ? bundle.map((a) => tradeBoardAssetLabel(state, a)).join(" + ") : null;
             return (
               <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -1037,7 +1027,7 @@ export default function DraftPage() {
                     <span className="text-[var(--color-muted)]">No deal — you cannot cover their price for this slot.</span>
                   )}
                 </span>
-                <Button writes size="sm" onClick={() => doMoveUp(price)} disabled={!price}>
+                <Button writes size="sm" onClick={() => review && doMoveUp(review)} disabled={!price}>
                   Move up to #{onClock?.pick}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={dismissDraftAlert}>
@@ -1067,10 +1057,10 @@ export default function DraftPage() {
           subtitle={`${onClockTeam?.abbr ?? ""} are on the clock at #${onClock?.pick ?? ""}. You can call about moving up.`}
         >
           {moveUpQuote === null ? (
-            <Button writes size="sm" onClick={getMoveUpQuote}>
+            <Button writes size="sm" onClick={() => setMoveUpQuote(moveUpReview(state))}>
               Ask their price
             </Button>
-          ) : moveUpQuote === "NO_DEAL" ? (
+          ) : !moveUpQuote.assets ? (
             <div className="flex items-center gap-3">
               <span className="text-sm text-[var(--color-muted)]">
                 No deal — you cannot cover their price for this slot.
@@ -1082,7 +1072,7 @@ export default function DraftPage() {
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm">
-                They want: <span className="font-medium">{moveUpQuote}</span>
+                They want: <span className="font-medium">{moveUpQuote.assets.map(a => tradeBoardAssetLabel(state, a)).join(" + ")}</span>
               </span>
               <Button writes size="sm" variant="primary" onClick={() => doMoveUp(moveUpQuote)}>
                 Do it — move up to #{onClock?.pick}
@@ -1747,7 +1737,7 @@ export default function DraftPage() {
                           onClick={() => onClock && setPendingPick({
                             saveId: state.id, season: state.season, teamId, pick: onClock.pick, playerId: p.id,
                           })}
-                          disabled={!myTurn || simming || busy}
+                          disabled={!myTurn || simming || busy || rosterFull}
                           title={
                             myTurn
                               ? `Select ${playerName(p)} at pick ${onClock?.pick ?? ""}`
@@ -1764,7 +1754,7 @@ export default function DraftPage() {
                           disabled={udfaFull}
                           title={
                             udfaFull
-                              ? `Priority UDFA cap reached (${udfaTaken}/${UDFA_SIGNINGS_MAX})`
+                              ? rosterFull ? "Roster full" : `Priority UDFA cap reached (${udfaTaken}/${UDFA_SIGNINGS_MAX})`
                               : `Sign ${playerName(p)} for ${udfaPrice} per year over three years (${udfaTaken}/${UDFA_SIGNINGS_MAX})`
                           }
                         >
@@ -1809,6 +1799,9 @@ export default function DraftPage() {
       </>}
     >
       <KickoffRoom state={state} />
+      {d && rosterFull && <p role="status" className="p-3 text-sm">
+        Roster full · <Link className="text-link" href="/roster">Open a roster spot</Link> before {d.complete ? "signing a rookie" : "making your next selection"}. Your pick stays on hold.
+      </p>}
       <dialog ref={pickReview} onCancel={() => setPendingPick(null)} aria-labelledby="pick-title"
         className="m-auto bg-[var(--color-surface)] text-[var(--color-text)] backdrop:bg-black/70 border border-[var(--color-line)] rounded-xl p-5 w-[calc(100%-2rem)] max-w-md">
         {pendingPick && (() => {
