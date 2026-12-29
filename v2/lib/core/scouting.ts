@@ -8,6 +8,7 @@ import {
   FOCUS_CAP,
   FOCUS_FILM_PER_WEEK,
   coveringScout,
+  focusChildRng,
   focusPickRng,
   focusStudyRng,
   prospectReadAdjust,
@@ -712,14 +713,30 @@ function scoutingThisClass(state: GameState, playerId: number): boolean {
   return (p.draftClassSeason ?? state.season) === state.season;
 }
 
+// Staff workload per class, shared across all windows (including UDFA).
+// Count saved reports so old saves and resumed windows cannot refill it.
+export const REVIEW_LIMIT: Partial<Record<ScoutingMethod, number>> = {
+  interview: 45, medical: 40, proDay: 50,
+};
+
+export function reviewsLeft(state: GameState, method: ScoutingMethod): number {
+  const limit = REVIEW_LIMIT[method];
+  if (limit == null) return Infinity;
+  const s = state.scouting;
+  if (s?.season !== state.season) return limit;
+  const used = Object.values(s.intel).reduce((n, row) => n + (row.methods[method] ?? 0), 0);
+  return Math.max(0, limit - used);
+}
+
+export function reportComplete(state: GameState, p: Player): boolean {
+  const row = state.scouting?.season === state.season ? state.scouting.intel[p.id] : undefined;
+  return (row?.effort ?? 0) >= 100 || p.scouted >= 100;
+}
+
 export function canRunScoutingMethod(
   state: GameState, method: ScoutingMethod, playerId?: number
 ): boolean {
-  if (!methodAllowed(state, method)) return false;
-  if (method === "privateWorkout" && ensureScouting(state).visitsRemaining <= 0) return false;
-  if (playerId != null && !scoutingThisClass(state, playerId)) return false;
-  if (playerId != null && methodAtCap(state, playerId, method)) return false;
-  return true;
+  return scoutingBlockReason(state, method, playerId) === null;
 }
 
 export function scoutingBlockReason(
@@ -734,6 +751,10 @@ export function scoutingBlockReason(
   }
   if (method === "privateWorkout" && s.visitsRemaining <= 0) {
     return `No private visits remaining (${PRIVATE_VISIT_CAP} per season).`;
+  }
+  if (!reviewsLeft(state, method)) return `No ${METHOD_LABEL[method]} slots left this class.`;
+  if (playerId != null && reportComplete(state, state.players.find(p => p.id === playerId)!)) {
+    return "Fully scouted";
   }
   if (playerId != null && methodAtCap(state, playerId, method)) {
     return methodCapReason(method);
@@ -779,9 +800,18 @@ export function ensureScouting(state: GameState): ScoutingState {
  * not the answer key. That is what makes an unworked board disagree with
  * consensus instead of photocopying it.
  */
+// Pair like quantiles without consulting the player's true ratings.
+function coherent(intel: UserIntel): UserIntel {
+  const shift = Math.max(0, intel.ovrLow - intel.potLow, intel.ovrHigh - intel.potHigh);
+  const potHigh = Math.min(99, intel.potHigh + shift);
+  const potLow = Math.max(intel.ovrLow, potHigh - (intel.potHigh - intel.potLow));
+  return potLow === intel.potLow && potHigh === intel.potHigh
+    ? intel : { ...intel, potLow, potHigh };
+}
+
 export function getIntel(state: GameState, p: Player): UserIntel {
   const row = state.scouting?.season === state.season ? state.scouting.intel[p.id] : undefined;
-  const intel = row ?? departmentIntel(state, p);
+  const intel = coherent(row ?? departmentIntel(state, p));
   return commissioner(state)
     ? { ...intel, ovrLow: p.ovr, ovrHigh: p.ovr, potLow: p.pot, potHigh: p.pot }
     : intel;
@@ -794,7 +824,7 @@ export function getIntel(state: GameState, p: Player): UserIntel {
  * measured in the same currency or the comparison is meaningless).
  */
 export function publicIntel(state: GameState, p: Player): UserIntel {
-  return defaultIntel(state, p);
+  return coherent(defaultIntel(state, p));
 }
 
 /**
@@ -897,7 +927,11 @@ export function manualFilmLeft(state: GameState): number {
   return Math.max(0, MANUAL_FILM_LIMIT - used);
 }
 
-export function assignStudy(state: GameState, playerId: number, method: ScoutingMethod, rng: Rng): boolean {
+export function assignStudy(state: GameState, playerId: number, method: ScoutingMethod, _legacyRng?: Rng): boolean {
+  // A report belongs to this club and prospect. Reordering work, reloading
+  // or waiting a week must not reroll a report or consume game randomness.
+  const rng = focusChildRng(state.seed, state.season, methodUses(state, playerId, method),
+    `manual:${state.userTeamId}:${playerId}:${method}`);
   const left = manualFilmLeft(state);
   if (method === "film" && !left) return false;
   if (!runScoutingMethod(state, playerId, method, rng)) return false;
@@ -922,8 +956,8 @@ export function runScoutingMethod(
   const s = ensureScouting(state);
   // Seed from the department prior, not the media band, so the first study
   // moves your grade instead of snapping it back onto consensus.
-  const intel = s.intel[playerId] ?? { ...departmentIntel(state, p), methods: {} };
-  s.intel[playerId] = intel;
+  const intel = coherent(s.intel[playerId] ?? { ...departmentIntel(state, p), methods: {} });
+
   if (method === "privateWorkout") s.visitsRemaining = Math.max(0, s.visitsRemaining - 1);
   intel.methods[method] = (intel.methods[method] ?? 0) + 1;
 
@@ -959,6 +993,7 @@ export function runScoutingMethod(
   // band onto the shared legacy `p.scoutedOvr*` made
   // the consensus follow the user's homework around — you could never
   // disagree with a market that was copying you (found by Matt, 2026-08-01).
+  s.intel[playerId] = coherent(intel);
   p.scouted = intel.effort;
   return true;
 }

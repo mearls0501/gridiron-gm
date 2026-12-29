@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { newGame } from "./newGame";
 import { Rng } from "./rng";
-import { cpuProspectView, attrBand, getIntel, publicIntel, runScoutingMethod } from "./scouting";
+import { assignStudy, advanceScoutingWindow, ensureScouting, reviewsLeft, cpuProspectView, attrBand, getIntel, publicIntel, runScoutingMethod } from "./scouting";
 import {
   boardGrade,
   consensusGrade,
@@ -225,3 +225,39 @@ function fitWord(score: number): Exclude<SchemeFitVerdict, "?"> {
 }
 
 assert.equal(state.rngState, rngBefore, "grading and a side rng must not draw the parent stream");
+
+// Manual reports replay in either order, including legacy callers passing
+// the game generator. Loaded reports retain spent slots.
+{
+  const game = newGame({ seed: 777, userTeamId: 12, economyVersion: 2 });
+  const other = structuredClone(game);
+  const stream = new Rng(game.rngState);
+  const start = stream.state;
+  const prospects = game.players.filter(p => p.prospect && p.draftClassSeason === game.season);
+  for (const p of prospects) {
+    for (const report of [getIntel(game, p), publicIntel(game, p)]) {
+      assert.ok(report.ovrLow <= report.potLow && report.ovrHigh <= report.potHigh);
+    }
+  }
+  const ids = prospects.slice(0, 2).map(p => p.id);
+  for (const id of ids) assert.ok(assignStudy(game, id, "film", stream));
+  for (const id of ids.reverse()) assert.ok(assignStudy(other, id, "film"));
+  assert.deepEqual(game.scouting?.intel, other.scouting?.intel);
+  for (const [method, limit] of [["interview", 45], ["medical", 40], ["proDay", 50]] as const) {
+    if (method === "proDay") assert.ok(advanceScoutingWindow(game));
+    else game.phase = method === "medical" ? "offseason-fa" : "offseason-recap";
+    ensureScouting(game);
+    for (const p of prospects.slice(0, limit)) assert.ok(assignStudy(game, p.id, method, stream));
+    const saved = structuredClone(game);
+    assert.equal(reviewsLeft(saved, method), 0);
+    assert.equal(assignStudy(saved, prospects[limit].id, method, stream), false);
+    assert.deepEqual(saved.scouting, game.scouting);
+  }
+  assert.ok(advanceScoutingWindow(game));
+  const target = prospects[80];
+  for (let n = 0; n < 5; n++) assert.ok(assignStudy(game, target.id, "privateWorkout", stream));
+  const before = structuredClone(game.scouting);
+  assert.equal(assignStudy(game, target.id, "privateWorkout", stream), false);
+  assert.deepEqual(game.scouting, before);
+  assert.equal(stream.state, start);
+}
