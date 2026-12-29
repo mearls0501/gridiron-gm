@@ -3129,6 +3129,16 @@ function surplusOrder(
   return { candidates, counts };
 }
 
+// A player acquired at final cuts already won a spot. Prefer other
+// discretionary releases, while still allowing mandatory cap/position cuts.
+export function justBoughtAtCutdown(state: GameState, p: Player): boolean {
+  const trade = p.lastTrade;
+  if (!trade?.cutdown || trade.teamId !== p.teamId || p.teamId === state.userTeamId) return false;
+  // The waiver chain runs immediately after rolling the calendar.
+  return (state.phase === "offseason-final" && trade.season === state.season) ||
+    (state.phase === "preseason" && trade.season + 1 === state.season);
+}
+
 function worstSurplus(
   state: GameState, teamId: number, protectPos: Position | null, balance = false,
 ): Player | null {
@@ -3140,7 +3150,9 @@ function worstSurplus(
     }
     return userWorstSurplus(state, teamId, candidates);
   }
-  return firstAffordable(state, candidates.filter(p => !protectedRookie(state,p))) ?? firstAffordable(state,candidates) ?? null;
+  return firstAffordable(state, candidates.filter(p => !protectedRookie(state,p) && !justBoughtAtCutdown(state,p)))
+    ?? firstAffordable(state, candidates.filter(p => !protectedRookie(state,p)))
+    ?? firstAffordable(state,candidates) ?? null;
 }
 
 /**
@@ -3462,7 +3474,7 @@ export function upgradeRoster(state: GameState, teamId: number, rng: Rng): numbe
     for (const p of roster) {
       if (positionCount(state, teamId, p.pos) <= POSITION_MIN[p.pos]) continue;
       // An upgrade is a choice. Not one that pays a man in full to leave.
-      if (cutFreesNothing(p) || protectedRookie(state,p)) continue;
+      if (cutFreesNothing(p) || protectedRookie(state,p) || justBoughtAtCutdown(state,p)) continue;
       const cur = worstAt.get(p.pos);
       if (!cur || held(p) < held(cur)) worstAt.set(p.pos, p);
     }

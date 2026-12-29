@@ -122,6 +122,20 @@ for (const seed of [11, 42, 99]) {
 }
 ok("review cap and roster match the executed trade");
 
+{
+  const { st, offer, user } = fixture();
+  st.economyVersion = 2;
+  st.phase = "regular";
+  st.week = 2;
+  const review = buildOfferReview(st, offer);
+  const out = player(review.outgoing, user.id);
+  assert.ok(out.paidOnSender > 0 && out.deferred > 0);
+  assert.ok(review.warnings.some(w => w.includes(formatMoney(out.paidOnSender)) && w.includes("earned")));
+  assert.ok(review.warnings.some(w => w.includes(formatMoney(out.deadOnSender)) &&
+    w.includes("this season") && w.includes(formatMoney(out.deferred)) && w.includes("next season")));
+}
+ok("trade review separates earned salary and both bonus years");
+
 // (4) Building a review is read-only.
 {
   const { st, offer } = fixture();

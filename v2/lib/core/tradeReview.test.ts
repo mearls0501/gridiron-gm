@@ -23,7 +23,7 @@ import { newGame } from "./newGame";
 import { makeContract } from "./generate";
 import { Rng } from "./rng";
 import {
-  ACCEL_PRICE, acceleratedBonus, acceptOffer, acquiredCapHit, checkTrade, generateUserOffers, playerTradeValue, proposerStillWants,
+  ACCEL_PRICE, acceleratedBonus, evaluateOffer, executeTrade, picksOwnedBy, proposeFromUser, acceptOffer, acquiredCapHit, checkTrade, generateUserOffers, playerTradeValue, proposerStillWants,
 } from "./trades";
 import { teamOutlook } from "./frontOffice";
 import { startRegularSeason } from "./season/engine";
@@ -390,4 +390,92 @@ ok("stale picks: used and moved picks refused without mutation");
 }
 ok("acquiring club prices base salary only; own club prices the bonus a trade accelerates");
 
+
+// Asset identity is independent of object identity and order.
+{
+  const { st, offer, cpuTeamId } = fixture(42);
+  const pk = picksOwnedBy(st, cpuTeamId)[0];
+  const pick: TradeAsset = { kind: "pick", season: pk.season, round: pk.round, originalTeamId: pk.originalTeamId };
+  const before = JSON.stringify(st);
+  for (const bad of [
+    { ...offer, give: Array.from({length: 38}, () => ({...pick})) },
+    { ...offer, give: [...offer.give, {...offer.give[0]}] },
+    { ...offer, give: [pick], get: [{...pick}] },
+    { ...offer, fromTeamId: offer.toTeamId },
+  ]) {
+    assert.equal(checkTrade(st, bad).ok, false);
+    assert.equal(evaluateOffer(st, bad).accept, false);
+    assert.equal(executeTrade(st, bad).ok, false);
+    assert.equal(JSON.stringify(st), before);
+  }
+}
+ok("duplicate picks, duplicate players and self trades cannot post");
+
+// The buyer inherits base only. A seventh cannot buy a healthy starter
+// just because his club is rebuilding, or turn into a third on reload.
+{
+  const { st, cpuTeamId } = fixture(42);
+  st.economyVersion = 2;
+  st.phase = "offseason-final";
+  const qb = rostered(st, cpuTeamId).find(p => p.pos === "QB")!;
+  qb.age = 37;
+  qb.ovr = qb.pot = 82;
+  qb.contract = makeContract(new Rng(17), 22_800_000, 1, st.season);
+  const asset: TradeAsset = { kind: "player", playerId: qb.id };
+  const pick = (team: number, round: number): TradeAsset => {
+    const pk = picksOwnedBy(st, team).find(p => p.round === round)!;
+    return { kind:"pick", season:pk.season, round, originalTeamId:pk.originalTeamId };
+  };
+  const buy = proposeFromUser(st, cpuTeamId, [pick(st.userTeamId, 7)], [asset]);
+  assert.ok(buy.check.ok, buy.check.reason ?? "invalid buy");
+  assert.equal(buy.verdict.accept, false);
+  // Force a bargain through the low-level transfer to test the independent resale guard.
+  assert.ok(executeTrade(st, buy.offer).ok);
+  const loaded: St = JSON.parse(JSON.stringify(st));
+  const other = st.teams.find(t => t.id !== cpuTeamId && t.id !== st.userTeamId)!.id;
+  loaded.teams[other].capCarryover = 200_000_000;
+  const resale = proposeFromUser(loaded, other, [asset], [pick(other, 3)]);
+  assert.ok(resale.check.ok, resale.check.reason ?? "invalid resale");
+  const moved = loaded.players.find(p => p.id === qb.id)!;
+  const posture = teamOutlook(loaded, other).posture;
+  assert.ok(playerTradeValue(loaded, other, moved, posture) <= moved.lastTrade!.price);
+  assert.equal(resale.verdict.accept, false);
+  loaded.phase = "regular";
+  loaded.week = 1;
+  assert.ok(playerTradeValue(loaded, other, moved, posture) > moved.lastTrade!.price);
+}
+ok("a new market price survives a save and expires after the window");
+
+// A user must make their own roster decision. A full CPU buyer can only
+// make room by releasing an eligible surplus player after the deal passes.
+{
+  const { st, cpuTeamId, cpu } = fixture(42);
+  st.phase = "offseason-final";
+  st.economyVersion = 2;
+  const buyer = st.userTeamId;
+  const reserve = rostered(st, buyer).find(p => p.pos === "WR")!;
+  const added = new Set<number>();
+  while (rosterCount(st, buyer) < 90) {
+    const id = 900_000 + added.size;
+    added.add(id);
+    st.players.push({...reserve, id, ovr: 40, pot: 40, draftedRound: null,
+      contract: {...makeContract(new Rng(id), 1_000_000, 1, st.season), signingBonus: 0}});
+  }
+  const pk = picksOwnedBy(st, buyer)[0];
+  const offer = proposeFromUser(st, cpuTeamId, [
+    {kind:"pick", season:pk.season, round:pk.round, originalTeamId:pk.originalTeamId},
+  ], [{kind:"player",playerId:cpu.id}]).offer;
+  const before = JSON.stringify(st);
+  assert.equal(executeTrade(st, offer).ok, false);
+  assert.equal(JSON.stringify(st), before);
+  st.userTeamId = st.teams.find(t => t.id !== cpuTeamId && t.id !== buyer)!.id;
+  const snapshot = JSON.stringify(st);
+  assert.ok(checkTrade(st, offer).ok, checkTrade(st, offer).reason ?? "invalid CPU trade");
+  assert.equal(JSON.stringify(st), snapshot);
+  assert.ok(executeTrade(st, offer).ok);
+  assert.equal(rosterCount(st, buyer), 90);
+  assert.equal(cpu.teamId, buyer);
+  assert.equal(st.players.filter(p => added.has(p.id) && p.teamId === null).length, 1);
+}
+ok("camp roster ceiling and atomic CPU release");
 console.log("tradeReview: all passed");

@@ -8,7 +8,7 @@ import { placeOnPs, clearRosterSlot, practiceSquadContract, practiceSquadEligibl
 import { compareTeamsCore, leagueStandings } from "./season/standings";
 import { evaluate, REPLACEMENT_OVR, teamOutlook, TeamOutlook } from "./frontOffice";
 import { POSITION_VALUE } from "./ratings";
-import { projectedRookieBill, pendingOffers, cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
+import { projectedRookieBill, pendingOffers, justBoughtAtCutdown, cutFreesNothing, cutPlayer, draftCapitalHold, enforceCap } from "./offseason/contracts";
 import { rosterMoved } from "./rosterIndex";
 import { cpuQbPlan } from "./qbPlan";
 import { cpuVeteranView } from "./scouting";
@@ -187,7 +187,7 @@ function worseSurplus(state: GameState, idx: WaiverIdx, teamId: number, incoming
   if (state.economyVersion === 2 && state.phase === "preseason" &&
       teamId !== state.userTeamId && incoming.pos === "K" && roster.length === 1) {
     const incumbent = roster[0];
-    if (incoming.injuryWeeks || incumbent.injuryWeeks || cutFreesNothing(incumbent) ||
+    if (incoming.injuryWeeks || incumbent.injuryWeeks || justBoughtAtCutdown(state, incumbent) || cutFreesNothing(incumbent) ||
         remainingBonusProration(incumbent.contract) > 0) return null;
     const grade = cpuVeteranView(state, teamId, incoming).ovr;
     return grade >= incumbent.ovr + 4 && incoming.attrs.kac > incumbent.attrs.kac ? incumbent : null;
@@ -196,7 +196,9 @@ function worseSurplus(state: GameState, idx: WaiverIdx, teamId: number, incoming
   // A claim is a choice. The man it replaces is one whose cut frees room
   // and pulls no signing bonus forward: a club does not eat a bonus to swap
   // one body for another off the wire. He can still go at the cutdown.
-  const worst = roster.filter((p) => !cutFreesNothing(p) && remainingBonusProration(p.contract) <= 0).sort((a, b) => bodyWorth(state, teamId, a, outlook) - bodyWorth(state, teamId, b, outlook))[0];
+  const worst = roster.filter(p => !justBoughtAtCutdown(state, p) &&
+    !cutFreesNothing(p) && remainingBonusProration(p.contract) <= 0)
+    .sort((a, b) => bodyWorth(state, teamId, a, outlook) - bodyWorth(state, teamId, b, outlook))[0];
   if (!worst) return null;
   if (bodyWorth(state, teamId, worst, outlook) < incomingWorth) return worst;
   return null;

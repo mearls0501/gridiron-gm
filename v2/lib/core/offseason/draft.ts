@@ -1198,6 +1198,9 @@ export function tryCpuClockTrade(state: GameState, rng: Rng): boolean {
     const bar = slotIdx < 5 ? 0.55 : slotIdx < 16 ? 0.32 : 0.15;
     if (premium < bar) continue;                 // no tier break, no deal
 
+    // A seller facing the same tier break should keep the pick. Evaluate
+    // the actual drop to the buyer's slot before accepting a move down.
+    if (d.continuityBoard && boardPressure(state, seller, gap, pool).premium >= premium) continue;
     const budget = liveValue(state, d, buyer, slotIdx) * (1 + Math.min(premium, 0.6) * 0.8);
     const bundle = buildMoveUpBundle(state, d, buyer, seller, slotIdx, budget);
     if (!bundle) continue;

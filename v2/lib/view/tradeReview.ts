@@ -158,10 +158,12 @@ export function buildOfferReview(state: GameState, offer: TradeOffer): OfferRevi
 
   let change = 0;
   let deadAdded = 0;
+  let earned = 0;
   for (const l of outgoing) {
     if (l.kind !== "player") continue;
     change += l.deadOnSender + l.paidOnSender - l.capNow;
     deadAdded += l.deadOnSender;
+    earned += l.paidOnSender;
   }
   for (const l of incoming) {
     if (l.kind === "player") change += l.capAfter;
@@ -182,9 +184,10 @@ export function buildOfferReview(state: GameState, offer: TradeOffer): OfferRevi
     warnings.push(`You take on ${formatMoney(guaranteedIn)} of guaranteed salary. Cutting him later still costs it.`);
   }
   const deferred = outgoing.reduce((sum,l)=>sum+(l.kind === "player" ? l.deferred : 0),0);
-  if (deferred) warnings.push(`Your club will also owe ${formatMoney(deferred)} in dead money next season.`);
-  if (deadAdded > 0) {
-    warnings.push(`You keep ${formatMoney(deadAdded)} of dead money from the bonus on contracts you send.`);
+  if (earned > 0) warnings.push(`Salary already earned stays on your cap this season (${formatMoney(earned)}).`);
+  if (deadAdded || deferred) {
+    const later = deferred ? ` and ${formatMoney(deferred)} next season` : "";
+    warnings.push(`Signing bonuses leave ${formatMoney(deadAdded)} in dead money this season${later}.`);
   }
   const qbWarning = thinQbAfterTrade(state, sends, gets);
   if (qbWarning) warnings.push(qbWarning);
