@@ -1097,6 +1097,7 @@ export type RiskGrade = "clean" | "minor" | "moderate" | "major";
  */
 export interface ProspectProfile {
   college: string;
+  /** Projected draft-year standing. SO is a redshirt sophomore. */
   classYear: "SO" | "JR" | "SR" | "RS_SR";
   heightIn: number;
   weightLb: number;
@@ -1121,6 +1122,8 @@ export interface ProspectPipeline {
   injurySeason?: number;
   /** League year of the last class move (early declare or stay in school). */
   moveSeason?: number;
+  /** Eligibility must survive pruning the six visible news items. */
+  classMove?: "return" | "declare";
   camp?: boolean;
 }
 

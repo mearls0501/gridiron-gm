@@ -54,7 +54,7 @@ import {
   leanWord,
   roleWord,
 } from "@/lib/core/scoutStaff";
-import { draftYearLabel } from "@/lib/view/draftYear";
+import { draftYearLabel, presentNewsText } from "@/lib/view/draftYear";
 import { tradeBoardAssetLabel } from "@/lib/view/tradeBoard";
 import {
   boardGrade,
@@ -68,7 +68,7 @@ import {
   scoutedSchemeFit,
   type SchemeFitVerdict,
 } from "@/lib/core/scouting-reports";
-import { futureClassCounts, futureClassRows, futureSeasons } from "@/lib/core/futureClass";
+import { classYearLabel, futureClassCounts, futureClassRows, futureSeasons } from "@/lib/core/futureClass";
 import { athleticClass, athleticSheet, boardTesting, ordinal } from "@/lib/view/athleticSheet";
 import { enterDraft } from "@/lib/core/offseason";
 import { capHit, playerMap } from "@/lib/core/select";
@@ -1077,7 +1077,7 @@ export default function DraftPage() {
           <Card
             id="war-room"
             title={<span className="desk-title"><PlayerPortrait player={focus} size={52} />War Room — {playerName(focus)}</span>}
-            subtitle={`${focus.pos} · ${pr.college} · ${pr.classYear.replace("RS_", "RS ")} · age ${focus.age}`}
+            subtitle={`${focus.pos} · ${pr.college} · ${classYearLabel(pr.classYear)} · age ${focus.age}`}
             actions={
               <Button size="sm" variant="ghost" onClick={() => {
                 setFocusId(null);
@@ -1382,7 +1382,7 @@ export default function DraftPage() {
           <div className="px-4 py-3 space-y-3 border-b border-[var(--color-line-soft)]">
             <p className="text-sm text-[var(--color-muted)]">
               These classes are already in the league. Film, visits, and medicals stay on the{" "}
-              {draftYearLabel(state.season)}. You can see each player’s school, listed size,
+              {draftYearLabel(state.season)}. You can see each player’s school, listed size, projected draft-year standing,
               and the consensus board. A knee or an early declaration changes who is in the class
               before that year opens.
             </p>
@@ -1417,7 +1417,7 @@ export default function DraftPage() {
                   <Cell>{row.size}</Cell>
                   <Cell>{row.consensus}</Cell>
                   <Cell align="left">
-                    {row.notes.length > 0 ? row.notes[row.notes.length - 1] : "—"}
+                    {row.notes.length > 0 ? presentNewsText(row.notes[row.notes.length - 1]) : "—"}
                   </Cell>
                 </Row>
               ))}

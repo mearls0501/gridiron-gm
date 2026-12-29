@@ -140,7 +140,14 @@ export function writeDraftClass(
 
   const usedNames = namePool(state.players);
   const add = (targetOvr: number, pos: Position) => {
-    const age = rng.int(21, 23);
+    // Draft age, independent of how many years ahead the class was generated.
+    // Younger early entrants cluster toward the top (nfl-reference § Draft cohorts).
+    const early = clamp((targetOvr - 55) / 20, 0, 1);
+    const roll = rng.next();
+    const age = state.economyVersion !== 2 ? 21 + Math.floor(roll * 3)
+      : roll < 0.003 ? 20 : roll < 0.055 + early * 0.43 ? 21
+      : roll < 0.32 + early * 0.56 ? 22 : roll < 0.765 + early * 0.225 ? 23
+      : roll < 0.97 + early * 0.03 ? 24 : 25;
     const p = makePlayer(rng, opts.nextId(), {
       pos, targetOvr, age, season, prospect: true, usedNames,
       potBoost: rng.chance(0.12) ? rng.int(3, 9) : 0,
@@ -151,7 +158,7 @@ export function writeDraftClass(
     // His public identity: school, measurements, testing numbers, and the
     // hidden risk grades scouting can reveal. Same child stream, so class
     // size still cannot couple to the league's simulation stream.
-    generateProspectProfile(rng, p);
+    generateProspectProfile(rng, p, state.economyVersion === 2);
     if (opts.markCamp) p.pipeline = { notes: [], camp: true };
     out.push(p);
     state.players.push(p);
@@ -682,6 +689,15 @@ function cpuBoardValue(
   //   job as held and credits no growth.
   const successor = p.pos === "QB" && hasQbSuccessor(state, teamId);
   const starter = startersAt(state, teamId, p.pos);
+  // A specialist has one job and a deep undrafted replacement pool. Compare
+  // the club's estimate to that alternative even when the depth chart is empty.
+  if ((p.pos === "K" || p.pos === "P") && state.draft?.continuityBoard) {
+    const pick = state.draft.picks[state.draft.onClock]?.pick ?? 1;
+    if (pick < 97) return 0;
+    const surplus = view.ovr + 0.2 * room - Math.max(starter, p.pos === "K" ? 76 : 70);
+    const price = clamp((pick - 96) / 96, 0, 1);
+    return Math.max(0, surplus) * 0.36 * price * (fo.posBias[p.pos] ?? 1) * riskDiscount(p);
+  }
   const grown = view.ovr + room * QB_DRAFT_GROWTH;
   const incumbent = p.pos !== "QB" || successor || grown <= starter
     ? starter

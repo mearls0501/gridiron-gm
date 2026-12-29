@@ -12,5 +12,7 @@ export function draftYearLabel(storedSeason: number): string {
  * that season. Other sentences are left alone.
  */
 export function presentNewsText(text: string): string {
-  return text.replace(/\b(\d{4}) (?=R\d|#\d+)/g, (_, year: string) => `${Number(year) + 1} Draft `);
+  return text
+    .replace(/\b(\d{4}) class\b/g, (_, year: string) => draftYearLabel(Number(year)))
+    .replace(/\b(\d{4}) (?=R\d|#\d+)/g, (_, year: string) => `${Number(year) + 1} Draft `);
 }

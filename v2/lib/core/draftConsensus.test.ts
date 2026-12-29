@@ -176,3 +176,18 @@ function marketSlots(state: GameState, pool: Player[]): Map<number, number> {
 }
 
 console.log("draft consensus ok");
+
+// The playable economy has a separate specialist replacement market.
+// Check actual selections, independent of the public board's discount.
+{
+  const st = newGame({ seed: 42, userTeamId: 0, economyVersion: 2 });
+  const rng = new Rng(st.rngState);
+  st.draft = initDraft(st, rng);
+  runFullDraft(st, rng);
+  const picked = classPool(st, st.season).filter(p => p.draftedPick != null);
+  const specialists = picked.filter(p => p.pos === "K" || p.pos === "P");
+  assert.ok(picked.length >= 224 && specialists.length > 0);
+  assert.ok(specialists.every(p => p.draftedPick! > 96));
+  assert.equal(new Set(picked.map(p => p.id)).size, picked.length);
+  ok("specialists can win late selections without consuming premium picks");
+}

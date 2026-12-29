@@ -22,7 +22,8 @@ import { ProspectRank } from "@/components/ProspectRank";
 import { personalBoard, attrBand, knowsTrueRatings, veteranIntel, visibleOvr, visiblePot } from "@/lib/core/scouting";
 import { consensusGrade, gradeContext, scoutedSchemeFit, verdictFor } from "@/lib/core/scouting-reports";
 import { isFutureProspect } from "@/lib/core/futureClass";
-import { draftYearLabel } from "@/lib/view/draftYear";
+import { classYearLabel } from "@/lib/core/futureClass";
+import { draftYearLabel, presentNewsText } from "@/lib/view/draftYear";
 import { ledgerCountFor } from "@/lib/view/ledger";
 import { prospectGrade, prospectTesting } from "@/lib/view/scoutFog";
 import { isRetiredPlayer, retiredLine, retiredSummary } from "@/lib/view/retiredPlayer";
@@ -460,14 +461,14 @@ export default function PlayerPage() {
           {future ? (
             <div className="space-y-3">
               <p className="text-xs text-[var(--color-muted)]">
-                This class is not the one you are scouting. School, listed size, and the
+                This class is not the one you are scouting. School, listed size, projected draft-year standing, and the
                 consensus board are public. Your department does not open a file until the year
                 of the draft.
               </p>
               {(p.pipeline?.notes ?? []).length > 0 && (
                 <ul className="text-xs text-[var(--color-text)] space-y-1">
                   {p.pipeline!.notes.map((note, i) => (
-                    <li key={`${i}:${note}`}>{note}</li>
+                    <li key={`${i}:${note}`}>{presentNewsText(note)}</li>
                   ))}
                 </ul>
               )}
@@ -612,7 +613,7 @@ export default function PlayerPage() {
           {p.prospect && p.profile && (
             <div className="mb-4 pb-3 border-b border-[var(--color-line-soft)] flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--color-muted)]">
               <span>{p.profile.college}</span>
-              <span>{p.profile.classYear.replace("RS_", "RS ")}</span>
+              <span>{classYearLabel(p.profile.classYear)}</span>
               <span className="tnum">
                 {Math.floor(p.profile.heightIn / 12)}&apos;{p.profile.heightIn % 12}&quot; · {p.profile.weightLb} lb
               </span>
