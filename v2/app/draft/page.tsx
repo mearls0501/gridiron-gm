@@ -39,7 +39,7 @@ import {
   ensureScouting,
   boardNote, attrBand, personalBoard, METHOD_PER_PROSPECT,
   getIntel,
-  methodAtCap,
+  methodAtCap, methodUses, reviewsLeft, REVIEW_LIMIT, reportComplete,
   methodCapReason,
   methodsForWindow,
   assignStudy, manualFilmLeft, MANUAL_FILM_LIMIT,
@@ -347,9 +347,26 @@ export default function DraftPage() {
 
   const latest = recent[0];
   const selection = latest?.playerId != null ? byId.get(latest.playerId) : undefined;
-  const leaders = pool.filter((p) => p.profile)
+  const staffOrder = pool.filter((p) => p.profile)
     .map((player) => ({ player, slot: boardGrade(state, player, ctx).slot }))
-    .sort((a, b) => a.slot - b.slot).slice(0, 3);
+    .sort((a, b) => a.slot - b.slot);
+  const leaders = staffOrder.slice(0, 3);
+  const pinned = new Set(focusIds(state));
+  const filmDone = (p: Player) => reportComplete(state, p) || methodAtCap(state, p.id, "film");
+  const finished = [...pinned].filter(id => {
+    const p = byId.get(id);
+    return p && filmDone(p);
+  });
+  const priority = staffOrder.map(row => row.player)
+    .sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity));
+  const replacements = cal.window === "filmFocus" && finished.length
+    ? priority.filter(p => !pinned.has(p.id) && !filmDone(p)).slice(0, finished.length) : [];
+  const left = reviewsLeft(state, defaultMethod);
+  const queue = Number.isFinite(left) && left > 0 ? priority.filter(p =>
+    (ranks.has(p.id) || pinned.has(p.id)) && !reportComplete(state, p)
+    && !methodAtCap(state, p.id, defaultMethod)).slice(0, Math.min(left, 3)) : [];
+  const reviewLabel = (p: Player, m: ScoutingMethod) =>
+    m === "medical" && !athletics.invite.has(p.id) ? "Records Review" : METHOD_LABEL[m];
 
   function openReport(p: Player) {
     roomTrigger.current = document.activeElement as HTMLElement;
@@ -376,10 +393,8 @@ export default function DraftPage() {
     const applied = apply((s) => {
       const blocked = scoutingBlockReason(s, method, p.id);
       if (blocked) return blocked;
-      const rng = new Rng(s.rngState);
       if (method === "film" && !manualFilmLeft(s)) return "No manual studies left until " + filmReset;
-      const ok = assignStudy(s, p.id, method, rng);
-      s.rngState = rng.state;
+      const ok = assignStudy(s, p.id, method);
       if (!ok) return `Could not run ${METHOD_LABEL[method].toLowerCase()}.`;
       const updated = s.players.find((x) => x.id === p.id);
       const ranked = liveDraftGradePool(s) ?? pool;
@@ -564,6 +579,17 @@ export default function DraftPage() {
         title={<Term k="focusList">Focus list</Term>}
         subtitle={`${focusIds(state).length} of ${FOCUS_CAP}. It stays until you take a name off. Taking him off leaves the file.`}
       >
+        {cal.window === "filmFocus" && finished.length > 0 && <div className="mb-3 text-sm">
+          <p>{finished.length} finished · {pinned.size - finished.length} still eligible for staff film. My board and reports stay saved.</p>
+          {replacements.length > 0 && <>
+            <p>Next up by My board, then staff rank · {replacements.map(p => playerName(p)).join(", ")}</p>
+            <Button writes size="sm" onClick={() => apply(s => {
+              for (const id of finished.slice(0, replacements.length)) setFocus(s, id, false);
+              for (const p of replacements) setFocus(s, p.id, true);
+              return `Added ${replacements.length} fresh film targets.`;
+            })}>Rotate {replacements.length} finished</Button>
+          </>}
+        </div>}
         {focusIds(state).length === 0 ? (
           <p className="text-sm text-[var(--color-muted)]">
             Choose Add to focus in the war room to track a prospect. During the season staff film counts toward the two-study limit.
@@ -575,7 +601,8 @@ export default function DraftPage() {
               if (!p) return null;
               const scout = coveringScout(state, p);
               return (
-                <li key={id} className="flex items-center gap-2 text-sm">
+                <li key={id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <Pill>Film {methodUses(state, id, "film")}/2{filmDone(p) ? " · Done" : ""}</Pill>
                   <PlayerIdentity player={p} />
                   {p.teamId !== null && <Pill>{d?.picks.some(pick => pick.playerId === p.id) ? "Drafted" : "Signed"} · {state.teams[p.teamId]?.abbr}</Pill>}
                   <PosBadge pos={p.pos} />
@@ -607,10 +634,10 @@ export default function DraftPage() {
 
   const event = {
     filmFocus: "Study film twice per player, including automatic focus work. Add players to My board to rank them. Interviews open at season review.",
-    allStar: "Interview each prospect once through the tag window. Verified testing starts when free agency opens.",
-    combine: "Drills publish automatically for invitees. Request one medical per player before closing the combine. Other players test on campus.",
+    allStar: "Interview selected prospects once through the tag window. Verified testing starts when free agency opens.",
+    combine: "Drills publish automatically for invitees. Invitees get an on-site medical check. Others use a records review and test on campus. Both reviews use the same staff budget.",
     proDays: "Campus results are in. Spend one pro day look per prospect to improve your report. Missing drills have no recorded result.",
-    privateVisits: "Each private workout costs one visit, including repeat workouts. Your shared budget expires at the last pick.",
+    privateVisits: "Each private workout costs one visit, including repeats until 100% scouted. Your shared budget expires at the last pick.",
     udfaPrep: "Use any remaining film and interview looks. Sign priority rookies from the board before entering camp."
   }[cal.window];
   const seen = pool.filter(p => windowMethods.some(m => (state.scouting?.intel[p.id]?.methods[m] ?? 0) > 0)).length;
@@ -628,6 +655,16 @@ export default function DraftPage() {
           <p>{studied} of {pool.length} available prospects scouted across all stages</p>
           <p>{event}</p></div><a href="#big-board">Open board →</a></div>}
         <p>My board · {ranks.size} ranked · Focus · {focusIds(state).length}/{FOCUS_CAP} · <Link className="text-link" href="/staff#college-scouting">Scouting Staff →</Link></p>
+        {windowMethods.map(m => REVIEW_LIMIT[m] && <p key={m}>
+          {METHOD_LABEL[m]} · {reviewsLeft(state, m)}/{REVIEW_LIMIT[m]} staff slots left this class
+        </p>)}
+        {queue.length > 0 && <div className="my-2 text-sm">
+          <p>My board first, then focus by staff rank · {queue.map(p => playerName(p)).join(", ")}</p>
+          <Button writes size="sm" onClick={() => apply(s => {
+            const count = queue.filter(p => assignStudy(s, p.id, defaultMethod)).length;
+            return `Reviewed ${count} prospects · ${reviewsLeft(s, defaultMethod)} slots left`;
+          })}>Review next {queue.length}</Button>
+        </div>}
         {canCloseWindow && <div className="flex flex-wrap items-center gap-3 mt-2">
           {closing ? <>
             <span className="text-sm">Unused {METHOD_LABEL[defaultMethod]} opportunities expire. Published results stay available.</span>
@@ -1228,6 +1265,7 @@ export default function DraftPage() {
                     const open = windowMethods.includes(m);
                     const noFilm = m === "film" && filmLeft === 0;
                     const noVisits = m === "privateWorkout" && cal.visitsRemaining <= 0;
+                    const doneReason = reportComplete(state, focus) ? "Fully scouted" : !reviewsLeft(state, m) ? "No slots left" : null;
                     const atCap = methodAtCap(state, focus.id, m);
                     const capReason = atCap ? methodCapReason(m) : null;
                     return (
@@ -1236,8 +1274,8 @@ export default function DraftPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => scout(focus, m)}
-                        disabled={!open || noVisits || noFilm || revealed || atCap}
-                        title={
+                        disabled={!!doneReason || !open || noVisits || noFilm || revealed || atCap}
+                        title={doneReason ?? (
                           revealed
                             ? "Already on file"
                             : atCap
@@ -1246,11 +1284,11 @@ export default function DraftPage() {
                                 ? `Not this window — ${WINDOW_LABEL[cal.window]}`
                                 : noVisits
                                   ? `No private visits remaining (${PRIVATE_VISIT_CAP} per season)`
-                                  : METHOD_LABEL[m]
-                        }
+                                  : reviewLabel(focus, m)
+                        )}
                       >
-                        {METHOD_LABEL[m]}
-                        {!open ? " · Closed" : noFilm ? " · " + filmStatus : noVisits ? " · No Visits" : atCap ? " · Done" : ""}
+                        {reviewLabel(focus, m)}
+                        {!open ? " · Closed" : doneReason ? " · " + doneReason : noFilm ? " · " + filmStatus : noVisits ? " · No Visits" : atCap ? " · Done" : ""}
                         {m === "film" ? ` (${done}/${METHOD_PER_PROSPECT.film})` : done > 0 && !revealed ? ` (×${done})` : ""}
                       </Button>
                     );
@@ -1527,7 +1565,7 @@ export default function DraftPage() {
             sticky="last"
           >
             {visible.map((p) => {
-              const windowOpen = windowMethods.includes(defaultMethod)
+              const windowOpen = left > 0 && windowMethods.includes(defaultMethod)
                 && (defaultMethod !== "privateWorkout" || cal.visitsRemaining > 0);
               const atCap = methodAtCap(state, p.id, defaultMethod);
               const note = boardNote(state, p.id);
@@ -1678,18 +1716,18 @@ export default function DraftPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => scout(p, defaultMethod)}
-                        disabled={!windowOpen || p.scouted >= 100 || atCap || (defaultMethod === "film" && !filmLeft)}
+                        disabled={!windowOpen || reportComplete(state, p) || atCap || (defaultMethod === "film" && !filmLeft)}
                         title={
-                          defaultMethod === "film" && !filmLeft ? filmStatus : p.scouted >= 100
+                          !left ? "No slots left" : defaultMethod === "film" && !filmLeft ? filmStatus : reportComplete(state, p)
                             ? "Fully scouted"
                             : atCap
                               ? (methodCapReason(defaultMethod) ?? "Already used on this prospect")
                               : windowOpen
-                                ? `${METHOD_LABEL[defaultMethod]} — ${WINDOW_LABEL[cal.window]}. Open the war room for the full toolkit.`
+                                ? `${reviewLabel(p, defaultMethod)} — ${WINDOW_LABEL[cal.window]}. Open the war room for the full toolkit.`
                                 : `${METHOD_LABEL[defaultMethod]} is not available during ${WINDOW_LABEL[cal.window]}`
                         }
                       >
-                        {defaultMethod === "film" ? (atCap ? "Film done" : !filmLeft ? "No studies left" : "Scout") : METHOD_LABEL[defaultMethod]}
+                        {defaultMethod === "film" ? (atCap ? "Film done" : !filmLeft ? "No studies left" : "Scout") : !left ? "No slots left" : reviewLabel(p, defaultMethod)}
                       </Button>
                       {defaultMethod === "film" && (
                         <span className="text-[11px] tnum text-[var(--color-muted)]">Film {intel.methods.film ?? 0}/{METHOD_PER_PROSPECT.film}</span>
@@ -1765,8 +1803,8 @@ export default function DraftPage() {
       compact={myTurn || !!filmDesk}
       title={d?.complete ? "Priority signings" : d ? "Draft Room" : "Scouting"}
       links={<>
-        <a href="#big-board">Draft Board</a>
-        <a href="#focus-list">Focus list</a>
+        <Link href="/draft#big-board">Draft Board</Link>
+        <Link href="/draft#focus-list">Focus list</Link>
         <Link href="/roster">Roster</Link>
       </>}
     >
@@ -1833,7 +1871,7 @@ export default function DraftPage() {
             <div><Button writes size="sm" pressed={tracked} disabled={!tracked && focusIds(state).length >= FOCUS_CAP}
               onClick={() => { setSpotlightId(p.id); pinFocus(p); }}>{tracked ? "Remove focus" : "Focus"} · {focusIds(state).length}/{FOCUS_CAP}</Button>
               <p className="mt-1">Track for staff studies. Staff and manual film share the player limit.</p></div>
-            <div><Button writes size="sm" variant="primary" disabled={!!blocked || !filmLeft || methodAtCap(state,p.id,"film") || p.scouted >= 100}
+            <div><Button writes size="sm" variant="primary" disabled={!!blocked || !filmLeft || methodAtCap(state,p.id,"film") || reportComplete(state, p)}
               onClick={() => { setSpotlightId(p.id); scout(p,"film"); }}>Scout</Button>
               <p className="mt-1">{blocked || `Spend one study · ${studies}/${METHOD_PER_PROSPECT.film} used on this player`}</p></div>
           </div>

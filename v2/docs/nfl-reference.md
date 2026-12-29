@@ -5221,3 +5221,13 @@ eligibility and specialist opportunity cost are game assumptions.
 require at least three years out of high school. The game represents an
 eligible sophomore as a redshirt sophomore and projects standing at draft time.
 It does not simulate individual high school graduation dates or waivers.
+
+### Section 13 scouting workload (ungated design assumptions)
+
+Each class allows 45 interviews across eligible windows, 40 medical reviews
+(combine exams and offsite records combined) and 50 pro day evaluations.
+These model limited staff time. They are game design choices. Published
+drills remain free. Private workouts use the existing 30 visits and stop
+when a report reaches 100%. Film still shares its per-player cap between
+manual assignments and staff. Completing film never removes a pin or
+changes personal rankings without user action.
