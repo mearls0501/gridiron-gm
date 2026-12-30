@@ -1,5 +1,6 @@
 "use client";
 
+import { changeCareerRules } from "@/lib/core/difficultyHistory";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -156,7 +157,7 @@ export default function SettingsPage() {
               onChange={(e) => {
                 const on = e.target.checked;
                 apply((s) => {
-                  s.settings = { ...(s.settings ?? defaultSettings()), firingEnabled: on };
+                  changeCareerRules(s, { firingEnabled: on });
                   return on ? "GM firing enabled" : "Job Security: Guaranteed";
                 });
               }}
