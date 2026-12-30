@@ -3,7 +3,7 @@ import { newGame } from "../newGame";
 import { Rng } from "../rng";
 import { startRegularSeason } from "../season/engine";
 import { GameState } from "../types";
-import { MAX_SCRIMMAGE_SECONDS, takeLastKick } from "./clock";
+import { MAX_SCRIMMAGE_SECONDS, takeLastKick, lateFourthDown } from "./clock";
 import { openGameSim, simulateGame } from "./game";
 
 for (const margin of [-30, -4, -3, 0, 1, 30]) {
@@ -73,3 +73,39 @@ assert.ok(observedQuarterChanges > 0);
   assert.equal(cpuRng.state, bulkRng.state);
 }
 console.log(`end-of-half clock: PASS (${earlyKicks} early-down first-half kicks)`);
+
+for (const margin of [-8, -7, -6, -5, -4]) {
+  assert.equal(lateFourthDown(4, 120, margin, true), "go");
+  assert.equal(lateFourthDown(4, 13, margin, false), "go");
+  assert.equal(lateFourthDown(4, 121, margin, true), null);
+}
+for (const margin of [-3, -2, -1, 0]) {
+  assert.equal(lateFourthDown(4, 60, margin, true), "kick");
+  assert.equal(lateFourthDown(4, 60, margin, false), null);
+}
+assert.equal(lateFourthDown(4, 42, -9, true), null);
+assert.equal(lateFourthDown(2, 42, -8, true), null);
+assert.equal(lateFourthDown(4, 42, 1, true), null);
+
+// Count scoring gains, exclude pre-snap penalties, and require both in the sample.
+{
+  const st = newGame({ seed: 42, economyVersion: 2 });
+  startRegularSeason(st);
+  let scores = 0, fouls = 0;
+  for (const game of st.games.filter(g => g.week === 1)) {
+    const { box, plays } = simulateGame(st, game, new Rng(1000 + game.id));
+    for (const id of [game.homeId, game.awayId]) {
+      const team = id === game.homeId ? box.home : box.away;
+      for (const down of [3, 4]) {
+        const events = plays.filter(p => p.offenseId === id && p.down === down);
+        const snaps = events.filter(p => ["run", "pass", "sack"].includes(p.kind));
+        const gains = snaps.filter(p => p.yards >= p.toGo && ["gain", "complete", "td"].includes(p.result));
+        scores += gains.filter(p => p.result === "td").length;
+        if (down === 4) fouls += events.filter(p => p.kind === "penalty").length;
+        assert.equal(down === 3 ? team.thirdDownAtt : team.fourthDownAtt, snaps.length);
+        assert.equal(down === 3 ? team.thirdDownConv : team.fourthDownConv, gains.length);
+      }
+    }
+  }
+  assert.ok(scores > 0 && fouls > 0);
+}

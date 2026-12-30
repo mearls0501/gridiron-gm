@@ -7,7 +7,8 @@ import { GameState } from "../core/types";
 import { ensureJerseyNumbers, maybeRetireNumbersForHallOfFame } from "../core/jersey";
 import { simulatePriorSeason } from "../core/priorSeason";
 import { newGame, NewGameOptions } from "../core/newGame";
-import { advance as advanceSeason } from "../core/season/engine";
+import { hasCalledGame, liveKey } from "../core/liveGame";
+import { userNextGame, advance as advanceSeason } from "../core/season/engine";
 import { advanceHubOffseason } from "./startSeason";
 import {
   createSave,
@@ -209,6 +210,8 @@ async function askPersistence(set: (partial: Partial<Store>) => void, onlyOnce: 
  */
 
 export interface ApplyOptions {
+  /** Saves the current session without changing kickoff inputs. */
+  liveSnap?: boolean;
   /** Ledger cause for a move the game chose on the user's request. */
   cause?: string;
   /** Internal: the sim step records its own moves. */
@@ -649,14 +652,23 @@ export const useGame = create<Store>((set, get) => ({
 
   apply(fn, opts) {
     if (simActive) return false;
-    const s = get().state;
-    if (!s) return false;
+    const current = get().state;
+    if (!current) return false;
     if (refuseReadOnly(set)) return false;
+    // Stage ordinary writes only while a game is in progress. A rejected
+    // roster change must leave both the game and the save untouched.
+    const game = !opts?.liveSnap && hasCalledGame(current) ? userNextGame(current) : undefined;
+    const s = game ? structuredClone(current) : current;
     // Read-only snapshot for the decision ledger. No RNG, no writes.
     const before = opts?.record === false ? null : beginUserAction(s);
     let ok = false;
     try {
       const msg = fn(s);
+      if (game && s.week === current.week && s.phase === current.phase &&
+          liveKey(current,game.id) !== liveKey(s,game.id)) {
+        set({toast:"Game in progress. Finish and record it in Play before changing the lineup, staff or game plan."});
+        return false;
+      }
       ok = true;
       endUserAction(s, before, true, opts?.cause);
       ensureJerseyNumbers(s);

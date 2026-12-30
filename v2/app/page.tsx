@@ -1,5 +1,6 @@
 "use client";
 
+import { hasCalledGame } from "@/lib/core/liveGame";
 import { KickoffRoom } from "@/components/KickoffRoom";
 import { labelCase } from "@/lib/view/labels";
 import { StadiumTour } from "@/components/StadiumTour";
@@ -159,6 +160,10 @@ export default function Hub() {
     <div className="club-hub space-y-4" style={{
       "--club": team.primary, "--trim": team.secondary, "--stadium": stadium(team),
     } as CSSProperties}>
+      {weekly && hasCalledGame(state) && <Link href="/play" className="block rounded-lg border border-current px-4 py-3 text-sm">
+        {state.sealedLive ? "Final score saved · Review and record result →" :
+          "Resume game → Advancing lets the coach finish from your last snap."}
+      </Link>}
       <div className="club-hero">
         <div className="club-art" aria-hidden>
           <MatchHelmet club={team} />

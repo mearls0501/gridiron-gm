@@ -3,7 +3,7 @@ import { resolveWaivers } from "./waivers";
 import { trimCpuRosterSanity, fillCpuRosterShortfall } from "./offseason/contracts";
 import { refreshTeamDepthChart } from "./generate";
 import { declareGamedayInactives } from "./inactives";
-import { SnapInfo } from "./callSheet";
+import { setCallSheet, SnapInfo } from "./callSheet";
 import { openGameSim, type LiveSnap, type SimResult } from "./sim/game";
 import { buildDrives, lastCalledSnap } from "./sim/events";
 import { BoxScore } from "./types";
@@ -51,16 +51,20 @@ export type LiveView =
  * reload that this game reads — both depth charts and leans, who is on
  * each club and hurt, the conditions, and the save RNG. No draw.
  */
-export function liveKey(state: GameState, gameId: number): string {
+export function liveKey(state: GameState, gameId: number, legacy = false): string {
   const g = state.games.find((x) => x.id === gameId);
   if (!g) return "";
   const ids = [g.homeId, g.awayId];
   const json = JSON.stringify({
+    ...(!legacy && { gameId, season: state.season, week: state.week, user: state.userTeamId,
+      version: state.economyVersion, skills: state.seasonSkills, waivers: state.waivers ?? [] }),
     rng: state.rngState,
     cond: g.conditions ?? null,
     teams: ids.map((id) => {
       const t = state.teams[id];
       return {
+        ...(!legacy && { id, inactives: t.inactives ?? [], coaches: t.coaches, coach: t.coach,
+          off: t.offScheme, def: t.defScheme, staff: t.staff }),
         depth: t.depthChart ?? null,
         lean: t.callSheet?.passLean ?? null,
         agg: t.callSheet?.aggression ?? null,
@@ -75,7 +79,7 @@ export function liveKey(state: GameState, gameId: number): string {
     h ^= json.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return (h >>> 0).toString(36);
+  return (legacy ? "" : "v2:") + (h >>> 0).toString(36);
 }
 
 export function createLiveGame(state: GameState, gameId: number) {
@@ -263,11 +267,36 @@ export function resumeLiveGame(state: GameState, gameId: number): LiveSession {
   if (seal && seal.gameId === gameId) return sealedSession(state, seal, snaps ?? []);
   const live = createLiveGame(state, gameId);
   if (!snaps || snaps.length === 0) return live;
-  if (sheet?.snapsKey && sheet.snapsKey !== live.key()) return { ...live, stale: true };
+  if (sheet?.snapsKey && sheet.snapsKey !== live.key() &&
+      sheet.snapsKey !== liveKey(state,gameId,true)) return { ...live, stale: true };
   let view = live.peek();
   for (const choice of snaps) {
     if (view.done) break;
     view = live.call(choice);
   }
   return live;
+}
+
+/** A keyed sheet is an actual live session. Keyless scripts still use
+ * the normal weekly stream. Resolve before waivers and earlier fixtures. */
+export function finishPendingGame(state: GameState): void {
+  const sheet = state.teams[state.userTeamId]?.callSheet;
+  if (state.sealedLive || !sheet?.snapsKey || !sheet.snaps?.length) return;
+  const game = state.games.find(g => !g.played && g.season === state.season &&
+    (g.homeId === state.userTeamId || g.awayId === state.userTeamId) &&
+    (state.phase === "regular" ? g.week === state.week && !g.playoffRound :
+      state.phase === "playoffs" && g.playoffRound === state.playoffs?.round));
+  if (!game) return;
+  const live = resumeLiveGame(state,game.id);
+  if (live.stale) {
+    setCallSheet(state,{snaps:[]});
+    return;
+  }
+  live.finishAuto();
+  writeSealedLive(state,live.seal()!);
+}
+
+export function hasCalledGame(state: GameState): boolean {
+  const sheet = state.teams[state.userTeamId]?.callSheet;
+  return !!(state.sealedLive || (sheet?.snapsKey && sheet.snaps?.length));
 }

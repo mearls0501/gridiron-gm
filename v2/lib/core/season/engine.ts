@@ -18,7 +18,7 @@ import { replenishCpuSquads, coverCpuCapInSeason, fillCpuRosterShortfall, freeAc
 import { autoActivateFromIr, autoDesignateIr, tickIrGames } from "../rosterStatus";
 import { clearInactives, declareGamedayInactives } from "../inactives";
 import { clearCallSheets, userSimOpts } from "../callSheet";
-import { applySealedLive, clearSealedLive } from "../liveGame";
+import { applySealedLive, clearSealedLive, finishPendingGame } from "../liveGame";
 import { resolveWaivers, settleWaivers } from "../waivers";
 import { runPsychology } from "../psychology";
 import { tickFutureClasses } from "../futureClass";
@@ -92,6 +92,7 @@ export type RegularKickoffObserver = (state: Readonly<GameState>, games: readonl
 
 /** Simulate every unplayed game in the current week. */
 export function simulateWeek(state: GameState, onKickoff?: RegularKickoffObserver): void {
+  finishPendingGame(state);
   dropCpuPlays(state);
   resolveWaivers(state);
   const rng = new Rng(state.rngState);

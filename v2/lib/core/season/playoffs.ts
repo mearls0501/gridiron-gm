@@ -17,7 +17,7 @@ import { coverCpuCapInSeason, fillCpuRosterShortfall, freeActiveSlot, trimCpuRos
 import { autoActivateFromIr, autoDesignateIr, tickIrGames } from "../rosterStatus";
 import { clearInactives, declareGamedayInactives } from "../inactives";
 import { clearCallSheets, userSimOpts } from "../callSheet";
-import { applySealedLive, clearSealedLive } from "../liveGame";
+import { applySealedLive, clearSealedLive, finishPendingGame } from "../liveGame";
 import { resolveWaivers } from "../waivers";
 import { pushLog } from "../news";
 
@@ -165,6 +165,7 @@ export function dropCpuPlays(state: GameState): void {
 }
 
 export function simulatePlayoffRound(state: GameState, rng: Rng): void {
+  finishPendingGame(state);
   dropCpuPlays(state);
   resolveWaivers(state);
   if (trimCpuRosterSanity(state)) {

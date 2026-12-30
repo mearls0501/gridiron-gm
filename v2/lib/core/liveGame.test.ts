@@ -724,3 +724,30 @@ assert.ok(Math.abs(passRead(16, 16) - 1) <= Number.EPSILON);
   assert.deepEqual(simulate(42), simulate(42));
   assert.ok(simulate(42).length <= 6);
 }
+
+// Earlier fixtures cannot consume the RNG for a game already underway.
+{
+  const st = newGame({ seed: 42, userTeamId: 12, economyVersion: 2 });
+  untilKickoff(st);
+  const g = userGame(st)!;
+  const live = createLiveGame(st, g.id);
+  for (let i = 0; i < 12; i++) live.call("pass");
+  const prefix = wire(live.peek().plays);
+  setCallSheet(st, { snaps: live.snaps(), snapsKey: live.key() });
+  const bulk = decodeSave(wire(encodeSave(st)));
+  const manual = cloneState(bulk);
+  const edited = cloneState(bulk);
+  edited.teams[12].inactives = [edited.teams[12].depthChart.QB[0]];
+  assert.ok(resumeLiveGame(edited, g.id).stale);
+  const resumed = resumeLiveGame(manual, g.id);
+  assert.deepEqual(wire(resumed.peek().plays), prefix);
+  resumed.finishAuto();
+  writeSealedLive(manual, resumed.seal()!);
+  advance(manual);
+  advance(bulk);
+  const box = bulk.games.find(x => x.id === g.id)!.boxScore!;
+  assert.deepEqual(wire(box.plays!.slice(0, prefix.length)), prefix);
+  assert.deepEqual(wire(bulk.games), wire(manual.games));
+  assert.deepEqual(wire(bulk.players), wire(manual.players));
+  assert.equal(bulk.rngState, manual.rngState);
+}
