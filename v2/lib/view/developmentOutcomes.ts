@@ -1,3 +1,4 @@
+import { gmClub } from "./ledger";
 import { DevelopmentReview, DevelopmentReviewRow, GameState, Player } from "../core/types";
 import { eligibleFocus } from "../core/staff";
 import { outcomeReports } from "../core/developmentOutcomes";
@@ -91,8 +92,7 @@ function sortRows(rows: DevelopmentReviewRow[]): DevelopmentReviewRow[] {
     || a.playerId - b.playerId);
 }
 
-function retainedRows(state: GameState, season: number): RetainedRowView[] {
-  const user = state.userTeamId;
+function retainedRows(state: GameState, season: number, user: number): RetainedRowView[] {
   const focus = eligibleFocus(state, state.teams[user]);
   return state.players
     .filter((p) => p.stats.some((l) => l.season === season && l.teamId === user))
@@ -116,10 +116,11 @@ export function presentDevelopmentOutcomes(
     .filter((y) => y <= season)
     .sort((a, b) => b - a);
   const shown = selected !== null && years.includes(selected) ? selected : season;
-  const report: DevelopmentReview | undefined = reports.find((r) => r.season === shown);
+  const club = gmClub(state, shown);
+  const report: DevelopmentReview | undefined = club == null ? undefined : outcomeReports(state, club).find((r) => r.season === shown);
   const status: OutcomeStatus = report ? "recorded" : pending && shown === season ? "pending" : "unavailable";
   const byId = new Map(state.players.map((p) => [p.id, p]));
-  const rec = computeRecords(state, shown).get(state.userTeamId);
+  const rec = club == null ? undefined : computeRecords(state, shown).get(club);
   const games = rec ? rec.w + rec.l + rec.t : 0;
   return {
     season: shown,
@@ -137,10 +138,10 @@ export function presentDevelopmentOutcomes(
       ? `Recorded budget: development ${report.budget.development} · scouting ${report.budget.scouting} · medical ${report.budget.training} · scheme ${report.budget.scheme}`
       : null,
     record: rec && games > 0
-      ? `Regular season: ${recordString(rec)} · ${(rec.pf / games).toFixed(1)} points scored/game · ${(rec.pa / games).toFixed(1)} allowed/game · ${signed(rec.pf - rec.pa)} differential.`
+      ? `${state.teams[rec.teamId].abbr} · Regular season: ${recordString(rec)} · ${(rec.pf / games).toFixed(1)} points scored/game · ${(rec.pa / games).toFixed(1)} allowed/game · ${signed(rec.pf - rec.pa)} differential.`
       : null,
     rows: report ? sortRows(report.players).map((r) => rowView(state, shown, r, byId.get(r.playerId))) : [],
-    retained: report ? [] : retainedRows(state, shown),
+    retained: report || club == null ? [] : retainedRows(state, shown, club),
     retention: `${state.season} retention desk: ${expiringPlayers(state, state.userTeamId).length} contracts expire when free agency opens.`,
   };
 }

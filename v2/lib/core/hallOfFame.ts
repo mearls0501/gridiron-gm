@@ -427,11 +427,12 @@ function historyRows(state: GameState): { row: SeasonHistory; pending: boolean }
 export function presentFranchiseHistory(
   state: GameState,
   teamId: number = state.userTeamId,
+  scope: "career" | "club" = "career",
 ): FranchiseHistoryView {
   const team = state.teams[teamId];
   const years = historyRows(state)
     .sort((a, b) => b.row.season - a.row.season)
-    .map(({ row, pending }) => presentYear(state, teamId, row, pending));
+    .map(({ row, pending }) => presentYear(state, teamId, scope === "club" ? { ...row, gmTeamId: teamId } : row, pending));
   const hallOfFame = franchiseHallOfFame(state, teamId);
   const timeline = [...years]
     .sort((a, b) => a.season - b.season)

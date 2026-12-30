@@ -39,6 +39,7 @@ export default function HistoryPage() {
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
   const apply = useGame((s) => s.apply);
+  const [career, setCareer] = useState(false);
   const [retireId, setRetireId] = useState<string>("");
 
   const team = state?.teams[state.userTeamId];
@@ -70,8 +71,12 @@ export default function HistoryPage() {
   if (!state || !team) return null;
   void rev;
 
-  const view = presentFranchiseHistory(state);
+  const history = career ? { ...state, history: state.history.filter(row => row.gmTeamId != null) } : state;
+  const view = presentFranchiseHistory(history, state.userTeamId, career ? "career" : "club");
+  const clubLabel = (id?: number) => id == null ? "Unknown club" : state.teams[id].abbr;
   const league = presentLeagueHall(state);
+  const selected = candidates.find(p => p.id === Number(retireId));
+  const wearer = selected && state.players.find(p => p.teamId === state.userTeamId && p.number === selected.number);
   const retireUsed = state.jerseyRetireSeason === state.season;
 
   const span =
@@ -91,7 +96,8 @@ export default function HistoryPage() {
         <div>
 
           <p className="text-xs text-[var(--color-muted)] mt-0.5">
-            {view.city} {view.name} · {span}
+            {career ? "GM Career" : view.city + " " + view.name} · {span}
+            {career && history.history.length < state.history.length && " · Years with no recorded GM club omitted"}
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs">
@@ -104,10 +110,14 @@ export default function HistoryPage() {
         </div>
       </div>
 
+      <div className="flex gap-2">
+        <Button size="sm" variant={career ? "ghost" : "primary"} onClick={() => setCareer(false)}>Club History</Button>
+        <Button size="sm" variant={career ? "primary" : "ghost"} onClick={() => setCareer(true)}>GM Career</Button>
+      </div>
       {view.years.length > 0 && <div className="season-strip" aria-label="Recent seasons">
         {view.years.slice(0,5).reverse().map(y => (
           <a key={y.season} href={`#season-${y.season}`}>
-            <span>{y.season}</span><strong>{y.record ?? "—"}</strong>
+            <span>{clubLabel(y.standing?.teamId)} · {y.season}</span><strong>{y.record ?? "—"}</strong>
             <span>{y.champion ? "Champion" : y.finish ?? "—"}</span>
           </a>
         ))}
@@ -140,9 +150,11 @@ export default function HistoryPage() {
                 <div key={y.season} id={`season-${y.season}`} className="scroll-mt-32 px-4 py-3 text-sm">
                   <div className="flex flex-wrap gap-x-4 gap-y-1 items-center">
                     <Link href={`/standings?season=${y.season}`} className="text-link">{y.season} ↗</Link>
+                    <strong>{clubLabel(y.standing?.teamId)}</strong>
                     <strong className="tnum">{y.record ?? "—"}</strong>
                     <span>{y.finish ?? "—"}</span>
-                    <a className="text-link text-xs" href={`/history?season=${y.season}#ledger`}>Club decisions →</a>
+                    {(career || y.pending || state.history.find(r => r.season === y.season)?.gmTeamId === state.userTeamId) &&
+                      <a className="text-link text-xs" href={`/history?season=${y.season}#ledger`}>GM decisions →</a>}
                     {y.pending && <Pill>Season Review</Pill>}
                     {y.champion ? <Pill tone="good">Champion</Pill> : y.runnerUp && <Pill>Runner-up</Pill>}
                   </div>
@@ -207,7 +219,7 @@ export default function HistoryPage() {
       </Card>
 
       <details className="decision-filters" open={!league.empty}>
-        <summary>League Hall of Fame · {league.inducteeCount} inducted · {view.championships} club titles</summary>
+        <summary>League Hall of Fame · {league.inducteeCount} inducted · {view.championships} {career ? "GM" : "club"} titles</summary>
       <Card
         title="League Hall of Fame"
         subtitle="One class a year, five seasons after retirement"
@@ -268,7 +280,7 @@ export default function HistoryPage() {
             {view.timeline.map((beat) => (
               <li key={beat.season} className="flex items-start gap-3 px-4 py-2.5">
                 <span className="text-xs font-semibold tnum shrink-0 w-12">{beat.season}</span>
-                <span className="text-xs text-[var(--color-muted)] min-w-0">{beat.text}</span>
+                <span className="text-xs text-[var(--color-muted)] min-w-0">{clubLabel(view.years.find(y => y.season === beat.season)?.standing?.teamId)} · {beat.text}</span>
               </li>
             ))}
           </ul>
@@ -278,7 +290,7 @@ export default function HistoryPage() {
       <DecisionLedger state={state} />
 
       <Card
-        title="Franchise Hall of Fame"
+        title={view.city + " " + view.name + " Hall of Fame"}
         subtitle="Club legends from the threshold below — the ring as computed today"
         padded={false}
       >
@@ -332,7 +344,7 @@ export default function HistoryPage() {
 
       <Card
         title="Retired Numbers"
-        subtitle="Numbers this club will not issue again. One user retirement per season."
+        subtitle="Numbers this club will not issue again. One retirement per season. Former players without a known club number are omitted."
       >
         {retired.length === 0 ? (
           <Empty
@@ -391,10 +403,14 @@ export default function HistoryPage() {
           </label>
           <Button writes
             size="sm"
-            disabled={retireUsed || !retireId}
+            disabled={retireUsed || !selected}
             onClick={() => {
               const id = Number(retireId);
-              if (!Number.isFinite(id)) return;
+              if (!selected) return;
+              const worn = selected.worn?.[state.userTeamId];
+              const year = worn && worn[1] === selected.number ? ` Worn here in ${worn[0]}.` : "";
+              const change = wearer ? ` ${wearer.firstName} ${wearer.lastName} will be renumbered.` : "";
+              if (!window.confirm(`Permanently retire #${selected.number} for ${selected.firstName} ${selected.lastName}?${year}${change}`)) return;
               apply((s) => {
                 const res = retireUserNumber(s, id);
                 if (!res.ok) return res.reason;

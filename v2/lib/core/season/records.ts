@@ -1,3 +1,4 @@
+import { byClub } from "./stats";
 import {
   GameRecordKey, GAME_RECORD_KEYS, Game, GameState, Player, RecordBook,
   RecordEntry, SeasonStatLine, TeamRecordEntry,
@@ -167,7 +168,7 @@ export function franchiseCareerRecords(
   for (const p of state.players) {
     let value = 0;
     let played = false;
-    for (const line of p.stats) {
+    for (const year of p.stats) for (const line of byClub(p, year)) {
       if (line.teamId !== teamId) continue;
       played = true;
       value += (line as unknown as Record<string, number>)[key] ?? 0;

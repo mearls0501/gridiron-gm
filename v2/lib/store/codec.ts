@@ -2,7 +2,7 @@ import {
   BoxScore, Game, GameState, PlayerGameStat, SeasonStatLine, TeamGameStats,
 } from "../core/types";
 import {
-  blankPlayerGameStat, blankSeasonLine, blankTeamGameStats,
+  restoreClubStats, blankPlayerGameStat, blankSeasonLine, blankTeamGameStats,
 } from "../core/season/stats";
 import { migrateSave, SAVE_VERSION, SAVE_VERSION_KEY } from "./migrations";
 
@@ -152,5 +152,6 @@ export function decodeSave(raw: EncodedSave): GameState {
   for (const g of (state.games ?? []) as Game[]) {
     g.boxScore = g.boxScore ? decodeBoxScore(g.boxScore) : null;
   }
+  if (state.games && state.players) restoreClubStats(state);
   return state;
 }

@@ -97,10 +97,60 @@ export function clubLines(state: GameState, teamId: number, season: number) {
   return lines;
 }
 
-function foldGameStats(byId: Map<number, Player>, game: Game): void {
+/** League totals remain one line per year. Never feed club splits back into simulation. */
+export function byClub(p: Player, line: SeasonStatLine): SeasonStatLine[] {
+  return p.clubStats?.[line.season] ?? [line];
+}
+
+/** Older saves have combined totals. Recover splits only from complete boxes. */
+export function restoreClubStats(state: GameState): void {
+  const games = state.games.filter(g => g.played && !g.playoffRound && g.season === state.season);
+  if (!games.length || games.some(g => !g.boxScore)) return;
+  const clubs = new Map<number, number>();
+  const moved = new Set<number>();
+  for (const g of games) for (const row of g.boxScore!.players) {
+    if (clubs.has(row.playerId) && clubs.get(row.playerId) !== row.teamId) moved.add(row.playerId);
+    clubs.set(row.playerId, row.teamId);
+  }
+  const rows = new Map<number, SeasonStatLine[]>();
+  for (const g of games) for (const row of g.boxScore!.players) {
+    if (!moved.has(row.playerId)) continue;
+    const parts = rows.get(row.playerId) ?? [];
+    addClubGame(parts, g.season, row);
+    rows.set(row.playerId, parts);
+  }
+  for (const p of state.players) {
+    const parts = rows.get(p.id);
+    if (!parts || p.clubStats?.[state.season]) continue;
+    const line = p.stats.find(l => l.season === state.season);
+    if (line && parts.reduce((n,l) => n+l.games,0) === line.games)
+      (p.clubStats ??= {})[state.season] = parts;
+  }
+}
+
+function addClubGame(parts: SeasonStatLine[], year: number, gs: PlayerGameStat) {
+  let part = parts.find(l => l.teamId === gs.teamId);
+  if (!part) {
+    part = blankSeasonLine(year, gs.teamId);
+    parts.push(part);
+  }
+  accumulateGame(part, gs);
+}
+
+function foldGameStats(byId: Map<number, Player>, game: Game, live: boolean): void {
   for (const gs of game.boxScore!.players) {
     const player = byId.get(gs.playerId);
     if (!player) continue;
+    const prior = player.stats.find(l => l.season === game.season);
+    let parts = player.clubStats?.[game.season];
+    if (!parts && prior?.games && prior.teamId !== gs.teamId) {
+      parts = [{ ...prior }];
+      (player.clubStats ??= {})[game.season] = parts;
+    }
+    if (parts) addClubGame(parts, game.season, gs);
+    // Replaying old boxes cannot establish what number the player wore.
+    if (live && player.number != null && player.teamId === gs.teamId)
+      (player.worn ??= {})[gs.teamId] = [game.season, player.number];
     const line = seasonLine(player, game.season, gs.teamId);
     accumulateGame(line, gs);
   }
@@ -136,7 +186,7 @@ export function applyGameStats(state: GameState, game: Game): void {
     recordPostseasonUsage(state, game);
     return;
   }
-  foldGameStats(new Map(state.players.map((p) => [p.id, p])), game);
+  foldGameStats(new Map(state.players.map((p) => [p.id, p])), game, true);
 }
 
 /** Repair legacy combined totals only when the full regular-season evidence survives. */
@@ -150,10 +200,11 @@ export function rebuildRegularSeasonStats(state: GameState): void {
         games.some((g) => !g.played || !g.boxScore)) continue;
     const byId = new Map(state.players.map((p) => [p.id, p]));
     for (const p of state.players) {
+      if (p.clubStats) delete p.clubStats[season];
       p.stats = p.stats.filter((s) => s.season !== season);
       if (p.postseasonUsage) p.postseasonUsage = p.postseasonUsage.filter((s) => s.season !== season);
     }
-    for (const game of games) foldGameStats(byId, game);
+    for (const game of games) foldGameStats(byId, game, false);
     for (const game of state.games) {
       if (game.season === season && game.played && game.playoffRound !== null && game.boxScore) {
         recordPostseasonUsage(state, game);

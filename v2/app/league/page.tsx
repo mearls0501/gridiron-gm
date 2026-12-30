@@ -1,5 +1,8 @@
 "use client";
 
+import { LeagueHeadlines } from "@/components/LeagueHeadlines";
+
+import { useState } from "react";
 import { clubLabel, labelCase } from "@/lib/view/labels";
 import { TeamScreen } from "@/components/TeamScreen";
 import DeskLink from "next/link";
@@ -47,6 +50,7 @@ function postureLabel(state: GameState, teamId: number): string {
 }
 
 export default function LeaguePage() {
+  const [limit, setLimit] = useState(40);
   const state = useGame((s) => s.state);
   const rev = useGame((s) => s.rev);
 
@@ -54,7 +58,7 @@ export default function LeaguePage() {
   void rev; // re-render on every mutation; GameState is mutated in place
 
   const recs = computeRecords(state);
-  const feed = state.log.slice(-40).reverse();
+  const feed = state.log.slice(-limit).reverse();
   const history = [...state.history].sort((a, b) => b.season - a.season);
 
   return (
@@ -133,7 +137,8 @@ export default function LeaguePage() {
       {/* Stacked, not side by side: Season History has five columns and
           clipped its ROY names in a half-width card at 1440. */}
       <div className="grid gap-4">
-        <Card title="Recent Activity" subtitle="Newest first" padded={false}>
+        <Card title="League Headlines" padded={false}><LeagueHeadlines state={state} /></Card>
+        <Card id="activity" title="Recent Activity" subtitle="Newest first" padded={false}>
           {feed.length === 0 ? (
             <Empty
               title="Nothing has happened yet."
@@ -152,6 +157,7 @@ export default function LeaguePage() {
               ))}
             </ul>
           )}
+          {limit < state.log.length && <button className="text-link px-4 py-2 text-sm" onClick={() => setLimit(limit + 80)}>Show older activity</button>}
         </Card>
 
         <Card

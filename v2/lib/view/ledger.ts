@@ -1,3 +1,4 @@
+import { byClub } from "../core/season/stats";
 import { campaignOf, LEDGER_PHASES, LEDGER_PER_SEASON, LEDGER_SEASONS } from "../core/ledger";
 import { draftYearLabel } from "./draftYear";
 import { outcomeReports } from "../core/developmentOutcomes";
@@ -355,10 +356,11 @@ export function ledgerRowView(state: GameState, e: LedgerEntry, index: number, l
   }
   const ids = [...(e.p ?? []), ...(e.q ?? [])];
   const cause = ledgerCause(e);
+  const club = e.club ?? gmClub(state, campaignOf(e));
   return {
     key: `${index}`,
     campaign: campaignOf(e),
-    when: ledgerWhen(e),
+    when: `${club == null ? "Club unknown" : state.teams[club].abbr} · ${ledgerWhen(e)}`,
     by: e.a ? "Game" : "You",
     cause,
     group: LEDGER_GROUP[e.k],
@@ -474,8 +476,14 @@ export interface DecisionOutcomeView {
   players: Player[];
 }
 
-function usage(p: Player, season: number, teamId: number, mine: boolean): string {
-  const lines = p.stats.filter((l) => l.season === season && (mine ? l.teamId === teamId : l.teamId !== teamId));
+export function gmClub(state: GameState, season: number) {
+  const row = state.history.find(h => h.season === season);
+  return row ? row.gmTeamId : season >= state.season ? state.userTeamId : undefined;
+}
+
+function usage(p: Player, season: number, teamId: number | undefined, mine: boolean): string {
+  if (teamId == null) return "Original club unknown";
+  const lines = p.stats.flatMap(l => byClub(p,l)).filter((l) => l.season === season && (mine ? l.teamId === teamId : l.teamId !== teamId));
   if (!lines.length) return mine ? "did not play for you" : "did not play elsewhere";
   const gp = lines.reduce((a, l) => a + l.games, 0);
   const gs = lines.reduce((a, l) => a + l.gamesStarted, 0);
@@ -492,12 +500,13 @@ export function presentDecisionOutcomes(state: GameState, season: number): Decis
   const list = state.ledger ?? [];
   const lk = lookup(state);
   const { byId } = lk;
-  const report = outcomeReports(state).find((r) => r.season === season);
+  const origin = gmClub(state, season);
+  const report = origin == null ? undefined : outcomeReports(state, origin).find((r) => r.season === season);
   const dev = new Map((report?.players ?? []).map((r) => [r.playerId, r]));
-  const user = state.userTeamId;
   const out: DecisionOutcomeView[] = [];
   list.forEach((e, i) => {
     if (campaignOf(e) !== season) return;
+    const user = e.club ?? origin;
     if (e.a ? !KEY_GAME.has(e.k) : !KEY.has(e.k)) return;
     const stayed = ["sign", "draft", "claim", "resign", "extend", "restructure", "void", "tag", "option", "tagYear", "ir", "activate", "bidWon", "ps"].includes(e.k);
     const left = ["cut", "expire", "bidLost"].includes(e.k);
@@ -521,7 +530,7 @@ export function presentDecisionOutcomes(state: GameState, season: number): Decis
     }
     out.push({
       key: `${i}`,
-      when: ledgerWhen(e),
+      when: `${user == null ? "Club unknown" : state.teams[user].abbr} · ${ledgerWhen(e)}`,
       by: e.a ? "Game" : "You",
       cause: ledgerCause(e),
       decision: describeLedgerEntry(state, e, lk),

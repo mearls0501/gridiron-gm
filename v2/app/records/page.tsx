@@ -304,7 +304,7 @@ export default function RecordsPage() {
                   {userTeam.city} {userTeam.name} franchise leaders
                 </div>
                 <div className="text-xs text-[var(--color-muted)] mt-0.5">
-                  Totals accumulated while on this roster only.
+                  Club totals by season. Older saves without box scores may credit a traded player’s full season to his last club.
                 </div>
               </div>
             </div>

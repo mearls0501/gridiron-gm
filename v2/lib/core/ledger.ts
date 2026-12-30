@@ -91,6 +91,7 @@ function stamp(state: GameState, row: LedgerRow): LedgerEntry {
   const ph = LEDGER_PHASES.indexOf(state.phase);
   const e: LedgerEntry = {
     s: state.season,
+    club: state.userTeamId,
     w: state.phase === "regular" || state.phase === "playoffs" ? state.week : 0,
     ph: ph < 0 ? 0 : ph,
     k: row.k,
@@ -105,7 +106,7 @@ function stamp(state: GameState, row: LedgerRow): LedgerEntry {
   return e;
 }
 
-const same = (a: LedgerEntry, b: LedgerEntry) => a.s === b.s && a.ph === b.ph && a.w === b.w;
+const same = (a: LedgerEntry, b: LedgerEntry) => a.club === b.club && a.s === b.s && a.ph === b.ph && a.w === b.w;
 
 /** Fold a row into the one it amends. True when nothing new is appended. */
 function coalesce(list: LedgerEntry[], e: LedgerEntry): boolean {

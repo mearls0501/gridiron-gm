@@ -1,5 +1,7 @@
 "use client";
 
+import { LeagueHeadlines } from "@/components/LeagueHeadlines";
+
 import { hasCalledGame } from "@/lib/core/liveGame";
 import { KickoffRoom } from "@/components/KickoffRoom";
 import { labelCase } from "@/lib/view/labels";
@@ -951,6 +953,9 @@ export default function Hub() {
 
         {/* ---- Activity ------------------------------------------------------ */}
         <Card title="Around the League" padded={false}>
+          <LeagueHeadlines state={state} />
+          <details>
+            <summary className="cursor-pointer px-4 py-2 text-xs font-semibold">Recent activity</summary>
           {state.log.length === 0 ? (
             <Empty title="Nothing has happened yet" />
           ) : (
@@ -972,6 +977,8 @@ export default function Hub() {
               ))}
             </div>
           )}
+          </details>
+          <Link href="/league#activity" className="text-link block px-4 py-2 text-xs">All activity →</Link>
         </Card>
       </div>
 
