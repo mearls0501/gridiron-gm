@@ -20,7 +20,6 @@ export default function SavesPage() {
   const [disk, setDisk] = useState<SaveSummary[] | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const requestedSave = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -32,12 +31,6 @@ export default function SavesPage() {
       .then((rows) => {
         if (dead) return;
         setDisk(rows);
-        const live = useGame.getState().state;
-        if (live && !savePending && requestedSave.current !== live.id && !rows.some((row) => row.id === live.id)) {
-          requestedSave.current = live.id;
-          // Through the save queue: tracked as pending, failures reported there.
-          void useGame.getState().saveNow();
-        }
       })
       .catch((err) => {
         if (dead) return;
@@ -152,7 +145,9 @@ export default function SavesPage() {
                     <summary>Manage</summary>
                     {confirmId === s.id ? (
                       <>
-                        <p className="text-sm break-all my-2">Delete {s.name} · {s.season} · Week {s.week}?</p>
+                        <p className="text-sm break-all my-2">Delete “{s.name}”{team && ` · ${team.city} ${team.name}`} · {phaseHeading(s.season, s.phase)}
+                          {s.phase === "regular" && ` · Week ${s.week}`} · saved {new Date(s.updatedAt).toLocaleString()}?
+                          This also deletes its previous save.</p>
                         <Button
                           writes={state?.id === s.id}
                           size="sm"

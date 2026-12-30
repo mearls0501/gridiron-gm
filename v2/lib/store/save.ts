@@ -362,12 +362,19 @@ function writeDocument(
             }
           }
         };
-        if (insert || keepBackup) {
+        if (insert) {
           replace();
         } else {
           const previous = saves.get(id);
           previous.onsuccess = () => {
-            if (previous.result) meta.put(previous.result, backupKey(id));
+            // Only createSave may insert. Check and replace in this same transaction
+            // so even a delayed or pinned autosave cannot resurrect a deleted slot.
+            if (!previous.result) {
+              failure = new Error("This franchise was removed. Export a copy from Settings to keep your progress.");
+              t.abort();
+              return;
+            }
+            if (!keepBackup) meta.put(previous.result, backupKey(id));
             replace();
           };
         }
@@ -661,7 +668,20 @@ export async function deleteSave(id: string): Promise<void> {
   );
 }
 
+const TAB_SAVE = "ggm:active-franchise";
+
+export function rememberTabSave(id: string | null): void {
+  try {
+    if (id === null) sessionStorage.removeItem(TAB_SAVE);
+    else sessionStorage.setItem(TAB_SAVE, id);
+  } catch { /* Storage restrictions: fall back to the shared last-opened slot. */ }
+}
+
 export async function lastSaveId(): Promise<string | null> {
+  try {
+    const own = sessionStorage.getItem(TAB_SAVE);
+    if (own) return own;
+  } catch { /* sessionStorage may be disabled. */ }
   try {
     const id = await tx<string | undefined>(META, "readonly", (s) => s.get("lastSaveId"));
     return id ?? null;
@@ -887,6 +907,7 @@ export async function exportRawLastSave(): Promise<boolean> {
  * load lands on the franchise picker. The crash screen's way out.
  */
 export async function forgetLastSave(): Promise<void> {
+  rememberTabSave(null);
   await tx(META, "readwrite", (s) => s.delete("lastSaveId"));
 }
 
@@ -934,12 +955,17 @@ export async function downloadBugReport(state: GameState | null, note = ""): Pro
  * versioned migrations and backfills as `loadGame`. Does not store it.
  */
 export function readSaveFile(text: string): GameState {
-  const parsed = JSON.parse(text) as EncodedSave;
-  if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
-    throw new Error("That file is not a Gridiron GM save.");
+  try {
+    const parsed = JSON.parse(text) as EncodedSave;
+    if (!Array.isArray(parsed?.teams) || !parsed.teams.some(t => t.id === parsed.userTeamId)
+        || !Array.isArray(parsed.players) || !parsed.players.length) {
+      throw new Error("Missing franchise data");
+    }
+    // A file exported before the codec landed is dense, which decodes to itself.
+    return migrate(decodeSave(parsed));
+  } catch {
+    throw new Error("We couldn’t read this file. Your saves are unchanged. Choose a JSON file exported from Gridiron GM.");
   }
-  // A file exported before the codec landed is dense, which decodes to itself.
-  return migrate(decodeSave(parsed));
 }
 
 export async function importSave(file: File): Promise<GameState> {

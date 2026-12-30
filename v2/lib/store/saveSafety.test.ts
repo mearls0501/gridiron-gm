@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { newGame } from "../core/newGame";
 import { createFakeIndexedDb } from "./fakeIndexedDb";
 import { createSaveQueue } from "./saveQueue";
-import { createTabLock, lockName, type ChannelLike, type LocksLike, type TabLockStatus } from "./tabLock";
+import { createTabLock, withDeleteLock, lockName, type ChannelLike, type LocksLike, type TabLockStatus } from "./tabLock";
 import { persistenceLabel, persistenceState, requestPersistence } from "./persist";
 import * as save from "./save";
 import { flushSaves, savePending, useGame } from "./game";
@@ -118,6 +118,23 @@ async function backupSlot() {
   const s = newGame({ seed: 9090, name: "Backup", userTeamId: 3 });
   await save.createSave(s);
   const id = s.id;
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const tab = new Map<string,string>();
+  Object.defineProperty(globalThis, "sessionStorage", {configurable:true, value:{
+    getItem:(key:string)=>tab.get(key) ?? null,
+    setItem:(key:string,value:string)=>tab.set(key,value),
+    removeItem:(key:string)=>tab.delete(key),
+  }});
+  try {
+    save.rememberTabSave(id);
+    await save.setLastSaveId("other-tab");
+    assert.equal(await save.lastSaveId(),id);
+    save.rememberTabSave(null);
+    assert.equal(await save.lastSaveId(),"other-tab");
+  } finally {
+    if (prior) Object.defineProperty(globalThis,"sessionStorage",prior);
+    else Reflect.deleteProperty(globalThis,"sessionStorage");
+  }
   const key = save.backupKey(id);
   const meta = fakeDb.stores.get("meta")!;
   const saves = fakeDb.stores.get("saves")!;
@@ -172,6 +189,14 @@ async function backupSlot() {
   assert.equal(typeof raw.saveVersion, "number");
 
   await save.deleteSave(id);
+  for (const keepBackup of [false,true]) {
+    await assert.rejects(save.saveGame(s,{keepBackup}), /removed/);
+    assert.equal(await save.loadGame(id), null, "a stale writer cannot recreate a deleted save");
+    assert.equal(meta.has(save.summaryKey(id)), false);
+  }
+  for (const file of ["{", "{}", '{"teams":[],"players":[]}', JSON.stringify({ ...s, players: [null] })]) {
+    assert.throws(() => save.readSaveFile(file), /saves are unchanged/);
+  }
   assert.equal(meta.has(key), false, "deleting a franchise deletes its backup");
   console.log("ok    backup slot — written before replace in one transaction, one per franchise, survives a failed write, restore swaps");
 }
@@ -288,6 +313,15 @@ async function tabLockTwoClients() {
   assert.equal(await b.claim("save-1"), "readonly", "a second tab on the same franchise is read-only");
   assert.equal(b.canWrite(), false, "the read-only tab may not write");
   assert.equal(b.status().reason, "open-elsewhere");
+
+  let deletes = 0;
+  const remove = async () => { deletes++; };
+  assert.equal(await withDeleteLock(locks,"save-1",remove), false);
+  assert.equal(deletes, 0);
+  assert.equal(await withDeleteLock(locks,"closed",remove), true);
+  assert.equal(deletes, 1);
+  assert.equal(locks.held.has(lockName("closed")), false);
+  assert.equal(a.canWrite(), true);
 
   // A different franchise is independent.
   const c = createTabLock({ locks, channel: bus });

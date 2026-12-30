@@ -72,6 +72,20 @@ export interface TabLock {
 const CHANNEL = "gridiron-gm-tabs";
 export const lockName = (id: string) => `gridiron-gm:franchise:${id}`;
 
+/** A temporary delete lock must not give up the franchise on screen. */
+export async function withDeleteLock(
+  locks: LocksLike | null | undefined, id: string, remove: () => Promise<void>,
+): Promise<boolean> {
+  if (!locks) throw new Error("Open this franchise before deleting it. This browser cannot check other tabs.");
+  let removed = false;
+  await locks.request(lockName(id), { ifAvailable: true }, async lock => {
+    if (!lock) return;
+    await remove();
+    removed = true;
+  });
+  return removed;
+}
+
 type Message =
   | { type: "takeover"; id: string; from: string }
   | { type: "released"; id: string; to: string };
@@ -123,7 +137,7 @@ export function createTabLock(deps: TabLockDeps): TabLock {
         set({ id: status.id, role: "readonly", reason: "taken-over" });
         const answer = () => channel?.postMessage({ type: "released", id: msg.id, to: msg.from } satisfies Message);
         if (wasWriter && deps.drain) void deps.drain().then(answer, answer);
-        else answer();
+        else if (wasWriter) answer();
       } else if (msg.type === "released" && msg.to === tabId) {
         handoffWaiters.get(msg.id)?.();
       }

@@ -21,6 +21,10 @@ export default function SettingsPage() {
   const router = useRouter();
   const { state, apply, remove, persistState, requestPersist, restorePrevious, readOnly } = useGame();
   const [name, setName] = useState(state?.name ?? "");
+  useEffect(() => {
+    setName(state?.name ?? "");
+    setConfirming(false);
+  }, [state?.id, state?.name, readOnly]);
   const [versions,setVersions] = useState<string[]>([]);
   useEffect(() => {
     try { setVersions(JSON.parse(localStorage.getItem("ggm:versions:" + state?.id) ?? "[]")); }
@@ -278,7 +282,8 @@ export default function SettingsPage() {
                     setRestoring(true);
                     void restorePrevious(state.id)
                       .then((ok) => {
-                        if (!ok) useGame.getState().setError("There was no previous save to restore.");
+                        if (ok) setName(useGame.getState().state?.name ?? "");
+                        else useGame.getState().setError("There was no previous save to restore.");
                       })
                       .finally(() => {
                         setRestoring(false);
@@ -365,7 +370,10 @@ export default function SettingsPage() {
               disabled={deleting}
               onClick={() => {
                 setDeleting(true);
-                void remove(state.id).then(() => router.replace("/"));
+                void remove(state.id).then(removed => {
+                  if (removed) router.replace("/");
+                  else setDeleting(false);
+                });
               }}
             >
               {deleting ? "Deleting…" : `Delete “${state.name}” Forever`}
