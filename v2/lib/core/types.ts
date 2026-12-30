@@ -346,6 +346,10 @@ export interface Player {
   psElevations?: number;
 
   stats: SeasonStatLine[];
+  /** Only multi-club years need a second set of totals. */
+  clubStats?: Record<number, SeasonStatLine[]>;
+  /** Last regular-season appearance for each club, including jersey zero. */
+  worn?: Record<number, [season: number, number: number]>;
   /** Playing time and last club, kept separately from regular-season production. */
   postseasonUsage?: { season: number; teamId: number; snaps: number }[];
   careerAwards: string[];
@@ -1628,6 +1632,7 @@ export type LedgerKind =
  * text is rendered by `lib/view/ledger.ts`. Money is in $ thousands.
  */
 export interface LedgerEntry {
+  club?: number; // Originating GM chair, independent of any trade partner.
   /** `state.season` when recorded (offseason rows carry the closing season). */
   s: number;
   /** Week in the regular season / playoffs; 0 otherwise. */

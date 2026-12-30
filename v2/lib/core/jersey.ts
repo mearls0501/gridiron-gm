@@ -102,7 +102,7 @@ function clubSeasons(p: Player, teamId: number): number {
 }
 
 function playedForClub(p: Player, teamId: number): boolean {
-  if (p.teamId === teamId) return true;
+  if (p.teamId === teamId || p.worn?.[teamId]) return true;
   return p.stats.some((row) => row.teamId === teamId && row.games > 0);
 }
 
@@ -236,6 +236,16 @@ function writeRetired(
   ensureJerseyNumbers(state);
 }
 
+/** Only use an older final number when there is a single known club. */
+export function clubJersey(p: Player, teamId: number): number | undefined {
+  if (p.teamId === teamId) return p.number;
+  const worn = p.worn?.[teamId];
+  if (worn) return worn[1];
+  if (p.retired && p.stats.some(l => l.games && l.teamId === teamId) &&
+      p.stats.every(l => !l.games || (l.teamId === teamId && !p.clubStats?.[l.season]))) return p.number;
+  return undefined;
+}
+
 export function canRetireUserNumber(state: GameState, playerId: number): { ok: true } | { ok: false; reason: string } {
   if (state.jerseyRetireSeason === state.season) {
     return { ok: false, reason: "This club may retire one number per season." };
@@ -245,13 +255,10 @@ export function canRetireUserNumber(state: GameState, playerId: number): { ok: t
   if (!playedForClub(p, state.userTeamId)) {
     return { ok: false, reason: "That player did not play for this club." };
   }
-  if (typeof p.number !== "number") {
-    p.number = preferredJersey(state.seed, p.id, p.pos);
-  }
   const team = state.teams[state.userTeamId];
-  if (alreadyRetired(team, p.number)) {
-    return { ok: false, reason: `${formatJersey(p.number)} is already retired.` };
-  }
+  const number = clubJersey(p, team.id);
+  if (number == null) return { ok: false, reason: "No number recorded for this club." };
+  if (alreadyRetired(team, number)) return { ok: false, reason: `${formatJersey(number)} is already retired.` };
   return { ok: true };
 }
 
@@ -259,11 +266,8 @@ export function retireUserNumber(state: GameState, playerId: number): { ok: true
   const gate = canRetireUserNumber(state, playerId);
   if (!gate.ok) return gate;
   const p = state.players.find((x) => x.id === playerId)!;
-  if (typeof p.number !== "number") {
-    p.number = preferredJersey(state.seed, p.id, p.pos);
-  }
   const team = state.teams[state.userTeamId];
-  const number = p.number;
+  const number = clubJersey(p, team.id)!;
   writeRetired(state, team, p, number, "user");
   state.jerseyRetireSeason = state.season;
   pushLog(state, {
@@ -282,10 +286,10 @@ export function userRetireCandidates(state: GameState): Player[] {
   const out: Player[] = [];
   for (const p of state.players) {
     if (seen.has(p.id) || !playedForClub(p, teamId)) continue;
-    if (typeof p.number !== "number") continue;
-    if (retired.has(p.number)) continue;
+    const number = clubJersey(p, teamId);
+    if (number == null || retired.has(number)) continue;
     seen.add(p.id);
-    out.push(p);
+    out.push({ ...p, number });
   }
   out.sort((a, b) => (a.number ?? 0) - (b.number ?? 0) || a.id - b.id);
   return out;
@@ -304,11 +308,9 @@ export function maybeRetireNumbersForHallOfFame(state: GameState): void {
     if (typeof entry.playerId !== "number") continue;
     const p = state.players.find((x) => x.id === entry.playerId);
     if (!p) continue;
-    if (typeof p.number !== "number") {
-      p.number = preferredJersey(state.seed, p.id, p.pos);
-    }
-    const number = p.number;
     for (const team of state.teams) {
+      const number = clubJersey(p, team.id);
+      if (number == null) continue;
       if (clubSeasons(p, team.id) < HOF_RETIRE_SEASONS) continue;
       if (alreadyRetired(team, number)) continue;
       writeRetired(state, team, p, number, "hof");
