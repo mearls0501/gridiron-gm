@@ -443,7 +443,7 @@ export interface Team {
   guaranteesPaid?: number;
   juneHolds?: { exempt?:number; playerId:number; hit:number; bonus:number; deferred:number }[];
   book?: import("./accounting").ClubBook;
-  coachSeverance?: { name: string; annual: number; through: number }[];
+  coachSeverance?: { coachId?: number; name: string; annual: number; through: number }[];
   venue?: "foundry";
   id: number;
   city: string;
@@ -635,7 +635,9 @@ export interface CoachPerson {
   /** Annual cash. Not a cap charge. */
   salary: number;
   hiredSeason: number;
-  /** An OC renewal covers the hiring cycle at this season's review. */
+  /** No immediate return to a club that dismissed this coach. */
+  dismissedBy?: { teamId: number; season: number };
+  /** A coordinator renewal covers the hiring cycle at this season's review. */
   protectedReview?: number;
 }
 

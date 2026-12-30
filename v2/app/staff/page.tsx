@@ -127,11 +127,17 @@ function CoachCard({
             <Stat label="Salary" value={formatMoney(person.salary)} sub="Annual cash · Excluded from cap" />
             {fields.scheme && <Stat label="Scheme" value={schemeName(person.scheme)} />}
           </div>
-          {own && role === "oc" && !coachInFinalYear(person) && (
+          <p className="text-xs text-[var(--color-muted)]">
+            {role === "stc" ? "ST grade affects field goal accuracy and punt distance." :
+              role === "oc" ? "Offense affects yards on runs and completions. Pass lean influences play selection." :
+              role === "dc" ? "Defense limits yards on runs and completions. Shadow tendency influences coverage." :
+              "Development affects player growth. Aggression influences game decisions."}
+          </p>
+          {own && (role === "oc" || role === "dc") && !coachInFinalYear(person) && (
             <p className="text-xs text-[var(--color-muted)]">
               {person.protectedReview === reviewYear
                 ? `Under contract through the ${reviewYear} hiring cycle. Other teams can offer him a head coaching job in later years.`
-                : "Other teams can hire your offensive coordinator as head coach during Season Review, even under contract."}
+                : "Other teams can hire this coordinator as head coach during Season Review, even under contract."}
             </p>
           )}
           {own && coachInFinalYear(person) && (
@@ -139,7 +145,7 @@ function CoachCard({
               Renew before leaving the {reviewYear} Season Review or this chair will open.{" "}
               {canEdit && (renew && renew.id === person.id ? <>
                 <span className="block my-2">Annual pay changes immediately. Coaching pay is outside the player cap.</span>
-                {role === "oc" && <span className="block mb-2">
+                {(role === "oc" || role === "dc") && <span className="block mb-2">
                   Extending him keeps him through the {reviewYear} hiring cycle. He can leave for a head coaching job in later years.
                 </span>}
                 <label>Extra years{" "}
@@ -166,7 +172,7 @@ function CoachCard({
           <div className={fields.dials.length > 4 ? "grid grid-cols-3 gap-2 text-center sm:grid-cols-6" : "grid grid-cols-2 gap-2 text-center sm:grid-cols-4"}>
             {dials.map(([k, v]) => (
               <div key={k} className="rounded-lg border border-[var(--color-line-soft)] bg-[var(--color-surface-2)] px-2 py-2">
-                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">{k}</div>
+                <div className="text-[11px] uppercase tracking-wider text-[var(--color-faint)]">{role === "stc" && k === "Off" ? "ST" : k}</div>
                 <div className="tnum text-sm font-semibold mt-0.5">{v}</div>
               </div>
             ))}
@@ -292,8 +298,8 @@ export default function StaffPage() {
           {vacant.length === 1
             ? `The ${ROLE_TITLE[vacant[0]]} chair is empty.`
             : `${vacant.length} coaching chairs are empty.`}{" "}
-          {vacant.includes("oc") && userDeparture(state)}
-          <Button size="sm" onClick={() => setHiring(vacant.includes("oc") && userDeparture(state) ? "oc" : vacant[0])}>Find a replacement</Button>
+          {(vacant.includes("oc") || vacant.includes("dc")) && userDeparture(state)}
+          <Button size="sm" onClick={() => setHiring(vacant[0])}>Find a replacement</Button>
         </p>
       )}
 
@@ -346,7 +352,7 @@ export default function StaffPage() {
         </Card>
       )}
 
-      {mine && state.settings?.difficulty && <Card title="Coaching Payroll" subtitle="Separate from the player salary cap. Dismissed coaches remain on payroll through their signed term.">
+      {mine && state.settings?.difficulty && <Card title="Coaching Payroll" subtitle="Separate from the player salary cap. Dismissed coaches remain on payroll through their signed term. They cannot return this season or while owed dismissal pay.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Annual budget" value={formatMoney(cash.budget)} />
           <Stat label="Active staff" value={formatMoney(cash.active)} />
@@ -470,7 +476,7 @@ export default function StaffPage() {
                 {review.plan.hired ? `First season coaching: ${review.plan.hired.hiredSeason}.` : ""}
               </p>
               {state.settings?.difficulty && <p className="text-sm text-[var(--color-warn)]">
-                {review.plan.incumbent && <>Remaining pay owed · {formatMoney(dismissalCost(state,review.plan.incumbent).total)} over {dismissalCost(state,review.plan.incumbent).years} years. </>}
+                {review.plan.incumbent && <>Remaining pay owed · {formatMoney(dismissalCost(state,review.plan.incumbent).total)} over {dismissalCost(state,review.plan.incumbent).years} {dismissalCost(state,review.plan.incumbent).years === 1 ? "year" : "years"}. </>}
                 Annual coaching room after this move · {formatMoney(coachingCash(review.plan.state!).room)}
               </p>}
               <CoachComparison

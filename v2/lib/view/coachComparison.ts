@@ -9,7 +9,7 @@
  * adopts the planned copy; Cancel leaves the franchise as it was.
  */
 import { Coach, CoachPerson, CoachRole, GameState, Team } from "../core/types";
-import { coachAsk, ensureCoachMarket, fireCoach, firstSeasonCoaching, hireCoach, roleLabel, userHireTerm } from "../core/coaches";
+import { coachAvailable, coachAsk, ensureCoachMarket, fireCoach, firstSeasonCoaching, hireCoach, roleLabel, userHireTerm } from "../core/coaches";
 import { uniquifyPersonName } from "../core/peopleNames";
 import { effectiveCoach } from "../core/callSheet";
 import { schemeById } from "../core/staff";
@@ -22,14 +22,14 @@ export function coachCandidates(state: GameState, role: CoachRole): CoachPerson[
   if (incumbent) fireCoach(copy, teamId, role);
   ensureCoachMarket(copy);
   return (copy.coachMarket ?? []).filter(
-    (c) => c.id !== incumbent?.id && (role === "hc" || c.role === role),
+    (c) => c.id !== incumbent?.id && coachAvailable(copy,teamId,c) && (role === "hc" || c.role === role),
   ).map(candidate => {
     const name = candidate.name;
     const team = copy.teams[teamId];
     team.coaches ??= {};
     team.coaches[role] = candidate;
     uniquifyPersonName(copy, candidate);
-    const preview = { ...candidate, salary:state.settings?.difficulty ? coachAsk(candidate,role) : candidate.salary };
+    const preview = { ...candidate, salary:state.economyVersion === 2 || state.settings?.difficulty ? coachAsk(candidate,role) : candidate.salary };
     delete team.coaches[role];
     candidate.name = name;
     return preview;

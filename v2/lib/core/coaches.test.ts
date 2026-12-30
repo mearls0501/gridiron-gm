@@ -7,6 +7,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { newGame } from "./newGame";
+import { preset } from "./difficulty";
+import { coachCandidates, planCoachChange } from "../view/coachComparison";
 import { decodeSave, encodeSave } from "../store/codec";
 import { effectiveCoach, setCallSheet } from "./callSheet";
 import {
@@ -19,6 +21,7 @@ import {
   STC_FG_PER_POINT,
   STC_PUNT_YARDS_PER_POINT,
   coordinatorPlayYards,
+  coachAsk, coachingCash, coordinatorQualityYards, specialTeamsQuality, userHireTerm,
   emptyCoordinatorFlags,
   emptyHeadCoachFlag,
   ensureCoachMarket,
@@ -614,3 +617,57 @@ function marketRoleCount(st: GameState, role: CoachRole): number {
 }
 
 console.log("ok    coaches people layer");
+
+{
+  const s = newGame({seed:637,userTeamId:12,economyVersion:2,settings:{difficulty:preset(2)}});
+  ensureCoaches(s);
+  const user = s.teams[12];
+  const dismissed = user.coaches!.stc!;
+  const fired = planCoachChange(s,"stc",null).state!;
+  const reopened = decodeSave(encodeSave(fired));
+  const cash = coachingCash(reopened);
+  assert.equal(cash.severance,dismissed.salary);
+  assert.equal(planCoachChange(reopened,"stc",dismissed.id).ok,false);
+  assert.equal(hireCoach(reopened,12,dismissed.id,"stc").ok,false);
+  assert.deepEqual(coachingCash(reopened),cash);
+  const pool = coachCandidates(reopened,"stc");
+  assert.ok(pool.length && pool.every(p => p.id !== dismissed.id));
+  const cheapest = pool.sort((a,b) => a.salary-b.salary)[0];
+  assert.ok(planCoachChange(reopened,"stc",cheapest.id).ok);
+  const hire = (reverse: boolean) => {
+    const copy = structuredClone(s);
+    delete copy.teams[0].coaches!.hc;
+    if (reverse) copy.coachMarket!.reverse();
+    const before = copy.rngState;
+    runCoachCarousel(copy);
+    assert.equal(copy.rngState,before);
+    const p = copy.teams[0].coaches!.hc!;
+    assert.equal(p.salary,coachAsk(p,"hc"));
+    assert.equal(p.yearsRemaining,p.years);
+    assert.equal(p.years,userHireTerm(p,"hc"));
+    return p.id;
+  };
+  assert.equal(hire(false),hire(true));
+  for (const side of ["oc","dc"] as const) {
+    const copy = structuredClone(s);
+    copy.phase = "offseason-recap";
+    const coord = copy.teams[12].coaches![side]!;
+    coord.yearsRemaining = 1;
+    coord.salary = COACH_CONTRACT[side].salaryHi;
+    renewCoach(copy,side,coord.id,3,renewalAsk(coord,side,3));
+    assert.equal(coord.protectedReview,copy.season);
+  }
+  const d = s.teams[0];
+  user.coaches!.oc!.offense = d.coaches!.dc!.defense = 60;
+  assert.equal(coordinatorQualityYards(user,d),0);
+  user.coaches!.oc!.offense = 95;
+  assert.equal(coordinatorQualityYards(user,d),6 * COORD_YARDS_PER_POINT);
+  d.coaches!.dc!.defense = 95;
+  assert.equal(coordinatorQualityYards(user,d),0);
+  dismissed.offense = 35;
+  const price = coachAsk(dismissed,"stc");
+  assert.ok(specialTeamsQuality(user) < 0);
+  dismissed.offense = 95;
+  assert.ok(specialTeamsQuality(user) > 0 && coachAsk(dismissed,"stc") > price);
+  ok("franchise staff contracts, interview protection, quality and dismissal after reload");
+}

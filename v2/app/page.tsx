@@ -137,7 +137,7 @@ export default function Hub() {
   const isOffseason = state.phase.startsWith("offseason");
   const step = OFFSEASON_STEPS[state.phase];
   const phaseCopy = step ? offseasonPhaseCopy(state, step.description) : null;
-  const departure = team.coaches && !team.coaches.oc ? userDeparture(state) : "";
+  const departure = team.coaches && (!team.coaches.oc || !team.coaches.dc) ? userDeparture(state) : "";
   const isRecap = state.phase === "offseason-recap";
   const recap = isRecap || state.phase.startsWith("offseason")
     ? presentSeasonReview(state)

@@ -84,9 +84,9 @@ export function splitCoachingCarousel(moves: CoachingCarouselMove[]): {
 
 export function userDeparture(state: GameState) {
   const team = state.teams[state.userTeamId];
-  const move = state.log.filter(e => e.kind === "transaction" && e.season === state.season)
-    .map(e => parseMove(e.text)).find(m => m?.fromClub === team.city + " " + team.name);
-  return move ? move.coach + " left to coach the " + move.club + ". " : "";
+  const moves = state.log.filter(e => e.kind === "transaction" && e.season === state.season)
+    .map(e => parseMove(e.text)).filter((m): m is CoachingCarouselMove => m?.fromClub === team.city + " " + team.name);
+  return moves.map(move => move.coach + " left to coach the " + move.club + ". ").join("");
 }
 
 export function coachingCarouselMoves(state: GameState): CoachingCarouselMove[] | null {
