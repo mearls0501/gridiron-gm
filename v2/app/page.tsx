@@ -35,7 +35,7 @@ import { GUIDE_EVENT, markGuideStep, readGuideSeen } from "@/lib/view/guideProgr
 import { divisionRankLabelFrom, divisionStandings, seasonHasResults } from "@/lib/core/season/standings";
 import {
   applyFifthYearOption, clubFranchiseTaggedPlayer,
-  declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom, extensionResponse,
+  legacyCampReview, campDeadlinesPassed, declineFifthYearOption, expiringPlayers, fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom, extensionResponse,
   franchiseTagSalary, officeExtensionTerms, OFFSEASON_STEPS,
   skipTagExtension, tagExtensionPlayers, tagExtensionTerms,
 } from "@/lib/core/offseason";
@@ -259,7 +259,7 @@ export default function Hub() {
       )}
 
       {isOffseason && state.phase !== "offseason-recap" && state.settings?.difficulty && derived.owner &&
-        <p className="text-sm">Owner outlook · {state.season+1} projected target <b>{derived.owner.expectedWins} wins</b> · Locks at preseason</p>}
+        <p className="text-sm">Owner outlook · {state.season+1} projected target <b>{derived.owner.expectedWins} wins</b> · Locks at regular-season kickoff</p>}
       {isOffseason && !simming && <OffseasonPlan state={state} />}
 
       {/* ---- Weekly desk ---- */}
@@ -668,7 +668,10 @@ export default function Hub() {
         );
       })()}
 
-      {state.phase === "offseason-final" && (() => {
+      {legacyCampReview(state) && <p className="text-sm">One-time review for an older save. Finish any remaining options and tag extensions before advancing.</p>}
+      {state.phase === "offseason-final" && campDeadlinesPassed(state) &&
+        <p className="text-sm">Spring options and July tag extensions closed before Game 1. Existing deals stand. Unused options have lapsed and unextended tags remain one-year tenders.</p>}
+      {state.phase === "offseason-final" && !campDeadlinesPassed(state) && (() => {
         const tagged = tagExtensionPlayers(state, team.id)
           .slice()
           .sort((a, b) => presentedOvr(b.pos, b.ovr) - presentedOvr(a.pos, a.ovr) || a.id - b.id);
@@ -683,7 +686,6 @@ export default function Hub() {
             {extended.length > 0 && (
               <p className="text-sm mb-2">
                 Extended. He is no longer a tag-year rental.
-                {tagged.length === 0 ? " Continue to start the season." : ""}
               </p>
             )}
             {tagged.length === 0 ? (
@@ -692,7 +694,7 @@ export default function Hub() {
                   ? "No other tagged player is waiting on an extension."
                   : clubFranchiseTaggedPlayer(state,team.id)
                     ? "Extension skipped. The player remains on his guaranteed one-year tender."
-                    : "Nobody on this club is on a franchise tag. Continue to camp/cutdown."}
+                    : "Nobody on this club is on a franchise tag."}
               </p>
             ) : (
               <Table head={["Player", "Pos", "Age", "Deal", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">
@@ -733,7 +735,7 @@ export default function Hub() {
         );
       })()}
 
-      {state.phase === "offseason-final" && (() => {
+      {state.phase === "offseason-final" && !campDeadlinesPassed(state) && (() => {
         const room = optionRoom(state, team.id);
         const names = fifthYearOptionPlayers(state, team.id)
           .slice()
@@ -746,7 +748,7 @@ export default function Hub() {
         return (
           <Card
             title={<Term k="fifthYearOption">Fifth-Year Option</Term>}
-            subtitle={`Projected ${state.season + 2} room · ${formatMoney(room)} before options still pending. Year 5 is guaranteed. Decline to let him reach free agency after year 4.`}
+            subtitle={`${legacyCampReview(state) ? "Before advancing" : "Spring deadline before Game 1"} · Projected ${state.season + 2} room · ${formatMoney(room)} before options still pending. Year 5 is guaranteed. Decline to let him reach free agency after year 4.`}
           >
             {candidate && review && <OptionReview
               title={candidate.firstName + " " + candidate.lastName + " · Year 5"}
@@ -769,14 +771,13 @@ export default function Hub() {
               <p className="text-sm mb-2">
                 {picked.length === 1 ? "Option picked up. " : `${picked.length} options picked up. `}
                 They stay through year 5.
-                {names.length === 0 ? " Continue to start the season." : ""}
               </p>
             )}
             {names.length === 0 ? (
               <p className="text-sm text-[var(--color-muted)]">
                 {picked.length > 0
                   ? "No other first-rounder is eligible."
-                  : "No first-rounder is eligible for a fifth-year option. Continue to camp/cutdown."}
+                  : "No first-rounder is eligible for a fifth-year option."}
               </p>
             ) : (
               <Table head={["Player", "Pos", "Age", "Tender", ""]} cols={["key", "sm", "sm", "key", "key"]} sticky="last">

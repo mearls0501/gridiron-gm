@@ -389,12 +389,28 @@ export function fifthYearOptionDecided(state: GameState, playerId: number): bool
   return !!state.fifthYearOptions?.some((o) => o.season === state.season && o.playerId === playerId);
 }
 
+export function campDeadlinesPassed(state: GameState): boolean {
+  // The game calendar groups the spring and July desks before exhibition 1.
+  // Use the saved games as well as the week for imported camps.
+  if (state.phase === "regular" || state.phase === "playoffs" || state.phase === "offseason-recap" ||
+      state.phase === "offseason-tag" || (state.phase === "preseason" && state.history.length > 0)) return true;
+  const ps = state.preseason;
+  return !!ps && ps.season === state.season + 1 && ps.contractWindow !== "review" &&
+    (ps.week > 0 || ps.games.length > 0);
+}
+
+export function legacyCampReview(state: GameState): boolean {
+  return state.phase === "offseason-final" && state.preseason?.season === state.season + 1 &&
+    state.preseason.contractWindow === "review";
+}
+
 /**
  * First-rounder still on the original 4-year rookie deal, one year
  * remaining (entering year 4). Rounds 2–7 and UDFAs have no option.
  * `yearsPro` is seasons elapsed, not accrued; do not invent a vest.
  */
 export function isFifthYearOptionEligible(state: GameState, p: Player): boolean {
+  if (campDeadlinesPassed(state) || (legacyCampReview(state) && p.teamId !== state.userTeamId)) return false;
   if (p.retired || p.prospect || p.teamId === null || !p.contract) return false;
   if (p.draftedRound !== 1 || p.draftClassSeason === null) return false;
   if (p.contract.years !== 4 || p.contract.yearsRemaining !== 1) return false;
@@ -465,6 +481,7 @@ function recordFifthYearOption(
 export function applyFifthYearOption(
   state: GameState, teamId: number, playerId: number
 ): SignResult {
+  if (campDeadlinesPassed(state)) return { ok: false, reason: "The fifth-year option window closed before the first preseason game." };
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.retired) return { ok: false, reason: "Player has retired" };
@@ -508,6 +525,7 @@ export function applyFifthYearOption(
 export function declineFifthYearOption(
   state: GameState, teamId: number, playerId: number
 ): SignResult {
+  if (campDeadlinesPassed(state)) return { ok: false, reason: "The fifth-year option window closed before the first preseason game." };
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.teamId !== teamId) return { ok: false, reason: "Player is not on this roster" };
@@ -563,6 +581,7 @@ export function tagExtensionDecided(state: GameState, playerId: number): boolean
  * Not a fifth-year option and not an untagged veteran.
  */
 export function isTagExtensionEligible(state: GameState, p: Player): boolean {
+  if (campDeadlinesPassed(state) || (legacyCampReview(state) && p.teamId !== state.userTeamId)) return false;
   if (p.retired || p.prospect || p.teamId === null || !p.contract) return false;
   if (!isFranchiseTagged(state, p.id)) return false;
   const tag = state.franchiseTags?.find((t) => t.season === state.season && t.playerId === p.id);
@@ -602,6 +621,7 @@ function recordTagExtension(
 export function applyTagExtension(
   state: GameState, teamId: number, playerId: number, rng: Rng
 ): SignResult {
+  if (campDeadlinesPassed(state)) return { ok: false, reason: "The tag extension window closed before the first preseason game." };
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.retired) return { ok: false, reason: "Player has retired" };
@@ -661,6 +681,7 @@ export function applyTagExtension(
 export function skipTagExtension(
   state: GameState, teamId: number, playerId: number
 ): SignResult {
+  if (campDeadlinesPassed(state)) return { ok: false, reason: "The tag extension window closed before the first preseason game." };
   const p = state.players.find((x) => x.id === playerId);
   if (!p) return { ok: false, reason: "No such player" };
   if (p.teamId !== teamId) return { ok: false, reason: "Player is not on this roster" };
@@ -701,6 +722,16 @@ export function runCpuTagExtensions(state: GameState, _rng: Rng): void {
       if (evaluate(state, t.id, p, posture, POSITION_VALUE[p.pos]) <= 0) continue;
       applyTagExtension(state, t.id, p.id, rng);
     }
+  }
+}
+
+/** The CPU has evaluated its candidates at camp entry. Record passes
+ * without adding transaction news or drawing another negotiation. */
+export function closeCpuCampDecisions(state: GameState): void {
+  for (const club of state.teams) {
+    if (club.id === state.userTeamId) continue;
+    for (const p of fifthYearOptionPlayers(state,club.id)) recordFifthYearOption(state,club.id,p.id,false);
+    for (const p of tagExtensionPlayers(state,club.id)) recordTagExtension(state,club.id,p.id,false);
   }
 }
 
@@ -1352,8 +1383,20 @@ function markExtension(state: GameState, deal: Contract) {
     offseason:state.phase.startsWith("offseason"), leagueYear:financialYear(state)};
 }
 
+// A tender is recorded in the closing season. After rollover, its
+// restriction follows the player even if he changes clubs.
+function lockedTender(state: GameState, p: Player): boolean {
+  const c = p.contract;
+  if (!c || c.years !== 1) return false;
+  const season = state.phase.startsWith("offseason") ? state.season : state.season - 1;
+  return c.signedSeason === season && !!state.franchiseTags?.some(t => t.playerId === p.id && t.season === season);
+}
+
 /** One extension per league year. Old saves only recorded the trade window. */
 export function extensionLock(state: GameState, p: Player): string | null {
+  if (lockedTender(state,p)) return campDeadlinesPassed(state)
+    ? "The tagged player must finish the season on his one-year tender."
+    : "Review the tagged player on the Hub before the first preseason game.";
   const lock = p.contract?.extensionWindow;
   if (lock) {
     const year = lock.leagueYear ?? lock.season + Number(lock.offseason);
@@ -1812,7 +1855,7 @@ export function restructurePreview(
   if (p.retired || p.prospect || p.teamId !== teamId || !p.contract) {
     return { ok: false, reason: "Player is not on this roster", ...empty };
   }
-  if (isTagExtensionEligible(state, p) || (state.settings?.difficulty && isFranchiseTagged(state,p.id) && p.contract?.years === 1)) {
+  if (lockedTender(state,p) || isTagExtensionEligible(state, p) || (state.settings?.difficulty && isFranchiseTagged(state,p.id) && p.contract?.years === 1)) {
     return { ok: false, reason: "A tagged tender is extended on the Hub, not restructured here.", ...empty };
   }
   const lock = rookieLock(state,p);
@@ -1891,7 +1934,7 @@ export function addVoidYearsPreview(
   if (p.retired || p.prospect || p.teamId !== teamId || !p.contract) {
     return { ok: false, reason: "Player is not on this roster", ...empty };
   }
-  if (isTagExtensionEligible(state, p) || (state.settings?.difficulty && isFranchiseTagged(state,p.id) && p.contract?.years === 1)) {
+  if (lockedTender(state,p) || isTagExtensionEligible(state, p) || (state.settings?.difficulty && isFranchiseTagged(state,p.id) && p.contract?.years === 1)) {
     return { ok: false, reason: "A tagged tender is extended on the Hub, not restructured here.", ...empty };
   }
   const lock = rookieLock(state,p);

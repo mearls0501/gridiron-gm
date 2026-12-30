@@ -143,6 +143,9 @@ export function decodeSave(raw: EncodedSave): GameState {
   migrateSave(raw);
   delete raw[SAVE_VERSION_KEY];
   const state = raw as unknown as GameState;
+  const camp = state.preseason;
+  if (state.phase === "offseason-final" && camp?.season === state.season + 1 &&
+      camp.week > 0 && !camp.contractWindow) camp.contractWindow = "review";
   for (const p of state.players ?? []) {
     p.stats = (p.stats ?? []).map(decodeSeasonLine);
   }

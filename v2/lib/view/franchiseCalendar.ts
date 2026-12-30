@@ -25,18 +25,18 @@ export function franchiseCalendar(s: GameState) {
     case "offseason-tag": return stage(4, "Retain expiring players and finish interviews before free agency.", "/#retain", "Review deals");
     case "offseason-fa": {
       const wave = s.fa?.complete ? "Bidding closed" : `Free agency · Wave ${Math.max(1, s.fa?.round ?? 1)}`;
-      if (cal.window === "combine") return stage(5, "Review drills and medicals. Going straight to the draft skips pro days.", "/draft", "Open combine", wave + " · Combine");
-      if (cal.window === "proDays") return stage(6, "Collect campus results and scout players before going to the draft.", "/draft", "Open pro days", wave + " · Pro days");
+      if (cal.window === "combine") return stage(5, "Review drills and medicals. Going straight to the draft skips pro days.", "/draft", "Open combine", wave + " · Combine", "Pro days (optional)");
+      if (cal.window === "proDays") return stage(6, "Collect campus results and scout players before going to the draft.", "/draft", "Open pro days", wave + " · Pro days", "Visits (optional)");
       return stage(7, "Workouts stay open through the draft. Advancing to the draft settles any open bids.", "/draft", "Book workouts", wave + " · Visits");
     }
     case "offseason-draft": return s.draft?.complete
       ? stage(9, `${udfaSignedCount(s,s.userTeamId)} of ${UDFA_SIGNINGS_MAX} signed. Entering camp releases the rest to the league.`, "/draft#big-board", "Sign rookies")
-      : stage(8, `${cal.visitsRemaining} visits left. Complete workouts before the last pick.`, "/draft", "Draft room");
+      : stage(8, `${cal.visitsRemaining} visits left. Complete workouts before the last pick.`, "/draft", "Draft room", "Draft", "Priority signings (draft room only)");
     case "offseason-final": {
       const left = preseasonWeeksLeft(s);
-      return left ? stage(10, "Invite tryouts and set starter workloads. Preseason injuries count.", "/roster#battles", "Position battles",
+      return left ? stage(10, left === PRESEASON_WEEKS ? "Decide options and tag extensions before playing Game 1." : "Invite tryouts and set starter workloads. Preseason injuries count.", "/roster#battles", "Position battles",
         `Camp · Game ${PRESEASON_WEEKS-left+1}`, left === 1 ? "Cutdown" : `Game ${PRESEASON_WEEKS-left+2}`)
-        : stage(11, "Review the 53-man roster, options and tagged deals before kickoff.", "/roster#battles", "Compare players");
+        : stage(11, "Review any signings or cuts needed to reach 53 before kickoff.", "/roster#battles", "Compare players");
     }
   }
 }

@@ -83,6 +83,9 @@
   .club-phase::before { display:none; }
   .club-copy [data-phase-action] { margin-top:14px; width:calc(150% + 12px); }
   .club-copy [data-phase-action] > button { padding-inline:14px; }
+  .club-copy [data-phase-action]:has(.advance-risk) { width:100%; min-width:0; }
+  .club-copy [data-phase-action] [data-rookie-bill-confirm] { max-width:100%; padding:8px; background:#061427ed; color:#fff; }
+  .club-copy [data-phase-action] .advance-risk { min-width:0; white-space:normal; }
   .club-stats { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:12px; }
   .club-stats > div:nth-child(3) { border:none; }
   .club-stats .tnum { font-size:17px; }

@@ -128,6 +128,7 @@ export function playPreseasonWeek(state: GameState): string {
   if (state.phase !== "offseason-final") return "";
   const ps = ensurePreseason(state);
   if (ps.week >= PRESEASON_WEEKS) return "";
+  ps.contractWindow = "closed";
   const week = ps.week + 1;
 
   refreshDepthCharts(state);
