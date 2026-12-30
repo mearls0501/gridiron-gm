@@ -1,5 +1,6 @@
 "use client";
 
+import { hasCalledGame } from "@/lib/core/liveGame";
 import { sentenceStart } from "@/lib/view/labels";
 import { gameSky } from "@/lib/view/atmosphere";
 import { userNextGame } from "@/lib/core/season/engine";
@@ -81,7 +82,9 @@ export default function WeekPage() {
           </p>
         </div>
         {preparingGame && <div className="text-sm">
-          Play Week simulates with your saved plan. <Link className="text-link" href="/play">Call snaps →</Link>
+          {hasCalledGame(state) ? <Link className="text-link" href="/play">
+            {state.sealedLive ? "Review and record your saved result →" : "Resume game → Advancing lets the coach finish from your last snap."}
+          </Link> : <>Play Week simulates with your saved plan. <Link className="text-link" href="/play">Call snaps →</Link></>}
           {scratches.length > 0 && <p className="text-xs text-[var(--color-muted)]">
             <a className="underline" href="#inactives">Automatic scratches</a> · {scratches.map(p => p.pos + " " + p.lastName).join(", ")}
           </p>}
@@ -107,6 +110,9 @@ export default function WeekPage() {
       {(preparingGame || (b.opponent && !b.onBye)) && <div className="grid gap-3 lg:grid-cols-2 items-start">
       {/* ---- This week's call sheet --------------------------------------- */}
       {state && preparingGame && (() => {
+          if (hasCalledGame(state)) return <Card id="call-sheet" title="Game Plan Locked">
+            Finish and record the game before editing your plan or lineup. <Link className="text-link" href="/play">Return to game →</Link>
+          </Card>;
           const sheet = callSheetView(state.teams[state.userTeamId]);
           const lean = sheet.passLean;
           const agg = sheet.aggression;

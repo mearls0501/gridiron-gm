@@ -114,7 +114,11 @@ export function clearCallSheets(state: GameState): void {
 export function userSimOpts(state: GameState, game: Game): SimOpts | undefined {
   const userIn = game.homeId === state.userTeamId || game.awayId === state.userTeamId;
   if (!userIn) return undefined;
-  const snaps = state.teams[state.userTeamId].callSheet?.snaps;
+  const sheet = state.teams[state.userTeamId].callSheet;
+  // Keyed calls belong to a live game, resolved before weekly preparation.
+  // Never feed that history to a fresh kickoff from the league stream.
+  if (sheet?.snapsKey) return undefined;
+  const snaps = sheet?.snaps;
   if (!snaps || snaps.length === 0) return undefined;
   let i = 0;
   return { playCaller: () => snaps[i++] ?? "auto" };

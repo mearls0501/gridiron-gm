@@ -9,6 +9,12 @@ import { emitAll, seedFor } from "./metrics";
 const state = newGame({ seed: seedFor(12345) });
 const rng = new Rng(999);
 
+// Only third-down calibration uses current franchise personnel. Replay the
+// same fixtures with independent state and RNG to preserve the other metrics.
+const franchise = newGame({ seed: seedFor(12345), economyVersion: 2 });
+const franchiseRng = new Rng(999);
+let thirdAttempts = 0, thirdConversions = 0;
+
 let n = 0;
 const acc = { pts:0, plays:0, pass:0, rush:0, patt:0, pcmp:0, pyds:0, ptd:0, pint:0,
   ratt:0, ryds:0, rtd:0, sacks:0, fgm:0, fga:0, punts:0, third:0, thirdC:0, to:0 };
@@ -27,6 +33,11 @@ for (let i = 0; i < Number(process.argv[2] ?? 300); i++) {
   // progressively gut themselves — 36 of 53 players injured by n=1500 — and
   // every rate drifts. Not a game rule; a property of the loop.
   for (const p of state.players) { p.injuryWeeks = 0; p.injuryDesc = null; }
+  for (const p of franchise.players) { p.injuryWeeks = 0; p.injuryDesc = null; }
+  const { box } = simulateGame(franchise, { ...g }, franchiseRng);
+  thirdAttempts += box.home.thirdDownAtt + box.away.thirdDownAtt;
+  thirdConversions += box.home.thirdDownConv + box.away.thirdDownConv;
+
   const r = simulateGame(state, g, rng);
   n += 2;
   if (r.homeScore === r.awayScore) ties++;
@@ -81,7 +92,9 @@ console.log("RushTD/g    ", per(acc.rtd),   " NFL ~0.9");
 console.log("Sacks/g     ", per(acc.sacks), " NFL ~2.4");
 console.log("FG%         ", acc.fga? (acc.fgm/acc.fga*100).toFixed(1):"-", " NFL ~85  (att/g", per(acc.fga),")");
 console.log("Punts/g     ", per(acc.punts), " NFL ~4.2");
-console.log("3rd down%   ", acc.third? (acc.thirdC/acc.third*100).toFixed(1):"-", " NFL ~39");
+const thirdDownPct = thirdAttempts ? thirdConversions / thirdAttempts * 100 : 0;
+console.log("3rd down% (franchise)", thirdDownPct.toFixed(2), thirdConversions, "of", thirdAttempts, " NFL ~39");
+console.log("3rd down% (legacy diagnostic)", acc.third ? (acc.thirdC / acc.third * 100).toFixed(2) : "-");
 console.log("TO/g        ", per(acc.to),    " NFL ~1.3");
 console.log("Tie rate    ", (ties/(n/2)*100).toFixed(1)+"%", " NFL ~0.6%");
 console.log("SCORE MISMATCHES:", mismatches, mismatches===0?"OK":"*** BUG ***");
@@ -150,7 +163,7 @@ emitAll({
   "calibrate.rushTd": acc.rtd / n, "calibrate.sacks": acc.sacks / n,
   "calibrate.fgPct": acc.fga ? (acc.fgm / acc.fga) * 100 : 0,
   "calibrate.punts": acc.punts / n,
-  "calibrate.thirdDownPct": acc.third ? (acc.thirdC / acc.third) * 100 : 0,
+  "calibrate.thirdDownPct": thirdDownPct,
   "calibrate.turnovers": acc.to / n, "calibrate.tieRatePct": (ties / (n / 2)) * 100,
   "calibrate.firstDowns": ext.fd / n, "calibrate.penalties": ext.pen / n,
   "calibrate.topMinutes": ext.top / n / 60,

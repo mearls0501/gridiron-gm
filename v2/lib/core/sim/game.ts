@@ -7,7 +7,7 @@ import {
   Player, PlayerGameStat, Position, ROTATION, ScoringPlay, SnapCall, STARTERS, Team, TeamGameStats,
 } from "../types";
 import { buildDrives } from "./events";
-import { MAX_SCRIMMAGE_SECONDS, takeLastKick } from "./clock";
+import { lateFourthDown, MAX_SCRIMMAGE_SECONDS, takeLastKick } from "./clock";
 import { CLEAR, HOME_FIELD, restEffect, weatherEffects } from "../weather";
 import { blankPlayerGameStat, blankTeamGameStats } from "../season/stats";
 import { isSat } from "../inactives";
@@ -2706,12 +2706,14 @@ function* runGameSim(
     }
 
     if (down === 4) {
-      if (!goForIt()) {
+      const late = usePersonnel ? lateFourthDown(quarter, clock, scoreDiffFor(offenseIsHome),
+        !!off().starters.K.length && inFieldGoalRange(false)) : null;
+      if (late === "kick") { attemptFieldGoal(); continue; }
+      if (late !== "go" && !goForIt()) {
         if (inFieldGoalRange()) { attemptFieldGoal(); continue; }
         punt();
         continue;
       }
-      off().stats.fourthDownAtt++;
     }
 
     // Penalties, resolved before the snap.
@@ -2772,6 +2774,7 @@ function* runGameSim(
     const isThird = down === 3;
     const isFourth = down === 4;
     if (isThird) off().stats.thirdDownAtt++;
+    if (isFourth) off().stats.fourthDownAtt++;
 
     // With live personnel, both clubs can adjust to repeated dropbacks.
     // Decide from previous calls only. Running against a light box is easier.
@@ -2882,6 +2885,8 @@ function* runGameSim(
 
     if (outcome.touchdown) {
       const o = off();
+      if (isThird) o.stats.thirdDownConv++;
+      if (isFourth) o.stats.fourthDownConv++;
       const scorer = outcome.scorerId != null ? byId.get(outcome.scorerId) : undefined;
       const fromRz = o.inRedZoneThisDrive;
       if (outcome.isPass) {

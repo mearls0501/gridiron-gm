@@ -156,7 +156,7 @@ export default function PlayPage() {
     apply((s) => {
       setCallSheet(s, { snaps: calls, snapsKey: session?.key() });
       if (sealed) writeSealedLive(s, sealed);
-    });
+    }, {liveSnap:true});
     setRestarted(false);
   };
 
@@ -226,7 +226,7 @@ export default function PlayPage() {
       </p>}
       {restarted && (
           <p className="text-xs text-[var(--color-warn)] mt-1" data-testid="play-restarted">
-            Your depth chart or roster changed after kickoff. The game restarted.
+            The saved lineup, game plan or kickoff conditions changed. The game restarted without the old calls.
           </p>
       )}
 
