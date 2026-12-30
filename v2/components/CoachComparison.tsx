@@ -39,7 +39,7 @@ export function CoachComparison({
   return (
     <Table
       head={[
-        "Coach", "Off", "Def", "Dev", "Agg", ...(full ? ["Pass", "Shad"] : []), "Term", "Cash / yr", "Cash over term",
+        "Coach", role === "stc" ? "ST" : "Off", "Def", "Dev", "Agg", ...(full ? ["Pass", "Shad"] : []), "Term", "Cash / yr", "Cash over term",
         "Scheme fit", ...(full ? ["Plays: pass", "Plays: agg", "Plays: shad"] : []), ...(hasAction ? [""] : []),
       ]}
       // Phone: who, the two headline dials, cash and the Review button.

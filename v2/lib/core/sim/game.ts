@@ -13,7 +13,7 @@ import { blankPlayerGameStat, blankTeamGameStats } from "../season/stats";
 import { isSat } from "../inactives";
 import { emergencyQuarterback } from "../emergencyQb";
 import { effectiveCoach, type SimOpts, type SnapInfo } from "../callSheet";
-import { coordinatorPlayYards, vacantStcFgDelta, vacantStcPuntDelta } from "../coaches";
+import { coordinatorQualityYards, specialTeamsQuality, STC_FG_PER_POINT, STC_PUNT_YARDS_PER_POINT, coordinatorPlayYards, vacantStcFgDelta, vacantStcPuntDelta } from "../coaches";
 import { teamPool } from "../rosterIndex";
 import { pushLog } from "../news";
 
@@ -800,6 +800,8 @@ function* runGameSim(
   opts?: SimOpts,
 ): Generator<LiveSnap, SimResult, SnapCall | undefined> {
   const usePersonnel = state.economyVersion === 2 && !opts?.exhibition;
+  const coachedYards = (o: Team, d: Team) => coordinatorPlayYards(o,d) +
+    (usePersonnel ? coordinatorQualityYards(o,d) : 0);
   const offsets: Offsets = usePersonnel && state.seasonSkills?.season === state.season
     ? state.seasonSkills.adjustments : {};
   const byId = new Map<number, Player>();
@@ -1686,7 +1688,7 @@ function* runGameSim(
       (1.03 - Math.pow(Math.max(0, distance - 17) / 42, 2.15) * 0.70 +
         (att(k, "kpw") - 50) * 0.0016 + (att(k, "kac") - 50) * 0.0030)
         * wx.kickAccuracy * visitorKick
-        + vacantStcFgDelta(ctx.team),
+        + vacantStcFgDelta(ctx.team) + (usePersonnel ? specialTeamsQuality(ctx.team) * STC_FG_PER_POINT : 0),
       0.01, 0.99
     );
 
@@ -1764,7 +1766,7 @@ function* runGameSim(
     const distance = Math.round(clamp(
       (47 + 0.75 * backedUp - 2.1 * openField - puntAim(yardLine) + (power - 50) * 0.16
         + rng.normal(0, 7.9 - openField * 2 + 6 * openField * (1 - openField))) * wx.puntDistance
-        + vacantStcPuntDelta(ctx.team),
+        + vacantStcPuntDelta(ctx.team) + (usePersonnel ? specialTeamsQuality(ctx.team) * STC_PUNT_YARDS_PER_POINT : 0),
       15, 85,
     ));
     const carry = p ? placedPunt(yardLine, distance, att(p, "kac")) : distance;
@@ -1973,7 +1975,7 @@ function* runGameSim(
     if (rng.chance((0.0113 + (skillLevel - 60) * 0.00054 + (skill - skillCentre) * bo2Slope) * breakout)) {
       yards += Math.abs(rng.normal(23, 13.5)) * (1 + 0.50 * separation);          // gone
     }
-    yards += coordinatorPlayYards(o.team, d.team);
+    yards += coachedYards(o.team, d.team);
     yards = Math.round(clamp(yards, -6, 100 - yardLine));
 
     const cs = statFor(carrier, o);
@@ -2325,7 +2327,7 @@ function* runGameSim(
       }
       // Won the ball in the air — a catch, but no room to run afterwards.
       const gained = Math.round(clamp(
-        Math.abs(rng.normal(14, 8)) + coordinatorPlayYards(o.team, d.team),
+        Math.abs(rng.normal(14, 8)) + coachedYards(o.team, d.team),
         1, 100 - yardLine,
       ));
       qbStat.passCmp++;
@@ -2454,7 +2456,7 @@ function* runGameSim(
     if (rng.chance(0.012 + (att(target, "elu") - 60) * 0.0004)) {
       yac += Math.abs(rng.normal(16, 9.5));
     }
-    const yards = Math.round(clamp(air + yac + coordinatorPlayYards(o.team, d.team), -3, 100 - yardLine));
+    const yards = Math.round(clamp(air + yac + coachedYards(o.team, d.team), -3, 100 - yardLine));
 
     qbStat.passCmp++;
     qbStat.passYds += yards;

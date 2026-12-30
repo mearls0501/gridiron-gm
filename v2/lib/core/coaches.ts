@@ -37,10 +37,8 @@ export const COORDINATOR_ROLES: readonly ("oc" | "dc" | "stc")[] = ["oc", "dc", 
  * `COORD_RATING_CENTRE` (60), and the grade stored on the person is his
  * `offense` number.
  *
- * The play engine turns the gap into yards and kicks. It does not add a
- * second dial for a filled chair's own offense or defense grade — those
- * already move the field through pass bias (OC) and shadow tendency (DC).
- * A filled chair pays none of this cost.
+ * Vacancy costs are separate from the bounded grade effects for filled
+ * chairs in versioned franchise games.
  *
  *   OC vacant: −0.096 yards on each run and each completion
  *     (`COORD_YARDS_PER_POINT` 0.012 × 8)
@@ -224,6 +222,22 @@ export function setPlayedShadow(team: Team): void {
     return;
   }
   team.coach.shadowTendency = 1;
+}
+
+/** A five-point grade change is one step. Even the lowest grade
+ * beats an empty chair. No additional random draws. */
+export function coordinatorSteps(grade: number): number {
+  return clamp((grade - COORD_RATING_CENTRE) / 5, -6, 6);
+}
+
+export function coordinatorQualityYards(offense: Team, defense: Team): number {
+  const oc = offense.coaches?.oc, dc = defense.coaches?.dc;
+  return COORD_YARDS_PER_POINT * ((oc ? coordinatorSteps(oc.offense) : 0) -
+    (dc ? coordinatorSteps(dc.defense) : 0));
+}
+
+export function specialTeamsQuality(team: Team): number {
+  return team.coaches?.stc ? coordinatorSteps(specialTeamsRating(team)) : 0;
 }
 
 /**
@@ -440,6 +454,17 @@ export function ensureCoachMarket(state: GameState): void {
   if (state.nextCoachId == null) state.nextCoachId = FIRST_COACH_ID;
   restockMarket(state, coachesChildRng(state));
   topUpCoordinatorMarket(state);
+  // A dismissed coordinator still counts toward the public market floor.
+  // Keep the user's shortlist fillable even after multiple dismissals.
+  if (state.economyVersion === 2) {
+    const pool = state.coachMarket!;
+    const rng = marketTopUpRng(state);
+    for (const role of COORDINATOR_ROLES) {
+      if (!pool.some(p => p.role === role && coachAvailable(state,state.userTeamId,p))) {
+        pool.push(makeMarketCoach(state,role,rng));
+      }
+    }
+  }
   dedupeOwnerAndCoachNames(state);
 }
 
@@ -475,6 +500,9 @@ export function releaseCoach(
   const staff = team?.coaches;
   const person = staff?.[role];
   if (!team || !staff || !person) return { ok: false, reason: "That chair is already empty." };
+  if (kind === "fired" && state.economyVersion === 2) {
+    person.dismissedBy = { teamId, season: state.season };
+  }
   person.teamId = null;
   delete person.protectedReview;
   if (!state.coachMarket) state.coachMarket = [];
@@ -493,7 +521,7 @@ export function releaseCoach(
 export function coachAsk(person: CoachPerson, role: CoachRole): number {
   const band = COACH_CONTRACT[role];
   const skill = role === "hc" ? Math.max(person.offense,person.defense,person.development) :
-    role === "oc" ? person.offense : role === "dc" ? person.defense : person.development;
+    role === "oc" ? person.offense : role === "dc" ? person.defense : person.offense;
   const share = Math.min(1,Math.max(0,(skill - 50) / 45));
   return Math.round(band.salaryLo + share * (band.salaryHi - band.salaryLo));
 }
@@ -526,7 +554,7 @@ export function fireCoach(
   if (result.ok && person && state.settings?.difficulty) {
     const cost = dismissalCost(state,person);
     if (cost.years) team.coachSeverance = [...coachingCash(state,teamId).obligations,
-      {name:person.name,annual:person.salary,through:cost.through}];
+      {coachId:person.id,name:person.name,annual:person.salary,through:cost.through}];
   }
   return result;
 }
@@ -552,10 +580,30 @@ export function renewCoach(state: GameState, role: CoachRole, id: number, term: 
   coach.salary = salary;
   coach.years += term;
   coach.yearsRemaining += term;
-  if (role === "oc") coach.protectedReview = staffReviewYear(state);
+  if (role === "oc" || role === "dc") coach.protectedReview = staffReviewYear(state);
   const text = `${team.abbr} extended ${coach.name} for ${term} more year${term === 1 ? "" : "s"} at $${salary.toLocaleString("en-US")} per year.`;
   pushLog(state, { season: state.season, week: state.week, kind: "transaction", text });
   return text;
+}
+
+export function coachAvailable(state: GameState, teamId: number, person: CoachPerson): boolean {
+  if (person.dismissedBy?.teamId === teamId && person.dismissedBy.season === state.season) return false;
+  return !state.teams[teamId].coachSeverance?.some(c =>
+    c.through >= firstSeasonCoaching(state) &&
+    (c.coachId != null ? c.coachId === person.id : c.name === person.name));
+}
+
+function signCoach(state: GameState, team: Team, person: CoachPerson, role: CoachRole): void {
+  const term = userHireTerm(person, role);
+  if (state.economyVersion === 2 || state.settings?.difficulty) person.salary = coachAsk(person, role);
+  person.role = role;
+  person.teamId = team.id;
+  person.hiredSeason = firstSeasonCoaching(state);
+  person.years = person.yearsRemaining = term;
+  delete person.protectedReview;
+  team.coaches ??= {};
+  team.coaches[role] = person;
+  uniquifyPersonName(state, person);
 }
 
 export function hireCoach(
@@ -571,28 +619,21 @@ export function hireCoach(
   }
   if ((state.coachMarket?.length ?? 0) === 0) ensureCoachMarket(state);
   const candidate = state.coachMarket?.find(c=>c.id===coachId);
+  if (candidate && !coachAvailable(state, teamId, candidate))
+    return {ok:false,reason:"A dismissed coach cannot return this season or while dismissal pay is owed."};
+  if (candidate && role !== "hc" && candidate.role !== role)
+    return {ok:false,reason:"That coach is unavailable for this position."};
   if (candidate && state.settings?.difficulty) {
     const ask = coachAsk(candidate,role);
     // Always allow a vacant chair to be filled by the lowest-cost candidate.
-    const cheapest = Math.min(...(state.coachMarket ?? []).filter(c=>role==="hc" || c.role===role)
+    const cheapest = Math.min(...(state.coachMarket ?? []).filter(c=>(role==="hc" || c.role===role) && coachAvailable(state, teamId, c))
       .map(c=>coachAsk(c,role)));
     if (ask > coachingCash(state).room && ask > cheapest)
       return {ok:false,reason:"This hire exceeds the coaching budget. The lowest-priced candidate can still fill the vacancy."};
   }
   const person = takeFromMarket(state, coachId);
   if (!person) return { ok: false, reason: "That coach is no longer available." };
-  if (state.settings?.difficulty) person.salary = coachAsk(person,role);
-  person.role = role;
-  person.teamId = teamId;
-  person.hiredSeason = firstSeasonCoaching(state);
-  // A new deal, not the market body's leftover term: at least the role's
-  // minimum, so a hire cannot leave at the very next review.
-  const term = userHireTerm(person, role);
-  person.years = term;
-  person.yearsRemaining = term;
-  if (!team.coaches) team.coaches = {};
-  team.coaches[role] = person;
-  uniquifyPersonName(state, person);
+  signCoach(state, team, person, role);
   pushLog(state, {
     season: state.season, week: state.week, kind: "transaction",
     text: `The ${team.city} ${team.name} hired ${person.name} as ${roleLabel(role)}.`,
@@ -607,7 +648,7 @@ export function hireCoach(
  * hire expires at the next recap. No draw.
  */
 export function userHireTerm(person: Pick<CoachPerson, "yearsRemaining">, role: CoachRole): number {
-  return Math.max(person.yearsRemaining, COACH_CONTRACT[role].yearsLo);
+  return clamp(person.yearsRemaining, COACH_CONTRACT[role].yearsLo, COACH_CONTRACT[role].yearsHi);
 }
 
 export function roleLabel(role: CoachRole): string {
@@ -627,7 +668,7 @@ export interface CarouselEvent {
 
 /**
  * CPU offseason carousel. User club is interactive-only: a CPU HC vacancy
- * may poach the user's OC, and that chair stays empty for the GM to fill.
+ * may hire a coordinator, leaving any user vacancy for the GM to fill.
  *
  * Orchestrator hook: call from `offseason/index.ts` during `offseason-recap`
  * (after history is written) or `offseason-tag`. Do not call from this
@@ -742,20 +783,19 @@ export function runCoachCarousel(state: GameState): CarouselEvent[] {
   const rng = coachesChildRng(state);
   ensureCoaches(state);
   const events: CarouselEvent[] = [];
-  // One finalist interview per carousel. More vacancies change the
-  // destination without multiplying the chance of losing the coordinator.
+  // Unversioned replays retain the original single OC interview.
   const openings = state.teams.filter(t => t.id !== state.userTeamId && !t.coaches?.hc);
-  const interview = state.settings?.difficulty && openings.length ? rng.pick(openings) : null;
+  const interview = state.economyVersion !== 2 && state.settings?.difficulty && openings.length ? rng.pick(openings) : null;
 
   for (const team of state.teams) {
     if (team.id === state.userTeamId) continue;
     if (team.coaches?.hc) continue;
-    const poached = !state.settings?.difficulty || team === interview ? poachUserOc(state, team, rng) : null;
+    const poached = state.economyVersion !== 2 && (!state.settings?.difficulty || team === interview) ? poachUserOc(state, team, rng) : null;
     if (poached) {
       events.push(poached);
       continue;
     }
-    const hired = fillCpuChair(state, team, "hc", rng);
+    const hired = state.economyVersion === 2 ? recruitCoach(state,team,"hc",rng,true) : fillCpuChair(state, team, "hc", rng);
     if (hired) events.push(hired);
   }
 
@@ -835,9 +875,61 @@ function poachUserOc(state: GameState, hiring: Team, rng: Rng): CarouselEvent | 
   };
 }
 
+// A club values development in the head job, scheme continuity on each
+// side of the ball and the price of the new contract, never pool position.
+function staffScore(team: Team, p: CoachPerson, role: CoachRole): number {
+  const fit = role !== "stc" && ((role !== "dc" && p.scheme === team.offScheme) ||
+    (role !== "oc" && p.scheme === team.defScheme));
+  const skill = role === "hc" ? .55 * p.development + .30 * Math.max(p.offense,p.defense) +
+    .15 * Math.min(p.offense,p.defense) : role === "dc" ? p.defense : p.offense;
+  const band = COACH_CONTRACT[role];
+  const cost = (coachAsk(p,role) - band.salaryLo) / (band.salaryHi - band.salaryLo);
+  return skill + (fit ? 5 : 0) - 6 * cost;
+}
+
+function recruitCoach(state: GameState, team: Team, role: CoachRole, rng: Rng, interviews: boolean): CarouselEvent {
+  const market = state.coachMarket ??= [];
+  const choices = market.filter(p => (role === "hc" || p.role === role) && coachAvailable(state,team.id,p));
+  if (!choices.length) choices.push(makeMarketCoach(state,role,rng));
+  if (interviews && role === "hc") {
+    for (const source of state.teams) {
+      if (source.id === team.id) continue;
+      for (const side of ["oc","dc"] as const) {
+        const p = source.coaches?.[side];
+        if (!p || p.hiredSeason > state.season || p.protectedReview === state.season ||
+            !coachAvailable(state,team.id,p)) continue;
+        const grade = side === "oc" ? p.offense : p.defense;
+        if (grade < 58) continue;
+        // Independent interview draws keep a change of market order from
+        // changing the finalists. First-year staff have less tape.
+        const draw = childRng(state.seed,state.season,team.id,`interview-${p.id}`);
+        if (draw.chance(p.hiredSeason === state.season ? .06 : .12)) choices.push(p);
+      }
+    }
+  }
+  const room = coachingCash(state,team.id).room;
+  const affordable = choices.filter(p => coachAsk(p,role) <= room);
+  const ranked = affordable.length ? affordable : choices;
+  const best = ranked.sort((a,b) =>
+    (!affordable.length ? coachAsk(a,role)-coachAsk(b,role) : 0) ||
+    staffScore(team,b,role)-staffScore(team,a,role) || a.id-b.id)[0];
+  const source = best.teamId == null ? null : state.teams[best.teamId];
+  if (source) delete source.coaches![best.role];
+  else {
+    const index = market.indexOf(best);
+    if (index >= 0) market.splice(index,1);
+  }
+  signCoach(state,team,best,role);
+  const from = source ? `, poaching him from the ${source.city} ${source.name}` : "";
+  pushLog(state, {season:state.season,week:state.week,kind:"transaction",
+    text:`The ${team.city} ${team.name} hired ${best.name} as ${roleLabel(role)}${from}.`});
+  return {kind:source ? "poach" : "hire",teamId:team.id,role,coachName:best.name,fromTeamId:source?.id};
+}
+
 function fillCpuChair(
   state: GameState, team: Team, role: CoachRole, rng: Rng,
 ): CarouselEvent | null {
+  if (state.economyVersion === 2) return recruitCoach(state,team,role,rng,false);
   const market = state.coachMarket ?? [];
   const i = market.findIndex((c) => c.role === role || role === "hc");
   let person: CoachPerson;
