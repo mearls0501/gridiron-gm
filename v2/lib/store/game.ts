@@ -20,10 +20,11 @@ import {
   saveFailureMessage,
   restoreBackup,
   setLastSaveId,
+  rememberTabSave,
   type SaveSummary,
 } from "./save";
 import { createSaveQueue } from "./saveQueue";
-import { browserTabLockDeps, createTabLock, type ReadOnlyReason, type TabLock, type TabLockStatus } from "./tabLock";
+import { browserTabLockDeps, createTabLock, withDeleteLock, type ReadOnlyReason, type TabLock, type TabLockStatus } from "./tabLock";
 import { requestPersistence, type PersistState } from "./persist";
 import { simToStepper, type SimTarget } from "./simTo";
 import { offseasonContinueStepper, openingOffseasonLabel } from "./offseasonContinue";
@@ -244,7 +245,7 @@ interface Store {
   bootstrap: () => Promise<void>;
   startNew: (opts: NewGameOptions) => Promise<void>;
   load: (id: string) => Promise<void>;
-  remove: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<boolean>;
   /** List rows only; see `listSaves` for `onProgress`. */
   saves: (onProgress?: (rows: SaveSummary[]) => void) => Promise<SaveSummary[]>;
   /** Write the live franchise now (through the queue). */
@@ -493,15 +494,19 @@ export const useGame = create<Store>((set, get) => ({
     try {
       const id = await lastSaveId();
       if (id) {
+        const role = await tabLock().claim(id);
         const s = await loadGame(id);
         if (s) {
-          const role = await tabLock().claim(s.id);
+          rememberTabSave(id);
           set({ state: publishedState(s), rev: get().rev + 1, hydrated: true });
           if (role !== "readonly") resumeFullDraft(s);
           // An existing franchise from before this build was never asked for.
           void askPersistence(set, true);
           return;
         }
+        tabLock().release();
+        rememberTabSave(null);
+        set({ error: "The last franchise is no longer available. Choose another save or import a backup." });
       }
       set({ hydrated: true });
     } catch (e) {
@@ -521,6 +526,7 @@ export const useGame = create<Store>((set, get) => ({
       backupPin = null;
       // A brand-new id: no other tab can hold it.
       await tabLock().claim(s.id);
+      rememberTabSave(s.id);
       set({
         state: publishedState(s),
         rev: get().rev + 1,
@@ -538,6 +544,7 @@ export const useGame = create<Store>((set, get) => ({
   },
 
   async load(id) {
+    if (get().busy || simActive) return;
     set({ busy: true, error: null });
     try {
       // Let the franchise on screen finish writing before switching away.
@@ -550,6 +557,7 @@ export const useGame = create<Store>((set, get) => ({
       // Only remember it as the one to reopen. A full rewrite here would
       // roll the backup slot onto a copy of the same save.
       if (role !== "readonly") await setLastSaveId(s.id);
+      rememberTabSave(s.id);
       set({
         state: publishedState(s),
         rev: get().rev + 1,
@@ -565,10 +573,39 @@ export const useGame = create<Store>((set, get) => ({
   },
 
   async remove(id) {
-    if (get().state?.id === id && refuseReadOnly(set)) return;
-    await deleteSave(id);
-    if (get().state?.id === id) set({ state: null });
-    set({ rev: get().rev + 1 });
+    if (get().busy || simActive || takingOver) {
+      set({ error: "Wait for the current action to finish before deleting a franchise." });
+      return false;
+    }
+    const active = get().state?.id === id;
+    if (active && refuseReadOnly(set)) return false;
+    set({ busy: true, error: null });
+    try {
+      if (active) {
+        await saveQueue.flush();
+        const owner = tabLock().status();
+        if (owner.id !== id || owner.role !== "writer") {
+          set({ error: READ_ONLY_MESSAGE });
+          return false;
+        }
+        await deleteSave(id);
+        if (get().state?.id === id) {
+          rememberTabSave(null);
+          tabLock().release();
+          set({ state: null });
+        }
+      } else if (!await withDeleteLock(browserTabLockDeps().locks, id, () => deleteSave(id))) {
+        set({ error: "This franchise is open in another tab. Close it there before deleting it. Nothing was deleted." });
+        return false;
+      }
+      set({ rev: get().rev + 1 });
+      return true;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : "Could not delete that franchise." });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
   },
 
   saves: (onProgress) => listSaves(onProgress),
@@ -591,10 +628,16 @@ export const useGame = create<Store>((set, get) => ({
       }
       // The other tab may have moved on since this one opened: start from disk.
       const s = await loadGame(id);
-      if (!s) throw new Error("That save could not be found.");
+      if (!s) {
+        rememberTabSave(null);
+        tabLock().release();
+        set({ state: null });
+        throw new Error("That franchise is no longer available. Choose another save or import a backup.");
+      }
       clearDraftSession();
       backupPin = null;
       await setLastSaveId(id);
+      rememberTabSave(id);
       const now = tabLock().status();
       set({
         state: publishedState(s),
@@ -631,6 +674,7 @@ export const useGame = create<Store>((set, get) => ({
       clearDraftSession();
       const s = await loadGame(id);
       if (s) {
+        rememberTabSave(s.id);
         set({
           state: publishedState(s),
           rev: get().rev + 1,

@@ -13,6 +13,7 @@
 .club-link:hover, .club-trigger:hover, .club-trigger[aria-expanded=true], .club-dropdown a[aria-current], .club-mobile a[aria-current] { color:white; background:#1c2737; }
 .club-dropdown {
   position:absolute; top:100%; min-width:184px; padding:6px;
+  max-height:calc(100dvh - 104px); overflow-y:auto; overscroll-behavior:contain;
   background:#111a27; border:1px solid #314156; border-radius:10px; box-shadow:0 16px 38px #0008;
 }
 .club-nav > div:last-child .club-dropdown { right:0; }

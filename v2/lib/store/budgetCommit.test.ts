@@ -4,7 +4,7 @@ import { enterDraft } from "../core/offseason";
 import { normaliseBudget, staffBudget } from "../core/staff";
 import { useGame } from "./game";
 import { drainDraftNight } from "./draftNight";
-import { loadGame, saveGame } from "./save";
+import { createSave, loadGame, saveGame } from "./save";
 import { createFakeIndexedDb } from "./fakeIndexedDb";
 
 const fakeDb = createFakeIndexedDb();
@@ -16,6 +16,7 @@ Object.defineProperty(globalThis,"requestAnimationFrame",{configurable:true,valu
 async function main() {
   try {
     const s=newGame({seed:42,userTeamId:4});enterDraft(s);
+    await createSave(s);
     const original=structuredClone(staffBudget(s.teams[4]));
     const expected=structuredClone(s);drainDraftNight(expected,"full");
     useGame.setState({state:s,busy:false,simming:false,rev:0,error:null});
