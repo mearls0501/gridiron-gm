@@ -1045,6 +1045,8 @@ export interface CampLine {
 
 /** Camp's preseason: three weeks before the cut. Wiped when the regular season starts. */
 export interface PreseasonState {
+  /** Older saves already in camp get one review before their next advance. */
+  contractWindow?: "review" | "closed";
   /** The league year the games belong to (the one about to start). */
   season: number;
   /** Preseason weeks played, 0..PRESEASON_WEEKS. */

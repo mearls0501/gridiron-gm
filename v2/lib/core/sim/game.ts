@@ -110,6 +110,28 @@ function healthyRosterFor(state: GameState, team: Team): Player[] {
   );
 }
 
+// Cross-train a specialist first. With neither dressed, use kicking
+// skills, splitting duties between two players when the roster allows it.
+function emergencyLeg(pool: Player[], role: "K" | "P", other?: Player) {
+  const rank = (p: Player) =>
+    (p.pos === "K" || p.pos === "P" ? 1000 : 0) +
+    p.attrs.kpw * (role === "P" ? 2 : 1) + p.attrs.kac * (role === "K" ? 2 : 1)
+    - (p === other ? 400 : 0);
+  return pool.slice().sort((a,b) => rank(b) - rank(a) || a.id - b.id)[0];
+}
+
+export function campSpecialists(state: GameState, team: Team, out?: ReadonlySet<number>) {
+  const pool = healthyRosterFor(state,team).filter(p => !out?.has(p.id));
+  const regular = (role: "K" | "P") => {
+    const candidates = pool.filter(p => p.pos === role);
+    return team.depthChart[role]?.map(id => candidates.find(p => p.id === id)).find(Boolean)
+      ?? emergencyLeg(candidates,role);
+  };
+  const K = regular("K") ?? emergencyLeg(pool,"K");
+  const P = regular("P") ?? emergencyLeg(pool,"P",K);
+  return { K, P };
+}
+
 function buildStarters(
   state: GameState, team: Team, byId: Map<number, Player>
 ): Record<Position, Player[]> {
@@ -812,6 +834,11 @@ function* runGameSim(
 
   const mkCtx = (team: Team): Ctx => {
     const starters = buildStarters(state, team, byId);
+    if (opts?.exhibition && state.economyVersion === 2) {
+      const { K, P } = campSpecialists(state,team);
+      starters.K = K ? [K] : [];
+      starters.P = P ? [P] : [];
+    }
     const openers = new Set<number>();
     for (const posKey of Object.keys(starters) as Position[]) {
       for (const p of starters[posKey].slice(0, STARTERS[posKey])) openers.add(p.id);
@@ -1163,6 +1190,9 @@ function* runGameSim(
       p.status !== "ir" && p.status !== "ps" && !isSat(ctx.team, p.id) &&
       !ctx.out.has(p.id) && !unit.includes(p);
 
+    if (opts?.exhibition && state.economyVersion === 2 && (pos === "K" || pos === "P")) {
+      return campSpecialists(state,ctx.team,ctx.out)[pos];
+    }
     for (const id of ctx.team.depthChart[pos] ?? []) {
       const p = byId.get(id);
       if (usable(p)) return p;

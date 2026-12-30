@@ -13,7 +13,7 @@ import { Rng } from "./rng";
 import { freeAgents, isActiveRoster, teamCap } from "./select";
 import { LEAGUE_MINIMUM, Player } from "./types";
 import {
-  applyFranchiseTag, applyTagExtension, expireContracts,
+  applyFranchiseTag, applyTagExtension, applyOfficeExtension, extensionLock, expireContracts,
   isTagExtensionEligible, negotiatedApy, runCpuTagExtensions, skipTagExtension,
   tagExtensionPlayers, tagExtensionTerms,
 } from "./offseason/contracts";
@@ -250,4 +250,28 @@ function ok(label: string) { console.log("ok   ", label); }
   const decision = (st.tagExtensions ?? []).find((e) => e.playerId === p.id);
   assert.ok(!decision || decision.extended === false, "91% committed club must not extend");
   ok("91% committed club does not extend");
+}
+
+{
+  const st = newGame({ seed: 1 });
+  const p = plantTagged(st,st.userTeamId);
+  expireContracts(st);
+  st.phase = "offseason-final";
+  assert.ok(isTagExtensionEligible(st,p));
+  advanceOffseason(st);
+  const saved = JSON.parse(JSON.stringify(st));
+  const before = JSON.stringify(saved);
+  const rng = new Rng(st.rngState);
+  assert.equal(applyTagExtension(saved,st.userTeamId,p.id,rng).ok,false);
+  assert.equal(skipTagExtension(saved,st.userTeamId,p.id).ok,false);
+  assert.equal(JSON.stringify(saved),before);
+  assert.equal(rng.state,st.rngState);
+  assert.equal(p.contract?.years,1);
+  st.season++;
+  st.phase = "regular";
+  assert.match(extensionLock(st,p) ?? "", /one-year tender/);
+  p.teamId = st.teams.find(t => t.id !== st.userTeamId)!.id;
+  assert.equal(applyOfficeExtension(st,p.teamId,p.id).ok,false);
+  st.phase = "offseason-recap";
+  assert.equal(extensionLock(st,p),null);
 }

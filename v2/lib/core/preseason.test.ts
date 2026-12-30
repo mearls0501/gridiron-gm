@@ -13,7 +13,7 @@ import { advanceOffseason } from "./offseason";
 import { startRegularSeason } from "./season/engine";
 import { playPreseasonWeek, preseasonWeeksLeft, setUserPreseasonPlan } from "./preseason";
 import { GameState, PRESEASON_WEEKS } from "./types";
-import { simulateGame } from "./sim/game";
+import { campSpecialists, simulateGame } from "./sim/game";
 import { Rng } from "./rng";
 
 function ok(label: string) { console.log("ok   ", label); }
@@ -176,3 +176,24 @@ ok("packet A does not steer the cut");
 ok("preseason games end after four quarters; ties stand");
 
 console.log("preseason: all passed");
+
+{
+  const st = inCamp(42);
+  st.economyVersion = 2;
+  const t = st.teams[st.userTeamId];
+  const first = campSpecialists(st,t);
+  assert.equal(first.K.pos,"K");
+  assert.equal(first.P.pos,"P");
+  for (const p of st.players) {
+    if (p.teamId === t.id && (p.pos === "K" || p.pos === "P")) p.injuryWeeks = 3;
+  }
+  const emergency = campSpecialists(st,t);
+  assert.notEqual(emergency.K.id,emergency.P.id);
+  assert.equal(emergency.K.injuryWeeks,0);
+  assert.equal(emergency.P.injuryWeeks,0);
+  const out = new Set([emergency.K.id,emergency.P.id]);
+  const next = campSpecialists(st,t,out);
+  assert.ok(!out.has(next.K.id) && !out.has(next.P.id));
+  first.P.injuryWeeks = 0;
+  assert.equal(campSpecialists(st,t).K.id,first.P.id);
+}

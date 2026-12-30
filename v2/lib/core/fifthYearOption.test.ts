@@ -20,6 +20,7 @@ import {
 } from "./offseason/contracts";
 import { teamOutlook } from "./frontOffice";
 import { advanceOffseason, enterCampAfterDraft, enterDraft, simEntireDraft } from "./offseason";
+import { encodeSave, decodeSave } from "../store/codec";
 import { playOutPreseason } from "./preseason";
 
 function clubActive(st: ReturnType<typeof newGame>, teamId: number) {
@@ -224,4 +225,31 @@ function plantRookieDeal(
   runCpuFifthYearOptions(st);
   const decision = (st.fifthYearOptions ?? []).find((o) => o.playerId === p.id);
   assert.ok(!decision || decision.pickedUp === false, "91% committed club must not pick up");
+}
+
+{
+  const s = newGame({ seed: 42, economyVersion: 2 });
+  s.phase = "offseason-final";
+  const p = plantRookieDeal(s, s.userTeamId, 1, 7);
+  assert.ok(isFifthYearOptionEligible(s,p));
+  advanceOffseason(s);
+  const saved = decodeSave(encodeSave(s));
+  assert.equal(saved.preseason?.contractWindow,"closed");
+  const old = structuredClone(saved);
+  delete old.preseason!.contractWindow;
+  const migrated = decodeSave(encodeSave(old));
+  assert.equal(migrated.preseason?.contractWindow,"review");
+  assert.ok(applyFifthYearOption(structuredClone(migrated),s.userTeamId,p.id).ok);
+  advanceOffseason(migrated);
+  assert.equal(decodeSave(encodeSave(migrated)).preseason?.contractWindow,"closed");
+  assert.equal(applyFifthYearOption(migrated,s.userTeamId,p.id).ok,false);
+  const before = JSON.stringify(saved);
+  assert.equal(applyFifthYearOption(saved,s.userTeamId,p.id).ok,false);
+  assert.equal(declineFifthYearOption(saved,s.userTeamId,p.id).ok,false);
+  assert.equal(JSON.stringify(saved),before);
+  const other = s.teams.find(t => t.id !== s.userTeamId)!;
+  p.teamId = other.id;
+  assert.equal(isFifthYearOptionEligible(s,p),false);
+  runCpuFifthYearOptions(s);
+  assert.equal(p.contract?.years,4);
 }

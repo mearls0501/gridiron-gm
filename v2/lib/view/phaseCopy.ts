@@ -45,7 +45,7 @@ export function offseasonPhaseCopy(state: GameState, fallback: string): PhaseCop
     return {
       description: `${lead} Camp may hold 90 and plays three preseason games; then Start the Season cuts to 53.`
         + (overCap ? " It stays disabled while the club is over the cap." : ""),
-      hint: desk.length > 0 ? `Decide the ${desk.join(" and ")} below, or Continue.` : null,
+      hint: desk.length > 0 ? `Decide ${desk.join(" and ")} before advancing.` : null,
     };
   }
   return { description: fallback, hint: null };

@@ -1,9 +1,10 @@
 "use client";
 
+import { campSpecialists } from "@/lib/core/sim/game";
 import { OffseasonPlan } from "@/components/OffseasonPlan";
 import Link from "next/link";
 import { OptionReview } from "./OptionReview";
-import { fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom } from "@/lib/core/offseason/contracts";
+import { legacyCampReview, tagExtensionPlayers, fifthYearOptionPlayers, fifthYearOptionSalary, optionRoom } from "@/lib/core/offseason/contracts";
 import { deskCopy } from "@/lib/view/deskCopy";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -148,13 +149,18 @@ export function PhaseAction({ state }: { state: GameState }) {
   // gets the cutdown plan to review (N1), and so does a legal one that
   // would not clear the season-start cap check (playtest 3 M1); otherwise
   // the confirm.
-  const pending = plan.startsSeason ? fifthYearOptionPlayers(state,state.userTeamId) : [];
+  const camp = state.phase === "offseason-final";
+  const pending = camp ? fifthYearOptionPlayers(state,state.userTeamId) : [];
+  const tags = camp ? tagExtensionPlayers(state,state.userTeamId) : [];
+  const legs = camp && !plan.startsSeason && state.economyVersion === 2
+    ? campSpecialists(state,state.teams[state.userTeamId]) : null;
+  const emergencies = legs ? (["K","P"] as const).filter(role => legs[role]?.pos !== role) : [];
   const onPrimary = (reviewed = false) => {
+    if ((pending.length || tags.length) && !reviewed) {
+      setLapse(rev);
+      return;
+    }
     if (plan.startsSeason) {
-      if (pending.length && !reviewed) {
-        setLapse(rev);
-        return;
-      }
       try {
         const repair = planRosterRepair(state, "cutdown");
         if (repair.changes.length > 0 || !repair.compliant) {
@@ -176,13 +182,15 @@ export function PhaseAction({ state }: { state: GameState }) {
         <b>Final pending · {final}</b> · Standings update when you record the result.{" "}
         <Link href="/play" className="underline">Review game</Link>
       </div>}
-      {lapse === rev && pending.length > 0 && <OptionReview title="Unresolved fifth-year options"
-        action="Continue to next step" onCancel={() => setLapse(null)}
+      {lapse === rev && (pending.length + tags.length > 0) && <OptionReview title={legacyCampReview(state) ? "One-time contract review" : "Before the first preseason game"}
+        action={plan.startsSeason ? "Continue to cutdown" : "Continue to game review"} onCancel={() => setLapse(null)}
         onConfirm={() => { setLapse(null); onPrimary(true); }}>
-        <p>Starting the season permanently closes the option window. Cancel to review these players on the Hub.</p>
+        <p>{legacyCampReview(state) ? "This save started camp before the deadline change. Advancing closes both windows." :
+          "Playing Game 1 closes both deadlines."} Cancel to decide on the Hub.</p>
         {pending.map(p => <p key={p.id}>{p.firstName} {p.lastName} · {fifthYearOptionSalary(state,p) <= optionRoom(state,state.userTeamId)
           ? "Pick up or decline" : "Decline or clear projected room to pick up"}</p>)}
-        <p>You can still negotiate an extension during year four.</p>
+        {pending.length > 0 && <p>Spring options left open will lapse. You can still negotiate during year four.</p>}
+        {tags.map(p => <p key={p.id}>{p.firstName} {p.lastName} · July 15 deadline. Keep the guaranteed one-year tender.</p>)}
       </OptionReview>}
       {cutdown && <CutdownReview plan={cutdown.plan} rev={cutdown.rev} onClose={() => setCutdown(null)} />}
       {!canAdvance && advanceBlock && (
@@ -199,6 +207,16 @@ export function PhaseAction({ state }: { state: GameState }) {
       {confirming ? (
         <>
           <OffseasonPlan state={state} compact />
+          {legs && emergencies.length > 0 && <div className="advance-risk" role="status">
+            <strong>Emergency special teams</strong>
+            {emergencies.map(role => {
+              const player = legs[role];
+              return <p key={role}>No healthy {role === "K" ? "kicker" : "punter"}. {player
+                ? `${player.firstName} ${player.lastName} (${player.pos}) will ${role === "K" ? "kick" : "punt"} this game.`
+                : "No replacement available."}</p>;
+            })}
+            <Link href="/free-agency#market">Sign a specialist instead →</Link>
+          </div>}
           {rookieNote && (
             <span
               className={`text-xs max-w-[260px] ${rookieNote.over ? "text-[var(--color-bad)]" : "text-[var(--color-muted)]"}`}
@@ -212,11 +230,16 @@ export function PhaseAction({ state }: { state: GameState }) {
               The owner fires you when this continues.
             </span>
           )}
-          <Button variant="primary" size="lg" onClick={doAdvance}>Confirm</Button>
+          <Button variant="primary" size="lg" disabled={emergencies.some(role => !legs?.[role])} onClick={doAdvance}>
+            {emergencies.length ? "Use emergency players" : "Confirm"}
+          </Button>
           <Button variant="ghost" size="lg" onClick={() => setConfirming(false)}>Cancel</Button>
         </>
       ) : (
         <>
+          {state.phase === "offseason-fa" && <Link className="text-sm underline" href="/draft">Finish scouting first</Link>}
+          {state.phase === "offseason-draft" && !state.draft?.complete &&
+            <Link className="text-sm underline" href="/draft">Draft room · Keep priority signings</Link>}
           {plan.simMenu && (
             <div className="relative" ref={simMenuRef}>
               <Button

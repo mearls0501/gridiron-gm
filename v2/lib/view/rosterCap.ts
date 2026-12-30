@@ -76,5 +76,5 @@ export function hubCampCutdownCopy(view: RosterCapView): string | null {
 /** Under the season floor during camp: holding copy is /90, not a bare /53. */
 export function hubCampFloorCopy(view: RosterCapView): string | null {
   if (!view.camp || view.short <= 0) return null;
-  return `Camp roster ${view.label}. Sign players before the season opens — cutdown is for clubs over the season limit.`;
+  return `Camp roster ${view.label}. Sign players now or review proposed additions to reach 53 when you start the season.`;
 }
