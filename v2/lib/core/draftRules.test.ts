@@ -15,6 +15,7 @@ import { applyGameStats, blankPlayerGameStat, blankSeasonLine, blankTeamGameStat
 import { Game, salaryCap, LEAGUE_MINIMUM, PickOwnership, Player } from "./types";
 import {
   awardCompensatoryPicks,
+  acceptMoveUp, availableProspects, moveUpReview, signUdfa, stepFullDraft,
   buildDraftPicks,
   COMP_PICK_ORIGIN,
   computeCompensatoryAwards,
@@ -28,7 +29,8 @@ import {
   rookieSlotShare,
   udfaContract,
 } from "./offseason/draft";
-import { enterDraft } from "./offseason";
+import { enterDraft, fundDraftClasses, rookieBillsByTeam } from "./offseason";
+import { teamCap } from "./select";
 
 function plantUfa(
   st: ReturnType<typeof newGame>,
@@ -278,3 +280,80 @@ for (const economyVersion of [1, 2] as const) {
   assert.equal(udfa.signingBonus, 0);
 }
 console.log("ok    year 30 rookie quotes, guarantees and cash follow the economy version");
+
+// The user can spend only the picks they saw. Invalid reviews are read-only.
+{
+  const state = newGame({ seed: 42, userTeamId: 12, economyVersion: 2 });
+  enterDraft(state);
+  const draft = state.draft!;
+  const rng = new Rng(state.rngState);
+  const future = state.players.find(p => p.prospect && p.draftClassSeason! > state.season)!;
+  const pool = availableProspects(state, state.season);
+  assert.ok(future);
+  assert.equal(makePick(state, future.id, rng), false);
+  const active = state.players.filter(p => !p.retired && !p.prospect && p.teamId !== null && !p.status);
+  const full = structuredClone(state);
+  const own = active.filter(p => p.teamId === state.userTeamId).length;
+  for (const p of active.filter(p => p.teamId !== state.userTeamId).slice(0, 90 - own)) {
+    full.players.find(q => q.id === p.id)!.teamId = state.userTeamId;
+  }
+  assert.equal(makePick(full, pool[0].id, rng), false);
+  assert.equal(stepFullDraft(full, rng), false);
+  assert.deepEqual(full.draft, draft);
+
+  assert.ok(makePick(state, pool[0].id, rng));
+  const review = moveUpReview(state);
+  assert.ok(review?.assets?.length);
+  const before = JSON.stringify(state);
+  for (const change of [{ save: "stale" }, { seller: -1 }, { pick: -1 }, { assets: [] }]) {
+    assert.equal(acceptMoveUp(state, { ...review, ...change }), null);
+  }
+  assert.equal(JSON.stringify(state), before);
+  assert.deepEqual(acceptMoveUp(state, review), review.assets);
+  assert.equal(acceptMoveUp(state, review), null);
+  assert.equal(draft.picks[draft.onClock].teamId, state.userTeamId);
+  assert.equal(signUdfa(state, state.userTeamId, pool[1].id, rng), false);
+  draft.complete = true;
+  assert.equal(signUdfa(state, state.userTeamId, future.id, rng), false);
+  draft.udfaDone = true;
+  assert.equal(signUdfa(state, state.userTeamId, pool[1].id, rng), false);
+  for (const slot of [1, 32, 33, 48, 49, 64]) {
+    const deal = rookieContract(state, slot <= 32 ? 1 : 2, rng, slot);
+    assert.equal(deal.guaranteedYears === 4, slot <= 48);
+    if (slot === 1) assert.ok(Math.abs(deal.signingBonus / (4 * deal.apy!) - .66) < .001);
+  }
+}
+
+// No convertible salaries. A CPU team must still fund the class before
+// picking, without touching the user's roster or reserving the bill twice.
+{
+  const s = newGame({ seed: 42, userTeamId: 12, economyVersion: 2 });
+  s.phase = "offseason-draft";
+  s.draft = initDraft(s, new Rng(42));
+  const [club, bill] = [...rookieBillsByTeam(s)].find(([id, cost]) => id !== s.userTeamId && cost > 2_000_000)!;
+  for (const p of s.players.filter(p => p.teamId === club && p.contract)) {
+    p.contract = makeContract(new Rng(42), 3_000_000, 1, s.season, 0);
+  }
+  // No position above the regular-season minimum. Only the reserve
+  // center can leave without sacrificing a starter or a quarterback.
+  const centers = s.players.filter(p => p.teamId === club && p.pos === "C" && p.contract).slice(0, 2);
+  assert.equal(centers.length, 2);
+  centers[0].ovr = 80;
+  centers[1].ovr = 55;
+  centers[1].yearsPro = 5;
+  centers[1].draftClassSeason = s.season - 5;
+  const qbs = s.players.filter(p => p.teamId === club && p.pos === "QB" && p.contract).slice(0, 2);
+  s.players = s.players.filter(p => p.teamId !== club || centers.includes(p) || qbs.includes(p));
+  const user = teamCap(s, s.userTeamId);
+  s.teams[club].deadCap = (s.teams[club].deadCap ?? 0) + teamCap(s, club).space - bill + 1_000_000;
+  assert.equal(teamCap(s, club).space, bill - 1_000_000);
+  fundDraftClasses(s);
+  const funded = teamCap(s, club);
+  assert.ok(funded.space >= bill);
+  assert.equal(centers[0].teamId, club);
+  assert.notEqual(centers[1].teamId, club);
+  assert.ok(qbs.every(q => q.teamId === club));
+  fundDraftClasses(s);
+  assert.deepEqual(teamCap(s, club), funded);
+  assert.deepEqual(teamCap(s, s.userTeamId), user);
+}

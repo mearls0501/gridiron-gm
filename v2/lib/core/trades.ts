@@ -1266,7 +1266,7 @@ export function runCpuTrades(state: GameState, rng: Rng, attempts = 120): number
  * from moving up the board.
  */
 /** Default search length for the pre-draft pick-swap burst. */
-export const DRAFT_DAY_TRADE_ATTEMPTS = 260;
+export const DRAFT_DAY_TRADE_ATTEMPTS = 180;
 
 export function runDraftDayTrades(state: GameState, rng: Rng, attempts = DRAFT_DAY_TRADE_ATTEMPTS): number {
   ensurePickInventory(state);

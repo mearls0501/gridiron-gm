@@ -8,7 +8,7 @@ import {
   CAMP_ROSTER_LIMIT, DraftPick, DraftState, GameState, LEAGUE_MINIMUM, Player, PickOwnership,
   Position, POSITION_TARGET, POSITIONS, salaryCap, STARTERS,
 } from "../types";
-import { positionCount, rosterCount, startSeason } from "../select";
+import { isActiveRoster, positionCount, rosterCount, startSeason } from "../select";
 import { contractApy } from "../contractApy";
 import { draftOrder } from "../season/standings";
 import { Posture, REPLACEMENT_OVR, frontOffice, teamOutlook } from "../frontOffice";
@@ -20,6 +20,7 @@ import { consensusValues } from "../scouting-reports";
 import { NEUTRAL_SHARE, share } from "../staff";
 import { playerById, rosterMoved, teamPool } from "../rosterIndex";
 import { QB_DRAFT_GROWTH, draftQbBar, hasQbSuccessor, incumbentQb } from "../qbPlan";
+import { cutPlayer } from "./contracts";
 import { pushLog } from "../news";
 
 /**
@@ -346,6 +347,13 @@ function baseSlotApy(state: GameState, overallPick: number, round?: number): num
   const cap = salaryCap(state.season, startSeason(state));
   const rd = rookieRoundBand(overallPick, round);
   const slot = slotInBand(overallPick, rd);
+  if (state.economyVersion === 2 && rd <= 2) {
+    // Opening-cap dollars. Interpolate the observed pick 1/10/32/64 shares.
+    const [lo, hi, start, end] = slot <= 10 ? [1, 10, .04373, .02385]
+      : slot <= 32 ? [10, 32, .02385, .01314] : [32, 64, .01314, .00641];
+    const fraction = start * Math.pow(end / start, (slot - lo) / (hi - lo));
+    return Math.round(salaryCap(0, 0) * fraction / 10000) * 10000;
+  }
   const target = Math.max(LEAGUE_MINIMUM, LEAGUE_MINIMUM * (ROOKIE_ROUND_FLAT[rd] ?? 0.9));
   const meanShare = ROOKIE_BAND_MEAN_SHARE[rd] ?? ROOKIE_BAND_MEAN_SHARE[7];
   const raw = cap * rookieSlotShare(slot);
@@ -384,6 +392,24 @@ export function rookieContract(
     deal.apy = Math.round(base * scale);
     deal.baseSalary = deal.baseSalary.map(v=>Math.round(v * scale));
     deal.signingBonus = deal.apy * deal.years - deal.baseSalary.reduce((a,b)=>a+b,0);
+  }
+  if (state.economyVersion === 2 && round <= 2) {
+    // Pay a larger portion up front at the top of the draft. Keep accelerated
+    // bonus and base guarantees separate for cuts and trades.
+    const share = slot <= 32 ? .66 - .21 * (slot - 1) / 31 : .45 - .25 * (slot - 32) / 32;
+    const minimum = Math.round(LEAGUE_MINIMUM * scale);
+    const total = 4 * deal.apy!;
+    const bonus = Math.min(Math.round(4 * base * share), 4 * (base - LEAGUE_MINIMUM));
+    const step = (4 * base - bonus - 4 * LEAGUE_MINIMUM) / 6;
+    deal.baseSalary = [0, 1, 2, 3].map(i => minimum + Math.round(i * step * scale));
+    deal.signingBonus = Math.round(bonus * scale);
+    deal.baseSalary[3] = total - deal.signingBonus - deal.baseSalary[0] - deal.baseSalary[1] - deal.baseSalary[2];
+    let cash = Math.round(total * (1 - .02 * Math.max(0, slot - 48))) - deal.signingBonus;
+    deal.guaranteedYears = 0;
+    while (deal.guaranteedYears < 4 && cash >= deal.baseSalary[deal.guaranteedYears]) {
+      cash -= deal.baseSalary[deal.guaranteedYears++];
+    }
+    if (cash > 0) deal.partialGuarantee = cash;
   }
   return { ...deal, rookieOrigin: "draft" as const };
 }
@@ -780,13 +806,18 @@ export function cpuTopOfBoard(
 }
 
 export function makePick(state: GameState, playerId: number, rng: Rng): boolean {
+  return state.phase === "offseason-draft" && isUserOnClock(state) && commitPick(state, playerId, rng);
+}
+
+function commitPick(state: GameState, playerId: number, rng: Rng): boolean {
   const d = state.draft;
   if (!d || d.complete) return false;
   const pick = d.picks[d.onClock];
-  if (!pick) return false;
+  if (!pick || pick.playerId !== null || d.season !== state.season ||
+      rosterCount(state, pick.teamId) >= CAMP_ROSTER_LIMIT) return false;
 
   const p = playerById(state, playerId);
-  if (!p || !p.prospect || p.teamId !== null) return false;
+  if (!p || !p.prospect || p.teamId !== null || p.retired || p.draftClassSeason !== d.season) return false;
 
   p.teamId = pick.teamId;
   rosterMoved(state);
@@ -831,10 +862,9 @@ export function stepDraftUntilUser(state: GameState, rng: Rng): DraftUntilUserSt
   }
   // The market between picks. A trade changes who is on the clock but never
   // hands the slot to the user, so the loop cannot stall.
-  if (slotRng.chance(0.4)) tryCpuClockTrade(state, slotRng);
-  cpuPick(state, slotRng);
+  cpuPick(state, slotRng, slotRng.chance(0.4) ? clockBuyer(state, pick, slotRng) : null);
   commitStream(state, pick, slotRng, rng);
-  return "picked";
+  return pick.playerId === null ? "stopped" : "picked";
 }
 
 /** Run CPU picks until the user is on the clock or the draft ends. */
@@ -847,17 +877,24 @@ export function runDraftUntilUser(state: GameState, rng: Rng, limit = DRAFT_UNTI
   }
 }
 
-export function cpuPick(state: GameState, rng: Rng): void {
+export function cpuPick(state: GameState, rng: Rng, target?: Player | null): void {
   const d = state.draft;
   if (!d || d.complete) return;
   const pick = d.picks[d.onClock];
   if (!pick) return;
 
   const pool = availableProspects(state, d.season);
-  if (pool.length === 0 || rosterCount(state, pick.teamId) >= CAMP_ROSTER_LIMIT) {
-    d.onClock += 1;
-    if (d.onClock >= d.picks.length) d.complete = true;
-    dropSpentInboxOffers(state);
+  if (!pool.length) return;
+  if (rosterCount(state, pick.teamId) >= CAMP_ROSTER_LIMIT) {
+    if (pick.teamId === state.userTeamId) return;
+    // A saturated CPU club clears a fringe roster spot using normal waivers.
+    const fringe = teamPool(state, pick.teamId)
+      .filter(p => !p.retired && !p.prospect && isActiveRoster(p) && p.teamId === pick.teamId)
+      .sort((a, b) => a.ovr - b.ovr || a.id - b.id)[0];
+    if (!fringe || !cutPlayer(state, fringe.id).ok) return;
+  }
+  if (target) {
+    commitPick(state, target.id, rng);
     return;
   }
 
@@ -875,7 +912,7 @@ export function cpuPick(state: GameState, rng: Rng): void {
   // Slight randomness among the top of the board so drafts aren't deterministic.
   const top = scored.slice(0, Math.min(4, scored.length));
   const chosen = rng.weighted(top, (c, i) => Math.max(0.05, 1 - i * 0.28)).p;
-  makePick(state, chosen.id, rng);
+  commitPick(state, chosen.id, rng);
 }
 
 /** Same ceiling `runFullDraft` has always used. */
@@ -887,14 +924,15 @@ export function stepFullDraft(state: GameState, rng: Rng): boolean {
   if (!d || d.complete) return false;
   const pick = d.picks[d.onClock];
   if (!pick) return false;
+  if (pick.teamId === state.userTeamId && rosterCount(state, pick.teamId) >= CAMP_ROSTER_LIMIT) return false;
   const slotRng = streamForSlot(state, pick, rng);
   // The clock market runs headlessly too — a simmed draft is still a draft.
-  if (pick.teamId !== state.userTeamId && slotRng.chance(0.4)) tryCpuClockTrade(state, slotRng);
+  const target = pick.teamId !== state.userTeamId && slotRng.chance(0.4) ? clockBuyer(state, pick, slotRng) : null;
   // Auto-pick for the user when they choose to sim the whole thing.
   if (pick.teamId === state.userTeamId) watchUserClub(state, "draft", () => cpuPick(state, slotRng));
-  else cpuPick(state, slotRng);
+  else cpuPick(state, slotRng, target);
   commitStream(state, pick, slotRng, rng);
-  return true;
+  return pick.playerId !== null;
 }
 
 export function runFullDraft(state: GameState, rng: Rng): void {
@@ -904,7 +942,7 @@ export function runFullDraft(state: GameState, rng: Rng): void {
   while (!d.complete && guard++ < FULL_DRAFT_PICK_GUARD) {
     if (!stepFullDraft(state, rng)) break;
   }
-  d.complete = true;
+  if (d.onClock >= d.picks.length) d.complete = true;
   dropSpentInboxOffers(state);
 }
 
@@ -945,11 +983,15 @@ export function udfaSignedCount(state: GameState, teamId: number): number {
 
 /** Sign one undrafted prospect as a priority free agent. */
 export function signUdfa(state: GameState, teamId: number, playerId: number, rng: Rng): boolean {
+  return teamId === state.userTeamId && state.phase === "offseason-draft" && commitUdfa(state, teamId, playerId, rng);
+}
+
+function commitUdfa(state: GameState, teamId: number, playerId: number, rng: Rng): boolean {
   const d = state.draft;
-  if (!d || !d.complete) return false;
+  if (!d || !d.complete || d.udfaDone || d.season !== state.season) return false;
   if (udfaSignedCount(state, teamId) >= UDFA_SIGNINGS_MAX) return false;
   const p = playerById(state, playerId);
-  if (!p || !p.prospect || p.teamId !== null) return false;
+  if (!p || !p.prospect || p.teamId !== null || p.retired || p.draftClassSeason !== d.season) return false;
   if (rosterCount(state, teamId) >= CAMP_ROSTER_LIMIT) return false;
 
   p.teamId = teamId;
@@ -996,7 +1038,7 @@ export function runUdfaChase(state: GameState, rng: Rng): number {
       // board says can genuinely compete for a roster spot.
       const view = cpuProspectView(state, teamId, best.p);
       if (Math.max(view.ovr, view.pot - 6) < REPLACEMENT_OVR + 1) continue;
-      if (signUdfa(state, teamId, best.p.id, rng)) {
+      if (commitUdfa(state, teamId, best.p.id, rng)) {
         signedCount.set(teamId, (signedCount.get(teamId) ?? 0) + 1);
         total++;
         any = true;
@@ -1064,9 +1106,15 @@ export function positionsOfNeed(state: GameState, teamId: number): Position[] {
 // concrete, LARGE, legible reason to pay. That premium is what clears deals,
 // and it is why this is a feature and not a constant.
 
-/** Most trades struck between picks in one draft. Real drafts run ~35 total
- * including the pre-draft moves; the burst before pick 1 supplies the rest. */
-export const CLOCK_TRADES_MAX = 24;
+// Sample live negotiations across the whole weekend. The cumulative
+// trade count is telemetry, never a reason to shut off the phones.
+function clockBuyer(state: GameState, pick: DraftPick, rng: Rng) {
+  if (pick.teamId === state.userTeamId) return null;
+  // Both sim paths open talks on 40% of slots. Fewer teams pursue
+  // expensive early picks than the cheaper day-three opportunities.
+  const rate = pick.round === 1 ? 0.375 : pick.round <= 3 ? 0.30 : 0.475;
+  return rng.chance(rate) ? tryCpuClockTrade(state, rng) : null;
+}
 
 /** How many picks of board pressure a buyer looks ahead. */
 const CLOCK_LOOKAHEAD = 26;
@@ -1179,18 +1227,17 @@ function buildMoveUpBundle(
 
 /**
  * One attempt at a CPU→CPU move-up for the slot currently on the clock.
- * Returns true if a trade executed (the club on the clock changed).
+ * Return the player whose tier break justified the price.
  */
-export function tryCpuClockTrade(state: GameState, rng: Rng): boolean {
+export function tryCpuClockTrade(state: GameState, rng: Rng): Player | null {
   const d = state.draft;
-  if (!d || d.complete) return false;
-  if ((d.clockTrades ?? 0) >= CLOCK_TRADES_MAX) return false;
+  if (!d || d.complete) return null;
   const slotIdx = d.onClock;
   const seller = d.picks[slotIdx]?.teamId;
-  if (seller == null || seller === state.userTeamId) return false;
+  if (seller == null || seller === state.userTeamId) return null;
 
   const pool = availableProspects(state, d.season);
-  if (pool.length < 20) return false;
+  if (pool.length < 20) return null;
 
   // Who is feeling pressure? Sample a few clubs picking soon-ish after this.
   const seen = new Set<number>([seller, state.userTeamId]);
@@ -1201,18 +1248,18 @@ export function tryCpuClockTrade(state: GameState, rng: Rng): boolean {
     seen.add(t);
     candidates.push({ teamId: t, gap: i - slotIdx });
   }
-  if (candidates.length === 0) return false;
+  if (candidates.length === 0) return null;
 
   const tries = rng.shuffle(candidates).slice(0, 3);
   for (const { teamId: buyer, gap } of tries) {
     if (gap < 3) continue;                       // no point jumping one spot
-    const { premium } = boardPressure(state, buyer, gap, pool);
+    const { premium, target } = boardPressure(state, buyer, gap, pool);
     // The bar rises steeply at the top of the draft: a move into the top five
     // is a franchise-defining event (~5 first-overall trades in 25 real
     // years), not a Tuesday. Below the top ~16 the tier-break threshold is
     // the ordinary one.
     const bar = slotIdx < 5 ? 0.55 : slotIdx < 16 ? 0.32 : 0.15;
-    if (premium < bar) continue;                 // no tier break, no deal
+    if (!target || premium < bar || rosterCount(state, buyer) >= CAMP_ROSTER_LIMIT) continue;                 // no tier break, no deal
 
     // A seller facing the same tier break should keep the pick. Evaluate
     // the actual drop to the buyer's slot before accepting a move down.
@@ -1239,9 +1286,9 @@ export function tryCpuClockTrade(state: GameState, rng: Rng): boolean {
     // just acquired. Not read by cpuPick / valuation. Missing on older
     // saves and on every other trade path (pre-draft, user accept).
     if (d.picks[slotIdx]) d.picks[slotIdx].acquiredByClockTrade = true;
-    return true;
+    return target;
   }
-  return false;
+  return null;
 }
 
 /**
@@ -1254,7 +1301,6 @@ export function generateClockOffers(state: GameState, rng: Rng, max = 2): void {
   const slotIdx = d.onClock;
   if (d.picks[slotIdx]?.teamId !== state.userTeamId) return;
   d.clockOffers = [];
-  if ((d.clockTrades ?? 0) >= CLOCK_TRADES_MAX) return;
 
   const pool = availableProspects(state, d.season);
   const seen = new Set<number>([state.userTeamId]);
@@ -1268,7 +1314,7 @@ export function generateClockOffers(state: GameState, rng: Rng, max = 2): void {
 
   for (const { teamId: buyer, gap } of rng.shuffle(candidates)) {
     if (d.clockOffers.length >= max) break;
-    if (gap < 3) continue;
+    if (gap < 3 || !rng.chance(0.14) || rosterCount(state, buyer) >= CAMP_ROSTER_LIMIT) continue;
     const { premium } = boardPressure(state, buyer, gap, pool);
     if (premium < 0.15) continue;
     const budget = liveValue(state, d, buyer, slotIdx) * (1 + Math.min(premium, 0.6) * 0.8);
@@ -1293,11 +1339,16 @@ export function acceptClockOffer(state: GameState, offerId: number, rng: Rng): b
   const d = state.draft;
   if (!d) return false;
   const offer = (d.clockOffers ?? []).find((o) => o.id === offerId);
-  if (!offer) return false;
-  if (!executeTrade(state, offer).ok) return false;
+  if (!offer || !isUserOnClock(state) || rosterCount(state, offer.fromTeamId) >= CAMP_ROSTER_LIMIT) return false;
+  const slot = d.picks[d.onClock];
+  const target = cpuTopOfBoard(state, offer.fromTeamId, availableProspects(state, d.season));
+  if (!target || !executeTrade(state, offer).ok) return false;
   d.clockTrades = (d.clockTrades ?? 0) + 1;
   d.clockOffers = [];
   syncPicksToOwners(state);
+  const slotRng = streamForSlot(state, slot, rng);
+  cpuPick(state, slotRng, target.p);
+  commitStream(state, slot, slotRng, rng);
   runDraftUntilUser(state, rng);
   return true;
 }
@@ -1312,21 +1363,32 @@ export function quoteMoveUp(state: GameState): TradeAsset[] | null {
   if (!d || d.complete) return null;
   const slotIdx = d.onClock;
   const seller = d.picks[slotIdx]?.teamId;
-  if (seller == null || seller === state.userTeamId) return null;
-  if ((d.clockTrades ?? 0) >= CLOCK_TRADES_MAX) return null;
+  if (seller == null || seller === state.userTeamId || rosterCount(state, state.userTeamId) >= CAMP_ROSTER_LIMIT) return null;
   // The user decides their own premium by accepting or not; the quote itself
   // is priced with no mover's premium beyond the seller's margin.
   return buildMoveUpBundle(state, d, state.userTeamId, seller, slotIdx, Number.POSITIVE_INFINITY);
 }
 
-/** Execute the quoted move-up. */
-export function acceptMoveUp(state: GameState): boolean {
+/** Snapshot the seller, live slot and every asset shown to the GM. */
+export function moveUpReview(state: GameState) {
   const d = state.draft;
-  if (!d || d.complete) return false;
-  const bundle = quoteMoveUp(state);
+  const slot = d?.picks[d.onClock];
+  if (!d || d.complete || !slot || slot.playerId !== null || state.phase !== "offseason-draft" ||
+      d.season !== state.season || slot.teamId === state.userTeamId) return null;
+  return { save: state.id, season: d.season, buyer: state.userTeamId, seller: slot.teamId,
+    pick: slot.pick, assets: quoteMoveUp(state) };
+}
+
+export type MoveUpReview = NonNullable<ReturnType<typeof moveUpReview>>;
+
+export function acceptMoveUp(state: GameState, reviewed: MoveUpReview): TradeAsset[] | null {
+  const d = state.draft;
+  const fresh = moveUpReview(state);
+  if (!d || !fresh?.assets || JSON.stringify(fresh) !== JSON.stringify(reviewed)) return null;
+  const bundle = fresh.assets;
   const slotIdx = d.onClock;
   const seller = d.picks[slotIdx]?.teamId;
-  if (!bundle || seller == null) return false;
+  if (!bundle || seller == null) return null;
   const offer: TradeOffer = {
     id: state.nextTradeId ?? 1,
     fromTeamId: state.userTeamId,
@@ -1337,10 +1399,10 @@ export function acceptMoveUp(state: GameState): boolean {
     week: state.week,
     rationale: "",
   };
-  state.nextTradeId = (state.nextTradeId ?? 1) + 1;
-  if (!executeTrade(state, offer).ok) return false;
+  if (!executeTrade(state, offer).ok) return null;
+  state.nextTradeId = offer.id + 1;
   d.clockTrades = (d.clockTrades ?? 0) + 1;
   d.clockOffers = [];
   syncPicksToOwners(state);
-  return true;
+  return offer.give;
 }

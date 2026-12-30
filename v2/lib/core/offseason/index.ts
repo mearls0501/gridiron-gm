@@ -8,7 +8,7 @@ import { GameState, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } f
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
-import { replenishCpuSquads, retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, cpuRenewalQuotes, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
+import { enforceCap, replenishCpuSquads, retainCpuStarters, openJuneWindow, extensionResponse, applyRestructure, restructurePreview, cpuResign, cpuRenewalQuotes, expireContracts, fillCampRosters, reconcileRoster, refillCpuRostersAfterWaivers, rookieBillsByTeam, runCpuFifthYearOptions, runCpuFranchiseTags, runCpuTagExtensions, runCpuVoidYears, spendLegalCpuBackToFloor, spendToFloor, upgradeRoster } from "./contracts";
 import { FA_ROUNDS, openMarket, openCpuBidding, resolveFaWave } from "./freeAgency";
 import { buildDraftPicks, convertUndrafted, initDraft, runDraftUntilUser, runFullDraft, runUdfaChase } from "./draft";
 import { ensureFutureClasses, promoteDraftClass } from "../futureClass";
@@ -260,7 +260,11 @@ export function fundDraftClasses(state: GameState): void {
     if (p.status === "future") delete p.status;
   }
   for (const [id, bill] of rookieBillsByTeam(state)) {
-    if (id !== state.userTeamId) coverCampDeficit(state,id,bill);
+    if (id === state.userTeamId) continue;
+    coverCampDeficit(state, id, bill);
+    // A club with no convertible salaries still owes its draft class.
+    // Use the normal CPU cap process before committing those salaries.
+    if (teamCap(state, id).space < bill) enforceCap(state, id, bill);
   }
 }
 
@@ -269,14 +273,7 @@ export function enterDraft(state: GameState): void {
   if (!state.draft || state.draft.season !== state.season) {
     state.draft = initDraft(state, rng);
   }
-  // Draft weekend is the busiest trade window of the year — 31-48% of all
-  // annual trade activity in three days (`docs/nfl-reference.md` §1.5). Clubs
-  // move on the board before the first pick is in.
-  //
-  // Known limitation: this is one burst before the draft opens rather than
-  // trades between picks, so a club cannot yet jump up for a specific player
-  // it has fallen for. The volume and the round distribution are right; the
-  // motivation is not.
+  // Opening swaps precede the live market for specific prospects.
   runDraftDayTrades(state, rng);
   if (state.draft) state.draft.picks = buildDraftPicks(state, state.draft.season);
   fundDraftClasses(state);
@@ -304,6 +301,7 @@ export function simEntireDraft(state: GameState): void {
  * are left as the user left them. Board cap of 4 is unchanged.
  */
 export function enterCampAfterDraft(state: GameState, rng: Rng): number {
+  if (state.draft && !state.draft.complete) return 0;
   dropSpentInboxOffers(state);
   openJuneWindow(state);
   const n = runUdfaChase(state, rng);
@@ -617,6 +615,7 @@ function advanceOffseasonStep(state: GameState, opts: FinalizeOptions): string {
 
     case "offseason-draft": {
       simEntireDraft(state);
+      if (state.draft && !state.draft.complete) return "Draft paused. Open a roster spot before your pick.";
       // Priority chase (CPU only, board cap of 4), then street-FA /
       // remaining-undrafted fill toward 90. User Sign on the board
       // stays at UDFA_SIGNINGS_MAX. Idempotent if the room already closed.

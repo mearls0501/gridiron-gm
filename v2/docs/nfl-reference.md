@@ -5231,3 +5231,33 @@ drills remain free. Private workouts use the existing 30 visits and stop
 when a report reaches 100%. Film still shares its per-player cap between
 manual assignments and staff. Completing film never removes a pin or
 changes personal rankings without user action.
+
+### Section 14 · Playable draft experience
+
+Use the 2025 cap shares recorded under “Inherited rookie scale update” for
+2026-era playable classes in economy 2. Interpolate APY geometrically between
+picks 1, 10, 32 and 64 in opening-cap units and apply league inflation once.
+The [2025 first pick](https://sports.yahoo.com/nfl/breaking-news/article/no-1-pick-cam-ward-signs-rookie-contract-with-titans-valued-at-487m-fully-guaranteed-213833784.html)
+received $32.1M up front on $48.7M total (65.9%). Start at 66% and taper
+to an estimated 45% at 32 and 20% at 64. Year one starts at the minimum.
+The remaining salary steps up evenly. Guarantee through 48, then decrease
+total protection by two percentage points per slot, including the bonus,
+following the inherited 2026 model. Existing signed contracts stay intact.
+
+The 2021–25 weekend counts in §1.2 average 34.4. Separate generic swaps
+before the clock from live purchases of a specific prospect. A 40% opening
+for talks followed by pursuit rates of 37.5%, 30% and 47.5% implies 15%,
+12% and 19% of CPU slots considered on days one, two and three before team,
+valuation and eligibility checks. These rates, the 180 opening attempts
+and 14% candidate interest on user turns are modeling choices. Measure
+completed deals and late-round availability separately. No cumulative
+trade cutoff applies. A buyer selects the player behind its premium.
+
+For CPU clubs in economy 2, reserve the cost of the remaining draft
+inventory before the first selection. Attempt restructuring first.
+If there is insufficient convertible salary, apply the existing cap-cut
+ordering against the remaining reserve. No automatic release for the
+user. Measure projected room, actual room and the immediate cost to
+release a fully protected rookie separately.
+At the position minimum, only consider a non-QB backup with enough
+higher-rated players to start and positive savings after replacement.
