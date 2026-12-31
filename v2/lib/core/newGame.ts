@@ -1,3 +1,4 @@
+import { difficultyEntry } from "./difficultyHistory";
 import { fillCpuFocus } from "./staff";
 import { openingBooks } from "./openingLeague";
 import { ensureCoaches } from "./coaches";
@@ -54,6 +55,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
   stampSeasonExpectedWins(state);
   if (opts.settings?.difficulty) state.settings!.difficulty = { ...opts.settings.difficulty };
   if (opts.economyVersion || opts.settings?.difficulty) state.economyVersion = opts.economyVersion ?? 1;
+  if (opts.settings?.difficulty) state.difficultyHistory = [difficultyEntry(state, "start")];
   return state;
 }
 

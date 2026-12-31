@@ -1811,6 +1811,7 @@ export interface GameState {
 
   /** Player-chosen gameplay options. Older saves are backfilled by migrate(). */
   settings?: GameSettings;
+  difficultyHistory?: import("./difficultyHistory").DifficultyEntry[];
   /**
    * Per-league-year counters. Missing = zeros so older saves load.
    * Each live field is incremented at its event site and reset at rollover.

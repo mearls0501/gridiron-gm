@@ -12,6 +12,7 @@ import {
   reasonLine,
 } from "@/lib/core/hallOfFame";
 import { retireUserNumber, userRetireCandidates } from "@/lib/core/jersey";
+import { DifficultyHistory } from "@/components/DifficultyPanel";
 import { DecisionLedger } from "@/components/DecisionLedger";
 import {
   Button, Card, Cell, Empty, Pill, PlayerLink, PosBadge, Row, Stat, Table, TeamMark,
@@ -114,6 +115,7 @@ export default function HistoryPage() {
         <Button size="sm" variant={career ? "ghost" : "primary"} onClick={() => setCareer(false)}>Club History</Button>
         <Button size="sm" variant={career ? "primary" : "ghost"} onClick={() => setCareer(true)}>GM Career</Button>
       </div>
+      {career && <DifficultyHistory state={state} />}
       {view.years.length > 0 && <div className="season-strip" aria-label="Recent seasons">
         {view.years.slice(0,5).reverse().map(y => (
           <a key={y.season} href={`#season-${y.season}`}>

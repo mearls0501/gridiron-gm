@@ -1,5 +1,7 @@
 "use client";
 
+import { phaseHeading } from "@/lib/view/leagueYear";
+import { changeCareerRules, difficultyEntry } from "@/lib/core/difficultyHistory";
 import { useState } from "react";
 import { preset, presetName, presets, normalizeDifficulty, capCredit, type Difficulty, type Level, type Axis } from "@/lib/core/difficulty";
 import { defaultSettings, type GameState } from "@/lib/core/types";
@@ -42,7 +44,7 @@ export function DifficultyPanel({ value, onChange, disabled }: {
         <span aria-hidden>{presets.map((_, j) => <i key={j} data-lit={j <= i} />)}</span>{label}
       </button>)}
     </div>
-    <p aria-live="polite">{name === "Custom" ? "Your custom rules are active. Choosing a preset replaces all nine settings." : summary[presets.indexOf(name)]}</p>
+    <p aria-live="polite">{name === "Custom" ? "Custom settings selected. Choosing a preset replaces all nine settings." : summary[presets.indexOf(name)]}</p>
     <button type="button" className={styles.expand} aria-expanded={open} onClick={() => setOpen(!open)}>
       {open ? "Hide custom settings" : "Customize difficulty"} <span aria-hidden>{open ? "−" : "+"}</span>
     </button>
@@ -64,6 +66,40 @@ export function DifficultyPanel({ value, onChange, disabled }: {
   </fieldset>;
 }
 
+export function DifficultyHistory({ state }: { state: GameState }) {
+  const entries = state.difficultyHistory?.length ? state.difficultyHistory : [difficultyEntry(state, "existing")];
+  const assisted = entries.some(e => e.difficulty?.commissioner);
+  return <details className="mt-3 rounded-lg border border-[var(--color-line)] p-3 text-sm">
+    <summary className="cursor-pointer font-semibold">
+      Difficulty history · {entries.length - 1} {entries.length === 2 ? "change" : "changes"}
+      {assisted && <span className="text-[var(--color-warning)]"> · Commissioner Mode used</span>}
+    </summary>
+    {entries[0].source === "existing" && <p className="mt-2 text-[var(--color-muted)]">
+      Earlier settings were not recorded. The first entry shows the rules in place when tracking began.
+    </p>}
+    <ol className="mt-2 max-h-80 overflow-y-auto divide-y divide-[var(--color-line)]">
+      {entries.map((entry, index) => {
+        const d = entry.difficulty;
+        const previous = entries[index - 1]?.difficulty;
+        const label = d ? presetName(d) : "Original rules";
+        const changes = d ? axes.flatMap(([key, title, , options]) =>
+          previous?.[key] === d[key] || (!previous && label !== "Custom") ? [] :
+            [title + " " + options[d[key]]]) : [];
+        return <li key={index} className="py-2">
+          <div className="text-xs text-[var(--color-muted)]">
+            {state.teams[entry.teamId]?.abbr} · {phaseHeading(entry.season, entry.phase)}
+            {entry.phase === "regular" && " · Week " + entry.week}
+            {entry.source === "start" && " · Career start"}
+            {entry.source === "existing" && " · First recorded settings"}
+          </div>
+          <strong>{label}</strong> · Commissioner {d?.commissioner ? "on" : "off"} · {entry.firingEnabled && !d?.commissioner ? "Firing enabled" : "Job protected"}
+          {changes.length > 0 && <p className="text-xs text-[var(--color-muted)]">{changes.join(" · ")}</p>}
+        </li>;
+      }).reverse()}
+    </ol>
+  </details>;
+}
+
 export function CareerDifficulty({ state }: { state: GameState }) {
   const { apply, readOnly } = useGame();
   const current = normalizeDifficulty(state.settings?.difficulty);
@@ -80,11 +116,12 @@ export function CareerDifficulty({ state }: { state: GameState }) {
       {next !== space && <p className="w-full text-sm" role="status">Cap room after change · {formatMoney(next)}{next < 0 && " — you’ll need to clear room."}</p>}
       <Button writes variant="primary" onClick={() => {
         if (apply(s => {
-          s.settings = { ...(s.settings ?? defaultSettings()), difficulty: value };
+          changeCareerRules(s, { difficulty: value });
           return "Difficulty saved";
         })) setDraft(null);
       }}>Apply difficulty</Button>
       <Button onClick={() => setDraft(null)}>Cancel</Button>
     </div>}
+    <DifficultyHistory state={state} />
   </Card>;
 }

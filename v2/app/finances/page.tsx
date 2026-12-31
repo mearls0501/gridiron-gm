@@ -223,7 +223,7 @@ export default function FinancesPage() {
         </Card>
       )}
 
-      <Card id="future" title="Two-Year Cap Outlook">
+      <Card id="future" title="Six-Year Cap Outlook">
         <CapOutlook state={state} />
       </Card>
       <Card

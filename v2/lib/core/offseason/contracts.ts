@@ -1588,12 +1588,15 @@ export function wantsRoleOnMarket(state: GameState, p: Player): boolean {
 export function extensionResponse(state: GameState, teamId: number, p: Player) {
   const level = state.settings?.difficulty?.contract ?? 0;
   const cpu = teamId !== state.userTeamId;
-  if (!level || (cpu && state.economyVersion !== 2) || commissioner(state)) return "accept";
+  // Keep pre-difficulty careers on their original rules. Sandbox overrides
+  // belong to the GM, never to the other 31 teams.
+  if (!state.settings?.difficulty || (cpu ? state.economyVersion !== 2 : commissioner(state))) return "accept";
   if (wantsRoleOnMarket(state, p)) return "market";
   const refusal = p.contract?.marketRefusal;
   if (refusal?.season === state.season && refusal.teamId === teamId) return "market";
   if (state.franchiseTags?.some(t => t.season === state.season && t.teamId === teamId &&
       t.playerId === p.id && t.testingMarket)) return "market";
+  if (!cpu && level === 0) return "accept";
   const seed = state.seed ^ Math.imul(p.id, 0x9e3779b9) ^ Math.imul(state.season, 0x85ebca6b) ^ Math.imul(teamId + 1, 0xc2b2ae35);
   const roll = new Rng(seed).next();
   const demand = clamp((presentedOvr(p.pos, p.ovr) - 68) / 22, 0, 1);

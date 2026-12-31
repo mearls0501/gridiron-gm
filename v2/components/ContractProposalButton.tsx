@@ -1,5 +1,6 @@
 "use client";
 
+import { SpendingPreview } from "@/components/CapOutlook";
 import { useEffect, useId, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { adoptPlannedState } from "@/lib/view/rosterRepair";
@@ -109,6 +110,7 @@ export function ContractProposalButton({
           <div className="space-y-4 overflow-y-auto min-h-0 px-5 py-4">
           <h2 id={titleId} className="font-semibold">Review {previewCounter ? "counteroffer" : action.toLowerCase()} · {proposal.plan.name}</h2>
           {subject && <ReviewIdentity state={state} player={subject} />}
+          {proposal.plan.ok && proposal.plan.state && !stale && <SpendingPreview before={state} state={proposal.plan.state} />}
           <p className="text-sm text-[var(--color-muted)]">
             {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
               ? <>{state.phase === "offseason-recap"
