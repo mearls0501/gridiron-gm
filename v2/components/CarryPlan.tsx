@@ -5,6 +5,7 @@ import type { GameState } from "@/lib/core/types";
 import { playerName } from "@/lib/core/ratings";
 import { visibleOvr } from "@/lib/core/scouting";
 import { useGame } from "@/lib/store/game";
+import { leadingOfferByAppeal, marketPriority } from "@/lib/core/offseason/freeAgency";
 import { carryPlan } from "@/lib/view/carryPlan";
 import { formatMoney } from "@/lib/view/format";
 import { askingPrice } from "@/lib/core/offseason/contracts";
@@ -48,17 +49,23 @@ export function CarryPlan({state, onPlaced}: {state: GameState; onPlaced: () => 
     {open && (!plan ? <p>No spare carryover after current bids, draft costs, roster reserves and future commitments.</p>
       : !plan.offers.length ? <p>No affordable starter upgrades this wave. Your bids are unchanged.</p>
       : <div className="space-y-3 mt-3 text-sm">
-        <p>Budget {formatMoney(plan.budget)} after reserves, including {formatMoney(plan.cushion)} for in-season moves. Offers use your scouts’ grades and stay within 35% above asking.</p>
-        {plan.offers.map(({player,apy,vacancy}) => {
+        <p>Budget {formatMoney(plan.budget)} after reserves, including {formatMoney(plan.cushion)} for in-season moves. Unopposed offers match asking. For contested jobs, the plan adds up to 20% based on need and the number of rivals. Other clubs can counter.</p>
+        {plan.offers.map(({player,apy,vacancy,rivals}) => {
           const bid = plan.state.fa!.bids.find(b => b.teamId === state.userTeamId && b.playerId === player.id)!;
+          const leading = leadingOfferByAppeal(plan.state,player.id);
+          const behind = leading && leading.bid.teamId !== state.userTeamId;
           return <label key={player.id} className="flex flex-wrap items-center gap-2 border-t border-[var(--color-line)] py-2">
           <input type="checkbox" checked={!skip.includes(player.id)} onChange={e => setSkip(e.target.checked ? skip.filter(id => id !== player.id) : [...skip,player.id])}/>
-          <span>{player.pos} · {playerName(player)}<small className="block">{visibleOvr(state,player)} OVR · {vacancy ? "Open spot" : "Starter upgrade"}</small></span>
+          <span>{player.pos} · {playerName(player)}<small className="block">{visibleOvr(state,player)} OVR · {vacancy ? "Open spot" : "Starter upgrade"}</small>
+            <small className="block">{rivals} rival{rivals === 1 ? "" : "s"} · Priority · {marketPriority(state,player)}</small>
+            <small className={behind ? "block text-[var(--color-warn)]" : "block"}>{behind
+              ? `Trails ${state.teams[leading.bid.teamId].abbr} on current terms`
+              : rivals ? "Would lead for now" : "Unopposed"}</small></span>
           <span className="ml-auto tnum"><strong>{formatMoney(apy)}</strong> · asks {formatMoney(askingPrice(state,player))}
             <small className="block">{formatMoney(bidGuaranteed(bid,state))} guaranteed</small></span>
         </label>; })}
         {selected.length > 0 && preview && <SpendingPreview before={state} state={preview}/>}
-        <p>Each offer covers one season. Players decide when you advance the wave. Your existing bids stay in place.</p>
+        <p>These are one-year bids. A trailing bid may leave room unused. Revise pay or offer more years in My bids before advancing the wave. Existing bids stay in place.</p>
         <Button writes disabled={!selected.length} onClick={submit}>Place {selected.length} {selected.length === 1 ? "bid" : "bids"} · {formatMoney(total)}</Button>
       </div>)}
   </section>;

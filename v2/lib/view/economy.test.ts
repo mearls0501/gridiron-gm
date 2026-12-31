@@ -750,12 +750,22 @@ import { carryPlan } from "./carryPlan";
   assert.equal(carryPlan(game),null);
   team.capCarryover = 300_000_000;
   const before = JSON.stringify(game);
+  assert.equal(carryPlan({...game,economyVersion:1}),null);
+  assert.equal(carryPlan({...game,economyVersion:undefined}),null);
   const plan = carryPlan(game)!;
   assert.ok(plan.offers.length && plan.offers.length <= 6);
   assert.ok(plan.spent <= plan.budget && plan.budget <= team.capCarryover);
   assert.equal(JSON.stringify(game),before);
   const bids = userBids(plan.state);
   assert.equal(bids.length, plan.offers.length);
+  for (const {player,apy,rivals} of plan.offers) {
+    const ask = askingPrice(game,player);
+    assert.ok(apy >= ask && apy <= Math.round(ask * 1.20));
+    if (!rivals) assert.equal(apy,ask);
+  }
+  const inflated = structuredClone(game);
+  for(const b of inflated.fa!.bids) { b.apy *= 2; b.totalValue *= 2; }
+  assert.deepEqual(carryPlan(inflated)!.offers,plan.offers,"same competition and jobs, no matching a hidden clearing price");
   assert.equal(bids.reduce((a,b)=>a+b.apy,0),plan.spent);
   assert.ok(bids.every(b=>b.years===1));
   assert.ok(capOutlook(plan.state).projections.every(row=>row.available>=plan.cushion));

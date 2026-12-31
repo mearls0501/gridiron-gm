@@ -1,10 +1,10 @@
 import { askingPrice, projectedRoomAfterRookies } from "../core/offseason/contracts";
-import { faPool, placeUserBid, userBids } from "../core/offseason/freeAgency";
+import { faPool, liveBids, placeUserBid, userBids } from "../core/offseason/freeAgency";
 import { isActiveRoster, teamRoster } from "../core/select";
 import { userVeteranView } from "../core/scouting";
 import { STARTERS, type GameState, type Player } from "../core/types";
 import { capOutlook } from "./capOutlook";
-import { bidGuide } from "./faMarket";
+
 
 // A one-wave proposal only. Cash settlements, difficulty credits and the
 // underlying rollover rules are independent of the GM's spending decisions.
@@ -22,10 +22,13 @@ export function carryPlan(state: GameState) {
   if (!budget) return null;
 
   const copy = structuredClone(state);
+  const interest = new Map<number,number>();
+  for (const b of liveBids(state)) if (b.teamId !== state.userTeamId)
+    interest.set(b.playerId,(interest.get(b.playerId) ?? 0)+1);
   const roster = teamRoster(state,state.userTeamId).filter(isActiveRoster);
   const pending = new Set(userBids(state).map(b => b.playerId));
   const covered = new Set(state.players.filter(p => pending.has(p.id)).map(p => p.pos));
-  const offers: {player: Player; apy: number; vacancy: boolean}[] = [];
+  const offers: {player: Player; apy: number; vacancy: boolean; rivals: number}[] = [];
   let spent = 0;
   const grade = (p: Player) => userVeteranView(state,p).ovr;
   for (const player of faPool(state)) {
@@ -36,11 +39,14 @@ export function carryPlan(state: GameState) {
     if (incumbent && grade(player) < grade(incumbent)+3) continue;
     const ask = askingPrice(state,player);
     if (ask > budget-spent) continue;
-    const guide = bidGuide(state,player,1,false);
-    if (!guide || guide.low > ask*1.35) continue;
-    const apy = Math.min(guide.high, Math.floor(ask*1.35), budget-spent);
-    if (apy < guide.low || !placeUserBid(copy,player.id,1,apy).ok) continue;
-    offers.push({player,apy,vacancy:!incumbent});
+    // Quote the job, not the exact price that would win the auction.
+    // A GM can still choose to chase a rival manually.
+    const rivals = interest.get(player.id) ?? 0;
+    const gain = grade(player) - (incumbent ? grade(incumbent) : 65);
+    const premium = rivals ? Math.min(.20, .035 * rivals + .006 * Math.max(0,gain)) : 0;
+    const apy = Math.min(Math.round(ask * (1+premium)),budget-spent);
+    if (!placeUserBid(copy,player.id,1,apy).ok) continue;
+    offers.push({player,apy,vacancy:!incumbent,rivals});
     spent += apy;
     covered.add(pos);
     if (offers.length === 6) break;

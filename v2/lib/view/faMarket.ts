@@ -1,5 +1,5 @@
 import {
-  liveBids, userBids, bidCapHit, CONTENDER_PULL_PER_WIN, LostBid, OfferAppeal, leadingOfferByAppeal, offerAppeal, previewUserBid,
+  marketPriority, liveBids, userBids, bidCapHit, CONTENDER_PULL_PER_WIN, LostBid, OfferAppeal, leadingOfferByAppeal, offerAppeal, previewUserBid,
 } from "../core/offseason/freeAgency";
 import { teamOutlook } from "../core/frontOffice";
 import { formatMoney } from "../core/select";
@@ -46,6 +46,8 @@ export function lostBidReason(lost: Pick<LostBid, "apy" | "userBid" | "userAppea
   if (w.guarantee > u.guarantee) {
     reasons.push(`more of the deal up front (worth ${pct(w.guarantee / u.guarantee)} to him)`);
   }
+  if ((w.security ?? 1) > (u.security ?? 1)) reasons.push("more guaranteed pay beyond year one");
+  if ((w.role ?? 1) > (u.role ?? 1)) reasons.push("a clearer path to playing time");
   if (w.appeal > u.appeal && reasons.length > 0) {
     return `chose ${abbr}: ${reasons.join(" and ")} outweighed ${more}`;
   }
@@ -62,7 +64,7 @@ export function leadingOfferCell(state: GameState, playerId: number): { text: st
   const lessMoney = top && top.apy > lead.bid.apy;
   return {
     text: `${abbr} ${formatMoney(lead.bid.apy)}${lessMoney ? " · team pull" : ""}`,
-    title: `Strongest offer on the board as he reads it: money against his asking price, how much is up front, and the club's last-season record (${wins(lead.appeal.wins)}).${
+    title: `Strongest offer on the board as he reads it: money against his asking price, how much is up front, ${state.economyVersion === 2 ? "longer guarantees, playing time, " : ""}and the club's last-season record (${wins(lead.appeal.wins)}).${
       lessMoney ? ` It leads a bigger ${formatMoney(top!.apy)}/yr offer from ${top!.teamId === state.userTeamId ? "you" : state.teams[top!.teamId]?.abbr ?? "CPU"}.` : ""
     } The player decides when the wave advances.`,
     mine,
@@ -86,7 +88,9 @@ export function bidPullNote(state: GameState, playerId: number, years: number, a
   const uid = state.userTeamId;
   const yourWins = teamOutlook(state, uid).wins;
   const perWin = (CONTENDER_PULL_PER_WIN * 100).toFixed(1);
-  const head = state.settings?.difficulty
+  const head = state.economyVersion === 2
+    ? `Priority · ${marketPriority(state,p)}. He weighs salary, signing bonus, guaranteed pay beyond year one, a path to starting and last season’s record. Your club had ${wins(yourWins)}.`
+    : state.settings?.difficulty
     ? `He weighs salary, signing bonus and last season’s record. Losing teams need a larger offer to compete at equal guarantees. Your club had ${wins(yourWins)}.`
     : `Money is not all he weighs. He also counts how much is up front and the bidding club's last-season record — each win is worth about ${perWin}% of salary to him (your club: ${wins(yourWins)}).`;
   const rivals = liveBids(state).filter((b) => b.playerId === playerId && b.teamId !== uid);
