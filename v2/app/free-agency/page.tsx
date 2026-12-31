@@ -10,6 +10,7 @@ import { PRACTICE_SQUAD_LIMIT } from "@/lib/core/types";
 import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { SpendingPreview } from "@/components/CapOutlook";
+import { CarryPlan } from "@/components/CarryPlan";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
@@ -357,6 +358,7 @@ export default function FreeAgencyPage() {
         <Link href="/roster#waivers">Review waiver claims →</Link>
       </section>}
       <KickoffRoom state={state} />
+      {faPhase && !marketDone && !offer && state.economyVersion === 2 && cap.carryover > 0 && view === "available" && <CarryPlan key={rev} state={state} onPlaced={() => setView("mine")} />}
       {faPhase ? (
         <section className="decision-strip" id="market-views" aria-label="Free agency market">
           <div>

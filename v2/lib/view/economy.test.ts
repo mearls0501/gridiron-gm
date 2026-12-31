@@ -736,3 +736,36 @@ import { veteranContinuity } from "../core/offseason/contracts";
   assert.equal(held.projections[0].available,released.projections[0].available);
   console.log("PASS June hold relief and deferred dead money line up across release");
 }
+
+import { carryPlan } from "./carryPlan";
+{
+  const game = financialGame();
+  assert.equal(carryPlan(game),null);
+  for (let i=0; i<55 && game.phase !== "offseason-recap"; i++) advance(game);
+  assert.equal(game.phase,"offseason-recap");
+  advanceOffseason(game);
+  advanceOffseason(game);
+  const team = game.teams[game.userTeamId];
+  team.capCarryover = 0;
+  assert.equal(carryPlan(game),null);
+  team.capCarryover = 300_000_000;
+  const before = JSON.stringify(game);
+  const plan = carryPlan(game)!;
+  assert.ok(plan.offers.length && plan.offers.length <= 6);
+  assert.ok(plan.spent <= plan.budget && plan.budget <= team.capCarryover);
+  assert.equal(JSON.stringify(game),before);
+  const bids = userBids(plan.state);
+  assert.equal(bids.length, plan.offers.length);
+  assert.equal(bids.reduce((a,b)=>a+b.apy,0),plan.spent);
+  assert.ok(bids.every(b=>b.years===1));
+  assert.ok(capOutlook(plan.state).projections.every(row=>row.available>=plan.cushion));
+  for(const {player,apy} of plan.offers) assert.ok(placeUserBid(game,player.id,1,apy).ok);
+  assert.deepEqual(game.fa!.bids,plan.state.fa!.bids);
+  const extra = carryPlan(game);
+  if(extra) for(const bid of bids) assert.deepEqual(userBids(extra.state).find(b=>b.playerId===bid.playerId),bid);
+  team.deadCap += 1_000_000_000;
+  assert.equal(carryPlan(game),null);
+  game.fa!.complete = true;
+  assert.equal(carryPlan(game),null);
+  console.log("PASS optional carryover plan, preserved bids, one-year limits and reserves");
+}
