@@ -9,6 +9,7 @@ import { practiceSquadCount, capHit, top51Applies } from "@/lib/core/select";
 import { PRACTICE_SQUAD_LIMIT } from "@/lib/core/types";
 import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
+import { SpendingPreview } from "@/components/CapOutlook";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
@@ -862,6 +863,7 @@ export default function FreeAgencyPage() {
               extra={`asking ${formatFloor(askingPrice(state, reviewPlayer))}/yr`}
             />
           )}
+          {review.plan.ok && review.plan.state && review.rev === rev && <SpendingPreview before={state} state={review.plan.state} />}
           {review.plan.bidding && guide && (
             <p className="text-sm text-sky-200">Estimated range {guidePrice(guide.low)}–{guidePrice(guide.high)}/yr · {review.apy < guide.low ? "Below range" : review.apy > guide.high ? "Above range" : "In range"}</p>
           )}

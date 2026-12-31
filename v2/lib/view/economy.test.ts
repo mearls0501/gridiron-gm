@@ -8,8 +8,9 @@ import { Rng } from "../core/rng";
 import { advance } from "../core/season/engine";
 import { advanceOffseason, isOffseason, openFaBidding, runFaWave, runRecap } from "../core/offseason";
 import { capHit, captureCapCarryover, teamCap } from "../core/select";
-import { placeUserBid, previewUserBid } from "../core/offseason/freeAgency";
-import { expireContracts, askingPrice, fifthYearOptionSalary, officeExtensionTerms, applyFranchiseTag, applyTagExtension, extensionResponse, optionRoom, tagWindowCap } from "../core/offseason/contracts";
+import { chargeSchedule } from "./contractProposal";
+import { contractForBid, placeUserBid, previewUserBid, userBids } from "../core/offseason/freeAgency";
+import { openJuneWindow, expireContracts, askingPrice, fifthYearOptionSalary, officeExtensionTerms, applyFranchiseTag, applyTagExtension, extensionResponse, optionRoom, tagWindowCap } from "../core/offseason/contracts";
 import { presentedOvr } from "../core/ratings";
 import { ownerSeasonGoal, stampSeasonExpectedWins } from "../core/owner";
 import { capOutlook } from "./capOutlook";
@@ -81,6 +82,13 @@ for (let i=0;i<25 && isOffseason(s.phase);i++) {
     late.fa!.bids = bidders.map(b=>({...previewUserBid(late,target,b.years,ask),teamId:b.teamId}));
     const price = Math.round(ask*1.10);
     assert.ok(placeUserBid(late,target.id,3,price).ok);
+    const bidPlan = capOutlook(late);
+    const schedule = chargeSchedule(contractForBid(late, userBids(late)[0]),late);
+    assert.equal(bidPlan.bidCount,1);
+    assert.equal(bidPlan.pending,schedule[0].cap);
+    assert.deepEqual(bidPlan.projections.map(r => r.bidCost), [schedule[1].cap,schedule[2].cap,0,0,0,0]);
+    assert.equal(bidPlan.year,late.season+1);
+    assert.equal(bidPlan.projections[0].season,late.season+2);
     late.rngState = 1;
     const result = runFaWave(late,3).lost[0];
     assert.ok(result && result.apy > ask && bidders.some(b=>b.teamId===result.teamId));
@@ -167,7 +175,6 @@ import { makeContract } from "../core/generate";
 import { rookieContract, rookieSlotApy, udfaContract } from "../core/offseason/draft";
 import { applyOfficeExtension, applyRestructure, applyVoidYears, isOfficeExtensionEligible, reconcileRoster } from "../core/offseason/contracts";
 import { deadMoney, remainingBonusProration, teamRoster } from "../core/select";
-import { chargeSchedule } from "./contractProposal";
 
 {
   const game = newGame({ seed: 42, userTeamId: id, settings: { difficulty: preset(2) } });
@@ -329,7 +336,7 @@ import { enterCampAfterDraft } from "../core/offseason";
 
 import { cashStatus, closeCashYear } from "../core/cash";
 import { applyCapCarryover, departureBonus, unusedCapSpace } from "../core/select";
-import { juneDesignation, marketTerm, openJuneWindow, projectedRookieBill } from "../core/offseason/contracts";
+import { juneDesignation, marketTerm, projectedRookieBill } from "../core/offseason/contracts";
 
 const financialGame = () => newGame({seed:42,userTeamId:id,economyVersion:2,settings:{difficulty:preset(2)}});
 {
@@ -690,4 +697,42 @@ import { veteranContinuity } from "../core/offseason/contracts";
   young.contract=null;
   assert.equal(keep(),1);
   assert.equal(veteranContinuity(vet,[],game.season,"rebuild"),1);
+}
+
+
+{
+  const club = newGame({seed:42, userTeamId:0, economyVersion:2, settings:{difficulty:preset(0)}});
+  const baseline = capOutlook(club);
+  assert.equal(baseline.projections.length,6);
+  assert.equal(baseline.recurring + baseline.credit + baseline.current.carryover, baseline.current.space);
+  assert.equal(baseline.credit,25_000_000);
+  const deals = club.players.filter(p=>p.teamId===0 && p.contract);
+  const contract = deals[0].contract!;
+  contract.years = contract.yearsRemaining = 3;
+  contract.baseSalary = [1_000_000,300_000_000,400_000_000];
+  club.closingRoom = {season:club.season, amounts:club.teams.map(()=>100_000_000)};
+  const before = JSON.stringify(club);
+  const [first,second,third] = capOutlook(club).projections;
+  assert.equal(first.carryIn,100_000_000);
+  assert.ok(first.baseRoom < 0);
+  assert.equal(first.available,first.baseRoom+125_000_000);
+  assert.equal(second.carryIn,Math.max(0,100_000_000+first.baseRoom));
+  assert.ok(second.available < 0);
+  assert.equal(third.carryIn,0);
+  assert.equal(JSON.stringify(club),before);
+  console.log("PASS projected shortfalls, locked carryover, assistance and read-only forecast");
+}
+
+{
+  const june = newGame({seed:42,userTeamId:0,economyVersion:2,settings:{difficulty:preset(2)}});
+  june.phase = "offseason-fa";
+  june.teams[0].juneHolds = [{playerId:12345,hit:7_000_000,bonus:1_000_000,deferred:3_000_000}];
+  const held = capOutlook(june);
+  openJuneWindow(june);
+  const released = capOutlook(june);
+  assert.equal(held.allCharges-released.allCharges,6_000_000);
+  assert.equal(held.projections[0].carryIn,released.projections[0].carryIn);
+  assert.equal(held.projections[0].dead,released.projections[0].dead);
+  assert.equal(held.projections[0].available,released.projections[0].available);
+  console.log("PASS June hold relief and deferred dead money line up across release");
 }
