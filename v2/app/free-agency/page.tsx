@@ -358,7 +358,7 @@ export default function FreeAgencyPage() {
         <Link href="/roster#waivers">Review waiver claims →</Link>
       </section>}
       <KickoffRoom state={state} />
-      {faPhase && !marketDone && !offer && state.economyVersion === 2 && cap.carryover > 0 && view === "available" && <CarryPlan key={rev} state={state} onPlaced={() => setView("mine")} />}
+      {faPhase && !marketDone && !offer && state.economyVersion === 2 && cap.carryover > 0 && (view === "available" || (view === "results" && !!waves.at(-1)?.lost.length)) && <CarryPlan key={rev} state={state} onPlaced={() => setView("mine")} />}
       {faPhase ? (
         <section className="decision-strip" id="market-views" aria-label="Free agency market">
           <div>

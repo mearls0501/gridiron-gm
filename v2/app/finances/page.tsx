@@ -142,7 +142,7 @@ export default function FinancesPage() {
       </div>
 
       {state.economyVersion === 2 && cap.carryover > 0 && state.phase === "offseason-fa" && !state.fa?.complete &&
-        <p className="my-3 text-sm"><Link href="/free-agency#carry-plan" className="text-link">Review one-year offers using carryover →</Link></p>}
+        <p className="my-3 text-sm"><Link href="/free-agency#carry-plan" className="text-link">Review carryover spending plan →</Link></p>}
       {state.economyVersion === 2 && (
         <section className="rounded-xl border border-[var(--color-line)] p-4 space-y-2 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

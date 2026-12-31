@@ -737,7 +737,7 @@ import { veteranContinuity } from "../core/offseason/contracts";
   console.log("PASS June hold relief and deferred dead money line up across release");
 }
 
-import { carryPlan } from "./carryPlan";
+import { carryPlan, previewCarryBids } from "./carryPlan";
 {
   const game = financialGame();
   assert.equal(carryPlan(game),null);
@@ -763,6 +763,32 @@ import { carryPlan } from "./carryPlan";
     assert.ok(apy >= ask && apy <= Math.round(ask * 1.20));
     if (!rivals) assert.equal(apy,ask);
   }
+  const mixed = carryPlan(game,"flexible")!;
+  assert.ok(mixed.offers.some(o=>o.years>1));
+  const mixedBids = userBids(mixed.state);
+  assert.equal(mixed.spent,mixedBids.reduce((sum,b)=>sum+bidCapHit(game,b),0));
+  assert.deepEqual(previewCarryBids(game,mixed.offers)?.fa.bids,mixed.state.fa!.bids);
+  assert.equal(previewCarryBids(mixed.state,mixed.offers),null);
+  const forecast = capOutlook(mixed.state);
+  const longest = Math.max(...mixed.offers.map(o=>o.years));
+  assert.ok(forecast.projections.every((r,i)=>r.available>=mixed.cushion && (i>=longest-1 || r.baseRoom>=mixed.cushion)));
+  const swaps = mixed.offers.map(o=>o.alternative ?? o);
+  assert.ok(mixed.offers.some(o=>o.alternative));
+  const alternate = previewCarryBids(game,swaps)!;
+  assert.equal(userBids(alternate).length,swaps.length);
+  assert.ok(capOutlook(alternate).pending <= mixed.spent);
+  for (const o of mixed.offers) {
+    if (!o.alternative) continue;
+    assert.equal(o.player.pos,o.alternative.player.pos);
+    assert.ok(o.alternative.hit<=o.hit && o.alternative.rivals<=o.rivals);
+  }
+  assert.equal(JSON.stringify(game),before);
+  const next = structuredClone(mixed.state);
+  runFaWave(next,next.fa!.round);
+  const lost = next.fa!.results!.at(-1)!.lost;
+  const follow = carryPlan(next,"flexible");
+  assert.ok(follow?.offers.some(o=>lost.some(l=>l.name===o.missed && l.pos===o.player.pos)));
+  console.log("PASS mixed terms, fallback swaps and next-wave recovery");
   const inflated = structuredClone(game);
   for(const b of inflated.fa!.bids) { b.apy *= 2; b.totalValue *= 2; }
   assert.deepEqual(carryPlan(inflated)!.offers,plan.offers,"same competition and jobs, no matching a hidden clearing price");
