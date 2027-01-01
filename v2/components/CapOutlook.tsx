@@ -1,3 +1,4 @@
+import { RosterHorizon } from "./RosterHorizon";
 import styles from "./CapOutlook.module.css";
 import Link from "next/link";
 import type { GameState } from "@/lib/core/types";
@@ -60,6 +61,7 @@ export function SpendingPreview({state, before}: {state: GameState; before: Game
   return <section className="space-y-2 my-3">
     <p className="text-sm tnum"><strong>{next?.season ?? outlook.year} base room</strong> · {money(from) === money(to) ? money(to) : <>{money(from)} → {money(to)}</>} before carryover and assistance</p>
     <Risk outlook={outlook} />
+    <RosterHorizon outlook={outlook} before={original}/>
     <details className="rounded-lg border border-[var(--color-line)] p-3">
       <summary className="cursor-pointer text-sm font-semibold">Team cap after this move</summary>
       <div className="space-y-4 mt-3"><RoomSources outlook={outlook} /><Forecast outlook={outlook} count={6} /></div>
@@ -74,6 +76,7 @@ export function CapOutlook({state, compact=false}: {state: GameState; compact?: 
     <RoomSources outlook={outlook} />
     <Risk outlook={outlook} />
     <Forecast outlook={outlook} count={compact ? 2 : 6} />
+    {!compact && <RosterHorizon outlook={outlook}/>}
     {!compact && projections.map(r => {
       const cost = r.starters.reduce((sum,x) => sum+x.cost,0);
       return <details key={r.season} className="border-t border-[var(--color-line)] pt-2">

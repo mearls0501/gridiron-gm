@@ -94,6 +94,17 @@ async function pendingWrites() {
   await resumed;
   assert.equal(writes[4].value, 8, "writes resume after resume()");
 
+  // Only the value that actually reaches storage can be published.
+  const a = q.commit(9);
+  const b = q.commit(10);
+  const c = q.commit(11);
+  writes[5].done.resolve();
+  assert.equal(await a,true);
+  assert.equal(writes[6].value,11);
+  writes[6].done.resolve();
+  assert.deepEqual(await Promise.all([b,c]),[false,true]);
+  assert.equal(q.pending(),false);
+
   // canWrite false: the write is dropped and reported.
   let blocked = 0;
   let allowed = false;
@@ -388,6 +399,27 @@ async function main() {
     await pendingWrites();
     await backupSlot();
     await storeIntegration();
+    const kickoff = newGame({seed:77,economyVersion:2});
+    await save.createSave(kickoff);
+    useGame.setState({state:kickoff,rev:7,busy:false,error:null});
+    fakeDb.failNextWrite("saves","QuotaExceededError");
+    const failed = useGame.getState().startSeason(7);
+    assert.equal(useGame.getState().state?.phase,"preseason");
+    assert.equal(await failed,false);
+    assert.equal(useGame.getState().state?.phase,"preseason");
+    assert.equal((await save.loadGame(kickoff.id))?.phase,"preseason");
+    assert.match(useGame.getState().error ?? "",/not saved/);
+    assert.equal(await useGame.getState().startSeason(6),false);
+    const retry = useGame.getState().startSeason(7);
+    assert.equal(await useGame.getState().startSeason(7),false);
+    assert.equal(await useGame.getState().takeOver(),false);
+    assert.equal(await useGame.getState().restorePrevious(kickoff.id),false);
+    await Promise.all([flushSaves(),useGame.getState().saveNow()]);
+    assert.ok(await retry);
+    assert.equal(useGame.getState().state?.phase,"regular");
+    assert.equal(savePending(),false);
+    assert.equal((await save.loadGame(kickoff.id))?.phase,"regular");
+    console.log("ok    kickoff committed before publication, retry and stale revision protected");
     await tabLockTwoClients();
     await persistRequest();
     console.log("SAVE SAFETY PASSED");

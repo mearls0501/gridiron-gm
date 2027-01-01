@@ -18,7 +18,7 @@ import { makeContract } from "../core/generate";
 import { Rng } from "../core/rng";
 import { positionCount, rosterCount, rosterIssues } from "../core/select";
 import {
-  CAMP_ROSTER_LIMIT, LEAGUE_MINIMUM, Phase, ROSTER_LIMIT, isCampPhase, rosterLimit,
+  CAMP_ROSTER_LIMIT, LEAGUE_MINIMUM, Phase, POSITION_MIN, ROSTER_LIMIT, isCampPhase, rosterLimit,
 } from "../core/types";
 import { hubCampCutdownCopy, hubCampFloorCopy, rosterCapView } from "./rosterCap";
 import { adoptPlannedState, planRosterRepair } from "./rosterRepair";
@@ -308,3 +308,64 @@ for (const mode of ["fill", "fix"] as const) {
   assert.equal("waivers" in st, "waivers" in a.state);
 }
 console.log("ok    rosterRepair — preview is side-effect free; apply adopts the proposal");
+
+// A thin backup is no reason to keep every camp arm. Preserve the two
+// best healthy options even when an injured veteran grades higher.
+for (const balance of [false,true]) {
+  const st = newGame({seed:161027,economyVersion:2});
+  st.phase = "offseason-final";
+  const id = st.userTeamId;
+  const extras = st.players.filter(p=>p.teamId === null && !p.retired && !p.prospect).slice(0,9);
+  attachExtras(st,9);
+  for (const p of extras.slice(0,6)) p.pos = "QB";
+  const room = st.players.filter(p=>p.teamId === id && p.pos === "QB" && !p.status);
+  room.forEach((p,i)=>{p.ovr = 54-i; p.injuryWeeks = 0;});
+  room[0].injuryWeeks = 4;
+  st.teams[id].depthChart.QB[0] = room[0].id;
+  reconcileRoster(st,id,new Rng(st.rngState),ROSTER_LIMIT,true,false,balance);
+  assert.equal(rosterCount(st,id),53);
+  assert.equal(positionCount(st,id,"QB"),3);
+  assert.equal(room[0].teamId,id);
+  assert.ok(room.slice(1,3).every(p=>p.teamId === id));
+}
+
+// Rebalancing an existing legal roster must be explicit and reversible.
+{
+  const st = newGame({seed:161027});
+  st.phase = "offseason-final";
+  const id = st.userTeamId;
+  for (const p of st.players) {
+    if (positionCount(st,id,"QB") >= 5) break;
+    if (p.teamId === id && !p.status && p.pos !== "QB" && positionCount(st,id,p.pos)>POSITION_MIN[p.pos]) p.pos = "QB";
+  }
+  const before = JSON.stringify(st);
+  const keep = planRosterRepair(st,"cutdown");
+  const trim = planRosterRepair(st,"cutdown",{trimQbs:true});
+  assert.equal(positionCount(keep.state,id,"QB"),5);
+  assert.equal(positionCount(trim.state,id,"QB"),3);
+  assert.equal(rosterCount(trim.state,id),53);
+  assert.equal(JSON.stringify(st),before);
+}
+
+// Delegating the cutdown is never permission to buy a veteran quarterback.
+{
+  const game = newGame({seed:42,economyVersion:2});
+  game.phase = "offseason-final";
+  const id = game.userTeamId;
+  for (const p of game.players) if (p.teamId === id && p.pos === "QB") {
+    p.teamId = null;
+    p.contract = null;
+    p.ovr = 90;
+  }
+  const saved = JSON.stringify(game);
+  for (const mode of ["fix","cutdown"] as const) {
+    const plan = planRosterRepair(game,mode);
+    const qbs = plan.state.players.filter(p=>p.teamId === id && p.pos === "QB");
+    assert.ok(qbs.length >= POSITION_MIN.QB);
+    for (const p of qbs) {
+      assert.equal(p.contract?.yearsRemaining,1);
+      assert.equal(p.contract?.baseSalary[0],LEAGUE_MINIMUM);
+    }
+    assert.equal(JSON.stringify(game),saved);
+  }
+}

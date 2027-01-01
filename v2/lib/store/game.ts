@@ -9,7 +9,7 @@ import { simulatePriorSeason } from "../core/priorSeason";
 import { newGame, NewGameOptions } from "../core/newGame";
 import { hasCalledGame, liveKey } from "../core/liveGame";
 import { userNextGame, advance as advanceSeason } from "../core/season/engine";
-import { advanceHubOffseason } from "./startSeason";
+import { advanceHubOffseason, startsSeasonFromCamp } from "./startSeason";
 import {
   createSave,
   saveGame,
@@ -267,6 +267,7 @@ interface Store {
    * records it as the game's instead (Auto-fix: the user asked, the game chose).
    */
   apply: (fn: (s: GameState) => string | void, opts?: ApplyOptions) => boolean;
+  startSeason: (rev: number, plan?: GameState) => Promise<boolean>;
   advance: () => void;
   simTo: (target: SimTarget) => Promise<void>;
   simDraft: (mode: DraftNightMode, pace: DraftPace) => Promise<void>;
@@ -515,6 +516,7 @@ export const useGame = create<Store>((set, get) => ({
   },
 
   async startNew(opts) {
+    if (simActive || get().busy) return;
     set({ busy: true, error: null });
     try {
       clearDraftSession();
@@ -611,11 +613,13 @@ export const useGame = create<Store>((set, get) => ({
   saves: (onProgress) => listSaves(onProgress),
 
   async saveNow() {
+    if (simActive) { await saveQueue.flush(); return; }
     const s = get().state;
     if (s) await queueSave(s);
   },
 
   async takeOver() {
+    if (simActive || get().busy) return false;
     const id = get().state?.id;
     if (!id) return false;
     set({ busy: true });
@@ -662,12 +666,14 @@ export const useGame = create<Store>((set, get) => ({
   async restorePrevious(idArg) {
     const id = idArg ?? get().state?.id ?? (await lastSaveId());
     if (!id) return false;
-    if (simActive) return false;
-    if (get().state?.id !== id) await tabLock().claim(id);
-    if (refuseReadOnly(set)) return false;
-    // Nothing from the state on screen may land on top of the restored copy.
-    await saveQueue.suspend();
+    if (simActive || get().busy) return false;
+    simActive = true;
+    set({busy:true});
     try {
+      if (get().state?.id !== id) await tabLock().claim(id);
+      if (refuseReadOnly(set)) return false;
+      // No action may publish while the backup is replacing this franchise.
+      await saveQueue.suspend();
       const restored = await restoreBackup(id);
       if (!restored) return false;
       backupPin = null;
@@ -687,6 +693,8 @@ export const useGame = create<Store>((set, get) => ({
       return true;
     } finally {
       saveQueue.resume();
+      simActive = false;
+      set({busy:false});
     }
   },
 
@@ -739,8 +747,57 @@ export const useGame = create<Store>((set, get) => ({
     }
   },
 
+  // Cutdown and kickoff form one durable action. Until IndexedDB commits,
+  // retain the last playable franchise and its backup, including on failure.
+  async startSeason(rev, plan) {
+    const live = get().state;
+    if (!live || simActive || get().busy || refuseReadOnly(set)) return false;
+    if (get().rev !== rev || (plan && plan.id !== live.id) ||
+        (!startsSeasonFromCamp(live) && live.phase !== "preseason") ||
+        isPendingForcedMove(live) || live.forcedMove?.retired) {
+      set({error:"The franchise changed. Review the roster again."});
+      return false;
+    }
+    simActive = true;
+    set({busy:true, error:null, toast:null});
+    try {
+      await saveQueue.flush();
+      if (get().state !== live || get().rev !== rev || refuseReadOnly(set)) return false;
+      const next = structuredClone(plan ?? live);
+      if (plan) endUserAction(next,beginUserAction(live),true,"cutdownplan");
+      const message = startsSeasonFromCamp(next) ? advanceHubOffseason(next) : advanceSeason(next);
+      if (next.phase === live.phase) {
+        set({error:message || "The season could not start."});
+        return false;
+      }
+      ensureJerseyNumbers(next);
+      maybeRetireNumbersForHallOfFame(next);
+      const ready = publishedState(next);
+      if (!await saveQueue.commit(ready)) {
+        if (!get().error) set({error:"The season start was not saved. Try again from camp."});
+        return false;
+      }
+      // The committed copy is authoritative for this franchise, even if
+      // a UI refresh changed the revision while IndexedDB was writing.
+      if (get().state?.id !== live.id) return false;
+      set({state:ready,rev:get().rev+1,toast:message || null,error:null});
+      return true;
+    } catch (e) {
+      set({error:e instanceof Error ? e.message : "Could not start the season."});
+      return false;
+    } finally {
+      simActive = false;
+      set({busy:false});
+    }
+  },
+
   advance() {
     const live = get().state;
+    if (live && (startsSeasonFromCamp(live) || live.phase === "preseason") &&
+        !isPendingForcedMove(live) && !live.forcedMove?.retired) {
+      void get().startSeason(get().rev);
+      return;
+    }
     if (
       live &&
       !simActive &&

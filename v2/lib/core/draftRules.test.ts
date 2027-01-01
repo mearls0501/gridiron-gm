@@ -357,3 +357,38 @@ console.log("ok    year 30 rookie quotes, guarantees and cash follow the economy
   assert.deepEqual(teamCap(s, club), funded);
   assert.deepEqual(teamCap(s, s.userTeamId), user);
 }
+
+// A second QB in one class is still a legal manual selection.
+for (const manual of [false,true]) {
+  const st = newGame({seed:161026});
+  st.phase = "offseason-draft";
+  st.draft = initDraft(st,new Rng(st.rngState));
+  const rng = new Rng(st.rngState);
+  for (const row of st.draft.picks.slice(0,2)) row.teamId = st.userTeamId;
+  for (const p of st.players) if (p.teamId === st.userTeamId && p.pos === "QB") p.pos = "WR";
+  const [first,second,wr,...rest] = st.players.filter(p => p.prospect && p.draftClassSeason === st.season);
+  first.pos = second.pos = "QB";
+  wr.pos = "WR";
+  for (const p of rest) p.retired = true;
+  assert.ok(makePick(st,first.id,rng));
+  if (manual) assert.ok(makePick(st,second.id,rng));
+  else cpuPick(st,rng);
+  assert.equal((manual ? second : wr).teamId,st.userTeamId);
+}
+
+// A full room with no capable starter can still draft a clear upgrade.
+for (const strong of [false,true]) {
+  const st = newGame({seed:161026});
+  st.phase = "offseason-draft";
+  st.draft = initDraft(st,new Rng(st.rngState));
+  st.draft.picks[0].teamId = st.userTeamId;
+  const room = st.players.filter(p=>p.teamId===st.userTeamId && p.pos==="QB" && !p.status);
+  assert.ok(room.length>=3);
+  room.forEach(p=>{p.ovr=strong ? 99 : 45;});
+  const [qb,wr,...rest] = st.players.filter(p=>p.prospect && p.draftClassSeason===st.season);
+  for (const p of rest) p.retired=true;
+  qb.pos="QB"; qb.ovr=90; qb.pot=95;
+  wr.pos="WR"; wr.ovr=40; wr.pot=45;
+  cpuPick(st,new Rng(7));
+  assert.equal((strong ? wr : qb).teamId,st.userTeamId);
+}

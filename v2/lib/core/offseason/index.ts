@@ -2,9 +2,9 @@ import { fillCpuFocus } from "../staff";
 import { closeCashYear } from "../cash";
 import { Rng } from "../rng";
 import { recordDevelopmentReview, snapshotDevelopmentBefore } from "../developmentOutcomes";
-import { refreshDepthCharts, refreshTeamDepthChart } from "../generate";
+import { refreshUserDepthChart, refreshDepthCharts, refreshTeamDepthChart } from "../generate";
 import { teamRoster, applyCapCarryover, captureCapCarryover, clearDeadCap, positionCount, rosterCount, teamCap } from "../select";
-import { GameState, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
+import { GameState, LEAGUE_MINIMUM, isCampPhase, POSITION_MIN, Phase, Position, ROSTER_LIMIT } from "../types";
 import { activateFromIr, foldPracticeSquad, resetSeasonRosterFlags } from "../rosterStatus";
 import { settleWaivers } from "../waivers";
 import { headCoachDevelopment, recordSeasonHistory, reapplyRetirementDead, runProgression, OffseasonReport } from "./progression";
@@ -114,6 +114,9 @@ export function runRecap(state: GameState): OffseasonReport {
   closeCashYear(state);
   const bank = state.economyVersion === 2 || state.settings?.difficulty ? captureCapCarryover(state) : null;
   const history = recordSeasonHistory(state);
+  if (state.economyVersion === 2 && bank) {
+    history.gmUnusedShare = bank[state.userTeamId] / teamCap(state,state.userTeamId).cap;
+  }
   state.history.push(history);
   // Credit the coach who finished the year, before expirations and new hires.
   // The store versions both new and reopened franchises. Preserve the
@@ -367,14 +370,12 @@ export function userCutdownLegal(state: GameState): boolean {
  * left exactly as it is: no practice-squad fold, no draw.
  *
  * When it does run, a healthy player still on IR from last season comes off
- * IR first and competes for the 53 (playtest 1 minor 14), and the surplus
- * cut prefers a non-quarterback and never thins the QB room below the
- * floor (`userWorstSurplus`).
+ * IR first and competes for the 53 (playtest 1 minor 14), and extra quarterbacks
+ * are considered before ordinary surplus cuts. The starter and two best
+ * healthy quarterbacks are protected when reducing an oversized room.
  *
- * `balance` (the reviewed plan only, playtest 3 m5): surplus comes off the
- * over-stocked positions first (`overStockedSurplus`). The headless
- * cutdown inside `finalizeOffseason` does not pass it, so sim runs and the
- * gate do not move.
+ * Both reviewed and delegated v2 plans take surplus from over-stocked
+ * positions first. Legacy simulations retain their original ordering.
  */
 export function runUserCutdown(state: GameState, rng: Rng, opts: { balance?: boolean } = {}): void {
   if (userCutdownLegal(state)) return;
@@ -387,12 +388,12 @@ export function runUserCutdown(state: GameState, rng: Rng, opts: { balance?: boo
   reconcileRoster(state, teamId, rng, ROSTER_LIMIT, true, false, opts.balance === true);
 }
 
-// Only unattended cutdowns have authority to move salary. Preserve the
+// Only unattended cutdowns and explicitly requested previews move salary. Preserve the
 // roster and total pay. If ordinary restructures cannot cover the entire
 // gap, leave the book untouched for the GM at the preseason gate.
-export function coverAutomatedCutdown(state: GameState): void {
+export function coverAutomatedCutdown(state: GameState, reserve = 0): void {
   const id = state.userTeamId;
-  let gap = -teamCap(state, id, true).space;
+  let gap = reserve - teamCap(state, id, true).space;
   if (gap <= 0) return;
   const deals = state.players.filter(p => p.teamId === id)
     .map(p => ({ id: p.id, ...restructurePreview(state, id, p) }))
@@ -404,8 +405,21 @@ export function coverAutomatedCutdown(state: GameState): void {
     const index = deals.findIndex(d => d.savings >= gap);
     const [deal] = deals.splice(index, 1);
     if (!applyRestructure(state, id, deal.id).ok) break;
-    gap = -teamCap(state, id, true).space;
+    gap = reserve - teamCap(state, id, true).space;
   }
+}
+
+// The interactive caller runs this on a private proposal only. Use full
+// charges and allow for any missing contracts before retrying the fill.
+export function prepareUserCutdown(state: GameState, rng: Rng, allowRestructure: boolean): void {
+  const id = state.userTeamId;
+  runUserCutdown(state, rng, { balance: true });
+  if (allowRestructure && state.economyVersion === 2) {
+    const missing = Math.max(0, ROSTER_LIMIT - rosterCount(state,id));
+    coverAutomatedCutdown(state, missing * LEAGUE_MINIMUM);
+    if (missing) runUserCutdown(state, rng, { balance: true });
+  }
+  refreshUserDepthChart(state,state.teams[id]);
 }
 
 export interface FinalizeOptions {
@@ -429,14 +443,17 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   if (TIME) console.time("finalizeOffseason");
   const rng = new Rng(state.rngState);
 
+  // Use the same player pool and RNG as the hub before CPU clubs shop.
+  const earlyCutdown = userCutdown && state.economyVersion === 2;
+  if (earlyCutdown) watchUserClub(state, "cutdown", () => prepareUserCutdown(state,rng,true));
+
   if (state.draft) {
     convertUndrafted(state, state.draft.season);
     // That class is spent; its pick rows can go.
     prunePickInventory(state, state.draft.season);
   }
 
-  // CPU housekeeping first, then the user's team, so the user gets the last
-  // word on their own roster but never starts a season with an illegal one.
+  // Legacy simulations still close the user roster after CPU housekeeping.
   // Explicit 53: this call is the cutdown, and the phase is still
   // offseason-final (camp ceiling 90) until the calendar rolls below.
   for (const t of state.teams) {
@@ -456,7 +473,7 @@ export function finalizeOffseason(state: GameState, opts: FinalizeOptions = {}):
   }
   runCpuVoidYears(state);
   // The cutdown to a legal 53 for the user: the same plan the hub reviews.
-  if (userCutdown) watchUserClub(state, "cutdown", () => runUserCutdown(state, rng));
+  if (userCutdown && !earlyCutdown) watchUserClub(state, "cutdown", () => runUserCutdown(state, rng));
 
   // Close the league-year trade counter after cutdown (the last
   // executeTrade window of the year). Drift snapshots after this
@@ -591,7 +608,13 @@ function advanceOffseasonStep(state: GameState, opts: FinalizeOptions): string {
   if (state.forcedMove?.retired) {
     return "You retired from the chair. The save remains.";
   }
-  settleWaivers(state);
+  // The reviewed plan already settled the previous window on its copy.
+  // Its new releases must meet CPU cuts in the same window as delegated
+  // releases, or a different claim can leave a different guarantee bill.
+  const reviewedClose = opts.userCutdown === false && state.economyVersion === 2 &&
+    state.phase === "offseason-final" && preseasonWeeksLeft(state) === 0 &&
+    state.waivers?.some(w => w.reviewedCutdown);
+  if (!reviewedClose) settleWaivers(state);
   pruneStaleTradeInbox(state);
   switch (state.phase) {
     case "offseason-recap": {

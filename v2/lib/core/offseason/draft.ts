@@ -900,10 +900,16 @@ export function cpuPick(state: GameState, rng: Rng, target?: Player | null): voi
 
   const { posture } = teamOutlook(state, pick.teamId);
   const continuity = draftContinuity(state, pick.teamId);
-  // A delegated user pick does not take a second kicker or punter. A board
+  // Explicit picks above remain unrestricted. A delegated desk takes at most
+  // one QB per class. A full room still considers a clear upgrade. A board
   // with nothing else on it still picks.
+  const fullQbRoom = pick.teamId === state.userTeamId && positionCount(state, pick.teamId, "QB") >= POSITION_TARGET.QB;
+  const qbBar = fullQbRoom ? startersAt(state,pick.teamId,"QB") + 5 : 0;
+  const draftedQb = pick.teamId === state.userTeamId && d.picks.some(row => row.teamId === pick.teamId && row.playerId != null &&
+      state.players.some(p => p.id === row.playerId && p.pos === "QB"));
   const delegated = pick.teamId === state.userTeamId
-    ? pool.filter((p) => (p.pos !== "K" && p.pos !== "P") || positionCount(state, pick.teamId, p.pos) === 0)
+    ? pool.filter((p) => p.pos === "QB" ? !draftedQb && (!fullQbRoom || cpuExpectedView(state,pick.teamId,p).ovr >= qbBar) :
+        (p.pos !== "K" && p.pos !== "P") || positionCount(state, pick.teamId, p.pos) === 0)
     : pool;
   const scored = (delegated.length > 0 ? delegated : pool)
     .map((p) => ({ p, v: cpuBoardValue(state, pick.teamId, p, posture, continuity) }))

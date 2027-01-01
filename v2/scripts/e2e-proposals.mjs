@@ -276,7 +276,7 @@ const row = (name) => page.getByRole("row").filter({ hasText: name });
  * are inert to the byte, then reopen and Confirm. Returns the saved franchise
  * after Confirm satisfies `applied`.
  */
-async function reviewCycle(what, opener, { expect, confirm, applied }) {
+async function reviewCycle(what, opener, { expect, confirm, applied, cancel = "Cancel" }) {
   const before = await settled();
   await opener();
   await dialog().waitFor();
@@ -284,7 +284,7 @@ async function reviewCycle(what, opener, { expect, confirm, applied }) {
   // innerText follows CSS text-transform, so headers can come back upper-cased.
   for (const re of expect) assert.match(text, new RegExp(re.source, "i"), `${what}: dialog shows ${re}`);
   assert.doesNotMatch(text, /NaN|undefined/, `${what}: no broken numbers`);
-  await dialog().getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog().getByRole("button", { name: cancel, exact: true }).click();
   await dialog().waitFor({ state: "hidden" });
   await page.waitForTimeout(400);
   assert.equal(await saved(), before, `${what}: Cancel left the save byte-identical`);
@@ -364,11 +364,12 @@ try {
     const after = await reviewCycle(`hub franchise tag · ${m.name}`,
       () => row(m.name).getByRole("button", { name: "Tag", exact: true }).click(), {
         expect: [
-          /Review franchise tag/, /one exclusive franchise tag/, /Tags .+ — 1yr at /, /1-year tender/,
+          /Review franchise tag/, /costly depth deal/, /one exclusive franchise tag/, /Tags .+ — 1yr at /, /1-year tender/,
           new RegExp(`Cap charge, ${m.leagueYear} league year`), new RegExp(`Cap room, ${m.leagueYear} league year`),
           new RegExp(tenderM), /asking .* a year to re-sign/, /will not walk/, /July 15/,
         ],
-        confirm: "Confirm franchise tag",
+        cancel: "Wait on this deal",
+        confirm: "Proceed anyway · franchise tag",
         applied: (s) => !!s.franchiseTags?.some((t) => t.playerId === m.id),
       });
     assert.deepEqual(contractOf(after, m.id), m.contract, "franchise tag: saved contract = previewed contract");
@@ -405,7 +406,7 @@ try {
     await inputs.nth(1).fill(String(m.apyM));
     const after = await reviewCycle(`/free-agency bid · ${m.name}`,
       () => r.getByRole("button", { name: "Offer", exact: true }).click(), {
-        expect: [/Review bid/, /not a signed contract/, /other outstanding bids hold/, /Cap room if every bid holds/, /Age \d+/, /asking \$/],
+        expect: [/Review bid/, /The player chooses when the wave advances/, /These terms apply if you win/, /Before counters/, /Compare 1–3 years/, /other outstanding bids hold/, /Cap room if every bid holds/, /Age \d+/, /asking \$/],
         confirm: "Confirm bid",
         applied: (s) => !!s.fa?.bids?.some((b) => b.teamId === m.userTeamId && b.playerId === m.id),
       });
