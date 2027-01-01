@@ -387,7 +387,7 @@ function cpuRookieHold(state: GameState): (teamId: number) => number {
   };
 }
 
-// Each club can improve an elite offer once against the opening field.
+// Published bidders can improve a contested offer once against the opening field.
 // Reserve its entire board, including raises already made in this wave.
 function counterOffers(state: GameState, bids: FaBid[], rookies: (id: number) => number) {
   if (!state.settings?.difficulty) return;
@@ -396,21 +396,28 @@ function counterOffers(state: GameState, bids: FaBid[], rookies: (id: number) =>
   for (const b of bids) {
     holds.set(b.teamId, (holds.get(b.teamId) ?? 0) + bidCapHit(state,b));
     const p = playerById(state,b.playerId)!;
-    if (presentedOvr(p.pos,p.ovr) >= 85)
+    if (state.economyVersion === 2 || presentedOvr(p.pos,p.ovr) >= 85)
       leads.set(p.id, Math.max(leads.get(p.id) ?? 0, offerAppeal(state,p,b).appeal));
   }
   for (const [i,b] of bids.entries()) {
     const id = b.teamId;
     if (id === state.userTeamId || !leads.has(b.playerId)) continue;
     const p = playerById(state,b.playerId)!;
+    const grade = cpuVeteranView(state,id,p).ovr;
+    const starter = lastStarterOvr(state,id,p.pos);
+    if (state.economyVersion === 2 && (grade < 68 || grade <= starter)) continue;
     if (offerAppeal(state,p,b).appeal >= leads.get(p.id)!) continue;
     const cap = teamCap(state,id);
     const limit = Math.min(cap.space - rookies(id),spendBudget(state,id,teamOutlook(state,id).posture) - cap.committed);
     const appetite = new Rng(state.seed ^ Math.imul(state.season,0x9e3779b9) ^
       Math.imul(p.id,0x85ebca6b) ^ Math.imul(id+1,0xc2b2ae35)).next();
     const stretch = 1.12 + appetite * 0.22 + 0.16 * frontOffice(state,id).capAggression;
-    const apy = Math.min(cpuQbPlan(state,id,p,cpuVeteranView(state,id,p).ovr).ceiling,
-      negotiatedApy(state,id,p,stretch * factor(state,"market")));
+    // Value an open job more than a marginal upgrade. No access to
+    // unpublished bids, no new teams, and no extra spending authority.
+    const premium = state.economyVersion === 2
+      ? 1 + (stretch-1) * clamp((grade-(starter || 64))/15, .25, 1) : stretch;
+    const apy = Math.min(cpuQbPlan(state,id,p,grade).ceiling,
+      negotiatedApy(state,id,p,premium * factor(state,"market")));
     if (apy <= b.apy) continue;
     const counter = bidFor(state,id,p,b.years,apy);
     const load = holds.get(id)! - bidCapHit(state,b) + bidCapHit(state,counter);
@@ -693,7 +700,18 @@ export interface OfferAppeal {
   contender: number;
   /** Wins the contender pull reads (`teamOutlook`: last season, 8.5 before one). */
   wins: number;
+  role?: number;
+  security?: number;
   appeal: number;
+}
+
+// Stable across teams, waves and reloads. These are design weights,
+// not measured NFL rates. Age shifts priorities without changing the draw.
+export function marketPriority(state: GameState, p: Player) {
+  const draw = new Rng(state.seed ^ Math.imul(p.id+1,0x85ebca6b)).next();
+  if (draw < (p.age >= 30 ? .45 : .15)) return "contender";
+  if (draw < (p.age >= 30 ? .65 : .55)) return "security";
+  return "playing time";
 }
 
 export function offerAppeal(state: GameState, p: Player, bid: Pick<FaBid, "teamId" | "apy" | "signingBonus" | "totalValue">): OfferAppeal {
@@ -705,7 +723,23 @@ export function offerAppeal(state: GameState, p: Player, bid: Pick<FaBid, "teamI
   const guarantee = 1 + guaranteeShare * GUARANTEE_PULL;
   const contender = 1 + CONTENDER_PULL * (winShare - 0.5) *
     (state.settings?.difficulty && wins < 8.5 ? 1.5 : 1);
-  return { money, guarantee, contender, wins, appeal: money * guarantee * contender };
+  if (state.economyVersion !== 2)
+    return { money, guarantee, contender, wins, appeal: money * guarantee * contender };
+
+  const priority = marketPriority(state,p);
+  const years = clamp(Math.round(bid.totalValue / Math.max(1,bid.apy)),1,6);
+  const deal = freeAgentContract(state,p,new Rng(1),bid.apy,years);
+  const guaranteed = deal.signingBonus + (deal.partialGuarantee ?? 0) +
+    deal.baseSalary.slice(0,deal.guaranteedYears).reduce((a,b)=>a+b,0);
+  // Value protected dollars beyond the first year's pay, not empty years.
+  const security = 1 + clamp(guaranteed / Math.max(1,bid.apy) - 1,0,2) *
+    (priority === "security" ? .105 : .045);
+  const starter = lastStarterOvr(state,bid.teamId,p.pos);
+  const edge = cpuVeteranView(state,bid.teamId,p).ovr - starter;
+  const role = 1 + clamp(edge/8,-1,1) * (priority === "playing time" ? .10 : .035);
+  const winning = 1 + (contender-1) * (priority === "contender" ? 1.65 : .75);
+  return {money,guarantee,contender:winning,wins,security,role,
+    appeal:money * guarantee * winning * security * role};
 }
 
 /** Share of salary one projected win is worth to a free agent: `CONTENDER_PULL / 17`. */

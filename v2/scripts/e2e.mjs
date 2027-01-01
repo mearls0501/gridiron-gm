@@ -539,9 +539,9 @@ async function main() {
     const yielded = /Finish the Draft|Continue to the Draft/i.test(label);
     await btn.click();
     await page.waitForTimeout(250);
-    const options = page.getByRole("dialog", { name: "Unresolved fifth-year options" });
+    const options = page.getByRole("dialog", { name: /^(Before the first preseason game|One-time contract review|Unresolved fifth-year options)$/ });
     if (await options.count()) {
-      await options.getByRole("button", { name: "Continue to next step" }).click();
+      await options.getByRole("button", { name: /^(Continue to game review|Continue to cutdown|Continue to next step)$/ }).click();
       await options.waitFor({ state: "hidden" });
       report.ok("acknowledged the fifth-year option deadline");
     }
@@ -576,9 +576,13 @@ async function main() {
       await waitForSaveSettled(page);
       continue;
     }
-    const confirm = page.getByRole("button", { name: /^Confirm$/ });
-    if (await confirm.count()) await confirm.click();
     const preseasonWeek = /Play Preseason Week (\d)/i.exec(label)?.[1];
+    const confirm = page.getByRole("button", { name: preseasonWeek ? /^(Confirm|Use emergency players)$/ : /^Confirm$/ });
+    if (preseasonWeek) await confirm.waitFor({state:"visible"});
+    if (await confirm.count()) {
+      if (await confirm.innerText() === "Use emergency players") report.ok("reviewed emergency specialists before preseason");
+      await confirm.click();
+    }
     if (yielded && phaseBefore) {
       await waitForHubPhaseChange(page, phaseBefore);
     } else if (preseasonWeek) {

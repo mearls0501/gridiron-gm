@@ -736,3 +736,266 @@ import { veteranContinuity } from "../core/offseason/contracts";
   assert.equal(held.projections[0].available,released.projections[0].available);
   console.log("PASS June hold relief and deferred dead money line up across release");
 }
+
+import { faPool } from "../core/offseason/freeAgency";
+import { userVeteranView } from "../core/scouting";
+import { retentionTest, spendingPace } from "./rosterHorizon";
+import { compareTerms, manualTerms, plannedBids, roomReport, termGuidance } from "./marketReview";
+import { bidStanding, carryPlan, previewCarryBids } from "./carryPlan";
+{
+  const game = financialGame();
+  assert.equal(carryPlan(game),null);
+  for (let i=0; i<55 && game.phase !== "offseason-recap"; i++) advance(game);
+  assert.equal(game.phase,"offseason-recap");
+  advanceOffseason(game);
+  advanceOffseason(game);
+  const team = game.teams[game.userTeamId];
+  team.capCarryover = 0;
+  assert.equal(carryPlan(game),null);
+  team.capCarryover = 300_000_000;
+  const before = JSON.stringify(game);
+  assert.equal(carryPlan({...game,economyVersion:1}),null);
+  assert.equal(carryPlan({...game,economyVersion:undefined}),null);
+  const plan = carryPlan(game)!;
+  assert.ok(plan.offers.length && plan.offers.length <= 6);
+  assert.ok(plan.spent <= plan.budget && plan.budget <= team.capCarryover);
+  assert.equal(JSON.stringify(game),before);
+  const bids = userBids(plan.state);
+  assert.equal(bids.length, plan.offers.length);
+  for (const {player,apy,rivals} of plan.offers) {
+    const ask = askingPrice(game,player);
+    assert.ok(apy >= ask && apy <= Math.round(ask * 1.20));
+    if (!rivals) assert.equal(apy,ask);
+  }
+  const expanded = structuredClone(game);
+  expanded.teams[id].capCarryover = 1;
+  for (const p of teamRoster(expanded,id)) if (p.pos === "QB") p.ovr = 50;
+  const available = carryPlan(expanded,"flexible","available")!;
+  assert.ok(available.budget > available.carryBudget && available.spent <= available.budget);
+  assert.equal(available.offers[0].player.pos,"QB");
+  assert.equal(available.priorityId,available.offers[0].player.id);
+  const bestQB = Math.max(...faPool(expanded)
+    .filter(p=>p.pos==="QB" && p.age<=34 && askingPrice(expanded,p)<=available.budget)
+    .map(p=>userVeteranView(expanded,p).ovr));
+  assert.equal(userVeteranView(expanded,available.offers[0].player).ovr,bestQB);
+  const ordinary = carryPlan(expanded,"flexible","available",false)!;
+  assert.equal(ordinary.priorityId,available.priorityId);
+  for (const o of available.offers) if (o.preferredOver) {
+    assert.notEqual(o.player.pos,"QB");
+    assert.equal(o.player.pos,o.preferredOver.pos);
+    assert.ok(userVeteranView(expanded,o.player).ovr>=userVeteranView(expanded,o.preferredOver).ovr-3);
+    assert.ok(o.player.age<=o.preferredOver.age+2);
+    assert.doesNotMatch(bidStanding(expanded,o.player,o.years,o.apy),/^Trails/);
+  }
+  expanded.teams[id].capCarryover = 0;
+  assert.ok(carryPlan(expanded,"flexible","available")!.offers.length);
+  assert.equal(carryPlan(expanded),null);
+  assert.equal(userBids(expanded).length,0);
+  const priority = available.offers[0];
+  assert.ok(placeUserBid(expanded,priority.player.id,1,priority.apy).ok);
+  expanded.teams[id].capCarryover = 300_000_000;
+  const remaining = carryPlan(expanded,"flexible","available")!;
+  assert.equal(remaining.priorityId,null);
+  assert.ok(remaining.offers.every(o => o.player.pos !== "QB"));
+  assert.equal(remaining.carryBudget,Math.min(remaining.available,300_000_000-capOutlook(expanded).pending));
+  // A repeated surplus expands the review only for this GM at this club.
+  const rebuild = structuredClone(game);
+  const close = rebuild.history.at(-1)!;
+  assert.equal(typeof close.gmUnusedShare,"number");
+  close.gmUnusedShare = .25;
+  const previous = {...close,season:close.season-1};
+  rebuild.history.unshift(previous);
+  for (const p of teamRoster(rebuild,id)) if (p.pos==="WR") p.ovr=55;
+  const receivers = rebuild.players.filter(p=>p.teamId===null && !p.retired && !p.prospect && p.pos==="WR").slice(0,4);
+  for (const p of receivers) { p.ovr=94; p.age=26; }
+  const original = JSON.stringify(rebuild);
+  const broad = carryPlan(rebuild,"oneYear","available")!;
+  assert.equal(broad.streak,2);
+  assert.ok(broad.persistent && broad.offers.length>6);
+  assert.equal(broad.offers.filter(o=>o.player.pos==="WR").length,3);
+  assert.equal(new Set(broad.offers.map(o=>o.player.pos+o.slot)).size,broad.offers.length);
+  assert.ok(broad.spent<=broad.budget && broad.offers.every(o=>o.years===1));
+  const ids = broad.offers.flatMap(o=>o.alternative ? [o.player.id,o.alternative.player.id] : [o.player.id]);
+  assert.equal(new Set(ids).size,ids.length);
+  assert.ok(previewCarryBids(rebuild,broad.offers.map(o=>o.alternative ?? o)));
+  assert.equal(JSON.stringify(rebuild),original);
+  const wr = broad.offers.find(o=>o.player.pos==="WR")!;
+  const partial = previewCarryBids(rebuild,[wr])!;
+  const more = carryPlan(partial,"oneYear","available")!;
+  assert.equal(more.offers.filter(o=>o.player.pos==="WR").length,2);
+  assert.ok(more.offers.every(o=>o.player.id!==wr.player.id && o.alternative?.player.id!==wr.player.id));
+  assert.deepEqual(userBids(more.state).find(b=>b.playerId===wr.player.id),userBids(partial)[0]);
+  const row = {key:0,name:"Won",pos:"WR" as const,ovr:"80",team:"BOS",years:1,apy:wr.apy};
+  rebuild.fa!.results = [{round:1,signings:[],won:[row],lost:[{...row,name:"Missed"}]}];
+  const late = structuredClone(rebuild);
+  late.fa!.round=2;
+  late.fa!.bids=[];
+  for(const p of teamRoster(late,id)) p.ovr=94;
+  for(const p of teamRoster(late,id).filter(p=>p.pos==="RB").slice(1)) p.ovr=50;
+  for(const p of late.players) if(p.teamId===null && p.pos==="RB") {p.age=26;p.ovr=72;}
+  const help = carryPlan(late,"oneYear","available")!;
+  const depth = help.offers.filter(o=>o.rotation);
+  assert.ok(depth.length<=2 && depth.some(o=>o.player.pos==="RB" && o.slot===2));
+  assert.ok(depth.every(o=>o.years===1 && !o.rivals && o.apy===askingPrice(late,o.player)));
+  assert.ok(help.spent+help.cushion<=help.budget);
+  late.fa!.round=1;
+  assert.ok(!carryPlan(late,"oneYear","available")?.offers.some(o=>o.rotation));
+  const recovery = carryPlan(rebuild,"oneYear","available")!;
+  assert.equal(recovery.offers.filter(o=>o.missed==="Missed").length,1);
+  assert.equal(carryPlan(rebuild,"oneYear","carry")!.wide,true);
+  previous.gmTeamId = (id+1)%32;
+  assert.equal(carryPlan(rebuild,"oneYear","available")!.streak,1);
+  delete close.gmUnusedShare;
+  assert.equal(carryPlan(rebuild,"oneYear","available")!.streak,0);
+  const mixed = carryPlan(game,"flexible")!;
+  assert.ok(mixed.offers.some(o=>o.years>1));
+  // No recurring room next year. The old three/two-year attempts must
+  // disappear completely before retrying an affordable one-year deal.
+  const tightFuture = structuredClone(game);
+  const book = tightFuture.teams[id];
+  book.rolloverDeadPending = (book.rolloverDeadPending ?? 0) + capOutlook(tightFuture).projections[0].baseRoom;
+  assert.equal(capOutlook(tightFuture).projections[0].baseRoom,0);
+  const reduced = carryPlan(tightFuture,"flexible")!;
+  assert.ok(reduced.offers.every(o=>o.years===1));
+  assert.ok(mixed.offers.some(o=>o.years>1 && reduced.offers.some(r=>r.player.id===o.player.id)));
+  assert.deepEqual(userBids(reduced.state),userBids(previewCarryBids(tightFuture,reduced.offers)!));
+  assert.equal(userBids(reduced.state).length,reduced.offers.length);
+  assert.equal(userBids(tightFuture).length,0);
+  const blockedTerms = compareTerms(tightFuture,reduced.offers[0],reduced.offers,reduced.budget,reduced.cushion);
+  assert.equal(blockedTerms[0].reason,null);
+  assert.ok(blockedTerms.slice(1).every(q=>q.reason));
+  const market = carryPlan(game,"flexible","available")!;
+  const signed = plannedBids(game,market.offers,market.budget,market.cushion)!;
+  assert.deepEqual(userBids(signed),userBids(market.state));
+  const room = roomReport(signed);
+  assert.equal(room.afterBids,room.base+room.bank+room.credit);
+  assert.equal(room.pending,market.spent);
+  assert.equal(roomReport(rebuild).missed,1);
+  assert.equal(roomReport(rebuild).won,1);
+  assert.equal(plannedBids(game,market.offers,market.spent-1,market.cushion),null);
+  for (const target of market.offers) {
+    const {player,apy,years} = target;
+    const rows = compareTerms(game,target,market.offers,market.budget,market.cushion);
+    assert.equal(rows[years-1].reason,null);
+    const manual = manualTerms(game,player,apy);
+    for (const row of rows) {
+      assert.equal(row.total,apy*row.years);
+      assert.equal(row.standing,bidStanding(game,player,row.years,apy));
+      assert.equal(row.guaranteed,manual[row.years-1].guaranteed);
+      if (!row.reason) {
+        const trial = previewCarryBids(game,market.offers.map(o=>o===target ? {...o,...row} : o))!;
+        const actual = userBids(trial).find(b=>b.playerId===player.id)!;
+        assert.equal(actual.years,row.years);
+        assert.equal(bidCapHit(trial,actual),row.hit);
+      }
+    }
+  }
+  assert.equal(JSON.stringify(game),before);
+  console.log("PASS competitive term previews, full-basket limits and room accounting");
+  const checked = carryPlan(game,"oneYear","available")!;
+  for (const offer of checked.offers) {
+    const quotes = compareTerms(game,offer,checked.offers,checked.budget,checked.cushion);
+    const hint = termGuidance(game,offer,checked.offers,checked.budget,checked.cushion);
+    const winner = quotes[0].standing.startsWith("Trails ") && quotes.find(q=>!q.reason && q.standing==="Leading");
+    assert.equal(hint?.years,winner ? winner.years : undefined);
+    assert.equal(termGuidance(game,offer,[],checked.budget,checked.cushion),null);
+    if (winner && hint) {
+      const trial = previewCarryBids(game,checked.offers.map(o=>o===offer ? {...o,...winner} : o))!;
+      assert.equal(hint.room,capOutlook(trial).projections[0].baseRoom);
+      assert.equal(hint.extra,winner.guaranteed-quotes[0].guaranteed);
+    }
+  }
+  const mixedBids = userBids(mixed.state);
+  assert.equal(mixed.spent,mixedBids.reduce((sum,b)=>sum+bidCapHit(game,b),0));
+  assert.deepEqual(previewCarryBids(game,mixed.offers)?.fa.bids,mixed.state.fa!.bids);
+  assert.equal(previewCarryBids(mixed.state,mixed.offers),null);
+  const forecast = capOutlook(mixed.state);
+  for (const [i,r] of forecast.projections.entries()) {
+    for (const group of r.positions) {
+      const baseline = capOutlook(game).projections[i].positions.find(g=>g.pos===group.pos)!;
+      assert.equal(group.signed-baseline.signed,mixed.offers.filter(o=>o.player.pos===group.pos && o.years>i+1).length);
+    }
+  }
+  const scenarios = retentionTest(forecast);
+  assert.equal(scenarios.length,3);
+  assert.ok(scenarios.every((r,i)=>r.left<=forecast.projections[i].available));
+  const example = forecast.projections[0];
+  const test = retentionTest({...forecast,credit:0,projections:[0,1,2].map(i=>({...example,
+    vacancies:1,baseRoom:2_000_000,carryIn:5_000_000,
+    starters:i===0?[{p:game.players[0],cost:5_795_000}]:[],
+  }))});
+  assert.deepEqual(test.map(r=>r.left),[2_000_000,-1_000_000,-3_000_000]);
+  const pace = spendingPace({...forecast,current:{...forecast.current,carryover:5_000_000},
+    allCharges:forecast.current.cap,pending:3_000_000,fill:1_000_000});
+  assert.deepEqual(pace,{base:-4_000_000,draw:4_000_000});
+  assert.equal(JSON.stringify(game),before);
+  console.log("PASS contract guidance, positional coverage, carryover draw and three-year retention");
+  const longest = Math.max(...mixed.offers.map(o=>o.years));
+  assert.ok(forecast.projections.every((r,i)=>r.available>=mixed.cushion && (i>=longest-1 || r.baseRoom>=mixed.cushion)));
+  const swaps = mixed.offers.map(o=>o.alternative ?? o);
+  assert.ok(mixed.offers.some(o=>o.alternative));
+  const alternate = previewCarryBids(game,swaps)!;
+  assert.equal(userBids(alternate).length,swaps.length);
+  assert.ok(capOutlook(alternate).pending <= mixed.spent);
+  for (const o of mixed.offers) {
+    if (!o.alternative) continue;
+    assert.equal(o.player.pos,o.alternative.player.pos);
+    assert.ok(o.alternative.hit<=o.hit && o.alternative.rivals<=o.rivals);
+  }
+  assert.equal(JSON.stringify(game),before);
+  const next = structuredClone(mixed.state);
+  runFaWave(next,next.fa!.round);
+  const lost = next.fa!.results!.at(-1)!.lost;
+  const follow = carryPlan(next,"flexible");
+  assert.ok(follow?.offers.some(o=>lost.some(l=>l.name===o.missed && l.pos===o.player.pos)));
+  console.log("PASS mixed terms, fallback swaps and next-wave recovery");
+  const inflated = structuredClone(game);
+  for(const b of inflated.fa!.bids) { b.apy *= 2; b.totalValue *= 2; }
+  assert.deepEqual(carryPlan(inflated)!.offers,plan.offers,"same competition and jobs, no matching a hidden clearing price");
+  assert.equal(bids.reduce((a,b)=>a+b.apy,0),plan.spent);
+  assert.ok(bids.every(b=>b.years===1));
+  assert.ok(capOutlook(plan.state).projections.every(row=>row.available>=plan.cushion));
+  for(const {player,apy} of plan.offers) assert.ok(placeUserBid(game,player.id,1,apy).ok);
+  assert.deepEqual(game.fa!.bids,plan.state.fa!.bids);
+  const extra = carryPlan(game);
+  if(extra) for(const bid of bids) assert.deepEqual(userBids(extra.state).find(b=>b.playerId===bid.playerId),bid);
+  team.deadCap += 1_000_000_000;
+  assert.equal(carryPlan(game),null);
+  game.fa!.complete = true;
+  assert.equal(carryPlan(game),null);
+  console.log("PASS optional carryover plan, preserved bids, one-year limits and reserves");
+}
+
+import { renewalBudget, renewalDecision } from "./renewalBudget";
+import { LEAGUE_MINIMUM, ROSTER_LIMIT } from "../core/types";
+{
+  const game = financialGame();
+  game.phase = "offseason-tag";
+  const roster = teamRoster(game,id).filter(isActiveRoster);
+  for (const p of roster) p.contract = makeContract(new Rng(1),LEAGUE_MINIMUM,1,game.season,0);
+  const first = renewalBudget(game);
+  assert.equal(first.signed,0);
+  assert.ok(first.picks > 0);
+  assert.equal(first.open,ROSTER_LIMIT-first.picks);
+  assert.equal(first.kickoff,tagWindowCap(game,id).space-first.bill-first.open*LEAGUE_MINIMUM);
+  roster[0].contract!.startsNextLeagueYear = true;
+  const next = renewalBudget(game);
+  const rb = roster.filter(p=>p.pos==="RB");
+  for (const p of rb.slice(0,2)) p.contract = makeContract(new Rng(2),LEAGUE_MINIMUM,1,game.season,0);
+  rb[0].ovr=90;
+  rb[1].ovr=73;
+  rb[0].contract!.startsNextLeagueYear=true;
+  rb[1].contract=makeContract(new Rng(2),12_000_000,1,game.season,0);
+  rb[1].contract.startsNextLeagueYear=true;
+  const prior = structuredClone(game);
+  delete prior.players.find(p=>p.id===rb[1].id)!.contract!.startsNextLeagueYear;
+  assert.equal(renewalDecision(prior,game,rb[1].id).reason,"depth");
+  rb[1].ovr=94;
+  assert.ok(renewalDecision(prior,game,rb[1].id).recommend);
+  game.teams[id].rolloverDeadPending = (game.teams[id].rolloverDeadPending ?? 0) + renewalBudget(game).remaining + 1;
+  prior.teams[id].rolloverDeadPending = game.teams[id].rolloverDeadPending;
+  assert.equal(renewalDecision(prior,game,rb[1].id).reason,"reserve");
+  assert.equal(next.signed,1);
+  assert.equal(next.fill,first.fill-LEAGUE_MINIMUM);
+  assert.equal(next.remaining,next.kickoff-Math.round(tagWindowCap(game,id).cap*.05));
+}

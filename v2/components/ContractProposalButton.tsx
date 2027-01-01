@@ -1,5 +1,6 @@
 "use client";
 
+import { renewalDecision } from "@/lib/view/renewalBudget";
 import { SpendingPreview } from "@/components/CapOutlook";
 import { useEffect, useId, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
@@ -92,6 +93,12 @@ export function ContractProposalButton({
   const action = CONTRACT_PROPOSAL_ACTION[kind];
   const previewCounter = proposal?.counter?.ok && !stale;
   const subject = proposal ? state.players.find((p) => p.id === proposal.plan.playerId) ?? null : null;
+  const offerState = previewCounter ? proposal?.counter?.state : proposal?.plan.state;
+  const decision = !stale && state?.phase === "offseason-tag" && state.economyVersion === 2 &&
+    proposal && offerState && ["offer","counter","meet-asking","security","tag"].includes(kind)
+    ? renewalDecision(state,offerState,proposal.plan.playerId) : null;
+  const budget = decision?.budget;
+  const defer = decision && !decision.recommend;
   const existingRisk = proposal?.plan.ok && proposal.plan.before && proposal.plan.after && subject &&
     keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind) && !stale
     ? newlyGuaranteedBalance(state,proposal.plan.before,proposal.plan.after) : 0;
@@ -110,6 +117,24 @@ export function ContractProposalButton({
           <div className="space-y-4 overflow-y-auto min-h-0 px-5 py-4">
           <h2 id={titleId} className="font-semibold">Review {previewCounter ? "counteroffer" : action.toLowerCase()} · {proposal.plan.name}</h2>
           {subject && <ReviewIdentity state={state} player={subject} />}
+          {budget && decision && <section className="space-y-1 rounded-lg border border-[var(--color-line)] p-3 text-sm tnum" data-renewal-budget>
+            <h3 className="font-semibold">{previewCounter ? "If you accept the counter" : "After this deal"}</h3>
+            <p className={defer ? "font-semibold text-[var(--color-warn)]" : "font-semibold"} data-renewal-decision>
+              {decision.reason === "reserve" ? "Wait · This deal cuts into your in-season reserve." :
+               decision.reason === "future" ? `Wait · The deal adds to a projected shortfall in ${decision.risk?.season}.` :
+               decision.reason === "depth" ? "Wait · A starter is already under contract and this is a costly depth deal." :
+               "Fits the roster budget"}
+            </p>
+            <p>Kickoff room without this deal {formatMoney(decision.prior.kickoff)} · With it {formatMoney(budget.kickoff)}</p>
+            <p>{budget.signed} active under contract · {budget.picks} draft picks ({formatMoney(budget.bill)}) · {budget.open} remaining spots at minimum pay ({formatMoney(budget.fill)})</p>
+
+            <p>In-season reserve (5%) · {formatMoney(budget.cushion)}</p>
+            {budget.remaining < 0 ? <p role="status" className="text-[var(--color-warn)] font-semibold">
+              {budget.kickoff < 0 ? `You’ll need to free about ${formatMoney(-budget.kickoff)} to finish the roster.` :
+                `This leaves you ${formatMoney(-budget.remaining)} below the reserve.`} You can still proceed.
+            </p> : <p>Left after reserve · <b>{formatMoney(budget.remaining)}</b></p>}
+            <p className="text-xs text-[var(--color-muted)]">Assumes every pick makes the roster and other expiring players leave.</p>
+          </section>}
           {proposal.plan.ok && proposal.plan.state && !stale && <SpendingPreview before={state} state={proposal.plan.state} />}
           <p className="text-sm text-[var(--color-muted)]">
             {subject && keepsExistingDeal(state,subject) && ["offer","counter","security","meet-asking"].includes(kind)
@@ -253,7 +278,7 @@ export function ContractProposalButton({
             {existingRisk > 0 && <p role="status" className="mr-auto text-xs text-[var(--color-warning)]">
               {formatMoney(existingRisk)} newly guaranteed on the existing deal
             </p>}
-            <Button onClick={close}>Cancel</Button>
+            <Button onClick={close}>{defer ? "Wait on this deal" : "Cancel"}</Button>
             <Button writes
               variant="primary"
               disabled={stale || busy || !proposal.plan.ok}
@@ -268,7 +293,7 @@ export function ContractProposalButton({
                 });
               }}
             >
-              {previewCounter ? "Select the counteroffer above" : "Confirm " + action.toLowerCase()}
+              {previewCounter ? "Select the counteroffer above" : defer ? "Proceed anyway · " + action.toLowerCase() : "Confirm " + action.toLowerCase()}
             </Button>
           </div>
         </dialog>

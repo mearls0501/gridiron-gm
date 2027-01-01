@@ -1328,6 +1328,8 @@ export interface SeasonHistory {
    * it from `gmHiredSeason`.
    */
   gmTeamId?: number;
+  /** Unused room banked at this year's close, divided by that year's base cap. */
+  gmUnusedShare?: number;
 }
 
 export interface LogEntry {
@@ -1454,6 +1456,8 @@ export const GAME_RECORD_LABEL: Record<GameRecordKey, string> = {
  * and the original club does not stash him on its practice squad.
  */
 export interface WaiverClaim {
+  /** This GM release belongs in the same window as the league cut to 53. */
+  reviewedCutdown?: true;
   playerId: number;
   originalTeamId: number;
   /** Clubs that have submitted a claim. Missing = none. */

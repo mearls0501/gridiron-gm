@@ -89,7 +89,7 @@ function navGroups(phase: string): NavGroup[] {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { state, hydrated, bootstrap, toast, error, setToast, setError, draftAlert, simming } = useGame();
+  const { state, hydrated, bootstrap, toast, error, setToast, setError, draftAlert, simming, savePending } = useGame();
   const pathname = usePathname();
   const router = useRouter();
   const [group, setGroup] = useState<string | null>(null);
@@ -259,9 +259,10 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
               <Link
                 href="/saves"
+                aria-label="Saves"
                 className="tap inline-flex items-center text-xs text-[var(--color-muted)] hover:text-[var(--color-text)] transition-colors"
               >
-                Saves
+                <span role="status">{savePending ? "Saving…" : "Saves"}</span>
               </Link>
               <Link
                 href="/settings"

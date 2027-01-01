@@ -16,22 +16,30 @@ import { flushSaves, savePending, useGame } from "@/lib/store/game";
  * - `<html data-save-pending>` mirrors the state for tests and debugging.
  */
 export function useSaveGuard(): void {
-  const pending = useGame((s) => s.savePending);
-
   useEffect(() => {
     const root = document.documentElement;
-    if (pending) root.dataset.savePending = "1";
-    else delete root.dataset.savePending;
-    if (!pending) return;
     const warn = (e: BeforeUnloadEvent) => {
       if (!savePending()) return;
       e.preventDefault();
       // Older Chrome and Safari still need returnValue set.
       e.returnValue = "";
     };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [pending]);
+    // Subscribe synchronously so a reload in the same turn is covered.
+    const sync = (pending: boolean) => {
+      if (pending) {
+        root.dataset.savePending = "1";
+        window.addEventListener("beforeunload", warn);
+      } else {
+        delete root.dataset.savePending;
+        window.removeEventListener("beforeunload", warn);
+      }
+    };
+    sync(savePending());
+    const unsubscribe = useGame.subscribe((next, prev) => {
+      if (next.savePending !== prev.savePending) sync(next.savePending);
+    });
+    return () => { unsubscribe(); sync(false); };
+  }, []);
 
   useEffect(() => {
     const flush = () => {

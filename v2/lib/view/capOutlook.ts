@@ -2,7 +2,7 @@ import { capCredit } from "../core/difficulty";
 import { contractForBid, userBids } from "../core/offseason/freeAgency";
 import { marketApy } from "../core/generate";
 import { capCarryoverBank, isActiveRoster, startSeason } from "../core/select";
-import { GameState, LEAGUE_MINIMUM, ROSTER_LIMIT, salaryCap, STARTERS } from "../core/types";
+import { GameState, LEAGUE_MINIMUM, ROSTER_LIMIT, salaryCap, STARTERS, POSITIONS, type Position } from "../core/types";
 import { chargeSchedule } from "./contractProposal";
 import { leagueYear } from "./leagueYear";
 import { screenCap, screenCapHit, screenContract } from "./resignStep";
@@ -31,6 +31,7 @@ export function capOutlook(state: GameState) {
   // Pending bids are a single all-win scenario. The writer already replaced
   // any earlier offer for the same player on the proposal copy.
   const bids = state.phase === "offseason-fa" && !state.fa?.complete ? userBids(state) : [];
+  const bidPositions = new Map(bids.map(b => [b.playerId,state.players.find(p => p.id === b.playerId)?.pos]));
   const offers = bids.flatMap(b => chargeSchedule(contractForBid(state,b), {season:year, phase:"preseason"}));
   const bidCharges = (season: number) => offers.filter(c => c.season === season);
   const pending = bidCharges(year).reduce((total, c) => total + c.cap, 0);
@@ -53,13 +54,15 @@ export function capOutlook(state: GameState) {
     const cap = salaryCap(state.season + offset,first);
     let salaries = 0, dead = offset === 1 && state.phase !== "offseason-tag"
       ? (team.rolloverDeadPending ?? 0) + (team.juneHolds ?? []).reduce((sum,h)=>sum+h.deferred,0) : 0;
-    const starters = [];
+    const starters: {p:typeof state.players[number];cost:number}[] = [];
+    const signed = new Map<Position,number>();
+    const add = (pos:Position) => signed.set(pos,(signed.get(pos) ?? 0)+1);
     let signedPlayers = 0;
     for (const {p,charges} of rows) {
       const line = charges.find(c => c.season === season);
       if (line?.acceleration) dead += line.cap;
       else salaries += line?.cap ?? 0;
-      if (line && !line.acceleration) { signedPlayers++; continue; }
+      if (line && !line.acceleration) { signedPlayers++; if (isActiveRoster(p)) add(p.pos); continue; }
       if (!charges.some(c => c.season === season - 1 && !c.acceleration)) continue;
       if (!isActiveRoster(p) || !team.depthChart[p.pos].slice(0, STARTERS[p.pos]).includes(p.id)) continue;
       starters.push({p, cost:marketApy(p.ovr,p.pos,p.age, state.season + offset,first,state.economyVersion)});
@@ -67,6 +70,14 @@ export function capOutlook(state: GameState) {
     starters.sort((a,b) => b.cost - a.cost);
     const held = bidCharges(season);
     const bidCost = held.reduce((total, c) => total + c.cap, 0);
+    for (const b of bids) {
+      const pos = bidPositions.get(b.playerId);
+      if (pos && b.years > offset) add(pos);
+    }
+    const positions = POSITIONS.map(pos => ({
+      pos, signed:signed.get(pos) ?? 0, open:Math.max(0,STARTERS[pos]-(signed.get(pos) ?? 0)),
+      expiring:starters.filter(x=>x.p.pos===pos),
+    }));
     const vacancies = Math.max(0, ROSTER_LIMIT - signedPlayers - held.filter(c => !c.acceleration).length);
     const rosterCost = vacancies * LEAGUE_MINIMUM;
     const baseCap = cap;
@@ -76,7 +87,7 @@ export function capOutlook(state: GameState) {
     // Draw down the same bank only once. Don't assume future savings or
     // allow unused annual assistance to roll into the next season.
     bank = state.economyVersion === 2 ? Math.max(0, carryIn + Math.min(0, baseRoom)) : 0;
-    return {season,cap,salaries,dead,starters,baseCap,baseRoom,carryIn,available,bidCost,vacancies,rosterCost,room:cap + credit + (offset === 1 && (state.economyVersion === 2 || state.settings?.difficulty) ? carry : 0) - salaries - dead};
+    return {season,cap,salaries,dead,starters,positions,baseCap,baseRoom,carryIn,available,bidCost,vacancies,rosterCost,room:cap + credit + (offset === 1 && (state.economyVersion === 2 || state.settings?.difficulty) ? carry : 0) - salaries - dead};
   });
   return {current,year,carry,credit,allCharges,projections,recurring,pending,bidCount:bids.length,fill,locked};
 }

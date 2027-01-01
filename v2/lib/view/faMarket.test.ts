@@ -21,7 +21,7 @@ import { Rng } from "../core/rng";
 import { presentedOvr } from "../core/ratings";
 import { askingPrice, freeAgentMinimum, minimumAcceptableApy, signPlayer } from "../core/offseason/contracts";
 import {
-  contractForBid, faPool, liveBids, withdrawUserBid, ensureFaState, leadingOfferByAppeal, offerAppeal, placeUserBid, previewUserBid, resolveFaWave,
+  contractForBid, faPool, marketPriority, liveBids, withdrawUserBid, ensureFaState, leadingOfferByAppeal, offerAppeal, placeUserBid, previewUserBid, resolveFaWave,
 } from "../core/offseason/freeAgency";
 import { teamOutlook } from "../core/frontOffice";
 import { FA_ROUNDS, openFaBidding, runFaWave, runFreeAgencyOpen } from "../core/offseason";
@@ -282,3 +282,28 @@ function market(seed: number): { st: GameState; p: Player; jax: number } {
 }
 
 console.log("faMarket: all ok");
+
+{
+  const {st,p} = market(42);
+  st.economyVersion = 2;
+  const rng = st.rngState;
+  const priority = marketPriority(st,p);
+  assert.equal(marketPriority(structuredClone(st),p),priority);
+  const bid = previewUserBid(st,p,1,24e6);
+  const one = offerAppeal(st,p,bid);
+  const three = offerAppeal(st,p,previewUserBid(st,p,3,24e6));
+  assert.equal(one.security,1);
+  assert.ok(three.security! > 1 && three.appeal > one.appeal);
+  const room = st.players.filter(x=>x.teamId===st.userTeamId && x.pos===p.pos);
+  for(const x of room) x.status="ir";
+  const open = offerAppeal(st,p,bid);
+  for(const x of room) {delete x.status; x.ovr=99;}
+  const blocked = offerAppeal(st,p,bid);
+  assert.ok(open.role! > blocked.role!);
+  assert.ok(open.appeal > blocked.appeal);
+  assert.match(lostBidReason({apy:bid.apy,userBid:bid,userAppeal:blocked,winnerAppeal:open},"LV"),/playing time/);
+  assert.match(lostBidReason({apy:bid.apy,userBid:bid,userAppeal:one,winnerAppeal:three},"LV"),/guaranteed pay beyond year one/);
+  assert.match(bidPullNote(st,p.id,1,bid.apy),new RegExp(priority));
+  assert.equal(st.rngState,rng);
+  ok("same player values guaranteed years and starting opportunities without consuming league randomness");
+}

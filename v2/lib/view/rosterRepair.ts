@@ -1,7 +1,9 @@
 import { refreshUserDepthChart } from "../core/generate";
-import { fillUserMinimum, reconcileRoster } from "../core/offseason/contracts";
-import { runUserCutdown } from "../core/offseason";
+import { fillUserMinimum, reconcileRoster, trimExtraUserQbs } from "../core/offseason/contracts";
+import { prepareUserCutdown } from "../core/offseason";
 import { playerName } from "../core/ratings";
+import { settleWaivers } from "../core/waivers";
+import { preseasonWeeksLeft } from "../core/preseason";
 import { Rng } from "../core/rng";
 import { formatMoney, rosterCount } from "../core/select";
 import { GameState, ROSTER_LIMIT, rosterLimit } from "../core/types";
@@ -15,13 +17,14 @@ import { previewSeasonStart } from "../store/startSeason";
  * "cutdown": Start the Season's cut to a legal 53 (`runUserCutdown`).
  *
  * Fill and fix stop at 53, not the camp's 90, and every surplus cut a plan
- * makes comes off an over-stocked position first (playtest 3 m5). Only
- * these reviewed plans pass `balance`; the headless cutdown does not.
+ * makes comes off an over-stocked position first (playtest 3 m5). Delegated
+ * v2 cutdowns use the same ordering.
  */
 export type RosterRepairMode = "fill" | "fix" | "cutdown";
 
 export interface RosterRepairPlan {
   mode: RosterRepairMode;
+  trimQbs?: boolean;
   /** The repaired franchise. Live state is untouched until it is adopted. */
   state: GameState;
   /** One line per player or contract move, for the review dialog. */
@@ -60,10 +63,16 @@ export interface RosterRepairPlan {
  * Declining changes nothing, the live RNG included, and asking twice gives
  * the same proposal.
  */
-export function planRosterRepair(state: GameState, mode: RosterRepairMode): RosterRepairPlan {
+export function planRosterRepair(state: GameState, mode: RosterRepairMode, options?: { trimQbs?: boolean; restructure?: boolean }): RosterRepairPlan {
   const proposed = JSON.parse(JSON.stringify(state)) as GameState;
   const teamId = state.userTeamId;
   const before = rosterCount(proposed, teamId);
+  // Match the unattended close before choosing replacements. Leave the
+  // releases made below for the joint league cutdown window.
+  const closing = mode === "cutdown" && proposed.phase === "offseason-final" &&
+    proposed.economyVersion === 2 && preseasonWeeksLeft(proposed) === 0;
+  if (closing) settleWaivers(proposed);
+  const previousClaims = new Set(proposed.waivers);
   const rng = new Rng(proposed.rngState);
   let toast: string;
   let compliant: boolean;
@@ -88,9 +97,12 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
     }
     compliant = autoFixCompliance(proposed, teamId).compliant;
   } else if (mode === "cutdown") {
-    runUserCutdown(proposed, rng, { balance: true });
+    if (options?.trimQbs) trimExtraUserQbs(proposed);
+    prepareUserCutdown(proposed, rng, options?.restructure === true);
+    if (closing) for (const claim of proposed.waivers ?? []) {
+      if (!previousClaims.has(claim) && claim.originalTeamId === teamId) claim.reviewedCutdown = true;
+    }
     proposed.rngState = rng.state;
-    refreshUserDepthChart(proposed, proposed.teams[teamId]);
     const after = rosterCount(proposed, teamId);
     const door = previewSeasonStart(proposed);
     seasonStart = { space: door.cap.space, roster: door.roster, block: door.forcedMove ? null : door.block };
@@ -111,6 +123,7 @@ export function planRosterRepair(state: GameState, mode: RosterRepairMode): Rost
   const capAfter = seasonStart ? seasonStart.space : screenCap(proposed, teamId).space;
   return {
     mode,
+    ...(options?.trimQbs ? { trimQbs: true } : {}),
     state: proposed,
     changes: rosterChanges(state, proposed, teamId),
     summary: `${rosterCount(proposed, teamId)}/${limit} active · ${formatMoney(capAfter)} cap space`,
@@ -136,7 +149,7 @@ function rosterChanges(state: GameState, proposed: GameState, teamId: number): s
       changes.push(`Sign ${playerName(p)} (${p.pos}): ${years} yr, ${formatMoney(screenCapHit(proposed, p))} cap hit.`);
     } else if (is && old && JSON.stringify(old.contract) !== JSON.stringify(p.contract)) {
       changes.push(
-        `Rewrite ${playerName(p)} (${p.pos}): ${formatMoney(screenCapHit(state, old))} → ${formatMoney(screenCapHit(proposed, p))} cap hit, ${years} yr left.`,
+        `Restructure ${playerName(p)} (${p.pos}): ${formatMoney(screenCapHit(state, old))} → ${formatMoney(screenCapHit(proposed, p))} cap hit, ${years} yr left.`,
       );
     } else if (is && old && old.status !== p.status) {
       const slot = (s: typeof p.status) => (s === "ps" ? "practice squad" : s === "ir" ? "IR" : "active roster");

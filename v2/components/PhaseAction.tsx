@@ -10,8 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { shouldDismissSimMenu } from "@/lib/view/simMenu";
 import { roundLabel } from "@/lib/core/season/playoffs";
-import { rosterIssues } from "@/lib/core/select";
-import { TRADE_DEADLINE_WEEK, type GameState } from "@/lib/core/types";
+import { positionCount, rosterIssues } from "@/lib/core/select";
+import { POSITION_ACTIVE_MAX, TRADE_DEADLINE_WEEK, type GameState } from "@/lib/core/types";
 import { hubAdvanceBlock } from "@/lib/view/seasonStartGate";
 import { offseasonContinueCapNote } from "@/lib/store/offseasonContinue";
 import { seasonReviewFiringWarning } from "@/lib/view/jobSecurity";
@@ -130,6 +130,7 @@ export function PhaseAction({ state }: { state: GameState }) {
   const final = pendingFinal(state);
   const issues = rosterIssues(state, state.userTeamId);
   const advanceBlock = hubAdvanceBlock(state.phase, issues);
+  const reviewOnly = advanceBlock !== null && plan.startsSeason && state.economyVersion === 2;
   const canAdvance = advanceBlock === null;
   const capOver = issues.some((i) => i.kind === "overCap");
   const rookieNote = offseasonContinueCapNote(state);
@@ -163,7 +164,7 @@ export function PhaseAction({ state }: { state: GameState }) {
     if (plan.startsSeason) {
       try {
         const repair = planRosterRepair(state, "cutdown");
-        if (repair.changes.length > 0 || !repair.compliant) {
+        if (reviewOnly || repair.changes.length > 0 || !repair.compliant) {
           setCutdown({ plan: repair, rev });
           return;
         }
@@ -192,6 +193,12 @@ export function PhaseAction({ state }: { state: GameState }) {
         {pending.length > 0 && <p>Spring options left open will lapse. You can still negotiate during year four.</p>}
         {tags.map(p => <p key={p.id}>{p.firstName} {p.lastName} · July 15 deadline. Keep the guaranteed one-year tender.</p>)}
       </OptionReview>}
+      {plan.startsSeason && !pending.length && !tags.length && positionCount(state,state.userTeamId,"QB") > POSITION_ACTIVE_MAX.QB &&
+        <Button size="sm" variant="ghost" disabled={busy || simming} onClick={() => {
+          const repair = planRosterRepair(state,"cutdown",{trimQbs:true});
+          if (repair.changes.length) setCutdown({plan:repair,rev});
+          else setError("No safe quarterback cuts. Review your roster before continuing.");
+        }}>Review extra QB cuts</Button>}
       {cutdown && <CutdownReview plan={cutdown.plan} rev={cutdown.rev} onClose={() => setCutdown(null)} />}
       {!canAdvance && advanceBlock && (
         <span className="text-xs text-[var(--color-warn)] max-w-[260px]" data-cap-block>
@@ -279,10 +286,10 @@ export function PhaseAction({ state }: { state: GameState }) {
           <Button
             variant="primary"
             size="lg"
-            disabled={busy || simming || !canAdvance}
+            disabled={busy || simming || (!canAdvance && !reviewOnly)}
             onClick={() => onPrimary()}
           >
-            {simming ? (simLabel ?? phaseSimLabel(state)) : plan.label}
+            {simming ? (simLabel ?? phaseSimLabel(state)) : reviewOnly ? "Review cutdown" : plan.label}
           </Button>
         </>
       )}

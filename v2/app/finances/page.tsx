@@ -93,7 +93,12 @@ export default function FinancesPage() {
   const maxGroup = byGroup.reduce((m, g) => Math.max(m, g.total), 0);
   const summary = contractYearSummary(state, teamId);
   const expiring = summary.final.sort((a,b) => screenCapHit(state, b) - screenCapHit(state, a) || a.id - b.id);
-  const rows = expiringOnly ? expiring : showAll ? contracts : contracts.slice(0, 25);
+  // At rollover the projected final-year list concerns next season.
+  // Surface this year's unsigned veterans even though their cap hit is zero.
+  const tagWindow = state.phase === "offseason-tag";
+  const unsigned = tagWindow ? contracts.filter(p => !screenContract(state,p)).sort((a,b) => b.ovr-a.ovr) : [];
+  const filterLabel = tagWindow ? "Expiring now" : "Final year";
+  const rows = expiringOnly ? (tagWindow ? unsigned : expiring) : showAll ? contracts : contracts.slice(0, 25);
   const top5 = contracts.slice(0, 5).reduce((sum, p) => sum + screenCapHit(state!, p), 0);
   const restructureTargets = contracts.filter((p) => restructurePreview(state, teamId, p).ok);
   const voidTargets = contracts.filter((p) => addVoidYearsPreview(state, teamId, p).ok);
@@ -141,6 +146,8 @@ export default function FinancesPage() {
         />
       </div>
 
+      {state.economyVersion === 2 && state.phase === "offseason-fa" && !state.fa?.complete &&
+        <p className="my-3 text-sm"><Link href="/free-agency#carry-plan" className="text-link">Review free agency spending plan →</Link></p>}
       {state.economyVersion === 2 && (
         <section className="rounded-xl border border-[var(--color-line)] p-4 space-y-2 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -285,11 +292,11 @@ export default function FinancesPage() {
       <Card
         id="contracts"
         title={`${team.city} ${team.name} contracts`}
-        subtitle={expiringOnly ? `Showing ${rows.length} final-year deals out of ${contracts.length} contracts. Select Final year again to clear the filter.` : `${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Check guaranteed salary and release costs before signing.`}
+        subtitle={expiringOnly ? `Showing ${rows.length} ${tagWindow ? "unsigned veterans" : "final-year deals"} out of ${contracts.length} contracts. Select ${filterLabel} again to clear the filter.` : `${contracts.length} contract${contracts.length === 1 ? "" : "s"}, sorted by cap hit. Review offers and counters. Check guaranteed salary and release costs before signing.`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" pressed={expiringOnly} onClick={() => setExpiringOnly((v) => !v)}>
-              Final year ({expiring.length}) · {summary.expiring.length} starters
+              {filterLabel} ({tagWindow ? unsigned.length : expiring.length}) · {tagWindow ? unsigned.filter(p => summary.starters.includes(p)).length : summary.expiring.length} starters
             </Button>
             {!expiringOnly && contracts.length > 25 && (
               <Button size="sm" onClick={() => setShowAll((v) => !v)}>
@@ -301,7 +308,7 @@ export default function FinancesPage() {
         padded={false}
       >
         {expiringOnly && !rows.length ? (
-          <Empty title="No final-year contracts" hint="Turn off Final year to see all deals." />
+          <Empty title={tagWindow ? "No unsigned veterans" : "No final-year contracts"} hint={`Turn off ${filterLabel} to see all deals.`} />
         ) : contracts.length === 0 ? (
           <Empty
             title="No players under contract"

@@ -10,6 +10,8 @@ import { PRACTICE_SQUAD_LIMIT } from "@/lib/core/types";
 import { OffseasonRail } from "@/components/OffseasonRail";
 import { TeamScreen, PlayerIdentity } from "@/components/TeamScreen";
 import { SpendingPreview } from "@/components/CapOutlook";
+import { BidTerms } from "@/components/BidTerms";
+import { CarryPlan, RoomBreakdown } from "@/components/CarryPlan";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/store/game";
 import { playerName, presentedOvr } from "@/lib/core/ratings";
@@ -357,6 +359,11 @@ export default function FreeAgencyPage() {
         <Link href="/roster#waivers">Review waiver claims →</Link>
       </section>}
       <KickoffRoom state={state} />
+      {faPhase && state.economyVersion===2 && (marketDone || view==="mine" || (view==="results" && !waves.at(-1)?.lost.length)) &&
+        <details className="my-3 text-sm"><summary className="cursor-pointer">Review unused cap room</summary>
+          <RoomBreakdown state={state}/>
+        </details>}
+      {faPhase && !marketDone && !offer && state.economyVersion === 2 && (view === "available" || (view === "results" && !!waves.at(-1)?.lost.length)) && <CarryPlan key={rev} state={state} onPlaced={() => setView("mine")} />}
       {faPhase ? (
         <section className="decision-strip" id="market-views" aria-label="Free agency market">
           <div>
@@ -864,6 +871,12 @@ export default function FreeAgencyPage() {
             />
           )}
           {review.plan.ok && review.plan.state && review.rev === rev && <SpendingPreview before={state} state={review.plan.state} />}
+          {review.plan.bidding && review.plan.ok && reviewPlayer && review.rev === rev && state.economyVersion===2 &&
+            <BidTerms state={state} player={reviewPlayer} years={review.years} apy={review.apy} choose={years=>{
+              setOverbidOk(false);
+              setOffer({playerId:review.playerId,apyM:String(review.apy/1e6),years:String(years)});
+              setReview({...review,years,plan:planFreeAgentOffer(state,review.playerId,years,review.apy)});
+            }}/>}
           {review.plan.bidding && guide && (
             <p className="text-sm text-sky-200">Estimated range {guidePrice(guide.low)}–{guidePrice(guide.high)}/yr · {review.apy < guide.low ? "Below range" : review.apy > guide.high ? "Above range" : "In range"}</p>
           )}

@@ -33,6 +33,8 @@ export interface SaveQueueOptions<T> {
 export interface SaveQueue<T> {
   /** Ask for `value` to be written. Resolves when that write (or a later one covering it) settles. */
   request: (value: T) => Promise<void>;
+  /** True only when this exact value committed, never on failure or coalescing. */
+  commit: (value: T) => Promise<boolean>;
   /** True while a write is running or waiting. */
   pending: () => boolean;
   /**
@@ -52,7 +54,7 @@ export interface SaveQueue<T> {
 
 export function createSaveQueue<T>(opts: SaveQueueOptions<T>): SaveQueue<T> {
   let running: Promise<void> | null = null;
-  let waiting: { value: T; settle: Array<() => void> } | null = null;
+  let waiting: { value: T; settle: Array<(ok: boolean) => void> } | null = null;
   let suspended = false;
   let wasPending = false;
 
@@ -64,10 +66,10 @@ export function createSaveQueue<T>(opts: SaveQueueOptions<T>): SaveQueue<T> {
     opts.onPendingChange?.(now);
   };
 
-  const start = (value: T, settle: Array<() => void>) => {
+  const start = (value: T, settle: Array<(ok: boolean) => void>) => {
     if (opts.canWrite && !opts.canWrite()) {
       opts.onBlocked?.();
-      for (const done of settle) done();
+      for (const done of settle) done(false);
       return;
     }
     let attempt: Promise<void>;
@@ -78,26 +80,27 @@ export function createSaveQueue<T>(opts: SaveQueueOptions<T>): SaveQueue<T> {
     }
     running = attempt
       .then(
-        () => undefined,
+        () => true,
         (err) => {
           opts.onError?.(err);
+          return false;
         },
       )
-      .then(() => {
+      .then((ok) => {
         running = null;
-        for (const done of settle) done();
+        settle.forEach((done,i) => done(ok && i === settle.length-1));
         const next = waiting;
         waiting = null;
         if (next && !suspended) start(next.value, next.settle);
-        else if (next) for (const done of next.settle) done();
+        else if (next) for (const done of next.settle) done(false);
         notify();
       });
   };
 
-  const request = (value: T): Promise<void> =>
-    new Promise<void>((resolve) => {
+  const commit = (value: T): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
       if (suspended) {
-        resolve();
+        resolve(false);
         return;
       }
       if (running) {
@@ -114,14 +117,15 @@ export function createSaveQueue<T>(opts: SaveQueueOptions<T>): SaveQueue<T> {
   };
 
   return {
-    request,
+    request: async value => { await commit(value); },
+    commit,
     pending,
     flush: idle,
     async suspend() {
       suspended = true;
       const dropped = waiting;
       waiting = null;
-      if (dropped) for (const done of dropped.settle) done();
+      if (dropped) for (const done of dropped.settle) done(false);
       notify();
       await idle();
     },

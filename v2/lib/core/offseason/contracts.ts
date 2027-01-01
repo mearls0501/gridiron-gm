@@ -2641,6 +2641,10 @@ export function fillRoster(
   fitCap = false, balance = false,
 ): void {
   const cpuFit = fitCap && teamId !== state.userTeamId;
+  // Closing a user roster is a depth repair. Market contracts belong on
+  // the offer screen, including when a position is short on a full roster.
+  const minimumOnly = state.economyVersion === 2 && teamId === state.userTeamId &&
+    (state.phase === "offseason-final" || state.phase === "preseason");
   // 1. Position minimums first.
   for (const pos of Object.keys(POSITION_MIN) as Position[]) {
     while (positionCount(state, teamId, pos) < POSITION_MIN[pos]) {
@@ -2652,6 +2656,12 @@ export function fillRoster(
       // Every other caller still generates, in the same place as before.
       // The user FA hold and the user cap-hit check live in chooseFill / signAtMarket.
       if (cpuFit && !minimumHitFits(state, teamId, rng)) break;
+      if (minimumOnly) {
+        if (signingRoom(state, teamId) < LEAGUE_MINIMUM) break;
+        const depth = minimumFreeAgent(state, pos) ?? generateReplacement(state, pos, rng);
+        if (!signMinimum(state, teamId, depth, rng)) break;
+        continue;
+      }
       const pick = chooseFill(state, teamId, rng, pos, null, false);
       if (pick) {
         if (!signForFill(state, teamId, pick, rng, cpuFit)) break;
@@ -2665,7 +2675,8 @@ export function fillRoster(
   // even in camp. The board cap of 4 is not this floor. Open spots stay
   // under the position ceiling so a cheap punter cannot fill every hole.
   let guard = 0;
-  while (rosterCount(state, teamId) < ROSTER_LIMIT && guard++ < 120) {
+  if (minimumOnly) fillUserMinimum(state, teamId, rng);
+  while (!minimumOnly && rosterCount(state, teamId) < ROSTER_LIMIT && guard++ < 120) {
     if (cpuFit && !minimumHitFits(state, teamId, rng)) break;
     let pick = chooseFill(state, teamId, rng, null, null, true);
     if (!pick) {
@@ -3185,11 +3196,38 @@ export function justBoughtAtCutdown(state: GameState, p: Player): boolean {
     (state.phase === "preseason" && trade.season + 1 === state.season);
 }
 
+function excessUserQb(state: GameState, candidates: Player[]): Player | undefined {
+  const qbs = candidates.filter(p => p.pos === "QB");
+  if (qbs.length <= POSITION_ACTIVE_MAX.QB) return;
+  const ranked = [...qbs].sort((a,b) => b.ovr - a.ovr || a.id - b.id);
+  const healthy = ranked.filter(p => p.injuryWeeks <= 0).slice(0,2);
+  const starter = state.teams[state.userTeamId].depthChart.QB[0];
+  const protectedQbs = new Set([ranked[0].id, starter, ...healthy.map(p => p.id)]);
+  return firstAffordable(state,qbs.filter(p => !protectedQbs.has(p.id) && cutAffordable(state,p)));
+}
+
+// Called only on a review copy, before the GM accepts a voluntary rebalance.
+export function trimExtraUserQbs(state: GameState): void {
+  const id = state.userTeamId;
+  while (positionCount(state,id,"QB") > POSITION_ACTIVE_MAX.QB) {
+    const extra = excessUserQb(state,surplusOrder(state,id,null).candidates);
+    if (!extra || !cutPlayer(state,extra.id).ok) break;
+  }
+}
+
 function worstSurplus(
   state: GameState, teamId: number, protectPos: Position | null, balance = false,
 ): Player | null {
   const { candidates, counts } = surplusOrder(state, teamId, protectPos);
   if (teamId === state.userTeamId) {
+    // Protect the best healthy pair, not every camp arm. Even a thin room
+    // can lose its fourth QB without making the backup situation worse.
+    // Legacy unattended cutdowns retain their signed keep-QBs-last order.
+    // Reviewed plans opt into position balancing on every save version.
+    if ((balance || state.economyVersion === 2) && (counts.get("QB") ?? 0) > POSITION_ACTIVE_MAX.QB) {
+      const extra = excessUserQb(state,candidates);
+      if (extra) return extra;
+    }
     if (balance) {
       const over = overStockedSurplus(state, teamId, candidates, counts);
       if (over) return over;

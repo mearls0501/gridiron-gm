@@ -13,7 +13,7 @@ import { defaultGuaranteedYears, makeContract } from "./generate";
 import { advance } from "./season/engine";
 import { advanceOffseason, coverAutomatedCutdown } from "./offseason";
 import { enforceCap, reconcileRoster, restructurePreview } from "./offseason/contracts";
-import { capHit, capSavingsFromCut, deadMoney, formatMoney, rosterCount, rosterIssues, teamCap } from "./select";
+import { addDeadCap, capHit, capSavingsFromCut, deadMoney, formatMoney, rosterCount, rosterIssues, teamCap } from "./select";
 import { LEAGUE_MINIMUM, PRESEASON_WEEKS, ROSTER_LIMIT, type GameState, type Player } from "./types";
 import { autoFixComplianceToast, hubAdvanceBlock } from "../view/seasonStartGate";
 
@@ -244,3 +244,46 @@ ok("user 53-man trim still cuts lowest worth and leaves the deals");
 ok("Start the Season block names the overage; Auto-fix does not claim a book it left over");
 
 console.log("startSeasonCap: ok");
+
+import { planRosterRepair } from "../view/rosterRepair";
+{
+  const st = newGame({seed:7,economyVersion:2});
+  atCutdownDoor(st);
+  const id = st.userTeamId;
+  addDeadCap(st,id,teamCap(st,id,true).space + 100_000);
+  const untouched = JSON.stringify(st);
+  const initial = planRosterRepair(st,"cutdown");
+  assert.equal(initial.compliant,false);
+  assert.equal(initial.capAfter,-100_000);
+  const reviewed = planRosterRepair(st,"cutdown",{restructure:true});
+  assert.ok(reviewed.compliant);
+  assert.ok(reviewed.changes.some(c=>c.startsWith("Restructure ")));
+  assert.equal(JSON.stringify(st),untouched);
+  advanceOffseason(reviewed.state,{userCutdown:false});
+  advanceOffseason(st);
+  assert.equal(st.phase,"preseason");
+  assert.equal(teamCap(st,id).space,reviewed.capAfter);
+  assert.equal(teamCap(reviewed.state,id).space,reviewed.capAfter);
+  assert.deepEqual(rostered(st,id).map(dealSnapshot),rostered(reviewed.state,id).map(dealSnapshot));
+}
+ok("reviewed and delegated restructures start the same 53 on the same deals");
+
+{
+  const game = newGame({seed:77,economyVersion:2});
+  atCutdownDoor(game);
+  const id = game.userTeamId;
+  const extra = game.players.find(p=>p.teamId === null && !p.retired && !p.prospect && p.pos === "OG")!;
+  extra.teamId = id;
+  extra.ovr = 50;
+  extra.yearsPro = 1;
+  extra.contract = makeContract(new Rng(7),2_000_000,1,game.season,1);
+  const plan = planRosterRepair(game,"cutdown");
+  assert.ok(plan.state.waivers?.some(w=>w.reviewedCutdown && w.originalTeamId===id));
+  assert.ok(!game.waivers?.some(w=>w.reviewedCutdown));
+  advanceOffseason(plan.state,{userCutdown:false});
+  advanceOffseason(game);
+  assert.equal(teamCap(game,id,true).space,plan.capAfter);
+  assert.equal(teamCap(plan.state,id,true).space,plan.capAfter);
+  assert.deepEqual(plan.state.players.map(p=>p.teamId),game.players.map(p=>p.teamId));
+}
+ok("reviewed releases join the same waiver window as delegated cuts");
