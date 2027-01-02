@@ -13,11 +13,11 @@ type Props = {
   years: number;
   apy: number;
   quotes?: () => ReturnType<typeof manualTerms>;
-  locked?: boolean;
+  note?: string;
   choose: (years: number) => void;
 };
 
-export function BidTerms({state,player,years,apy,quotes,locked,choose}:Props) {
+export function BidTerms({state,player,years,apy,quotes,note,choose}:Props) {
   const [open,setOpen] = useState(false);
   const standing = bidStanding(state,player,years,apy);
   const name = playerName(player);
@@ -31,11 +31,11 @@ export function BidTerms({state,player,years,apy,quotes,locked,choose}:Props) {
     </div>
     {open && <div className="space-y-2" data-term-options>
       <p className="text-xs text-[var(--color-muted)]">Same annual pay of {formatMoney(apy)}. Longer deals can improve security and increase exit costs. Other clubs can counter.</p>
-      {locked && <p className="text-xs">Turn off One-year offers only to select a longer deal.</p>}
+      {note && <p className="text-xs">{note}</p>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {(quotes ? quotes() : manualTerms(state,player,apy)).map(q=>
           <button key={q.years} type="button" onClick={()=>choose(q.years)}
-            aria-pressed={years===q.years} disabled={!!q.reason || (locked && q.years>1)}
+            aria-pressed={years===q.years} disabled={!!q.reason}
             className={`text-left p-3 rounded-lg border text-xs tnum leading-relaxed enabled:cursor-pointer disabled:opacity-60 ${years===q.years ? "border-[var(--color-accent)] bg-[var(--color-accent-dim)]" : "border-[var(--color-line)]"}`}>
             <b>{q.years} {q.years===1?"year":"years"} · {q.standing}</b>
             <span className="block">{formatMoney(q.hit)} first-year cap</span>

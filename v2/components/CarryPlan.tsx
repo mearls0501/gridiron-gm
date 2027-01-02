@@ -6,7 +6,7 @@ import { playerName } from "@/lib/core/ratings";
 import { visibleOvr } from "@/lib/core/scouting";
 import { useGame } from "@/lib/store/game";
 import { marketPriority, previewUserBid } from "@/lib/core/offseason/freeAgency";
-import { compareTerms, plannedBids, roomReport, termGuidance, termQuote } from "@/lib/view/marketReview";
+import { compareTerms, lowRoomWarning, plannedBids, roomReport, termGuidance, termQuote } from "@/lib/view/marketReview";
 import { BidTerms } from "./BidTerms";
 import { bidStanding, carryPlan, surplusStreak, trailing } from "@/lib/view/carryPlan";
 import { formatMoney } from "@/lib/view/format";
@@ -35,13 +35,14 @@ export function CarryPlan({state, onPlaced}: {state: GameState; onPlaced: () => 
   const choices = useMemo(() => plan?.offers.map(o => {
     const pick = swaps.includes(o.player.id) && o.alternative ? o.alternative : o;
     const years = lengths[pick.player.id];
-    if (!years || short) return pick;
+    if (!years) return pick;
     const {hit} = termQuote(state,pick.player,years,pick.apy);
     return {...pick,years,hit};
-  }) ?? [],[plan,swaps,lengths,state,short]);
+  }) ?? [],[plan,swaps,lengths,state]);
   const selected = useMemo(() => choices.filter((_,i) => !skip.includes(plan!.offers[i].player.id)),[choices,plan,skip]);
   const total = selected.reduce((sum,o) => sum + o.hit,0);
   const preview = useMemo(() => plan && plannedBids(state,selected,plan.budget,plan.cushion),[state,selected,plan]);
+  const warning = useMemo(() => preview && selected.length ? lowRoomWarning(preview) : null,[preview,selected.length]);
   const behind = selected.filter(o=>trailing(bidStanding(state,o.player,o.years,o.apy)));
 
   const guidance = useMemo(() => {
@@ -89,7 +90,7 @@ export function CarryPlan({state, onPlaced}: {state: GameState; onPlaced: () => 
       : <div className="space-y-3 mt-3 text-sm">
         {plan.wide && <p className="text-sm" data-expanded-market>
           Starter upgrades come first. {plan.offers.some(o=>o.rotation) && "Extra room supports one-year rotation help at asking price."}
-          {short && plan.persistent && " One-year contracts expire next offseason. Compare flexible offers for players who want security."}
+          {short && plan.persistent && " One-year contracts expire next offseason. You can extend individual bids."}
         </p>}
         <p>Budget {formatMoney(plan.budget)} · {formatMoney(plan.budget-total)} left after checked bids. Unopposed offers match asking. For contested jobs, the plan adds up to 20% based on need and the number of rivals. Other clubs can counter.</p>
         {behind.length>0 && <p role="status" className="text-[var(--color-warn)]" data-trailing>
@@ -100,6 +101,7 @@ export function CarryPlan({state, onPlaced}: {state: GameState; onPlaced: () => 
           const {player,apy,vacancy,rivals,years,hit,slot,incumbent,rotation} = choices[i];
           const pos = player.pos;
           const key = primary.player.id;
+          const choose = (n:number) => setLengths({...lengths,[player.id]:n});
           const hint = guidance.get(player.id);
           const other = swaps.includes(key) ? primary : primary.alternative;
           const bid = previewUserBid(state,player,years,apy);
@@ -117,20 +119,29 @@ export function CarryPlan({state, onPlaced}: {state: GameState; onPlaced: () => 
             <small className="block">{formatMoney(bidGuaranteed(bid,state))} guaranteed</small></span>
           </label>
           {primary.preferredOver && !swaps.includes(key) && <p className="text-xs">Preferred over {playerName(primary.preferredOver)} ({visibleOvr(state,primary.preferredOver)} OVR) for a stronger bid at this job.</p>}
-          {hint && <p data-term-hint className="rounded-lg bg-[var(--color-accent-dim)] p-3 text-xs leading-relaxed tnum">
+          {hint && <div data-term-hint className="rounded-lg bg-[var(--color-accent-dim)] p-3 text-xs leading-relaxed tnum">
             <strong>{hint.years} years would take the current lead</strong> at the same annual pay.
             {" "}{formatMoney(Math.abs(hint.extra))} {hint.extra<0 ? "less" : "more"} guaranteed · {formatMoney(hint.room)} in {hint.season} base room if all checked and pending bids win.
-            {" "}Rivals can counter. {short ? "Turn off one-year offers to review the flexible plan." : "Compare terms to change this bid."}
-          </p>}
-          <BidTerms key={player.id} state={state} player={player} years={years} apy={apy} locked={short}
-            quotes={()=>compareTerms(state,choices[i],selected,plan.budget,plan.cushion)}
-            choose={n=>setLengths({...lengths,[player.id]:n})}/>
+            {" "}Rivals can counter.
+            <div className="mt-2"><Button size="sm" onClick={()=>choose(hint.years)}>Use {hint.years} years for this bid</Button></div>
+          </div>}
+          {short && years>1 && <div className="flex flex-wrap items-center gap-2 text-xs">
+            <strong>{years}-year override · Other bids default to 1 year</strong>
+            <Button size="sm" variant="ghost" onClick={()=>choose(1)}>Revert to 1 year</Button>
+          </div>}
+          <BidTerms key={player.id} state={state} player={player} years={years} apy={apy} choose={choose}
+            note={short ? "A longer term overrides one-year mode for this bid only." : undefined}
+            quotes={()=>compareTerms(state,choices[i],selected,plan.budget,plan.cushion)}/>
           {other && <Button size="sm" variant="ghost" onClick={() => setSwaps(swaps.includes(key)
             ? swaps.filter(p=>p!==key) : [...swaps,key])}>
             <span className="whitespace-normal">{swaps.includes(key) ? "Restore" : "Swap to"} {playerName(other.player)} · {visibleOvr(state,other.player)} OVR · {lengths[other.player.id] ?? other.years} yr × {formatMoney(other.apy)} · {bidStanding(state,other.player,lengths[other.player.id] ?? other.years,other.apy)}</span>
           </Button>}
           </div>; })}
         {selected.length > 0 && preview && <SpendingPreview before={state} state={preview}/>}
+        {warning && <p data-low-room-warning role="status" className="text-[var(--color-warn)] tnum">
+          <strong>Low room · {warning.room.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0})} left
+          {" "}({warning.pct >= 4.995 ? "<5" : warning.pct.toFixed(2)}% of base cap)</strong> if all bids win and open spots cost the minimum. Uncheck a bid or review shorter terms before submitting.
+        </p>}
         <p>Only checked players get bids. If a rival wins, reopen the plan next wave for replacements. Existing bids stay in place.</p>
         {!preview && <p role="alert">These offers exceed plan limits. Shorten a deal or uncheck a player.</p>}
         <Button writes disabled={!selected.length || !preview} onClick={submit}>Place {selected.length} {selected.length === 1 ? "bid" : "bids"} · {formatMoney(total)} this year</Button>

@@ -1,5 +1,11 @@
 # HANDOFF — 2026-08-02
 
+## 2027-01-01 — Packet 417 · Selective terms and low-room warning
+
+Signed by Seneca Wallace under Matt Earls’s delegated autonomy. `components/CarryPlan.tsx` and `components/BidTerms.tsx` let the GM extend or revert one bid while the board defaults to one year. Flexible remains the default. `lib/view/marketReview.ts` flags projected room below 5% of base cap after bids and minimum fill. `lib/view/economy.test.ts` covers full-plan limits and the warning threshold.
+
+**Expected checks** on Node 22.23.4 — `npx tsc --noEmit`, `npm test`, `npm run build`. No pricing, difficulty, RNG or baseline changes.
+
 ## 2026-12-05 — QB churn is not too high; path-2 burn-in band re-signed 7–22
 
 Supersedes the "next" step in the entry below. That entry planned a fix to the cutdown and weekly QB trims (#164, #197). The follow-up measurement says no fix is needed.

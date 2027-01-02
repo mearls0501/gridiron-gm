@@ -740,7 +740,7 @@ import { veteranContinuity } from "../core/offseason/contracts";
 import { faPool } from "../core/offseason/freeAgency";
 import { userVeteranView } from "../core/scouting";
 import { retentionTest, spendingPace } from "./rosterHorizon";
-import { compareTerms, manualTerms, plannedBids, roomReport, termGuidance } from "./marketReview";
+import { compareTerms, lowRoomWarning, manualTerms, plannedBids, roomReport, termGuidance } from "./marketReview";
 import { bidStanding, carryPlan, previewCarryBids } from "./carryPlan";
 {
   const game = financialGame();
@@ -893,6 +893,8 @@ import { bidStanding, carryPlan, previewCarryBids } from "./carryPlan";
   assert.equal(JSON.stringify(game),before);
   console.log("PASS competitive term previews, full-basket limits and room accounting");
   const checked = carryPlan(game,"oneYear","available")!;
+  assert.ok(checked.offers.every(o=>o.years===1));
+  let testedOverride = false;
   for (const offer of checked.offers) {
     const quotes = compareTerms(game,offer,checked.offers,checked.budget,checked.cushion);
     const hint = termGuidance(game,offer,checked.offers,checked.budget,checked.cushion);
@@ -900,11 +902,38 @@ import { bidStanding, carryPlan, previewCarryBids } from "./carryPlan";
     assert.equal(hint?.years,winner ? winner.years : undefined);
     assert.equal(termGuidance(game,offer,[],checked.budget,checked.cushion),null);
     if (winner && hint) {
+      testedOverride = true;
+      for (const quote of quotes.slice(1)) {
+        assert.equal(quote.reason,null);
+        const offers = checked.offers.map(o=>o===offer ? {...o,years:quote.years,hit:quote.hit} : o);
+        const board = plannedBids(game,offers,checked.budget,checked.cushion)!;
+        assert.deepEqual(userBids(board).filter(b=>b.years>1).map(b=>[b.playerId,b.years]),
+          [[offer.player.id,quote.years]]);
+        const underfunded = checked.spent-offer.hit+quote.hit-1;
+        assert.equal(plannedBids(game,offers,underfunded,checked.cushion),null);
+        assert.ok(compareTerms(game,offer,checked.offers,underfunded,checked.cushion)[quote.years-1].reason);
+        assert.equal(plannedBids(tightFuture,offers,checked.budget,checked.cushion),null);
+      }
+      assert.equal(termGuidance(game,offer,checked.offers,0,checked.cushion),null);
+      assert.equal(termGuidance(tightFuture,offer,checked.offers,checked.budget,checked.cushion),null);
       const trial = previewCarryBids(game,checked.offers.map(o=>o===offer ? {...o,...winner} : o))!;
       assert.equal(hint.room,capOutlook(trial).projections[0].baseRoom);
       assert.equal(hint.extra,winner.guaranteed-quotes[0].guaranteed);
     }
   }
+  assert.ok(testedOverride, "a trailing one-year bid can take the lead with a longer term");
+
+  const tight = structuredClone(checked.state);
+  const {current,credit,allCharges,pending,fill} = capOutlook(tight);
+  const cap = current.cap;
+  assert.ok(pending>0 && fill>0);
+  assert.equal(lowRoomWarning(tight),null);
+  tight.teams[id].deadCap += cap + current.carryover + credit - allCharges - pending - fill - cap*.05;
+  assert.equal(lowRoomWarning(tight),null);
+  tight.teams[id].deadCap++;
+  const remainingRoom = cap*.05-1;
+  assert.deepEqual(lowRoomWarning(tight),{room:remainingRoom,cap,pct:100*remainingRoom/cap});
+  console.log("PASS selective term overrides and low-room threshold");
   const mixedBids = userBids(mixed.state);
   assert.equal(mixed.spent,mixedBids.reduce((sum,b)=>sum+bidCapHit(game,b),0));
   assert.deepEqual(previewCarryBids(game,mixed.offers)?.fa.bids,mixed.state.fa!.bids);
