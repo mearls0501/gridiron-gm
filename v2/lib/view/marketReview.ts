@@ -6,6 +6,14 @@ import { POSITION_ACTIVE_MAX, STARTERS, type GameState, type Player } from "../c
 import { capOutlook } from "./capOutlook";
 import { bidStanding, previewCarryBids, starterGradeFloor, surplusStreak, type Target } from "./carryPlan";
 import { bidGuaranteed } from "./contractProposal";
+import { spendingPace } from "./rosterHorizon";
+
+export function lowRoomWarning(state: GameState) {
+  const outlook = capOutlook(state);
+  const {cap,carryover} = outlook.current;
+  const room = spendingPace(outlook).base + carryover + outlook.credit;
+  return room < cap * .05 ? {room,cap,pct:100 * room / cap} : null;
+}
 
 export function termQuote(state:GameState, player:Player, years:number, apy:number) {
   const bid = previewUserBid(state,player,years,apy);
